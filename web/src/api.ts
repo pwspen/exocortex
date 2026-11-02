@@ -10,6 +10,10 @@ export interface ModelInfo {
   opencode: string[];
   opencode_error?: string;
 }
+export interface AllowlistInfo {
+  bash: string[];
+  defaults: string[];
+}
 export interface Project {
   slug: string;
   name: string;

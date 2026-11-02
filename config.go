@@ -1,8 +1,8 @@
 package main
 
 // Config lives in ~/.exo (or $EXO_HOME). It is per-machine: the project list,
-// the model roster and the OpenCode connection. Everything about a chat lives
-// in its repo, on the logs branch.
+// the model roster, the command allowlist and the OpenCode connection.
+// Everything about a chat lives in its repo, on the logs branch.
 
 import (
 	"encoding/json"
@@ -43,6 +43,16 @@ type Config struct {
 	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
 	SubagentModel string `json:"subagent_model,omitempty"`
 	Budget        Budget `json:"budget"`
+	// Allowlist replaces allowlist.json once someone edits it. Unset, the list
+	// follows the defaults as they change; empty means ask about everything.
+	Allowlist []string `json:"allowlist,omitzero"`
+}
+
+func (c Config) allowed() []string {
+	if c.Allowlist != nil {
+		return c.Allowlist
+	}
+	return defaultAllowlist
 }
 
 // Project is a repo plus a path, so one repo per project and folders of a
@@ -143,6 +153,9 @@ func loadConfig() (Config, error) {
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
+	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
 	return c, nil
 }
 
@@ -183,8 +196,17 @@ func validateRoster(roster []Slot) error {
 	return nil
 }
 
-// saveModels updates the file from disk, not from memory, so a hand edit to any
-// other setting since startup survives.
+// updateConfig changes the file from disk, not from memory, so a hand edit to
+// any other setting since startup survives.
+func updateConfig(change func(*Config)) error {
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	change(&c)
+	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
+}
+
 func saveModels(roster []Slot, subagent string) error {
 	if err := validateRoster(roster); err != nil {
 		return err
@@ -194,12 +216,7 @@ func saveModels(roster []Slot, subagent string) error {
 			return err
 		}
 	}
-	c, err := loadConfig()
-	if err != nil {
-		return err
-	}
-	c.Roster, c.SubagentModel = roster, subagent
-	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
+	return updateConfig(func(c *Config) { c.Roster, c.SubagentModel = roster, subagent })
 }
 
 func saveBudget(b Budget) error {
@@ -209,12 +226,7 @@ func saveBudget(b Budget) error {
 	if periods[b.Period] == 0 {
 		return fmt.Errorf("unknown period %q", b.Period)
 	}
-	c, err := loadConfig()
-	if err != nil {
-		return err
-	}
-	c.Budget = b
-	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
+	return updateConfig(func(c *Config) { c.Budget = b })
 }
 
 func loadProjects() ([]Project, error) {

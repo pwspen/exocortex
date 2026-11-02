@@ -34,6 +34,7 @@ type OpenCode struct {
 	mu      sync.Mutex
 	url     string
 	pass    string
+	config  string // what the server at url started with
 	watched map[string]chan struct{}
 	asks    map[string]string // ask id -> "form" or "permission"
 
@@ -51,23 +52,27 @@ type ocConn struct {
 
 func (o *OpenCode) connPath() string { return filepath.Join(exoHome(), "opencode.json") }
 
-// ensure connects to the running server or starts one. The saved connection
-// holds a password, so the file is private.
-func (o *OpenCode) ensure() error {
+// ensure connects to the running server or starts one, for a turn in the given
+// chat. A server with old config is replaced unless another chat is mid-turn on
+// it, since that would cut the turn off; a later send picks up the change. The
+// saved connection holds a password, so the file is private.
+func (o *OpenCode) ensure(chat string) error {
+	want := opencodeConfig(o.app.allowed())
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil {
-		return nil
-	}
-	var conn ocConn
-	if readJSON(o.connPath(), &conn) == nil {
-		o.url, o.pass = conn.URL, conn.Pass
-		if o.do("GET", "/api/session?limit=1", nil, nil) == nil {
-			if conn.Config == opencodeConfig() {
-				return nil
-			}
-			o.stopServer()
+	up := o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil
+	if !up {
+		var conn ocConn
+		if readJSON(o.connPath(), &conn) == nil {
+			o.url, o.pass, o.config = conn.URL, conn.Pass, conn.Config
+			up = o.do("GET", "/api/session?limit=1", nil, nil) == nil
 		}
+	}
+	if up {
+		if o.config == want || o.app.agentBusy("opencode", chat) {
+			return nil
+		}
+		o.stopServer()
 	}
 	logPath := filepath.Join(exoHome(), "opencode.log")
 	logf, err := os.Create(logPath)
@@ -76,7 +81,7 @@ func (o *OpenCode) ensure() error {
 	}
 	defer logf.Close()
 	cmd := exec.Command("opencode", "serve", "--hostname", "127.0.0.1", "--port", fmt.Sprint(o.app.cfg.OpenCodePort))
-	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, append(agentEnv(), "OPENCODE_CONFIG_CONTENT="+opencodeConfig())
+	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, append(agentEnv(), "OPENCODE_CONFIG_CONTENT="+want)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start opencode (is it installed?): %w", err)
@@ -94,8 +99,8 @@ func (o *OpenCode) ensure() error {
 			if pw, ok := strings.CutPrefix(sc.Text(), "server password "); ok {
 				_ = f.Close()
 				o.url = fmt.Sprintf("http://127.0.0.1:%d", o.app.cfg.OpenCodePort)
-				o.pass = strings.TrimSpace(pw)
-				if err := writeJSON(o.connPath(), ocConn{o.url, o.pass, opencodeConfig()}); err != nil {
+				o.pass, o.config = strings.TrimSpace(pw), want
+				if err := writeJSON(o.connPath(), ocConn{o.url, o.pass, want}); err != nil {
 					return err
 				}
 				return os.Chmod(o.connPath(), 0o600)
@@ -257,7 +262,7 @@ func splitModel(s string) map[string]string {
 }
 
 func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string, error) {
-	if err := o.ensure(); err != nil {
+	if err := o.ensure(c.ID); err != nil {
 		return "", err
 	}
 	p, ok := o.app.project(c.Project)

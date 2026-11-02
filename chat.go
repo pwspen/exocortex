@@ -117,6 +117,18 @@ type Chat struct {
 	Fork   bool   `json:"fork,omitempty"`
 }
 
+// agentBusy reports whether a chat other than except is mid-turn on this agent.
+func (a *App) agentBusy(agent, except string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for id, c := range a.chats {
+		if id != except && c.Agent == agent && (c.Status == StatusWorking || c.Status == StatusBlocked) {
+			return true
+		}
+	}
+	return false
+}
+
 // open reports whether the chat still has a live worktree.
 func (c *Chat) open() bool {
 	return c.Status != StatusMerged && c.Status != StatusClosed && c.Status != StatusImported

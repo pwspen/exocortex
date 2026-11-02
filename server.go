@@ -183,6 +183,19 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetBudget(b))
 	})
+	mux.HandleFunc("GET /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]any{"bash": a.allowed(), "defaults": defaultAllowlist}, nil)
+	})
+	mux.HandleFunc("PUT /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Bash []string `json:"bash"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetAllowlist(b.Bash))
+	})
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -503,6 +516,31 @@ func (a *App) SetModels(roster []Slot, subagent string) error {
 	}
 	a.mu.Lock()
 	a.cfg.Roster, a.cfg.SubagentModel = roster, subagent
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *App) allowed() []string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.cfg.allowed()
+}
+
+// SetAllowlist saves the list for agents started from now on. Claude Code reads
+// it when a chat's process starts, and OpenCode when ensure replaces its server.
+func (a *App) SetAllowlist(list []string) error {
+	list, err := normalizeAllowlist(list)
+	if err != nil {
+		return err
+	}
+	if slices.Equal(list, defaultAllowlist) {
+		list = nil
+	}
+	if err := updateConfig(func(c *Config) { c.Allowlist = list }); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.Allowlist = list
 	a.mu.Unlock()
 	return nil
 }

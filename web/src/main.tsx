@@ -3,6 +3,7 @@ import { marked } from "marked";
 import { render } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
+  AllowlistInfo,
   AppState,
   Ask,
   Attachment,
@@ -29,8 +30,8 @@ type Route =
   | { view: "sessions"; slug: string }
   | { view: "inbox" }
   | { view: "add" }
-  | { view: "models" }
   | { view: "usage" }
+  | { view: "settings"; section: string }
   | { view: "project"; slug: string }
   | { view: "chat"; id: string };
 
@@ -40,8 +41,8 @@ function parseRoute(): Route {
   if (kind === "p" && id) return { view: "project", slug: id };
   if (kind === "c" && id) return { view: "chat", id };
   if (kind === "add") return { view: "add" };
-  if (kind === "models") return { view: "models" };
   if (kind === "usage") return { view: "usage" };
+  if (kind === "settings") return { view: "settings", section: id ?? "" };
   return { view: "inbox" };
 }
 
@@ -102,8 +103,8 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
         <span class="name">Usage</span>
       </a>
-      <a class={`nav ${route.view === "models" ? "on" : ""}`} href="#/models">
-        <span class="name">Models</span>
+      <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
+        <span class="name">Settings</span>
       </a>
     </aside>
   );
@@ -374,7 +375,7 @@ function AddProject({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function ModelsPage({ onSaved }: { onSaved: () => void }) {
+function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [roster, setRoster] = useState<Slot[]>([]);
   const [subagent, setSubagent] = useState("");
@@ -391,7 +392,7 @@ function ModelsPage({ onSaved }: { onSaved: () => void }) {
       })
       .catch(fail);
   }, []);
-  if (!info) return <div class="page sub">Loading models</div>;
+  if (!info) return <p class="sub">Loading models</p>;
   const edit = (i: number, patch: Partial<Slot>) =>
     setRoster(roster.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const move = (i: number, by: number) => {
@@ -415,8 +416,7 @@ function ModelsPage({ onSaved }: { onSaved: () => void }) {
   };
   const known = (s: Slot) => (s.agent === "claude" ? info.claude : info.opencode).includes(s.model);
   return (
-    <div class="page">
-      <h1>Models</h1>
+    <>
       <p class="sub">
         The first slot is the default for new chats. Open chats keep the model they started with.
       </p>
@@ -522,6 +522,92 @@ function ModelsPage({ onSaved }: { onSaved: () => void }) {
       <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
         {busy ? "Saving" : "Save"}
       </button>
+    </>
+  );
+}
+
+function ApprovalSettings() {
+  const [info, setInfo] = useState<AllowlistInfo | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const l = await api<AllowlistInfo>("/api/allowlist");
+    setInfo(l);
+    setText(l.bash.join("\n"));
+  }, []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!info) return <p class="sub">Loading the allowlist</p>;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/allowlist", "PUT", { bash: text.split("\n") });
+      await load();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        Shell commands agents run without asking, one per line. Anything else stops at an approval card.
+      </p>
+      <p class="sub">
+        Each line is a prefix, so <code>git</code> would also allow <code>git push</code>. List subcommands
+        where the bare command can do harm.
+      </p>
+      <textarea
+        class="field allowlist"
+        aria-label="Allowed commands"
+        rows={Math.max(12, text.split("\n").length + 1)}
+        spellcheck={false}
+        value={text}
+        onInput={(e) => setText(e.currentTarget.value)}
+      />
+      <p class="sub">
+        New chats use this right away. Open Claude Code chats pick it up when their agent next starts, and
+        OpenCode on the next message sent while no other OpenCode chat is working.
+      </p>
+      <div class="row">
+        <button
+          type="button"
+          class="btn primary"
+          disabled={busy || text === info.bash.join("\n")}
+          onClick={save}
+        >
+          {busy ? "Saving" : "Save"}
+        </button>
+        <button type="button" class="btn" onClick={() => setText(info.defaults.join("\n"))}>
+          Use defaults
+        </button>
+      </div>
+    </>
+  );
+}
+
+const firstSection = { id: "models", label: "Models", View: ModelsSettings };
+const settingsSections = [
+  firstSection,
+  { id: "approval", label: "Command approval", View: ApprovalSettings },
+];
+
+function SettingsPage({ section, onSaved }: { section: string; onSaved: () => void }) {
+  const current = settingsSections.find((s) => s.id === section) ?? firstSection;
+  return (
+    <div class="page">
+      <h1>Settings</h1>
+      <nav class="tabs">
+        {settingsSections.map((s) => (
+          <a key={s.id} class={s === current ? "on" : ""} href={`#/settings/${s.id}`}>
+            {s.label}
+          </a>
+        ))}
+      </nav>
+      <current.View onSaved={onSaved} />
     </div>
   );
 }
@@ -1605,8 +1691,8 @@ function App() {
       <main>
         {route.view === "inbox" && <Inbox state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
-        {route.view === "models" && <ModelsPage onSaved={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
+        {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
         {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "chat" && <ChatView id={route.id} event={event} />}

@@ -74,13 +74,13 @@ func agentEnv() []string {
 // chatSettings adds the per-chat hook that delivers deeper READMEs and exo's
 // allowlist. Passing them on the command line leaves the user's and the repo's
 // settings alone.
-func chatSettings(worktree string) (string, error) {
+func chatSettings(worktree string, allow []string) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
 	b, err := json.Marshal(map[string]any{
-		"permissions": map[string]any{"allow": claudeAllow()},
+		"permissions": map[string]any{"allow": claudeAllow(allow)},
 		"hooks": map[string]any{"PreToolUse": []any{map[string]any{
 			"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
 			"hooks": []any{map[string]any{"type": "command", "timeout": 5,
@@ -93,7 +93,7 @@ func chatSettings(worktree string) (string, error) {
 func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
 	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(project.Path), nil)
 	writeSeen(session, seen)
-	settings, err := chatSettings(c.Worktree)
+	settings, err := chatSettings(c.Worktree, cl.app.allowed())
 	if err != nil {
 		return nil, err
 	}

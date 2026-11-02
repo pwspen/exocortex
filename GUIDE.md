@@ -24,7 +24,7 @@ Chats only start inside a project.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. If
 anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch.
 
-**Roster.** 2 to 5 slots, edited on the **Models** page and applied as soon as you save. Each slot
+**Roster.** 2 to 5 slots, edited under **Settings → Models** and applied as soon as you save. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
 with. The agent decides the login:
 
@@ -34,7 +34,7 @@ with. The agent decides the login:
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
 Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
-server, and they appear in the model list. The Models page also sets one subagent model for all
+server, and they appear in the model list. The same page sets one subagent model for all
 Claude Code chats, passed per process so your global Claude settings stay untouched.
 
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
@@ -116,13 +116,19 @@ your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`,
 agent's own transcript for resuming. Everything except images passes through secret redaction before
 it's written. exo never pushes this branch.
 
-**Approvals.** `allowlist.json` is the one list of shell commands agents run without asking. exo
-hands it to Claude Code through `--settings` and to OpenCode through `OPENCODE_CONFIG_CONTENT`, so
-your own settings files aren't touched. Anything else stops at an approval card. Entries are command
-prefixes, so list subcommands where the bare command can do harm: `git` would allow `git push`. The
-list is built into the binary, and OpenCode's server restarts when it changes, which interrupts any
-running OpenCode turn. **Always** on a card isn't shared: Claude Code saves that exact rule to
-`.claude/settings.local.json`, and OpenCode keeps it for the session.
+**Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
+Command approval**. It's built into the binary from `allowlist.json` until you change it, then kept
+as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates
+to exo again. exo hands it to Claude Code through `--settings` and to OpenCode through
+`OPENCODE_CONFIG_CONTENT`, so your own settings files aren't touched. Anything else stops at an
+approval card. Entries are command prefixes, so list subcommands where the bare command can do harm:
+`git` would allow `git push`.
+
+New chats get a change right away. An open Claude Code chat gets it when its agent next starts, after
+`idle_minutes` idle or an exo restart. OpenCode's server has to restart to take a change, so exo does
+that on the next OpenCode message, waiting while another OpenCode chat is mid-turn. Until then a
+removed command stays allowed there. **Always** on a card isn't shared: Claude Code saves that exact
+rule to `.claude/settings.local.json`, and OpenCode keeps it for the session.
 
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
