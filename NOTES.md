@@ -61,6 +61,15 @@ Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for vers
   the natural next step, since a chat could then fix a missing README itself.
 - The stale warning is a simple line count. It says nothing about whether the README is wrong.
 
+## LOC plot
+
+- `git commit <path>` commits the new plot but leaves `loc.svg` showing as modified, because git
+  keeps a separate index for that commit. The next commit clears it.
+- `git commit --no-verify` skips the plot, so it lags until the next normal commit.
+- Dark mode uses a CSS media query, which follows the system setting. The panel is opaque so it
+  stays readable if a site's theme differs. Check this on GitHub once a real repo uses it.
+- It's a static image, so there's no hover. The latest value is labeled instead.
+
 ## Not built yet
 
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).

@@ -1,0 +1,269 @@
+package main
+
+// A LOC plot a repo can embed in its README. It's opt-in: exo only writes it for
+// a project whose README references loc.svg. It goes inside the commit it
+// describes, so it never needs a follow-up commit and works in private repos,
+// where an image URL from outside the repo wouldn't. It only runs on the base
+// branch, so parallel chats can't conflict over it.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	plotFile = "loc.svg"
+	// plotMaxPoints thins long histories. A line this wide can't show more.
+	plotMaxPoints = 400
+)
+
+var plotRefRe = regexp.MustCompile(`(\]\(\s*|src=["'])(\./)?loc\.svg[\s)"'#?]`)
+
+func wantsPlot(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	return err == nil && plotRefRe.Match(b)
+}
+
+func commaInt(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return commaInt(n) + " " + word + "s"
+}
+
+// niceStep picks a 1, 2 or 5 step giving about three gridlines.
+func niceStep(maxValue int) int {
+	if maxValue <= 3 {
+		return 1
+	}
+	rough := float64(maxValue) / 3
+	mag := math.Pow(10, math.Floor(math.Log10(rough)))
+	for _, m := range []float64{1, 2, 5, 10} {
+		if m*mag >= rough {
+			return int(m * mag)
+		}
+	}
+	return int(10 * mag)
+}
+
+type plotPoint struct {
+	commit int // 1-based position in history
+	total  int
+}
+
+// thin keeps at most limit points, always the first and last.
+func thin(points []plotPoint, limit int) []plotPoint {
+	if len(points) <= limit {
+		return points
+	}
+	out := make([]plotPoint, 0, limit)
+	for i := range limit - 1 {
+		out = append(out, points[i*(len(points)-1)/(limit-1)])
+	}
+	return append(out, points[len(points)-1])
+}
+
+// renderLOC draws the plot. Its colors are CSS, so it follows the viewer's light
+// or dark mode. The panel is opaque, because a page's theme can differ from the
+// system's and the text has to stay readable on its own background.
+func renderLOC(points []LOCPoint) []byte {
+	const (
+		w, h         = 720, 240
+		left, right  = 56, 24
+		top, bottom  = 56, 30
+		plotW, plotH = w - left - right, h - top - bottom
+		fonts        = `-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif`
+		axisY        = h - bottom
+		title        = "Lines of code"
+	)
+	pts := make([]plotPoint, len(points))
+	maxTotal := 0
+	for i, p := range points {
+		pts[i] = plotPoint{i + 1, p.Total}
+		maxTotal = max(maxTotal, p.Total)
+	}
+	step := niceStep(maxTotal)
+	ceiling := max((maxTotal+step-1)/step*step, step)
+	x := func(c int) float64 {
+		if len(pts) < 2 {
+			return left + plotW/2
+		}
+		return left + float64(c-1)/float64(len(pts)-1)*plotW
+	}
+	y := func(v int) float64 { return axisY - float64(v)/float64(ceiling)*plotH }
+	last := pts[len(pts)-1]
+	date := func(i int) string { return time.UnixMilli(points[i].Time).UTC().Format("Jan 2, 2006") }
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="%s: %s across %s">`,
+		w, h, w, h, title, commaInt(last.total), plural(len(pts), "commit"))
+	fmt.Fprintf(&b, `<style>text{font-family:%s;font-size:12px;fill:#5f5b54}.panel{fill:#fff;stroke:#e2dfd8}.head{font-size:14px;font-weight:600;fill:#23211e}.value{font-size:20px;font-weight:600;fill:#23211e}.grid{stroke:#ebe8e2}.base{stroke:#c9c5bc}.line{fill:none;stroke:#2f62cc;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.mark{fill:#2f62cc;stroke:#fff;stroke-width:2}@media (prefers-color-scheme:dark){text{fill:#a5a097}.panel{fill:#1d1c19;stroke:#35332f}.head,.value{fill:#ece9e3}.grid{stroke:#2e2c28}.base{stroke:#4a4741}.line{stroke:#5a8de8}.mark{fill:#5a8de8;stroke:#1d1c19}}</style>`, fonts)
+	fmt.Fprintf(&b, `<rect class="panel" x="0.5" y="0.5" width="%d" height="%d" rx="8"/>`, w-1, h-1)
+	fmt.Fprintf(&b, `<text class="head" x="16" y="28">%s</text>`, title)
+	fmt.Fprintf(&b, `<text class="value" x="%d" y="30" text-anchor="end">%s</text>`, w-16, commaInt(last.total))
+	for v := 0; v <= ceiling; v += step {
+		class := "grid"
+		if v == 0 {
+			class = "base"
+		}
+		fmt.Fprintf(&b, `<line class="%s" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>`, class, left, w-right, y(v), y(v))
+		fmt.Fprintf(&b, `<text x="%d" y="%.1f" text-anchor="end">%s</text>`, left-8, y(v)+4, commaInt(v))
+	}
+	var path strings.Builder
+	for i, p := range thin(pts, plotMaxPoints) {
+		cmd := "L"
+		if i == 0 {
+			cmd = "M"
+		}
+		fmt.Fprintf(&path, "%s%.1f %.1f", cmd, x(p.commit), y(p.total))
+	}
+	if len(pts) > 1 {
+		fmt.Fprintf(&b, `<path class="line" d="%s"/>`, path.String())
+		fmt.Fprintf(&b, `<text x="%d" y="%d">Commit 1, %s</text>`, left, h-10, date(0))
+	}
+	fmt.Fprintf(&b, `<circle class="mark" cx="%.1f" cy="%.1f" r="5"/>`, x(last.commit), y(last.total))
+	fmt.Fprintf(&b, `<text x="%d" y="%d" text-anchor="end">Commit %s, %s</text>`, w-right, h-10, commaInt(len(pts)), date(len(points)-1))
+	b.WriteString("</svg>\n")
+	return []byte(b.String())
+}
+
+// projectCommits drops commits that didn't change a monorepo project's total,
+// which are mostly other projects' work.
+func projectCommits(p Project, points []LOCPoint) []LOCPoint {
+	if p.Path == "." {
+		return points
+	}
+	var out []LOCPoint
+	for i, pt := range points {
+		if i == 0 || pt.Total != points[i-1].Total {
+			out = append(out, pt)
+		}
+	}
+	return out
+}
+
+// writePlot updates the file and returns the paths git needs to stage, or none
+// if nothing changed.
+func writePlot(p Project, dir string, points []LOCPoint) ([]string, error) {
+	points = projectCommits(p, points)
+	if len(points) == 0 {
+		return nil, errors.New("no commits to plot")
+	}
+	svg := renderLOC(points)
+	path := filepath.Join(dir, plotFile)
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, svg) {
+		return nil, nil
+	}
+	if err := os.WriteFile(path, svg, 0o644); err != nil {
+		return nil, err
+	}
+	files := []string{plotFile}
+	// Tells GitHub to collapse it in diffs.
+	attrs := filepath.Join(dir, ".gitattributes")
+	b, err := os.ReadFile(attrs)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if !bytes.Contains(b, []byte(plotFile)) {
+		if len(b) > 0 && b[len(b)-1] != '\n' {
+			b = append(b, '\n')
+		}
+		if err := os.WriteFile(attrs, append(b, plotFile+" linguist-generated\n"...), 0o644); err != nil {
+			return nil, err
+		}
+		files = append(files, ".gitattributes")
+	}
+	return files, nil
+}
+
+// indexEnv points git at the index a hook was given.
+func indexEnv(index string) []string {
+	if index == "" {
+		return nil
+	}
+	return []string{"GIT_INDEX_FILE=" + index}
+}
+
+// plotOnCommit runs in the pre-commit hook. The commit doesn't exist yet, so the
+// last point comes from the staged tree. index is the file git is committing
+// from, which isn't the usual one for a commit of named paths.
+func (a *App) plotOnCommit(p Project, top, index string) error {
+	if cur, err := gitLine(top, "symbolic-ref", "--short", "HEAD"); err != nil || cur != p.Base {
+		return nil
+	}
+	dir := filepath.Join(top, p.Path)
+	if !wantsPlot(dir) {
+		return nil
+	}
+	env := indexEnv(index)
+	tree, err := gitEnv(top, env, "write-tree")
+	if err != nil {
+		return err
+	}
+	head, err := gitLine(top, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	points, err := a.loc.SeriesAt(p, head)
+	if err != nil {
+		return err
+	}
+	pending, err := a.loc.Pending(p, tree, nowMs())
+	if err != nil {
+		return err
+	}
+	files, err := writePlot(p, dir, append(points, pending))
+	if err != nil || len(files) == 0 {
+		return err
+	}
+	_, err = gitEnv(dir, env, append([]string{"add", "--"}, files...)...)
+	return err
+}
+
+// plotOnMerge amends the plot into the last commit of a chat about to land and
+// returns the new tip. Amending changes the commit's id but not its LOC. A
+// failure here only means a stale plot, so the merge carries on.
+func (a *App) plotOnMerge(p Project, worktree, sha string) string {
+	dir := filepath.Join(worktree, p.Path)
+	if !wantsPlot(dir) {
+		return sha
+	}
+	// With nothing to land, amending would rewrite the base's own commit.
+	if n, err := gitLine(worktree, "rev-list", "--count", p.Base+".."+sha); err != nil || n == "0" {
+		return sha
+	}
+	points, err := a.loc.SeriesAt(p, sha)
+	if err == nil {
+		var files []string
+		if files, err = writePlot(p, dir, points); err == nil && len(files) > 0 {
+			if _, err = git(dir, append([]string{"add", "--"}, files...)...); err == nil {
+				_, err = git(worktree, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-q", "--amend", "--no-edit", "--no-verify")
+			}
+		}
+	}
+	if err != nil {
+		log.Printf("LOC plot for %s: %v", p.Name, err)
+		return sha
+	}
+	tip, err := gitLine(worktree, "rev-parse", "HEAD")
+	if err != nil {
+		return sha
+	}
+	return tip
+}

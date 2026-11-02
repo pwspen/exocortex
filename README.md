@@ -20,6 +20,7 @@ when a repo has those languages.
 - Every language gets a formatter, linter and type checker, enforced automatically.
 - Locked dependencies must be at least a week old.
 - LOC is tracked per commit, counting only code you wrote.
+- A LOC-per-commit chart can stay current inside your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
 - Agents get the stack of READMEs above the folder they work in.
 - Repos can host their own pages, on a separate origin from the app.
@@ -35,6 +36,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
 | `loc.go` | LOC per commit, what counts as code |
+| `plot.go` | the `loc.svg` chart for READMEs |
 | `readme.go` | README rules, the context stack, stale warnings |
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
 | `git.go` | worktrees, merging, the pre-commit hook |

@@ -478,6 +478,7 @@ func (a *App) Merge(id string) (Chat, error) {
 	if !result.OK {
 		return fail(errors.New("checks failed after rebasing, so nothing was merged"))
 	}
+	sha = a.plotOnMerge(p, c.Worktree, sha)
 	if err := advance(p.Repo, p.Base, sha); err != nil {
 		return fail(err)
 	}

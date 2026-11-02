@@ -36,6 +36,7 @@ const usage = `exo: run coding agents across your repos from a local website
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
   exo loc                       print LOC per commit for the current project
+  exo plot                      draw loc.svg for the current project
 `
 
 func main() {
@@ -80,6 +81,8 @@ func main() {
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))
 	case "loc":
 		err = a.locCommand()
+	case "plot":
+		err = a.plotCommand()
 	default:
 		fmt.Print(usage)
 		os.Exit(2)
@@ -111,6 +114,7 @@ func (a *App) projectsHere(dir string) ([]Project, string, error) {
 // checkCommand backs both `exo check` and the pre-commit hook. The hook covers
 // only projects with staged files, so a monorepo commit checks what it touches.
 func (a *App) checkCommand(format, hook bool) error {
+	index := os.Getenv("GIT_INDEX_FILE")
 	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"} {
 		_ = os.Unsetenv(k)
 	}
@@ -124,9 +128,14 @@ func (a *App) checkCommand(format, hook bool) error {
 	}
 	staged := ""
 	if hook {
-		staged, _ = git(top, "diff", "--cached", "--name-only")
+		staged, _ = gitEnv(top, indexEnv(index), "diff", "--cached", "--name-only")
+		// git runs the hook even for an empty commit, which it then refuses.
+		if staged == "" {
+			return nil
+		}
 	}
 	failed := false
+	var touched []Project
 	for _, p := range ps {
 		prefix := ""
 		if p.Path != "." {
@@ -135,6 +144,7 @@ func (a *App) checkCommand(format, hook bool) error {
 		if hook && !slices.ContainsFunc(strings.Split(strings.TrimSpace(staged), "\n"), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
 			continue
 		}
+		touched = append(touched, p)
 		res := a.runChecks(p, filepath.Join(top, p.Path), format)
 		for _, s := range res.Steps {
 			if !s.OK {
@@ -147,6 +157,50 @@ func (a *App) checkCommand(format, hook bool) error {
 	}
 	if failed {
 		os.Exit(1)
+	}
+	if hook {
+		for _, p := range touched {
+			// A plot problem shouldn't stop a commit that passed its checks.
+			if err := a.plotOnCommit(p, top, index); err != nil {
+				fmt.Fprintf(os.Stderr, "exo: LOC plot for %s: %v\n", p.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// plotCommand redraws the plot for the current folder's projects, for a repo
+// that only just opted in. It leaves the file for the next commit to pick up.
+func (a *App) plotCommand() error {
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		dir := filepath.Join(top, p.Path)
+		if !strings.HasPrefix(wd+"/", dir+"/") {
+			continue
+		}
+		if !wantsPlot(dir) {
+			fmt.Printf("%s: add ![Lines of code](%s) to its README first\n", p.Name, plotFile)
+			continue
+		}
+		sha, err := gitLine(top, "rev-parse", "HEAD")
+		if err != nil {
+			return err
+		}
+		pts, err := a.loc.SeriesAt(p, sha)
+		if err != nil {
+			return err
+		}
+		if _, err := writePlot(p, dir, pts); err != nil {
+			return err
+		}
+		fmt.Println(filepath.Join(dir, plotFile))
 	}
 	return nil
 }

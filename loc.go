@@ -201,8 +201,11 @@ func attrVendored(repo string, paths []string) map[string]bool {
 }
 
 // Series returns one point per first-parent commit on the project's base.
-func (l *LOCIndex) Series(p Project) ([]LOCPoint, error) {
-	log, err := git(p.Repo, "log", "--first-parent", "--reverse", "--format=%H %ct", p.Base)
+func (l *LOCIndex) Series(p Project) ([]LOCPoint, error) { return l.SeriesAt(p, p.Base) }
+
+// SeriesAt is Series for any revision, such as a chat branch about to land.
+func (l *LOCIndex) SeriesAt(p Project, rev string) ([]LOCPoint, error) {
+	log, err := git(p.Repo, "log", "--first-parent", "--reverse", "--format=%H %ct", rev)
 	if err != nil {
 		return nil, err
 	}
@@ -215,42 +218,60 @@ func (l *LOCIndex) Series(p Project) ([]LOCPoint, error) {
 		if !ok {
 			continue
 		}
-		key := fmt.Sprintf("%d:%s:%s:%s", locRules, p.Repo, p.Path, sha)
-		pt, cached := l.Commits[key]
-		if !cached {
-			entries, err := lsTree(p.Repo, sha, p.Path)
-			if err != nil {
-				return nil, err
-			}
-			var paths, missing []string
-			langs := map[string]string{}
-			for _, e := range entries {
-				if lang := countsAsCode(e.path); lang != "" {
-					langs[e.path] = lang
-					paths = append(paths, e.path)
-					if _, ok := l.Blobs[e.blob]; !ok {
-						missing = append(missing, e.blob)
-					}
-				}
-			}
-			if err := l.fill(p.Repo, missing); err != nil {
-				return nil, err
-			}
-			skip := attrVendored(p.Repo, paths)
-			ts, _ := strconv.ParseInt(ct, 10, 64)
-			pt = LOCPoint{Commit: sha, Time: ts * 1000, ByLang: map[string]int{}}
-			for _, e := range entries {
-				if lang := langs[e.path]; lang != "" && !skip[e.path] {
-					if n := l.Blobs[e.blob]; n > 0 {
-						pt.ByLang[lang] += n
-						pt.Total += n
-					}
-				}
-			}
-			l.Commits[key] = pt
-			l.dirty = true
+		ts, _ := strconv.ParseInt(ct, 10, 64)
+		pt, err := l.point(p, sha, ts*1000)
+		if err != nil {
+			return nil, err
 		}
 		points = append(points, pt)
 	}
 	return points, nil
+}
+
+// Pending counts a tree that isn't a commit yet, for the pre-commit hook.
+func (l *LOCIndex) Pending(p Project, tree string, when int64) (LOCPoint, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	defer l.save()
+	return l.point(p, tree, when)
+}
+
+// point counts one commit or tree. The caller holds the lock.
+func (l *LOCIndex) point(p Project, rev string, when int64) (LOCPoint, error) {
+	key := fmt.Sprintf("%d:%s:%s:%s", locRules, p.Repo, p.Path, rev)
+	if pt, ok := l.Commits[key]; ok {
+		pt.Time = when
+		return pt, nil
+	}
+	entries, err := lsTree(p.Repo, rev, p.Path)
+	if err != nil {
+		return LOCPoint{}, err
+	}
+	var paths, missing []string
+	langs := map[string]string{}
+	for _, e := range entries {
+		if lang := countsAsCode(e.path); lang != "" {
+			langs[e.path] = lang
+			paths = append(paths, e.path)
+			if _, ok := l.Blobs[e.blob]; !ok {
+				missing = append(missing, e.blob)
+			}
+		}
+	}
+	if err := l.fill(p.Repo, missing); err != nil {
+		return LOCPoint{}, err
+	}
+	skip := attrVendored(p.Repo, paths)
+	pt := LOCPoint{Commit: rev, Time: when, ByLang: map[string]int{}}
+	for _, e := range entries {
+		if lang := langs[e.path]; lang != "" && !skip[e.path] {
+			if n := l.Blobs[e.blob]; n > 0 {
+				pt.ByLang[lang] += n
+				pt.Total += n
+			}
+		}
+	}
+	l.Commits[key] = pt
+	l.dirty = true
+	return pt, nil
 }

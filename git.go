@@ -25,6 +25,17 @@ func git(dir string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
+// gitEnv is git with extra environment, for the hook's own index file.
+func gitEnv(dir string, env []string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), 400))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 func gitLine(dir string, args ...string) (string, error) {
 	s, err := git(dir, args...)
 	return strings.TrimSpace(s), err

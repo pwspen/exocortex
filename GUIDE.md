@@ -69,6 +69,12 @@ don't count, and neither do prose or config. To mark something else, use `lingui
 `linguist-generated` in `.gitattributes`. Results are cached by blob, so history backfills on its
 own when you add a repo.
 
+**LOC plot.** Add `![Lines of code](loc.svg)` to a project's README and exo keeps that chart current.
+It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct
+commits, and a merge amends it into the commit being landed. Run `exo plot` to draw it right away. In a
+monorepo each project gets its own, counting only commits that changed its total. The file adapts to
+light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs.
+
 **Logs.** Chats live on a separate `exo/logs` branch, checked out at `.exo/logs`, so they never touch
 your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`, and `raw/` with the
 agent's own transcript for resuming. Everything except images passes through secret redaction before
