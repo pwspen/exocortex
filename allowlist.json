@@ -1,0 +1,24 @@
+{
+  "bash": [
+    "cargo",
+    "cat",
+    "git add",
+    "git commit",
+    "git diff",
+    "git log",
+    "git show",
+    "git status",
+    "go",
+    "grep",
+    "head",
+    "ls",
+    "make",
+    "npm run",
+    "npm test",
+    "pwd",
+    "rg",
+    "tail",
+    "uv run",
+    "wc"
+  ]
+}

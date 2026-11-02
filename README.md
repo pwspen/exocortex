@@ -44,6 +44,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 |---|---|
 | `chat.go` | chats, events, attention, merge |
 | `claude.go`, `opencode.go` | agent adapters behind the `Runner` interface |
+| `allowlist.go`, `allowlist.json` | commands agents run without asking |
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
 | `loc.go` | LOC per commit, what counts as code |

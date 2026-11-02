@@ -105,6 +105,14 @@ your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`,
 agent's own transcript for resuming. Everything except images passes through secret redaction before
 it's written. exo never pushes this branch.
 
+**Approvals.** `allowlist.json` is the one list of shell commands agents run without asking. exo
+hands it to Claude Code through `--settings` and to OpenCode through `OPENCODE_CONFIG_CONTENT`, so
+your own settings files aren't touched. Anything else stops at an approval card. Entries are command
+prefixes, so list subcommands where the bare command can do harm: `git` would allow `git push`. The
+list is built into the binary, and OpenCode's server restarts when it changes, which interrupts any
+running OpenCode turn. **Always** on a card isn't shared: Claude Code saves that exact rule to
+`.claude/settings.local.json`, and OpenCode keeps it for the session.
+
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
 that approves its actions. The API refuses other origins and hostnames.

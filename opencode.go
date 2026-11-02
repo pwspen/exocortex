@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,6 +44,9 @@ type OpenCode struct {
 type ocConn struct {
 	URL  string `json:"url"`
 	Pass string `json:"pass"`
+	// Config is the inline config the server started with. It can't change on a
+	// running server, so a different one means a restart.
+	Config string `json:"config"`
 }
 
 func (o *OpenCode) connPath() string { return filepath.Join(exoHome(), "opencode.json") }
@@ -59,7 +63,10 @@ func (o *OpenCode) ensure() error {
 	if readJSON(o.connPath(), &conn) == nil {
 		o.url, o.pass = conn.URL, conn.Pass
 		if o.do("GET", "/api/session?limit=1", nil, nil) == nil {
-			return nil
+			if conn.Config == opencodeConfig() {
+				return nil
+			}
+			o.stopServer()
 		}
 	}
 	logPath := filepath.Join(exoHome(), "opencode.log")
@@ -69,7 +76,7 @@ func (o *OpenCode) ensure() error {
 	}
 	defer logf.Close()
 	cmd := exec.Command("opencode", "serve", "--hostname", "127.0.0.1", "--port", fmt.Sprint(o.app.cfg.OpenCodePort))
-	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, agentEnv()
+	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, append(agentEnv(), "OPENCODE_CONFIG_CONTENT="+opencodeConfig())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start opencode (is it installed?): %w", err)
@@ -88,7 +95,7 @@ func (o *OpenCode) ensure() error {
 				_ = f.Close()
 				o.url = fmt.Sprintf("http://127.0.0.1:%d", o.app.cfg.OpenCodePort)
 				o.pass = strings.TrimSpace(pw)
-				if err := writeJSON(o.connPath(), ocConn{o.url, o.pass}); err != nil {
+				if err := writeJSON(o.connPath(), ocConn{o.url, o.pass, opencodeConfig()}); err != nil {
 					return err
 				}
 				return os.Chmod(o.connPath(), 0o600)
@@ -97,6 +104,27 @@ func (o *OpenCode) ensure() error {
 		_ = f.Close()
 	}
 	return errors.New("timed out waiting for opencode; see " + logPath)
+}
+
+// stopServer ends the server at o.url, which the caller has just authenticated
+// to, so whatever listens on that port is ours.
+func (o *OpenCode) stopServer() {
+	u, err := url.Parse(o.url)
+	if err != nil {
+		return
+	}
+	out, _ := exec.Command("lsof", "-ti", "tcp:"+u.Port(), "-sTCP:LISTEN").Output()
+	for _, f := range strings.Fields(string(out)) {
+		if pid, err := strconv.Atoi(f); err == nil {
+			_ = syscall.Kill(pid, syscall.SIGTERM)
+		}
+	}
+	for range 25 {
+		if o.do("GET", "/api/session?limit=1", nil, nil) != nil {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 func (o *OpenCode) do(method, path string, body, out any) error {

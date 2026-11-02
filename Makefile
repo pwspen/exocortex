@@ -1,4 +1,4 @@
-exo: web/dist/app.js $(wildcard *.go)
+exo: web/dist/app.js allowlist.json $(wildcard *.go)
 	go build -o exo .
 
 web/dist/app.js: web/node_modules $(wildcard web/src/*)
