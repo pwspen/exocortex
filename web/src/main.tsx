@@ -480,7 +480,12 @@ function ModelsPage({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+// Unsent text is kept in localStorage so it survives a reload. Images only last until
+// then, because they can overflow its quota.
+const draftImages = new Map<string, Attachment[]>();
+
 function Composer(props: {
+  draft: string;
   roster?: Slot[];
   slot?: string;
   onSlot?: (s: string) => void;
@@ -489,11 +494,17 @@ function Composer(props: {
   onSend: (text: string, images: Attachment[]) => Promise<void>;
   children?: preact.ComponentChildren;
 }) {
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<Attachment[]>([]);
+  const key = `exo.draft.${props.draft}`;
+  const [text, setText] = useState(() => localStorage.getItem(key) ?? "");
+  const [images, setImages] = useState(() => draftImages.get(key) ?? []);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (text) localStorage.setItem(key, text);
+    else localStorage.removeItem(key);
+    draftImages.set(key, images);
+  }, [key, text, images]);
   const addFiles = async (files: Iterable<File>) => {
     const pics = [...files].filter((f) => f.type.startsWith("image/"));
     const read = await Promise.all(pics.map(readImage));
@@ -504,6 +515,9 @@ function Composer(props: {
     setBusy(true);
     try {
       await props.onSend(text, images);
+      // Sending can navigate away, and an unmounted composer can't clear these through state.
+      localStorage.removeItem(key);
+      draftImages.delete(key);
       setText("");
       setImages([]);
     } catch (e) {
@@ -897,6 +911,8 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
         )}
       </p>
       <Composer
+        key={slug}
+        draft={`project.${slug}`}
         roster={roster}
         slot={current}
         onSlot={setSlot}
@@ -1208,6 +1224,8 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
             ))}
             {open && (
               <Composer
+                key={id}
+                draft={`chat.${id}`}
                 placeholder={live ? "The agent is working" : "Reply"}
                 disabled={live}
                 onSend={async (text, images) => {
