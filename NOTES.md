@@ -1,0 +1,49 @@
+# Notes
+
+Decisions to revisit, and what was deliberately left out.
+
+## Multiple machines (deferred)
+
+The backend and UI are separate on purpose, so this stays possible. Today `listen` must be a
+loopback address. When it comes back, look at Herdr's model first: connect over SSH, keep a
+server per machine, show unreachable machines dimmed. Resume across machines needs the worktree
+recreated from a pushed `exo/chat/*` branch as well as the restored transcript.
+
+## Log sharing
+
+All repos stay private for now, and exo never pushes anything. Long term, add a per-project
+toggle for whether `exo/logs` may be pushed or shared. Check the remote's visibility first.
+
+## Redaction
+
+Pattern and literal matching only. It can miss a secret with no recognizable shape, and images
+aren't scanned at all. Secrets are only removed from what gets written to the logs: the agent's
+own session store and the live UI still have them until the chat reloads.
+
+## Resume
+
+- Claude Code: resumes natively. If its transcript is gone, the redacted copy from the logs is
+  put back, so the agent sees `[REDACTED]` and image placeholders.
+- OpenCode: has no import, so a lost session starts fresh with the log pasted in. Janky, on purpose.
+
+## Claude Code control protocol
+
+Approvals and questions use the stdio control protocol from the Agent SDK. It works on 2.1.302
+but isn't a documented public format, so test it after upgrades. The fallback is
+`--permission-prompt-tool` with a small MCP server.
+
+## Login rules
+
+exo runs the unmodified `claude` binary and never reads its credentials. Keep it that way. If
+exo is ever distributed, each user signs in themselves or brings an API key. Recheck Anthropic's
+legal and compliance page before any release.
+
+## Not built yet
+
+- Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).
+- Question and task classification.
+- Attaching non-image files.
+- Running a repo's dev server. Hosted sites are static for now.
+- Per-chat previews of hosted sites.
+- Browser notifications for the attention queue.
+- Retention and cleanup for branches of closed chats.

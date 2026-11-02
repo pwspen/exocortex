@@ -1,0 +1,171 @@
+// exo is a local web app for running coding agents across your repos. See
+// README.md.
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+func newApp() (*App, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	ps, err := loadProjects()
+	if err != nil {
+		return nil, err
+	}
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{},
+		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
+	a.runners = map[string]Runner{
+		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
+		"opencode": &OpenCode{app: a, asks: map[string]string{}},
+	}
+	return a, nil
+}
+
+const usage = `exo: run coding agents across your repos from a local website
+
+  exo serve                     start the app
+  exo add <path> [--monorepo]   add a repo, or each top-level folder of one
+  exo projects                  list projects
+  exo check [--format]          run the checks for the current directory
+  exo loc                       print LOC per commit for the current project
+`
+
+func main() {
+	log.SetFlags(0)
+	if len(os.Args) < 2 {
+		fmt.Print(usage)
+		return
+	}
+	a, err := newApp()
+	if err != nil {
+		log.Fatal("exo: ", err)
+	}
+	args := os.Args[2:]
+	switch os.Args[1] {
+	case "serve":
+		for _, p := range a.projects {
+			if err := prepareRepo(p.Repo); err != nil {
+				log.Printf("exo: %s: %v", p.Name, err)
+			}
+		}
+		a.loadChats()
+		err = a.serve()
+	case "add":
+		if len(args) == 0 {
+			log.Fatal("usage: exo add <path> [--monorepo]")
+		}
+		var ps []Project
+		ps, err = a.AddProject(args[0], slices.Contains(args, "--monorepo"))
+		for _, p := range ps {
+			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	case "projects":
+		for _, p := range a.projects {
+			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	case "check":
+		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))
+	case "loc":
+		err = a.locCommand()
+	default:
+		fmt.Print(usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		log.Fatal("exo: ", err)
+	}
+}
+
+// projectsHere finds the registered projects that a directory belongs to.
+func (a *App) projectsHere(dir string) ([]Project, string, error) {
+	repo, err := repoRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	top, err := gitLine(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, "", err
+	}
+	var out []Project
+	for _, p := range a.projects {
+		if p.Repo == repo {
+			out = append(out, p)
+		}
+	}
+	return out, top, nil
+}
+
+// checkCommand backs both `exo check` and the pre-commit hook. The hook covers
+// only projects with staged files, so a monorepo commit checks what it touches.
+func (a *App) checkCommand(format, hook bool) error {
+	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"} {
+		_ = os.Unsetenv(k)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	staged := ""
+	if hook {
+		staged, _ = git(top, "diff", "--cached", "--name-only")
+	}
+	failed := false
+	for _, p := range ps {
+		prefix := ""
+		if p.Path != "." {
+			prefix = p.Path + "/"
+		}
+		if hook && !slices.ContainsFunc(strings.Split(strings.TrimSpace(staged), "\n"), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
+			continue
+		}
+		res := a.runChecks(p, filepath.Join(top, p.Path), format)
+		for _, s := range res.Steps {
+			if !s.OK {
+				failed = true
+				fmt.Printf("✕ %s %s %s\n%s\n", p.Name, s.Lang, s.Step, s.Output)
+			} else if !hook {
+				fmt.Printf("✓ %s %s %s\n", p.Name, s.Lang, s.Step)
+			}
+		}
+	}
+	if failed {
+		os.Exit(1)
+	}
+	return nil
+}
+
+func (a *App) locCommand() error {
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		if !strings.HasPrefix(wd+"/", filepath.Join(top, p.Path)+"/") {
+			continue
+		}
+		pts, err := a.loc.Series(p)
+		if err != nil {
+			return err
+		}
+		for _, pt := range pts {
+			fmt.Printf("%s %d %v\n", pt.Commit[:8], pt.Total, pt.ByLang)
+		}
+	}
+	return nil
+}

@@ -1,0 +1,183 @@
+package main
+
+// Worktrees, merging and the plumbing for the logs branch. All of it shells
+// out to git so a repo stays fully usable without exo.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+func git(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String()+out.String(), 800))
+	}
+	return out.String(), nil
+}
+
+func gitLine(dir string, args ...string) (string, error) {
+	s, err := git(dir, args...)
+	return strings.TrimSpace(s), err
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		return "…" + s[len(s)-n:]
+	}
+	return s
+}
+
+// repoLocks serializes merges and logs commits per repo. In a monorepo every
+// project shares one.
+var repoLocks sync.Map
+
+func repoLock(repo string) *sync.Mutex {
+	m, _ := repoLocks.LoadOrStore(repo, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+func repoRoot(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if abs, err = filepath.EvalSymlinks(abs); err != nil {
+		return "", err
+	}
+	// --git-common-dir resolves a linked worktree back to the main checkout.
+	common, err := gitLine(abs, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", fmt.Errorf("%s is not a git repo", path)
+	}
+	return filepath.Dir(common), nil
+}
+
+func baseBranch(repo string) string {
+	if s, err := gitLine(repo, "symbolic-ref", "--short", "HEAD"); err == nil && s != "" {
+		return s
+	}
+	return "main"
+}
+
+// prepareRepo keeps exo's working files out of the repo's status and diffs
+// without editing a tracked file, and adds the pre-commit check.
+func prepareRepo(repo string) error {
+	info, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+	if err != nil {
+		return err
+	}
+	b, _ := os.ReadFile(info)
+	if !bytes.Contains(b, []byte("/.exo/")) {
+		if err := os.MkdirAll(filepath.Dir(info), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(info, append(b, []byte("/.exo/\n")...), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := ensureLogs(repo); err != nil {
+		return err
+	}
+	return installHook(repo)
+}
+
+// installHook never replaces someone else's hook, only an older one of its own.
+func installHook(repo string) error {
+	path, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-commit")
+	if err != nil {
+		return err
+	}
+	if b, err := os.ReadFile(path); err == nil && !bytes.Contains(b, []byte("Added by exo")) {
+		return nil
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	script := fmt.Sprintf("#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nEXO_HOME=%q exec %q check --hook\n", exoHome(), self)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(script), 0o755)
+}
+
+func hasCommits(repo string) bool {
+	_, err := git(repo, "rev-parse", "--verify", "HEAD")
+	return err == nil
+}
+
+func createWorktree(p Project, chatID string) (branch, dir string, err error) {
+	branch = "exo/chat/" + chatID
+	dir = filepath.Join(p.Repo, ".exo", "wt", chatID)
+	_, err = git(p.Repo, "worktree", "add", "-q", "-b", branch, dir, p.Base)
+	return branch, dir, err
+}
+
+func removeWorktree(repo, dir, branch string) {
+	if _, err := git(repo, "worktree", "remove", "--force", dir); err != nil {
+		_ = os.RemoveAll(dir)
+		_, _ = git(repo, "worktree", "prune")
+	}
+	_, _ = git(repo, "branch", "-D", branch)
+}
+
+func dirty(dir string) bool {
+	s, err := git(dir, "status", "--porcelain")
+	return err == nil && strings.TrimSpace(s) != ""
+}
+
+// snapshot commits whatever the agent left uncommitted. It skips the hook
+// because the merge runs the same checks right after.
+func snapshot(dir, msg string) error {
+	if !dirty(dir) {
+		return nil
+	}
+	if _, err := git(dir, "add", "-A"); err != nil {
+		return err
+	}
+	_, err := git(dir, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-q", "--no-verify", "-m", msg)
+	return err
+}
+
+// land rebases the chat branch onto the base and fast-forwards the base.
+func land(repo, base, dir, branch string) (string, error) {
+	if _, err := git(dir, "rebase", base); err != nil {
+		_, _ = git(dir, "rebase", "--abort")
+		return "", fmt.Errorf("conflict with %s: %w", base, err)
+	}
+	return gitLine(dir, "rev-parse", "HEAD")
+}
+
+func advance(repo, base, sha string) error {
+	if cur, _ := gitLine(repo, "symbolic-ref", "--short", "HEAD"); cur == base {
+		_, err := git(repo, "merge", "-q", "--ff-only", sha)
+		if err != nil {
+			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), 300))
+		}
+		return nil
+	}
+	_, err := git(repo, "branch", "-f", base, sha)
+	return err
+}
+
+// diffAgainstBase shows what a chat would land, including uncommitted edits.
+func diffAgainstBase(dir, base string) (string, error) {
+	mb, err := gitLine(dir, "merge-base", base, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	// Intent-to-add makes new files show up without staging their content.
+	_, _ = git(dir, "add", "-N", ".")
+	return git(dir, "diff", "--no-color", mb)
+}

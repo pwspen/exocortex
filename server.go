@@ -1,0 +1,495 @@
+package main
+
+// The HTTP surface. The app and each repo's hosted pages are different
+// origins, and that boundary is a security feature: pages an agent wrote run
+// at <slug>.localhost and must never reach the API that approves its actions.
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed all:web/dist
+var webFS embed.FS
+
+type Hub struct {
+	mu   sync.Mutex
+	subs map[chan []byte]bool
+}
+
+func (h *Hub) add() chan []byte {
+	ch := make(chan []byte, 256)
+	h.mu.Lock()
+	h.subs[ch] = true
+	h.mu.Unlock()
+	return ch
+}
+
+func (h *Hub) drop(ch chan []byte) {
+	h.mu.Lock()
+	delete(h.subs, ch)
+	h.mu.Unlock()
+}
+
+// send drops messages for a client that fell behind. Clients treat events as
+// hints and reload state, so a gap can't leave them wrong for long.
+func (h *Hub) send(b []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.subs {
+		select {
+		case ch <- b:
+		default:
+		}
+	}
+}
+
+func (a *App) publish(id string) {
+	a.mu.RLock()
+	c, ok := a.chats[id]
+	if !ok {
+		a.mu.RUnlock()
+		return
+	}
+	ev := map[string]any{"chat": *c}
+	if ms := a.msgs[id]; len(ms) > 0 {
+		ev["last"] = ms[len(ms)-1]
+	}
+	b, err := json.Marshal(ev)
+	a.mu.RUnlock()
+	if err == nil {
+		a.hub.send(b)
+	}
+}
+
+func reply(w http.ResponseWriter, v any, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	if v == nil {
+		v = map[string]bool{"ok": true}
+	}
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func readBody(r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<20)).Decode(v)
+}
+
+type projectView struct {
+	Project
+	Open      int    `json:"open"`
+	Working   int    `json:"working"`
+	Attention int    `json:"attention"`
+	Top       int    `json:"top"` // lowest attention rank, or -1
+	Site      string `json:"site,omitempty"`
+}
+
+func (a *App) siteURL(r *http.Request, p Project) string {
+	dir := filepath.Join(p.Dir(), loadRepoConfig(p.Dir()).Site)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return ""
+	}
+	_, port, _ := net.SplitHostPort(r.Host)
+	return fmt.Sprintf("http://%s.localhost:%s/", p.Slug, port)
+}
+
+func (a *App) state(r *http.Request) map[string]any {
+	a.mu.RLock()
+	ps := slices.Clone(a.projects)
+	views := make([]projectView, 0, len(ps))
+	for _, p := range ps {
+		v := projectView{Project: p, Top: -1}
+		for _, c := range a.chats {
+			if c.Project != p.Slug || !c.open() {
+				continue
+			}
+			v.Open++
+			if c.Status == StatusWorking {
+				v.Working++
+			}
+			if rank, _ := attention(c); rank >= 0 {
+				v.Attention++
+				if v.Top < 0 || rank < v.Top {
+					v.Top = rank
+				}
+			}
+		}
+		views = append(views, v)
+	}
+	a.mu.RUnlock()
+	for i := range views {
+		views[i].Site = a.siteURL(r, views[i].Project)
+	}
+	return map[string]any{"projects": views, "attention": a.Attention(), "roster": a.cfg.Roster}
+}
+
+func (a *App) chatsFor(slug string) []Chat {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	out := []Chat{}
+	for _, c := range a.chats {
+		if c.Project == slug {
+			out = append(out, *c)
+		}
+	}
+	slices.SortFunc(out, func(x, y Chat) int { return int(y.Updated - x.Updated) })
+	return out
+}
+
+func (a *App) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
+	mux.HandleFunc("GET /api/events", a.events)
+	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
+	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Path     string `json:"path"`
+			Monorepo bool   `json:"monorepo"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		ps, err := a.AddProject(b.Path, b.Monorepo)
+		reply(w, ps, err)
+	})
+	mux.HandleFunc("DELETE /api/projects/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.RemoveProject(r.PathValue("slug")))
+	})
+	mux.HandleFunc("GET /api/projects/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := a.project(r.PathValue("slug"))
+		if !ok {
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		loc, err := a.loc.Series(p)
+		a.mu.RLock()
+		checks := a.checks[p.Slug]
+		a.mu.RUnlock()
+		reply(w, map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "loc": loc, "checks": checks, "site": a.siteURL(r, p)}, err)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/check", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := a.project(r.PathValue("slug"))
+		if !ok {
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		res := a.runChecks(p, p.Dir(), false)
+		a.mu.Lock()
+		a.checks[p.Slug] = &res
+		a.mu.Unlock()
+		reply(w, res, nil)
+	})
+	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Project string  `json:"project"`
+			Slot    string  `json:"slot"`
+			Text    string  `json:"text"`
+			Images  []Image `json:"images"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images)
+		reply(w, c, err)
+	})
+	mux.HandleFunc("GET /api/chats/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		c, ok := a.chat(id)
+		if !ok {
+			reply(w, nil, errors.New("no such chat"))
+			return
+		}
+		a.mu.RLock()
+		msgs := slices.Clone(a.msgs[id])
+		a.mu.RUnlock()
+		if msgs == nil {
+			msgs = []Msg{}
+		}
+		reply(w, map[string]any{"chat": c, "messages": msgs}, nil)
+	})
+	mux.HandleFunc("GET /api/chats/{id}/diff", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := a.chat(r.PathValue("id"))
+		if !ok || !c.open() {
+			reply(w, map[string]string{"diff": ""}, nil)
+			return
+		}
+		p, _ := a.project(c.Project)
+		d, err := diffAgainstBase(c.Worktree, p.Base)
+		reply(w, map[string]string{"diff": d}, err)
+	})
+	mux.HandleFunc("GET /api/chats/{id}/images/{name}", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := a.chat(r.PathValue("id"))
+		p, ok2 := a.project(c.Project)
+		if !ok || !ok2 {
+			http.NotFound(w, r)
+			return
+		}
+		root, err := os.OpenRoot(filepath.Join(chatLogDir(p, c.ID), "images"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer root.Close()
+		http.ServeFileFS(w, r, root.FS(), r.PathValue("name"))
+	})
+	act := func(path string, f func(id string, r *http.Request) (any, error)) {
+		mux.HandleFunc("POST /api/chats/{id}/"+path, func(w http.ResponseWriter, r *http.Request) {
+			v, err := f(r.PathValue("id"), r)
+			reply(w, v, err)
+		})
+	}
+	act("send", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Text   string  `json:"text"`
+			Images []Image `json:"images"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return a.Send(id, b.Text, b.Images)
+	})
+	act("answer", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Ask string `json:"ask"`
+			Answer
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.Answer(id, b.Ask, b.Answer)
+	})
+	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
+	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
+	act("close", func(id string, _ *http.Request) (any, error) { return nil, a.Close(id) })
+	act("seen", func(id string, _ *http.Request) (any, error) { a.MarkSeen(id); return nil, nil })
+
+	sub, err := fs.Sub(webFS, "web/dist")
+	if err != nil {
+		log.Fatal(err)
+	}
+	var ui http.Handler = http.FileServerFS(sub)
+	if dir := os.Getenv("EXO_UI_DIR"); dir != "" {
+		ui = http.FileServer(http.Dir(dir))
+	}
+	mux.Handle("/", ui)
+	return a.guard(mux)
+}
+
+// guard is the origin boundary described at the top of this file.
+func (a *App) guard(app http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if slug, ok := strings.CutSuffix(host, ".localhost"); ok {
+			a.serveSite(w, r, slug)
+			return
+		}
+		// Refusing other hostnames stops DNS rebinding from reaching the API.
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); strings.HasPrefix(r.URL.Path, "/api/") && o != "" && o != "http://"+r.Host {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
+}
+
+// serveSite hosts a project's static pages. os.Root stops symlinks and ..
+// escaping the folder, so an agent can't publish a file from outside it.
+func (a *App) serveSite(w http.ResponseWriter, r *http.Request, slug string) {
+	p, ok := a.project(slug)
+	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		http.NotFound(w, r)
+		return
+	}
+	root, err := os.OpenRoot(filepath.Join(p.Dir(), loadRepoConfig(p.Dir()).Site))
+	if err != nil {
+		http.Error(w, "This project has no site folder yet.", http.StatusNotFound)
+		return
+	}
+	defer root.Close()
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.FileServerFS(root.FS()).ServeHTTP(w, r)
+}
+
+func (a *App) events(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	fmt.Fprint(w, ": connected\n\n")
+	fl.Flush()
+	ch := a.hub.add()
+	defer a.hub.drop(ch)
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case b := <-ch:
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			fl.Flush()
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			fl.Flush()
+		}
+	}
+}
+
+var hiddenDirRe = regexp.MustCompile(`^[._]`)
+
+// scan suggests repos to add, since a browser can't hand over a folder path.
+func (a *App) scan() []string {
+	out := []string{}
+	have := map[string]bool{}
+	a.mu.RLock()
+	for _, p := range a.projects {
+		have[p.Repo] = true
+	}
+	a.mu.RUnlock()
+	for _, dir := range a.cfg.ScanDirs {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			path := filepath.Join(dir, e.Name())
+			if _, err := os.Stat(filepath.Join(path, ".git")); e.IsDir() && err == nil && !have[path] {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
+}
+
+// AddProject registers a repo, or with monorepo set, each top-level folder of
+// it. A subfolder path on its own also works: a project is a repo plus a path.
+func (a *App) AddProject(path string, monorepo bool) ([]Project, error) {
+	path = strings.TrimSpace(path)
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, _ := os.UserHomeDir()
+		path = filepath.Join(home, rest)
+	}
+	repo, err := repoRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	if !hasCommits(repo) {
+		return nil, fmt.Errorf("%s has no commits yet; make one first", repo)
+	}
+	abs, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	if abs, err = filepath.Abs(abs); err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(repo, abs)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{rel}
+	if monorepo {
+		paths = nil
+		entries, err := os.ReadDir(abs)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			if !e.IsDir() || hiddenDirRe.MatchString(e.Name()) || hasDir(e.Name()+"/x", vendoredDirs) {
+				continue
+			}
+			if tracked, _ := git(abs, "ls-files", e.Name()); tracked != "" {
+				paths = append(paths, filepath.Join(rel, e.Name()))
+			}
+		}
+		if len(paths) == 0 {
+			return nil, errors.New("no tracked folders to add")
+		}
+	}
+	if err := prepareRepo(repo); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var added []Project
+	for _, rp := range paths {
+		name := filepath.Base(repo)
+		if rp != "." {
+			name = rp
+			if monorepo {
+				name = filepath.Base(rp)
+			}
+		}
+		if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Repo == repo && p.Path == rp }); i >= 0 {
+			added = append(added, a.projects[i])
+			continue
+		}
+		slug := slugify(name)
+		for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
+			slug = fmt.Sprintf("%s-%d", slugify(name), n)
+		}
+		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: baseBranch(repo)}
+		a.projects = append(a.projects, p)
+		added = append(added, p)
+	}
+	return added, saveProjects(a.projects)
+}
+
+// RemoveProject only forgets the registration. The repo and its logs stay.
+func (a *App) RemoveProject(slug string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, c := range a.chats {
+		if c.Project == slug && c.open() {
+			return errors.New("this project still has open chats")
+		}
+	}
+	a.projects = slices.DeleteFunc(a.projects, func(p Project) bool { return p.Slug == slug })
+	for id, c := range a.chats {
+		if c.Project == slug {
+			delete(a.chats, id)
+			delete(a.msgs, id)
+		}
+	}
+	return saveProjects(a.projects)
+}
+
+func (a *App) serve() error {
+	host, _, err := net.SplitHostPort(a.cfg.Listen)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("listen must be a loopback address until multi-machine support exists, got %s", a.cfg.Listen)
+	}
+	srv := &http.Server{Addr: a.cfg.Listen, Handler: a.routes(), BaseContext: func(net.Listener) context.Context { return context.Background() }}
+	log.Printf("exo: http://%s", a.cfg.Listen)
+	return srv.ListenAndServe()
+}
