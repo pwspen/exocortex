@@ -73,8 +73,8 @@ a {
 }
 .topbar {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   padding: 5px 12px;
   background: var(--panel);
@@ -94,17 +94,21 @@ a {
 .topbar .gauge {
   flex: 1;
 }
+.topbar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.topbar-col + .topbar-col {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
 .topbar-meter {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.topbar-sep {
-  align-self: stretch;
-  width: 1px;
-  background: var(--line);
 }
 .gauge {
   display: block;
