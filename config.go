@@ -30,6 +30,8 @@ type Config struct {
 	OpenCodePort int      `json:"opencode_port"`
 	ClaudeMode   string   `json:"claude_permission_mode"`
 	IdleMinutes  int      `json:"idle_minutes"`
+	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
+	SubagentModel string `json:"subagent_model,omitempty"`
 }
 
 // Project is a repo plus a path, so one repo per project and folders of a
@@ -120,15 +122,66 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	if n := len(c.Roster); n < 2 || n > 5 {
-		return c, fmt.Errorf("%s: roster needs 2 to 5 models, found %d", path, n)
-	}
-	for _, s := range c.Roster {
-		if s.Agent != "claude" && s.Agent != "opencode" {
-			return c, fmt.Errorf("%s: unknown agent %q in roster", path, s.Agent)
-		}
+	if err := validateRoster(c.Roster); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
+}
+
+// A model string becomes a command-line value, so it can't start with a dash.
+var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/~\[\]@+-]*$`)
+
+func validateModel(m string) error {
+	if !modelRe.MatchString(m) {
+		return fmt.Errorf("%q is not a valid model name", m)
+	}
+	return nil
+}
+
+func validateRoster(roster []Slot) error {
+	if n := len(roster); n < 2 || n > 5 {
+		return fmt.Errorf("roster needs 2 to 5 models, found %d", n)
+	}
+	seen := map[string]bool{}
+	for _, s := range roster {
+		name := strings.ToLower(strings.TrimSpace(s.Name))
+		if name == "" || len(name) > 24 {
+			return errors.New("each slot needs a name of up to 24 characters")
+		}
+		if seen[name] {
+			return fmt.Errorf("two slots are named %q", s.Name)
+		}
+		seen[name] = true
+		if s.Agent != "claude" && s.Agent != "opencode" {
+			return fmt.Errorf("unknown agent %q in roster", s.Agent)
+		}
+		if err := validateModel(s.Model); err != nil {
+			return err
+		}
+		if provider, id, _ := strings.Cut(s.Model, "/"); s.Agent == "opencode" && (provider == "" || id == "") {
+			return fmt.Errorf("OpenCode models are written provider/model, got %q", s.Model)
+		}
+	}
+	return nil
+}
+
+// saveModels updates the file from disk, not from memory, so a hand edit to any
+// other setting since startup survives.
+func saveModels(roster []Slot, subagent string) error {
+	if err := validateRoster(roster); err != nil {
+		return err
+	}
+	if subagent != "" {
+		if err := validateModel(subagent); err != nil {
+			return err
+		}
+	}
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	c.Roster, c.SubagentModel = roster, subagent
+	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
 }
 
 func loadProjects() ([]Project, error) {

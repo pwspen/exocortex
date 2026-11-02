@@ -192,6 +192,8 @@ func (a *App) loadChats() {
 }
 
 func (a *App) slot(name string) (Slot, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	for _, s := range a.cfg.Roster {
 		if s.Name == name {
 			return s, nil

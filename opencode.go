@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,9 @@ type OpenCode struct {
 	pass    string
 	watched map[string]chan struct{}
 	asks    map[string]string // ask id -> "form" or "permission"
+
+	models   []string
+	modelsAt time.Time
 }
 
 type ocConn struct {
@@ -167,6 +171,32 @@ func (o *OpenCode) messages(id string) ([]ocMessage, error) {
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Time.Created < all[j].Time.Created })
 	return all, nil
+}
+
+// Models lists what OpenCode can run, including custom and local providers from
+// its config. The command is slow, so the list is kept for a minute.
+func (o *OpenCode) Models() ([]string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if time.Since(o.modelsAt) < time.Minute {
+		return o.models, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "opencode", "models", "--standalone")
+	cmd.Env = agentEnv()
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list OpenCode models: %w", err)
+	}
+	models := []string{}
+	for line := range strings.Lines(string(out)) {
+		if m := strings.TrimSpace(line); validateModel(m) == nil && strings.Contains(m, "/") {
+			models = append(models, m)
+		}
+	}
+	o.models, o.modelsAt = models, time.Now()
+	return models, nil
 }
 
 func (o *OpenCode) userTurns(session string) int {

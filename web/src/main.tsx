@@ -10,6 +10,7 @@ import type {
   ChatEvent,
   CheckResult,
   LOCPoint,
+  ModelInfo,
   Msg,
   Project,
   ProjectDetail,
@@ -20,6 +21,7 @@ import { api, post, readImage } from "./api";
 type Route =
   | { view: "inbox" }
   | { view: "add" }
+  | { view: "models" }
   | { view: "project"; slug: string }
   | { view: "chat"; id: string };
 
@@ -28,6 +30,7 @@ function parseRoute(): Route {
   if (kind === "p" && id) return { view: "project", slug: id };
   if (kind === "c" && id) return { view: "chat", id };
   if (kind === "add") return { view: "add" };
+  if (kind === "models") return { view: "models" };
   return { view: "inbox" };
 }
 
@@ -75,6 +78,10 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       ))}
       <a class={`nav ${route.view === "add" ? "on" : ""}`} href="#/add">
         <span class="name">Add project</span>
+      </a>
+      <span class="spacer" />
+      <a class={`nav ${route.view === "models" ? "on" : ""}`} href="#/models">
+        <span class="name">Models</span>
       </a>
     </aside>
   );
@@ -174,6 +181,158 @@ function AddProject() {
           <span class="main t">{p}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+function ModelsPage({ onSaved }: { onSaved: () => void }) {
+  const [info, setInfo] = useState<ModelInfo | null>(null);
+  const [roster, setRoster] = useState<Slot[]>([]);
+  const [subagent, setSubagent] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const snapshot = JSON.stringify([roster, subagent]);
+  useEffect(() => {
+    api<ModelInfo>("/api/models")
+      .then((m) => {
+        setInfo(m);
+        setRoster(m.roster);
+        setSubagent(m.subagent_model ?? "");
+        setSaved(JSON.stringify([m.roster, m.subagent_model ?? ""]));
+      })
+      .catch(fail);
+  }, []);
+  if (!info) return <div class="page sub">Loading models</div>;
+  const edit = (i: number, patch: Partial<Slot>) =>
+    setRoster(roster.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const move = (i: number, by: number) => {
+    const next = [...roster];
+    const [slot] = next.splice(i, 1);
+    if (slot) next.splice(i + by, 0, slot);
+    setRoster(next);
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/models", "PUT", { roster, subagent_model: subagent });
+      setSaved(snapshot);
+      onSaved();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const known = (s: Slot) => (s.agent === "claude" ? info.claude : info.opencode).includes(s.model);
+  return (
+    <div class="page">
+      <h1>Models</h1>
+      <p class="sub">
+        The first slot is the default for new chats. Open chats keep the model they started with.
+      </p>
+      <datalist id="models-claude">
+        {info.claude.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+      <datalist id="models-opencode">
+        {info.opencode.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+      {roster.map((s, i) => (
+        <div class="slot" key={i}>
+          <input
+            class="field"
+            aria-label="Slot name"
+            placeholder="Name"
+            maxLength={24}
+            value={s.name}
+            onInput={(e) => edit(i, { name: e.currentTarget.value })}
+          />
+          <select
+            class="field"
+            aria-label="Agent"
+            value={s.agent}
+            onChange={(e) => edit(i, { agent: e.currentTarget.value })}
+          >
+            <option value="claude">Claude Code</option>
+            <option value="opencode">OpenCode</option>
+          </select>
+          <input
+            class="field"
+            aria-label="Model"
+            list={`models-${s.agent}`}
+            placeholder={s.agent === "claude" ? "haiku" : "provider/model"}
+            value={s.model}
+            onInput={(e) => edit(i, { model: e.currentTarget.value })}
+          />
+          <div class="row slot-actions">
+            <button
+              type="button"
+              class="btn"
+              aria-label="Move up"
+              disabled={i === 0}
+              onClick={() => move(i, -1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="btn"
+              aria-label="Move down"
+              disabled={i === roster.length - 1}
+              onClick={() => move(i, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              class="btn danger"
+              disabled={roster.length <= 2}
+              onClick={() => setRoster(roster.filter((_, j) => j !== i))}
+            >
+              Remove
+            </button>
+          </div>
+          <div class="slot-note">
+            {[i === 0 ? "Default" : "", s.model && !known(s) ? "Not in the known model list" : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        class="btn"
+        disabled={roster.length >= 5}
+        onClick={() => setRoster([...roster, { name: "", agent: "opencode", model: "" }])}
+      >
+        Add slot
+      </button>
+      <h2>Subagent model</h2>
+      <p class="sub">
+        Every subagent in Claude Code chats uses this, including Explore and Plan. Leave it empty to use each
+        subagent's own default. Running agents pick it up when they next start.
+      </p>
+      <input
+        class="field"
+        style={{ maxWidth: 320 }}
+        aria-label="Subagent model"
+        list="models-claude"
+        placeholder="Default"
+        value={subagent}
+        onInput={(e) => setSubagent(e.currentTarget.value)}
+      />
+      <h2>OpenCode</h2>
+      <p class="sub">
+        {info.opencode_error ??
+          `${info.opencode.length} models available. Add providers with opencode auth login, or local models in OpenCode's config.`}
+      </p>
+      <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
+        {busy ? "Saving" : "Save"}
+      </button>
     </div>
   );
 }
@@ -408,7 +567,8 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
     api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
   }, [slug, tick]);
   const roster = state?.roster ?? [];
-  const current = slot || roster[0]?.name || "";
+  // A saved roster may have dropped the picked slot.
+  const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
   if (!d || d.project.slug !== slug) return null;
   const start = async (text: string, images: Attachment[]) => {
     const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images });
@@ -769,6 +929,7 @@ function App() {
       <main>
         {route.view === "inbox" && <Inbox state={state} />}
         {route.view === "add" && <AddProject />}
+        {route.view === "models" && <ModelsPage onSaved={reload} />}
         {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
         {route.view === "chat" && <ChatView id={route.id} event={event} />}
       </main>

@@ -259,6 +259,24 @@ h2 {
   border-radius: 7px;
   background: var(--raised);
 }
+select.field {
+  appearance: auto;
+}
+.slot {
+  display: grid;
+  grid-template-columns: 130px 130px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.slot-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.slot-note:empty {
+  display: none;
+}
 .composer {
   background: var(--raised);
   border: 1px solid var(--line);
@@ -503,6 +521,16 @@ pre {
   display: none;
 }
 @media (max-width: 720px) {
+  .slot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .slot > input[list],
+  .slot-actions {
+    grid-column: 1 / -1;
+  }
+  aside .spacer {
+    display: none;
+  }
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

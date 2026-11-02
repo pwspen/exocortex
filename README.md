@@ -23,13 +23,18 @@ Chats only start inside a project.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. If
 anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch.
 
-**Roster.** 2 to 5 slots in `~/.exo/config.json`, each naming an agent and a model. The agent decides
-the login:
+**Roster.** 2 to 5 slots, edited on the **Models** page and applied as soon as you save. Each slot
+names an agent and a model, the first slot is the default, and open chats keep the model they started
+with. The agent decides the login:
 
 | agent | login |
 |---|---|
 | `claude` | Your Claude Code sign-in (subscription or API key). exo runs the unmodified binary and never touches credentials. |
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
+
+Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
+server, and they appear in the model list. The Models page also sets one subagent model for all
+Claude Code chats, passed per process so your global Claude settings stay untouched.
 
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
 finished work you haven't seen. Press `1`–`9` to jump to a project and `0` for the queue.

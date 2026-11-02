@@ -38,6 +38,19 @@ exo runs the unmodified `claude` binary and never reads its credentials. Keep it
 exo is ever distributed, each user signs in themselves or brings an API key. Recheck Anthropic's
 legal and compliance page before any release.
 
+## Local models
+
+Register a local server as an OpenCode provider and add a roster slot. The provider shows up in
+`opencode models`, but no local model has run through exo yet. OpenCode also needs a restart to
+see a new provider, because it runs detached. Plan: llama.cpp's `llama-server` first, run with
+`--jinja`, with a tested build pinned. vLLM only makes sense on a dedicated GPU machine shared by
+several agents.
+
+## Subagent model
+
+It applies to Claude Code chats only, and uses `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, which needs
+Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for version 2.2.1.
+
 ## Not built yet
 
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).

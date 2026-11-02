@@ -3,6 +3,13 @@ export interface Slot {
   agent: string;
   model: string;
 }
+export interface ModelInfo {
+  roster: Slot[];
+  subagent_model?: string;
+  claude: string[];
+  opencode: string[];
+  opencode_error?: string;
+}
 export interface Project {
   slug: string;
   name: string;

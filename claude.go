@@ -78,6 +78,14 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	}
 	cmd := exec.Command("claude", args...)
 	cmd.Dir, cmd.Env = filepath.Join(c.Worktree, project.Path), agentEnv()
+	cl.app.mu.RLock()
+	subagent := cl.app.cfg.SubagentModel
+	cl.app.mu.RUnlock()
+	if subagent != "" {
+		// FORCE also covers the built-in Explore and Plan subagents, which the
+		// plain setting leaves alone. Needs Claude Code 2.1.257 or later.
+		cmd.Env = append(cmd.Env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

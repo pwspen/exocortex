@@ -134,11 +134,12 @@ func (a *App) state(r *http.Request) map[string]any {
 		}
 		views = append(views, v)
 	}
+	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "attention": a.Attention(), "roster": a.cfg.Roster}
+	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -158,6 +159,18 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
+	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
+	mux.HandleFunc("PUT /api/models", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Roster        []Slot `json:"roster"`
+			SubagentModel string `json:"subagent_model"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetModels(b.Roster, b.SubagentModel))
+	})
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -386,6 +399,42 @@ func (a *App) scan() []string {
 		}
 	}
 	return out
+}
+
+// claudeModels are aliases, so they keep working as new versions ship.
+var claudeModels = []string{"haiku", "sonnet", "opus", "fable"}
+
+func (a *App) models() map[string]any {
+	a.mu.RLock()
+	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "subagent_model": a.cfg.SubagentModel, "claude": claudeModels}
+	oc := a.runners["opencode"].(*OpenCode)
+	a.mu.RUnlock()
+	list, err := oc.Models()
+	if list == nil {
+		list = []string{}
+	}
+	out["opencode"] = list
+	if err != nil {
+		out["opencode_error"] = err.Error()
+	}
+	return out
+}
+
+// SetModels saves the roster and applies it at once. Chats keep the agent and
+// model they started with, so removing a slot can't break one.
+func (a *App) SetModels(roster []Slot, subagent string) error {
+	for i := range roster {
+		roster[i].Name = strings.TrimSpace(roster[i].Name)
+		roster[i].Model = strings.TrimSpace(roster[i].Model)
+	}
+	subagent = strings.TrimSpace(subagent)
+	if err := saveModels(roster, subagent); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.Roster, a.cfg.SubagentModel = roster, subagent
+	a.mu.Unlock()
+	return nil
 }
 
 // AddProject registers a repo, or with monorepo set, each top-level folder of
