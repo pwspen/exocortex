@@ -1238,6 +1238,16 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       fail(e);
     }
   };
+  const remove = async () => {
+    if (!confirm(`Remove ${d.project.name} from exo? The repository and chat logs will not be deleted.`))
+      return;
+    try {
+      await api<unknown>(`/api/projects/${slug}`, "DELETE");
+      location.hash = "#/";
+    } catch (e) {
+      fail(e);
+    }
+  };
   const fixThese = () => {
     const failures = (d.checks?.steps ?? [])
       .filter((s) => !s.ok)
@@ -1373,9 +1383,14 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       {imported.slice(0, 50).map((c) => (
         <ChatRow key={c.id} chat={c} />
       ))}
-      <a class="btn" href={`#/p/${slug}/import`}>
-        Import Claude Code chats
-      </a>
+      <div class="row">
+        <a class="btn" href={`#/p/${slug}/import`}>
+          Import Claude Code chats
+        </a>
+        <button type="button" class="btn danger" onClick={remove}>
+          Remove project
+        </button>
+      </div>
     </div>
   );
 }
