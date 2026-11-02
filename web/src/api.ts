@@ -1,0 +1,165 @@
+export interface Slot {
+  name: string;
+  agent: string;
+  model: string;
+}
+export interface ModelInfo {
+  roster: Slot[];
+  subagent_model?: string;
+  claude: string[];
+  opencode: string[];
+  opencode_error?: string;
+}
+export interface Project {
+  slug: string;
+  name: string;
+  repo: string;
+  path: string;
+  base: string;
+  open: number;
+  working: number;
+  attention: number;
+  top: number;
+  site?: string;
+  grace?: boolean;
+}
+export interface CheckStep {
+  lang: string;
+  step: string;
+  ok: boolean;
+  output?: string;
+}
+export interface CheckResult {
+  ok: boolean;
+  time: number;
+  steps: CheckStep[];
+  warnings?: string[];
+}
+export interface Option {
+  label: string;
+  value: string;
+  description?: string;
+}
+export interface Question {
+  key: string;
+  text: string;
+  options?: Option[];
+}
+export interface Ask {
+  id: string;
+  kind: "permission" | "question";
+  tool?: string;
+  detail?: string;
+  questions?: Question[];
+}
+export interface Chat {
+  id: string;
+  title: string;
+  project: string;
+  slot: string;
+  agent: string;
+  model: string;
+  status: string;
+  unseen: boolean;
+  error?: string;
+  checks?: CheckResult;
+  cost: number;
+  created: number;
+  updated: number;
+  asks?: Ask[];
+}
+export interface Tool {
+  name: string;
+  input?: string;
+  output?: string;
+  error?: boolean;
+}
+export interface Msg {
+  role: "user" | "assistant";
+  text: string;
+  time: number;
+  model?: string;
+  images?: string[];
+  tools?: Tool[];
+}
+export interface AttentionItem {
+  rank: number;
+  reason: string;
+  chat: Chat;
+}
+export interface AppState {
+  projects: Project[];
+  attention: AttentionItem[];
+  roster: Slot[];
+}
+export interface LOCPoint {
+  commit: string;
+  time: number;
+  total: number;
+  by_lang: Record<string, number>;
+}
+export interface ProjectDetail {
+  project: Project;
+  chats: Chat[];
+  loc: LOCPoint[];
+  checks?: CheckResult;
+  site?: string;
+  branches: string[];
+  loc_error?: string;
+}
+export interface GithubRepo {
+  nameWithOwner: string;
+  isPrivate: boolean;
+}
+export interface ImportReport {
+  path: string;
+  repo: string;
+  name: string;
+  cloned: boolean;
+  added: boolean;
+  base: string;
+  branches: string[];
+  languages: Record<string, number>;
+  monorepo: boolean;
+  folders: string[];
+  missing_tools: string[];
+  other_hook: boolean;
+  not_installed: boolean;
+  checks: CheckResult;
+}
+export interface Attachment {
+  mime: string;
+  data: string;
+}
+export interface ChatEvent {
+  chat: Chat;
+  last?: Msg;
+}
+
+export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.headers = { "content-type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, init);
+  const data = (await res.json()) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error ?? `${res.status} ${path}`);
+  }
+  return data;
+}
+
+export const post = <T = unknown>(path: string, body: unknown = {}) => api<T>(path, "POST", body);
+
+export function readImage(file: File): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      resolve({ mime: file.type, data: url.slice(url.indexOf(",") + 1) });
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}

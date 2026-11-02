@@ -1,0 +1,1136 @@
+import DOMPurify from "dompurify";
+import { marked } from "marked";
+import { render } from "preact";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type {
+  AppState,
+  Ask,
+  Attachment,
+  Chat,
+  ChatEvent,
+  CheckResult,
+  GithubRepo,
+  ImportReport,
+  LOCPoint,
+  ModelInfo,
+  Msg,
+  Project,
+  ProjectDetail,
+  Slot,
+} from "./api";
+import { api, post, readImage } from "./api";
+
+type Route =
+  | { view: "inbox" }
+  | { view: "add" }
+  | { view: "models" }
+  | { view: "project"; slug: string }
+  | { view: "chat"; id: string };
+
+function parseRoute(): Route {
+  const [, kind, id] = location.hash.split("/");
+  if (kind === "p" && id) return { view: "project", slug: id };
+  if (kind === "c" && id) return { view: "chat", id };
+  if (kind === "add") return { view: "add" };
+  if (kind === "models") return { view: "models" };
+  return { view: "inbox" };
+}
+
+let showToast: (msg: string) => void = () => {};
+const fail = (e: unknown) => showToast(e instanceof Error ? e.message : String(e));
+
+function ago(ms: number): string {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+function statusText(c: Chat): string {
+  if (c.status === "idle") return c.checks && !c.checks.ok ? "checks failed" : "ready";
+  return c.status;
+}
+
+function Dot({ rank, working }: { rank: number; working: boolean }) {
+  return <span class={`dot ${rank >= 0 ? `r${rank}` : working ? "working" : ""}`} />;
+}
+
+function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
+  const n = state?.attention.length ?? 0;
+  return (
+    <aside>
+      <div class="brand">exo</div>
+      <a class={`nav ${route.view === "inbox" ? "on" : ""}`} href="#/">
+        <span class="name">Attention</span>
+        {n > 0 && <span class="count hot">{n}</span>}
+      </a>
+      <div class="section">Projects</div>
+      {state?.projects.map((p, i) => (
+        <a
+          key={p.slug}
+          class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
+          href={`#/p/${p.slug}`}
+          title={p.repo}
+        >
+          <Dot rank={p.top} working={p.working > 0} />
+          <span class="name">{p.name}</span>
+          {i < 9 && <kbd>{i + 1}</kbd>}
+        </a>
+      ))}
+      <a class={`nav ${route.view === "add" ? "on" : ""}`} href="#/add">
+        <span class="name">Add project</span>
+      </a>
+      <span class="spacer" />
+      <a class={`nav ${route.view === "models" ? "on" : ""}`} href="#/models">
+        <span class="name">Models</span>
+      </a>
+    </aside>
+  );
+}
+
+function ChatRow({ chat, reason, project }: { chat: Chat; reason?: string; project?: string }) {
+  return (
+    <a class="item" href={`#/c/${chat.id}`}>
+      <Dot rank={chat.status === "working" ? -1 : reason ? 1 : -2} working={chat.status === "working"} />
+      <span class="main">
+        <div class="t">{chat.title}</div>
+        <div class="s">
+          {[reason ?? statusText(chat), project, ago(chat.updated)].filter(Boolean).join(" · ")}
+        </div>
+      </span>
+    </a>
+  );
+}
+
+function Inbox({ state }: { state: AppState | null }) {
+  if (!state) return null;
+  if (state.projects.length === 0) {
+    return (
+      <div class="page">
+        <h1>Welcome</h1>
+        <p class="sub">Add a repo to start your first chat.</p>
+        <a class="btn primary" href="#/add">
+          Add project
+        </a>
+      </div>
+    );
+  }
+  const name = (slug: string) => state.projects.find((p) => p.slug === slug)?.name;
+  return (
+    <div class="page">
+      <h1>Attention</h1>
+      <p class="sub">Blocked first, then anything broken, then finished work you haven't seen.</p>
+      {state.attention.length === 0 && <div class="empty">Nothing needs you right now.</div>}
+      {state.attention.map((it) => (
+        <ChatRow key={it.chat.id} chat={it.chat} reason={it.reason} project={name(it.chat.project)} />
+      ))}
+    </div>
+  );
+}
+
+function ImportDetails({
+  report,
+  onDone,
+  onBack,
+}: {
+  report: ImportReport;
+  onDone: () => void;
+  onBack: () => void;
+}) {
+  const [base, setBase] = useState(report.base);
+  const [mono, setMono] = useState(report.monorepo);
+  const [grace, setGrace] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const failed = report.checks.steps.filter((s) => !s.ok);
+  const langs = Object.entries(report.languages).sort((a, b) => b[1] - a[1]);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const added = await post<Project[]>("/api/projects", {
+        path: report.path,
+        monorepo: mono,
+        base,
+        grace,
+      });
+      onDone();
+      const first = added[0];
+      if (first) location.hash = `#/p/${first.slug}`;
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="page">
+      <h1>{report.name}</h1>
+      <p class="sub">
+        {report.path}
+        {report.cloned ? " · cloned" : ""}
+      </p>
+      {report.added && <div class="notice">This project is already added.</div>}
+      {report.other_hook && (
+        <div class="notice">
+          This repo already has a pre-commit hook. exo will leave it in place, so its checks won't run at
+          commit. They still run after each agent turn and before merges.
+        </div>
+      )}
+      {report.missing_tools.length > 0 && (
+        <div class="notice">Not installed on this machine: {report.missing_tools.join(", ")}</div>
+      )}
+      {report.not_installed && (
+        <div class="notice">
+          Its JavaScript dependencies aren't installed here, so type checks may fail for that reason alone.
+          Chats install them in their own worktrees.
+        </div>
+      )}
+      <h2>Languages</h2>
+      <p class="sub">
+        {langs.length > 0
+          ? langs.map(([lang, n]) => `${lang}: ${n} ${n === 1 ? "file" : "files"}`).join(", ")
+          : "No supported languages found."}
+      </p>
+      <h2>Checks</h2>
+      {failed.length === 0 ? (
+        <p class="sub">Everything passes.</p>
+      ) : (
+        <Checks result={{ ...report.checks, steps: failed }} />
+      )}
+      <h2>Setup</h2>
+      <label class="row" style={{ marginBottom: 8 }}>
+        Base branch
+        <select
+          class="field"
+          style={{ width: "auto" }}
+          value={base}
+          onChange={(e) => setBase(e.currentTarget.value)}
+        >
+          {report.branches.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+      </label>
+      {report.folders.length > 1 && (
+        <p>
+          <label class="row">
+            <input type="checkbox" checked={mono} onChange={(e) => setMono(e.currentTarget.checked)} />
+            Add each top-level folder as its own project
+          </label>
+        </p>
+      )}
+      <p>
+        <label class="row">
+          <input type="checkbox" checked={grace} onChange={(e) => setGrace(e.currentTarget.checked)} />
+          Start with a grace period: failed checks warn but don't block, until the project first passes
+        </label>
+      </p>
+      <p class="sub">Adding creates an exo/logs branch and a pre-commit hook. It doesn't change your code.</p>
+      <div class="row">
+        <button type="button" class="btn primary" disabled={busy} onClick={add}>
+          {busy ? "Adding" : "Add project"}
+        </button>
+        <button type="button" class="btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AddProject({ onAdded }: { onAdded: () => void }) {
+  const [source, setSource] = useState("");
+  const [found, setFound] = useState<string[]>([]);
+  const [github, setGithub] = useState<GithubRepo[]>([]);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    api<string[]>("/api/scan").then(setFound).catch(fail);
+    // Not everyone has gh, and local repos work without it.
+    api<GithubRepo[]>("/api/import/github")
+      .then(setGithub)
+      .catch(() => {});
+  }, []);
+  const inspect = async (s: string) => {
+    setBusy(s);
+    try {
+      setReport(await post<ImportReport>("/api/import/inspect", { source: s }));
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  if (report) return <ImportDetails report={report} onDone={onAdded} onBack={() => setReport(null)} />;
+  const q = source.trim().toLowerCase();
+  const local = new Set(found.map((p) => p.split("/").pop()?.toLowerCase()));
+  const remote = github
+    .filter(
+      (r) =>
+        !local.has(r.nameWithOwner.split("/")[1]?.toLowerCase()) && r.nameWithOwner.toLowerCase().includes(q),
+    )
+    .slice(0, 12);
+  return (
+    <div class="page">
+      <h1>Add project</h1>
+      <p class="sub">
+        Paste a local path, a folder inside a repo, or a GitHub repo. Nothing changes until you confirm.
+      </p>
+      <form
+        class="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void inspect(source);
+        }}
+      >
+        <input
+          class="field"
+          style={{ flex: 1 }}
+          placeholder="~/projects/my-repo or owner/repo"
+          value={source}
+          onInput={(e) => setSource(e.currentTarget.value)}
+        />
+        <button class="btn primary" disabled={!!busy || !q} type="submit">
+          Inspect
+        </button>
+      </form>
+      {busy && (
+        <p class="sub">Inspecting {busy}. Checks can take a minute, and GitHub repos are cloned first.</p>
+      )}
+      {found.length > 0 && <h2>On this machine</h2>}
+      {found
+        .filter((p) => p.toLowerCase().includes(q))
+        .map((p) => (
+          <button key={p} type="button" class="item" disabled={!!busy} onClick={() => inspect(p)}>
+            <span class="main t">{p}</span>
+          </button>
+        ))}
+      {remote.length > 0 && <h2>On GitHub</h2>}
+      {remote.map((r) => (
+        <button
+          key={r.nameWithOwner}
+          type="button"
+          class="item"
+          disabled={!!busy}
+          onClick={() => inspect(r.nameWithOwner)}
+        >
+          <span class="main t">{r.nameWithOwner}</span>
+          <span class="s">{r.isPrivate ? "Private" : "Public"}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ModelsPage({ onSaved }: { onSaved: () => void }) {
+  const [info, setInfo] = useState<ModelInfo | null>(null);
+  const [roster, setRoster] = useState<Slot[]>([]);
+  const [subagent, setSubagent] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const snapshot = JSON.stringify([roster, subagent]);
+  useEffect(() => {
+    api<ModelInfo>("/api/models")
+      .then((m) => {
+        setInfo(m);
+        setRoster(m.roster);
+        setSubagent(m.subagent_model ?? "");
+        setSaved(JSON.stringify([m.roster, m.subagent_model ?? ""]));
+      })
+      .catch(fail);
+  }, []);
+  if (!info) return <div class="page sub">Loading models</div>;
+  const edit = (i: number, patch: Partial<Slot>) =>
+    setRoster(roster.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const move = (i: number, by: number) => {
+    const next = [...roster];
+    const [slot] = next.splice(i, 1);
+    if (slot) next.splice(i + by, 0, slot);
+    setRoster(next);
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/models", "PUT", { roster, subagent_model: subagent });
+      setSaved(snapshot);
+      onSaved();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const known = (s: Slot) => (s.agent === "claude" ? info.claude : info.opencode).includes(s.model);
+  return (
+    <div class="page">
+      <h1>Models</h1>
+      <p class="sub">
+        The first slot is the default for new chats. Open chats keep the model they started with.
+      </p>
+      <datalist id="models-claude">
+        {info.claude.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+      <datalist id="models-opencode">
+        {info.opencode.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+      {roster.map((s, i) => (
+        <div class="slot" key={i}>
+          <input
+            class="field"
+            aria-label="Slot name"
+            placeholder="Name"
+            maxLength={24}
+            value={s.name}
+            onInput={(e) => edit(i, { name: e.currentTarget.value })}
+          />
+          <select
+            class="field"
+            aria-label="Agent"
+            value={s.agent}
+            onChange={(e) => edit(i, { agent: e.currentTarget.value })}
+          >
+            <option value="claude">Claude Code</option>
+            <option value="opencode">OpenCode</option>
+          </select>
+          <input
+            class="field"
+            aria-label="Model"
+            list={`models-${s.agent}`}
+            placeholder={s.agent === "claude" ? "haiku" : "provider/model"}
+            value={s.model}
+            onInput={(e) => edit(i, { model: e.currentTarget.value })}
+          />
+          <div class="row slot-actions">
+            <button
+              type="button"
+              class="btn"
+              aria-label="Move up"
+              disabled={i === 0}
+              onClick={() => move(i, -1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="btn"
+              aria-label="Move down"
+              disabled={i === roster.length - 1}
+              onClick={() => move(i, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              class="btn danger"
+              disabled={roster.length <= 2}
+              onClick={() => setRoster(roster.filter((_, j) => j !== i))}
+            >
+              Remove
+            </button>
+          </div>
+          <div class="slot-note">
+            {[i === 0 ? "Default" : "", s.model && !known(s) ? "Not in the known model list" : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        class="btn"
+        disabled={roster.length >= 5}
+        onClick={() => setRoster([...roster, { name: "", agent: "opencode", model: "" }])}
+      >
+        Add slot
+      </button>
+      <h2>Subagent model</h2>
+      <p class="sub">
+        Every subagent in Claude Code chats uses this, including Explore and Plan. Leave it empty to use each
+        subagent's own default. Running agents pick it up when they next start.
+      </p>
+      <input
+        class="field"
+        style={{ maxWidth: 320 }}
+        aria-label="Subagent model"
+        list="models-claude"
+        placeholder="Default"
+        value={subagent}
+        onInput={(e) => setSubagent(e.currentTarget.value)}
+      />
+      <h2>OpenCode</h2>
+      <p class="sub">
+        {info.opencode_error ??
+          `${info.opencode.length} models available. Add providers with opencode auth login, or local models in OpenCode's config.`}
+      </p>
+      <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
+        {busy ? "Saving" : "Save"}
+      </button>
+    </div>
+  );
+}
+
+function Composer(props: {
+  roster?: Slot[];
+  slot?: string;
+  onSlot?: (s: string) => void;
+  placeholder: string;
+  disabled?: boolean;
+  onSend: (text: string, images: Attachment[]) => Promise<void>;
+  children?: preact.ComponentChildren;
+}) {
+  const [text, setText] = useState("");
+  const [images, setImages] = useState<Attachment[]>([]);
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const addFiles = async (files: Iterable<File>) => {
+    const pics = [...files].filter((f) => f.type.startsWith("image/"));
+    const read = await Promise.all(pics.map(readImage));
+    setImages((cur) => [...cur, ...read]);
+  };
+  const send = async () => {
+    if (busy || props.disabled || (!text.trim() && images.length === 0)) return;
+    setBusy(true);
+    try {
+      await props.onSend(text, images);
+      setText("");
+      setImages([]);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      aria-label="Message"
+      class={`composer ${drag ? "drag" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
+      }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        void addFiles(e.dataTransfer?.files ?? []);
+      }}
+    >
+      {images.length > 0 && (
+        <div class="thumbs">
+          {images.map((img, i) => (
+            <button
+              key={img.data.slice(0, 40)}
+              type="button"
+              class="pill"
+              title="Remove"
+              onClick={() => setImages(images.filter((_, j) => j !== i))}
+            >
+              <img src={`data:${img.mime};base64,${img.data}`} alt="Attachment" />
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        rows={2}
+        value={text}
+        placeholder={props.placeholder}
+        onInput={(e) => setText(e.currentTarget.value)}
+        onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+      />
+      <div class="row">
+        {props.roster && (
+          <div class="pills">
+            {props.roster.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                class={`pill ${props.slot === s.name ? "on" : ""}`}
+                title={`${s.agent}: ${s.model}`}
+                onClick={() => props.onSlot?.(s.name)}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <span class="spacer" />
+        {props.children}
+        <input
+          ref={file}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          hidden
+          onChange={(e) => void addFiles(e.currentTarget.files ?? [])}
+        />
+        <button type="button" class="btn" onClick={() => file.current?.click()}>
+          Image
+        </button>
+        <button
+          type="button"
+          class="btn primary"
+          disabled={busy || props.disabled || (!text.trim() && images.length === 0)}
+          onClick={send}
+        >
+          Send
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function LOCChart({ points }: { points: LOCPoint[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const W = 800;
+  const H = 170;
+  const L = 44;
+  const B = 22;
+  const last = points[points.length - 1];
+  if (!last) return null;
+  const maxY = Math.max(...points.map((p) => p.total), 1);
+  const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
+  const t0 = points[0]?.time ?? 0;
+  const span = Math.max(last.time - t0, 1);
+  const x = (t: number) => L + ((t - t0) / span) * (W - L - 10);
+  const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
+  const path = points
+    .map((p, i) => `${i ? "L" : "M"}${x(p.time).toFixed(1)} ${y(p.total).toFixed(1)}`)
+    .join("");
+  const shown = hover === null ? null : (points[hover] ?? null);
+  const move = (e: MouseEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    const t = t0 + (((e.clientX - r.left) / r.width) * W - L) * (span / (W - L - 10));
+    let best = 0;
+    points.forEach((p, i) => {
+      if (Math.abs(p.time - t) < Math.abs((points[best]?.time ?? 0) - t)) best = i;
+    });
+    setHover(best);
+  };
+  const langs = Object.entries(last.by_lang).sort((a, b) => b[1] - a[1]);
+  return (
+    <div>
+      <div class="row">
+        <span class="stat">{last.total.toLocaleString()}</span>
+        <span class="sub" style={{ margin: 0 }}>
+          lines of code
+          {langs.length > 0 ? `: ${langs.map(([l, n]) => `${l} ${n.toLocaleString()}`).join(", ")}` : ""}
+        </span>
+      </div>
+      {points.length > 1 && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
+        <div ref={box} class="chart" onMouseMove={move} onMouseLeave={() => setHover(null)}>
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Lines of code per commit"
+          >
+            {ticks.map((t) => (
+              <g key={t}>
+                <line
+                  class="grid"
+                  x1={L}
+                  x2={W - 10}
+                  y1={y(t)}
+                  y2={y(t)}
+                  vector-effect="non-scaling-stroke"
+                />
+                <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
+                  {t.toLocaleString()}
+                </text>
+              </g>
+            ))}
+            <path class="line" d={path} vector-effect="non-scaling-stroke" />
+            {shown && (
+              <>
+                <line
+                  class="cross"
+                  x1={x(shown.time)}
+                  x2={x(shown.time)}
+                  y1={10}
+                  y2={H - B}
+                  vector-effect="non-scaling-stroke"
+                />
+                <circle class="mark" cx={x(shown.time)} cy={y(shown.total)} r={4} />
+              </>
+            )}
+          </svg>
+          {shown && (
+            <div class="tip" style={{ left: `min(${(x(shown.time) / W) * 100}%, calc(100% - 170px))` }}>
+              {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
+              {new Date(shown.time).toLocaleDateString()}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Checks({ result }: { result: CheckResult }) {
+  return (
+    <div>
+      {result.steps.map((s) => (
+        <div key={`${s.lang}-${s.step}`} class={`check ${s.ok ? "" : "bad"}`} style={{ display: "block" }}>
+          <b>
+            {s.ok ? "✓" : "✕"} {[s.lang, s.step].filter(Boolean).join(" ")}
+          </b>
+          {s.output && <pre>{s.output}</pre>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProjectView({ slug, state, tick }: { slug: string; state: AppState | null; tick: number }) {
+  const [d, setD] = useState<ProjectDetail | null>(null);
+  const [slot, setSlot] = useState("");
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
+  }, [slug, tick]);
+  const roster = state?.roster ?? [];
+  // A saved roster may have dropped the picked slot.
+  const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
+  if (!d || d.project.slug !== slug) return null;
+  const start = async (text: string, images: Attachment[]) => {
+    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images });
+    location.hash = `#/c/${c.id}`;
+  };
+  const check = async () => {
+    setRunning(true);
+    try {
+      const res = await post<CheckResult>(`/api/projects/${slug}/check`);
+      setD({ ...d, checks: res });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRunning(false);
+    }
+  };
+  const settings = async (patch: { base?: string; grace?: boolean }) => {
+    try {
+      await post(`/api/projects/${slug}/settings`, {
+        base: d.project.base,
+        grace: !!d.project.grace,
+        ...patch,
+      });
+      setD({ ...d, project: { ...d.project, ...patch } });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const fixThese = () => {
+    const failures = (d.checks?.steps ?? [])
+      .filter((s) => !s.ok)
+      .map((s) => `${[s.lang, s.step].filter(Boolean).join(" ")}:\n${s.output ?? ""}`)
+      .join("\n\n");
+    return start(`Fix these exo check failures. Keep behavior the same.\n\n${failures}`, []).catch(fail);
+  };
+  const open = d.chats.filter((c) => c.status !== "merged" && c.status !== "closed");
+  const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
+  return (
+    <div class="page">
+      <h1>{d.project.name}</h1>
+      <p class="sub">
+        {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
+        {d.site && (
+          <>
+            {" · "}
+            <a href={d.site} target="_blank" rel="noreferrer">
+              Open site
+            </a>
+          </>
+        )}
+      </p>
+      <Composer
+        roster={roster}
+        slot={current}
+        onSlot={setSlot}
+        placeholder="Start a chat in this project"
+        onSend={start}
+      />
+      {open.length > 0 && <h2>Open chats</h2>}
+      {open.map((c) => (
+        <ChatRow key={c.id} chat={c} />
+      ))}
+      <h2>Code</h2>
+      {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
+      <LOCChart points={d.loc} />
+      <h2 class="row">
+        Checks
+        <span class="spacer" />
+        <button type="button" class="btn" disabled={running} onClick={check}>
+          {running ? "Running" : "Run checks"}
+        </button>
+      </h2>
+      <div class="row" style={{ marginBottom: 8 }}>
+        <label class="row">
+          Base branch
+          <select
+            class="field"
+            style={{ width: "auto" }}
+            value={d.project.base}
+            onChange={(e) => settings({ base: e.currentTarget.value })}
+          >
+            {d.branches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            checked={!!d.project.grace}
+            onChange={(e) => settings({ grace: e.currentTarget.checked })}
+          />
+          Grace period: failed checks warn but don't block
+        </label>
+      </div>
+      {d.checks && !d.checks.ok && (
+        <button type="button" class="btn primary" style={{ marginBottom: 8 }} onClick={fixThese}>
+          Fix these
+        </button>
+      )}
+      {d.checks ? (
+        <Checks result={d.checks} />
+      ) : (
+        <div class="sub">Run them on {d.project.base} to see the result.</div>
+      )}
+      {done.length > 0 && <h2>Finished chats</h2>}
+      {done.slice(0, 20).map((c) => (
+        <ChatRow key={c.id} chat={c} />
+      ))}
+    </div>
+  );
+}
+
+function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const send = (body: object) => post(`/api/chats/${chat}/answer`, { ask: ask.id, ...body }).catch(fail);
+  if (ask.kind === "permission") {
+    return (
+      <div class="ask">
+        <b>Allow {ask.tool}?</b>
+        {ask.detail && <pre>{ask.detail}</pre>}
+        <div class="row">
+          <button type="button" class="btn primary" onClick={() => send({ decision: "allow" })}>
+            Allow
+          </button>
+          <button type="button" class="btn" onClick={() => send({ decision: "always" })}>
+            Always
+          </button>
+          <button type="button" class="btn danger" onClick={() => send({ decision: "deny" })}>
+            Deny
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const qs = ask.questions ?? [];
+  const ready = qs.every((q) => picked[q.key]);
+  return (
+    <div class="ask">
+      {ask.detail && <b>{ask.detail}</b>}
+      {qs.map((q) => (
+        <div key={q.key} style={{ marginBottom: 8 }}>
+          <div>{q.text}</div>
+          <div class="pills" style={{ marginTop: 4 }}>
+            {q.options?.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                title={o.description}
+                class={`pill ${picked[q.key] === o.value ? "on" : ""}`}
+                onClick={() => setPicked({ ...picked, [q.key]: o.value })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <input
+            class="field"
+            style={{ marginTop: 6 }}
+            placeholder="Or type an answer"
+            value={q.options?.some((o) => o.value === picked[q.key]) ? "" : (picked[q.key] ?? "")}
+            onInput={(e) => setPicked({ ...picked, [q.key]: e.currentTarget.value })}
+          />
+        </div>
+      ))}
+      <button type="button" class="btn primary" disabled={!ready} onClick={() => send({ answers: picked })}>
+        Answer
+      </button>
+    </div>
+  );
+}
+
+function Message({ chatId, m }: { chatId: string; m: Msg }) {
+  const html = useMemo(
+    () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
+    [m.role, m.text],
+  );
+  if (m.role === "user") {
+    return (
+      <div class="msg user">
+        {m.text}
+        {m.images?.map((name) => (
+          <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div class="msg">
+      {m.tools?.map((t, i) => (
+        <details key={i} class={`tool ${t.error ? "err" : ""}`}>
+          <summary>
+            {t.name} {t.input}
+          </summary>
+          {t.output && <pre>{t.output}</pre>}
+        </details>
+      ))}
+      <div class="md" dangerouslySetInnerHTML={{ __html: html }} />
+    </div>
+  );
+}
+
+function DiffView({ text }: { text: string }) {
+  if (!text.trim()) return <div class="sub">No changes yet.</div>;
+  const kind = (l: string) => {
+    if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("@@")) return "h";
+    if (l.startsWith("+")) return "a";
+    if (l.startsWith("-")) return "d";
+    return "";
+  };
+  return (
+    <pre class="diff">
+      {text.split("\n").map((l, i) => (
+        <div key={i} class={kind(l)}>
+          {l}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
+  const [chat, setChat] = useState<Chat | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [tab, setTab] = useState<"chat" | "changes">("chat");
+  const [diff, setDiff] = useState("");
+  const [busy, setBusy] = useState("");
+  const body = useRef<HTMLDivElement>(null);
+  const load = useCallback(async () => {
+    const d = await api<{ chat: Chat; messages: Msg[] }>(`/api/chats/${id}`);
+    setChat(d.chat);
+    setMsgs(d.messages);
+  }, [id]);
+  useEffect(() => {
+    setChat(null);
+    setTab("chat");
+    load().catch(fail);
+    void post(`/api/chats/${id}/seen`);
+  }, [id, load]);
+  useEffect(() => {
+    if (!event || event.chat.id !== id) return;
+    setChat(event.chat);
+    const last = event.last;
+    if (last) {
+      setMsgs((cur) => {
+        const end = cur[cur.length - 1];
+        if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
+        return [...cur, last];
+      });
+    }
+    if (event.chat.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
+  }, [event, id]);
+  useEffect(() => {
+    const el = body.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 200) el.scrollTop = el.scrollHeight;
+  }, [msgs, chat?.asks?.length]);
+  const showDiff = async () => {
+    setTab("changes");
+    const d = await api<{ diff: string }>(`/api/chats/${id}/diff`);
+    setDiff(d.diff);
+  };
+  if (!chat) return null;
+  const live = chat.status === "working" || chat.status === "blocked";
+  const open = chat.status !== "merged" && chat.status !== "closed";
+  const act = async (name: string) => {
+    if (name === "close" && !confirm("Close this chat? Its branch stays, but the worktree is removed."))
+      return;
+    setBusy(name);
+    try {
+      await post(`/api/chats/${id}/${name}`);
+      await load();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div class="chat">
+      <div class="chat-head">
+        <div class="row">
+          <div class="t" style={{ flex: 1, minWidth: 0 }}>
+            {chat.title}
+          </div>
+          <button
+            type="button"
+            class="btn"
+            onClick={() => (tab === "chat" ? void showDiff().catch(fail) : setTab("chat"))}
+          >
+            {tab === "chat" ? "Changes" : "Chat"}
+          </button>
+          {open && (
+            <>
+              <button
+                type="button"
+                class="btn primary"
+                disabled={live || !!busy}
+                onClick={() => act("merge")}
+              >
+                {busy === "merge" ? "Merging" : "Merge"}
+              </button>
+              <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
+                Close
+              </button>
+            </>
+          )}
+        </div>
+        <div class="sub" style={{ margin: 0, fontSize: 12 }}>
+          <a href={`#/p/${chat.project}`}>{chat.project}</a> · {chat.slot} · {statusText(chat)}
+          {chat.cost > 0 ? ` · $${chat.cost.toFixed(4)}` : ""}
+        </div>
+      </div>
+      <div class="chat-body" ref={body}>
+        <div class="chat-inner">
+          {tab === "changes" ? (
+            <DiffView text={diff} />
+          ) : (
+            msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+          )}
+        </div>
+      </div>
+      {tab === "chat" && (
+        <div class="chat-foot">
+          <div class="chat-inner">
+            {chat.error && <div class="notice bad">{chat.error}</div>}
+            {chat.checks && !chat.checks.ok && (
+              <div class="notice">
+                <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
+              </div>
+            )}
+            {chat.checks?.warnings?.map((w) => (
+              <div key={w} class="notice">
+                {w}
+              </div>
+            ))}
+            {chat.asks?.map((a) => (
+              <AskCard key={a.id} chat={id} ask={a} />
+            ))}
+            {open && (
+              <Composer
+                placeholder={live ? "The agent is working" : "Reply"}
+                disabled={live}
+                onSend={async (text, images) => {
+                  await post(`/api/chats/${id}/send`, { text, images });
+                }}
+              >
+                {live && (
+                  <button type="button" class="btn" onClick={() => act("stop")}>
+                    Stop
+                  </button>
+                )}
+              </Composer>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  const [route, setRoute] = useState<Route>(parseRoute);
+  const [state, setState] = useState<AppState | null>(null);
+  const [event, setEvent] = useState<ChatEvent | null>(null);
+  const [tick, setTick] = useState(0);
+  const [toast, setToast] = useState("");
+  const timer = useRef(0);
+  showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 6000);
+  };
+  const reload = useCallback(() => {
+    api<AppState>("/api/state").then(setState).catch(fail);
+  }, []);
+  useEffect(reload, [reload, route]);
+  useEffect(() => {
+    const onHash = () => setRoute(parseRoute());
+    addEventListener("hashchange", onHash);
+    const es = new EventSource("/api/events");
+    es.onmessage = (e) => {
+      setEvent(JSON.parse(e.data) as ChatEvent);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        reload();
+        setTick((t) => t + 1);
+      }, 250);
+    };
+    es.onopen = reload;
+    return () => {
+      removeEventListener("hashchange", onHash);
+      es.close();
+    };
+  }, [reload]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
+      const p = state?.projects[Number(e.key) - 1];
+      if (p) location.hash = `#/p/${p.slug}`;
+      if (e.key === "0") location.hash = "#/";
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [state]);
+  useEffect(() => {
+    const n = state?.attention.length ?? 0;
+    document.title = n > 0 ? `(${n}) exo` : "exo";
+  }, [state]);
+  return (
+    <div class="shell">
+      <Sidebar state={state} route={route} />
+      <main>
+        {route.view === "inbox" && <Inbox state={state} />}
+        {route.view === "add" && <AddProject onAdded={reload} />}
+        {route.view === "models" && <ModelsPage onSaved={reload} />}
+        {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
+        {route.view === "chat" && <ChatView id={route.id} event={event} />}
+      </main>
+      {toast && <div class="toast">{toast}</div>}
+    </div>
+  );
+}
+
+const root = document.getElementById("root");
+if (root) render(<App />, root);

@@ -1,0 +1,477 @@
+package main
+
+// Drives the unmodified `claude` binary in stream-json mode. Login stays with
+// Claude Code: exo never reads or stores its credentials, and a subscription
+// or ANTHROPIC_API_KEY works exactly as it does in the terminal.
+//
+// Permission prompts use the control protocol the Agent SDK speaks over stdio.
+// It is not a documented public format, so check it when upgrading Claude Code.
+
+import (
+	"bufio"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type claudeProc struct {
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	mu       sync.Mutex
+	cost     float64 // cumulative for this process, as `result` reports it
+	turnBase float64
+	msg      Msg
+	ending   bool
+	stopping bool
+	pending  map[string]pendingAsk
+	idle     *time.Timer
+}
+
+type pendingAsk struct {
+	input       json.RawMessage
+	suggestions json.RawMessage
+}
+
+type Claude struct {
+	app   *App
+	mu    sync.Mutex
+	procs map[string]*claudeProc
+}
+
+func newUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// agentEnv hides a parent Claude Code session, whose variables would otherwise
+// make the child act as its subprocess.
+func agentEnv() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "CLAUDE") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// readmeSettings adds the per-chat hook that delivers deeper READMEs. Passing it
+// on the command line leaves the user's and the repo's settings alone.
+func readmeSettings(worktree string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{
+		"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
+		"hooks": []any{map[string]any{"type": "command", "timeout": 5,
+			"command": fmt.Sprintf("%q readme-hook %q", self, worktree)}},
+	}}}})
+	return string(b), err
+}
+
+func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
+	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(project.Path), nil)
+	writeSeen(session, seen)
+	settings, err := readmeSettings(c.Worktree)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
+		"--include-partial-messages", "--permission-prompt-tool", "stdio",
+		"--permission-mode", cl.app.cfg.ClaudeMode, "--model", c.Model, "--settings", settings,
+		"--append-system-prompt", agentGuide(project) + "\n\n" + stack}
+	if resume {
+		args = append(args, "--resume", session)
+	} else {
+		args = append(args, "--session-id", session)
+	}
+	cmd := exec.Command("claude", args...)
+	cmd.Dir, cmd.Env = filepath.Join(c.Worktree, project.Path), agentEnv()
+	cl.app.mu.RLock()
+	subagent := cl.app.cfg.SubagentModel
+	cl.app.mu.RUnlock()
+	if subagent != "" {
+		// FORCE also covers the built-in Explore and Plan subagents, which the
+		// plain setting leaves alone. Needs Claude Code 2.1.257 or later.
+		cmd.Env = append(cmd.Env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
+	}
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}}
+	var errTail strings.Builder
+	go func() {
+		sc := bufio.NewScanner(stderr)
+		for sc.Scan() {
+			if errTail.Len() < 2000 {
+				errTail.WriteString(sc.Text() + "\n")
+			}
+		}
+	}()
+	go cl.read(c, p, stdout, &errTail)
+	return p, nil
+}
+
+func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings.Builder) {
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		cl.line(c, p, sc.Bytes())
+	}
+	err := p.cmd.Wait()
+	cl.mu.Lock()
+	if cl.procs[c.ID] == p {
+		delete(cl.procs, c.ID)
+	}
+	cl.mu.Unlock()
+	p.mu.Lock()
+	inTurn, stopping := !p.ending, p.stopping
+	p.ending = true
+	p.mu.Unlock()
+	if !inTurn {
+		return
+	}
+	if stopping {
+		cl.app.event(c.ID, Event{Kind: "end", Stopped: true})
+		return
+	}
+	msg := "the agent exited"
+	if err != nil {
+		msg = strings.TrimSpace(err.Error() + " " + tail(errTail.String(), 400))
+	}
+	cl.app.event(c.ID, Event{Kind: "end", Err: msg})
+}
+
+func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
+	var m struct {
+		Type      string  `json:"type"`
+		Subtype   string  `json:"subtype"`
+		IsError   bool    `json:"is_error"`
+		Result    string  `json:"result"`
+		Cost      float64 `json:"total_cost_usd"`
+		RequestID string  `json:"request_id"`
+		Event     struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"delta"`
+		} `json:"event"`
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+		Request struct {
+			Subtype     string          `json:"subtype"`
+			ToolName    string          `json:"tool_name"`
+			Input       json.RawMessage `json:"input"`
+			Suggestions json.RawMessage `json:"permission_suggestions"`
+			Description string          `json:"description"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(line, &m) != nil {
+		return
+	}
+	switch m.Type {
+	case "stream_event":
+		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
+			p.mu.Lock()
+			p.msg.Text += m.Event.Delta.Text
+			snap := p.msg
+			p.mu.Unlock()
+			cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+		}
+	case "assistant":
+		var blocks []struct {
+			Type  string          `json:"type"`
+			ID    string          `json:"id"`
+			Name  string          `json:"name"`
+			Input json.RawMessage `json:"input"`
+		}
+		_ = json.Unmarshal(m.Message.Content, &blocks)
+		p.mu.Lock()
+		for _, b := range blocks {
+			if b.Type == "tool_use" {
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input)})
+			}
+		}
+		// Separate paragraphs from separate model calls within one turn.
+		if !strings.HasSuffix(p.msg.Text, "\n\n") && p.msg.Text != "" {
+			p.msg.Text += "\n\n"
+		}
+		snap := p.msg
+		p.mu.Unlock()
+		cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+	case "user":
+		var blocks []struct {
+			Type      string          `json:"type"`
+			ToolUseID string          `json:"tool_use_id"`
+			IsError   bool            `json:"is_error"`
+			Content   json.RawMessage `json:"content"`
+		}
+		_ = json.Unmarshal(m.Message.Content, &blocks)
+		p.mu.Lock()
+		for _, b := range blocks {
+			if b.Type != "tool_result" {
+				continue
+			}
+			for i := range p.msg.Tools {
+				if p.msg.Tools[i].ID == b.ToolUseID {
+					p.msg.Tools[i].Output = toolText(b.Content)
+					p.msg.Tools[i].Error = b.IsError
+				}
+			}
+		}
+		snap := p.msg
+		p.mu.Unlock()
+		cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+	case "control_request":
+		if m.Request.Subtype != "can_use_tool" {
+			return
+		}
+		ask := Ask{ID: m.RequestID, Kind: "permission", Tool: m.Request.ToolName, Detail: summarize(m.Request.Input)}
+		if m.Request.ToolName == "AskUserQuestion" {
+			ask = Ask{ID: m.RequestID, Kind: "question", Questions: claudeQuestions(m.Request.Input)}
+		}
+		p.mu.Lock()
+		p.pending[m.RequestID] = pendingAsk{m.Request.Input, m.Request.Suggestions}
+		p.mu.Unlock()
+		cl.app.event(c.ID, Event{Kind: "ask", Ask: &ask})
+	case "control_cancel_request":
+		p.mu.Lock()
+		delete(p.pending, m.RequestID)
+		p.mu.Unlock()
+		cl.app.event(c.ID, Event{Kind: "ask_done", AskID: m.RequestID})
+	case "result":
+		p.mu.Lock()
+		cost := m.Cost - p.turnBase
+		p.turnBase, p.cost, p.ending = m.Cost, m.Cost, true
+		stopped := p.stopping
+		p.stopping = false
+		if p.idle != nil {
+			p.idle.Reset(time.Duration(cl.app.cfg.IdleMinutes) * time.Minute)
+		}
+		p.mu.Unlock()
+		e := Event{Kind: "end", Cost: cost, Stopped: stopped}
+		if m.IsError && !stopped {
+			e.Err = m.Result
+			if e.Err == "" {
+				e.Err = m.Subtype
+			}
+		}
+		cl.app.event(c.ID, e)
+	}
+}
+
+func toolText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return tail(s, 4000)
+	}
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(raw, &parts)
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Text)
+	}
+	return tail(b.String(), 4000)
+}
+
+func claudeQuestions(input json.RawMessage) []Question {
+	var in struct {
+		Questions []struct {
+			Question string `json:"question"`
+			Options  []struct {
+				Label       string `json:"label"`
+				Description string `json:"description"`
+			} `json:"options"`
+		} `json:"questions"`
+	}
+	_ = json.Unmarshal(input, &in)
+	var out []Question
+	for _, q := range in.Questions {
+		nq := Question{Key: q.Question, Text: q.Question}
+		for _, o := range q.Options {
+			nq.Options = append(nq.Options, Option{o.Label, o.Label, o.Description})
+		}
+		out = append(out, nq)
+	}
+	return out
+}
+
+func (p *claudeProc) write(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, err = p.stdin.Write(append(b, '\n'))
+	return err
+}
+
+func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string, error) {
+	p0, ok := cl.app.project(c.Project)
+	if !ok {
+		return "", errors.New("no such project")
+	}
+	cl.mu.Lock()
+	p := cl.procs[c.ID]
+	cl.mu.Unlock()
+	session := c.Session
+	if p == nil {
+		resume := session != ""
+		if session == "" {
+			session = newUUID()
+		} else if err := cl.restore(c, p0); err != nil {
+			log.Printf("restore %s: %v", c.ID, err)
+		}
+		var err error
+		if p, err = cl.start(c, p0, session, resume); err != nil {
+			return "", err
+		}
+		// The process stays up for fast follow-ups, then goes away; a later
+		// message resumes the same session.
+		p.idle = time.AfterFunc(time.Duration(cl.app.cfg.IdleMinutes)*time.Minute, func() { _ = p.stdin.Close() })
+		cl.mu.Lock()
+		cl.procs[c.ID] = p
+		cl.mu.Unlock()
+	}
+	p.mu.Lock()
+	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
+	p.ending, p.stopping = false, false
+	p.mu.Unlock()
+	content := []map[string]any{}
+	if text != "" {
+		content = append(content, map[string]any{"type": "text", "text": text})
+	}
+	for _, img := range images {
+		content = append(content, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": img.Mime, "data": img.Data}})
+	}
+	return session, p.write(map[string]any{"type": "user", "session_id": "", "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": content}})
+}
+
+func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
+	cl.mu.Lock()
+	p := cl.procs[c.ID]
+	cl.mu.Unlock()
+	if p == nil {
+		return errors.New("the agent is no longer running")
+	}
+	p.mu.Lock()
+	pa, ok := p.pending[ask]
+	delete(p.pending, ask)
+	p.mu.Unlock()
+	if !ok {
+		return errors.New("that request is no longer open")
+	}
+	var resp map[string]any
+	switch {
+	case a.Answers != nil:
+		input := map[string]any{}
+		_ = json.Unmarshal(pa.input, &input)
+		input["answers"] = a.Answers
+		resp = map[string]any{"behavior": "allow", "updatedInput": input}
+	case a.Decision == "deny":
+		resp = map[string]any{"behavior": "deny", "message": "The user denied this."}
+	default:
+		resp = map[string]any{"behavior": "allow", "updatedInput": pa.input}
+		if a.Decision == "always" && len(pa.suggestions) > 0 {
+			resp["updatedPermissions"] = pa.suggestions
+		}
+	}
+	return p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}})
+}
+
+func (cl *Claude) Stop(c Chat) error {
+	cl.mu.Lock()
+	p := cl.procs[c.ID]
+	cl.mu.Unlock()
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	p.stopping = true
+	p.mu.Unlock()
+	return p.write(map[string]any{"type": "control_request", "request_id": newUUID(), "request": map[string]any{"subtype": "interrupt"}})
+}
+
+func (cl *Claude) Forget(id string) {
+	cl.mu.Lock()
+	p := cl.procs[id]
+	delete(cl.procs, id)
+	cl.mu.Unlock()
+	if p != nil {
+		p.mu.Lock()
+		p.ending = true
+		p.mu.Unlock()
+		_ = p.stdin.Close()
+	}
+}
+
+func claudeTranscript(session string) string {
+	home, _ := os.UserHomeDir()
+	m, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", session+".jsonl"))
+	if len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+
+func (cl *Claude) Raw(c Chat) (string, []byte, error) {
+	path := claudeTranscript(c.Session)
+	if path == "" {
+		return "", nil, errors.New("no transcript")
+	}
+	data, err := os.ReadFile(path)
+	return "claude.jsonl", data, err
+}
+
+// restore puts the logged transcript back when Claude Code no longer has the
+// session, such as on a fresh machine. Secrets stay redacted and images become
+// placeholders, so the agent sees a slightly lossy history.
+func (cl *Claude) restore(c Chat, p Project) error {
+	if claudeTranscript(c.Session) != "" {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(chatLogDir(p, c.ID), "raw", "claude.jsonl"))
+	if err != nil {
+		return err
+	}
+	cwd, err := filepath.EvalSymlinks(filepath.Join(c.Worktree, p.Path))
+	if err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, ".claude", "projects", nonAlnum.ReplaceAllString(cwd, "-"))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, c.Session+".jsonl"), data, 0o600)
+}

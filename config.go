@@ -1,0 +1,226 @@
+package main
+
+// Config lives in ~/.exo (or $EXO_HOME). It is per-machine: the project list,
+// the model roster and the OpenCode connection. Everything about a chat lives
+// in its repo, on the logs branch.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Slot is one roster position. Agent picks the adapter, which decides the
+// login: "claude" uses the unmodified Claude Code binary and its own sign-in,
+// "opencode" uses whatever `opencode auth login` holds.
+type Slot struct {
+	Name  string `json:"name"`
+	Agent string `json:"agent"`
+	Model string `json:"model"`
+}
+
+type Config struct {
+	Listen       string   `json:"listen"`
+	Roster       []Slot   `json:"roster"`
+	ScanDirs     []string `json:"scan_dirs"`
+	OpenCodePort int      `json:"opencode_port"`
+	ClaudeMode   string   `json:"claude_permission_mode"`
+	IdleMinutes  int      `json:"idle_minutes"`
+	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
+	SubagentModel string `json:"subagent_model,omitempty"`
+}
+
+// Project is a repo plus a path, so one repo per project and folders of a
+// monorepo are the same thing. Path is "." for a whole repo.
+type Project struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	Repo string `json:"repo"`
+	Path string `json:"path"`
+	Base string `json:"base"`
+	// Grace means checks show failures but don't block commits or merges yet, so
+	// importing a repo doesn't stop work in it. It ends at the first full pass.
+	Grace bool `json:"grace,omitempty"`
+}
+
+func (p Project) Dir() string { return filepath.Join(p.Repo, p.Path) }
+
+// RepoConfig is the optional exo.json at a project's root.
+type RepoConfig struct {
+	Exempt    []string   `json:"exempt"`
+	AllowDeps []AllowDep `json:"allow_deps"`
+	Site      string     `json:"site"`
+	// ReadmeMaxLines overrides the limit for repos with a long public README.
+	ReadmeMaxLines int `json:"readme_max_lines"`
+}
+
+// AllowDep is a named exception to the one-week dependency rule, for cases
+// like an urgent security fix. The reason is required so it stays visible.
+type AllowDep struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Reason  string `json:"reason"`
+}
+
+func exoHome() string {
+	if h := os.Getenv("EXO_HOME"); h != "" {
+		return h
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".exo")
+}
+
+func defaultConfig() Config {
+	home, _ := os.UserHomeDir()
+	return Config{
+		Listen: "127.0.0.1:7777",
+		Roster: []Slot{
+			{"fast", "claude", "haiku"},
+			{"strong", "claude", "sonnet"},
+			{"best", "claude", "opus"},
+		},
+		ScanDirs:     []string{filepath.Join(home, "projects")},
+		OpenCodePort: 4097,
+		ClaudeMode:   "acceptEdits",
+		IdleMinutes:  15,
+	}
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// writeJSON replaces the file atomically so a crash never leaves half of it.
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func loadConfig() (Config, error) {
+	c := defaultConfig()
+	path := filepath.Join(exoHome(), "config.json")
+	err := readJSON(path, &c)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, writeJSON(path, c)
+	}
+	if err != nil {
+		return c, err
+	}
+	if err := validateRoster(c.Roster); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// A model string becomes a command-line value, so it can't start with a dash.
+var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/~\[\]@+-]*$`)
+
+func validateModel(m string) error {
+	if !modelRe.MatchString(m) {
+		return fmt.Errorf("%q is not a valid model name", m)
+	}
+	return nil
+}
+
+func validateRoster(roster []Slot) error {
+	if n := len(roster); n < 2 || n > 5 {
+		return fmt.Errorf("roster needs 2 to 5 models, found %d", n)
+	}
+	seen := map[string]bool{}
+	for _, s := range roster {
+		name := strings.ToLower(strings.TrimSpace(s.Name))
+		if name == "" || len(name) > 24 {
+			return errors.New("each slot needs a name of up to 24 characters")
+		}
+		if seen[name] {
+			return fmt.Errorf("two slots are named %q", s.Name)
+		}
+		seen[name] = true
+		if s.Agent != "claude" && s.Agent != "opencode" {
+			return fmt.Errorf("unknown agent %q in roster", s.Agent)
+		}
+		if err := validateModel(s.Model); err != nil {
+			return err
+		}
+		if provider, id, _ := strings.Cut(s.Model, "/"); s.Agent == "opencode" && (provider == "" || id == "") {
+			return fmt.Errorf("OpenCode models are written provider/model, got %q", s.Model)
+		}
+	}
+	return nil
+}
+
+// saveModels updates the file from disk, not from memory, so a hand edit to any
+// other setting since startup survives.
+func saveModels(roster []Slot, subagent string) error {
+	if err := validateRoster(roster); err != nil {
+		return err
+	}
+	if subagent != "" {
+		if err := validateModel(subagent); err != nil {
+			return err
+		}
+	}
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	c.Roster, c.SubagentModel = roster, subagent
+	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
+}
+
+func loadProjects() ([]Project, error) {
+	var ps []Project
+	err := readJSON(filepath.Join(exoHome(), "projects.json"), &ps)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return ps, err
+}
+
+func saveProjects(ps []Project) error {
+	return writeJSON(filepath.Join(exoHome(), "projects.json"), ps)
+}
+
+func loadRepoConfig(dir string) RepoConfig {
+	c := RepoConfig{Site: "site", ReadmeMaxLines: defaultReadmeMaxLines}
+	if err := readJSON(filepath.Join(dir, "exo.json"), &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintln(os.Stderr, "exo:", err)
+	}
+	return c
+}
+
+var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// slugify gives a name usable as a path segment and a DNS label, since hosted
+// pages are served at <slug>.localhost.
+func slugify(s string) string {
+	s = strings.Trim(slugRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
+	if len(s) > 50 {
+		s = strings.Trim(s[:50], "-")
+	}
+	if s == "" {
+		return "project"
+	}
+	return s
+}
