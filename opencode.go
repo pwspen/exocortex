@@ -241,6 +241,7 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 			return "", err
 		}
 		session = r.Data.ID
+		text = agentGuide(p) + "\n\n" + text
 	}
 	before := o.userTurns(session)
 	files := []map[string]string{}

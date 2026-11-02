@@ -66,11 +66,32 @@ func agentEnv() []string {
 	return out
 }
 
+// readmeSettings adds the per-chat hook that delivers deeper READMEs. Passing it
+// on the command line leaves the user's and the repo's settings alone.
+func readmeSettings(worktree string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{
+		"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
+		"hooks": []any{map[string]any{"type": "command", "timeout": 5,
+			"command": fmt.Sprintf("%q readme-hook %q", self, worktree)}},
+	}}}})
+	return string(b), err
+}
+
 func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
+	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(project.Path), nil)
+	writeSeen(session, seen)
+	settings, err := readmeSettings(c.Worktree)
+	if err != nil {
+		return nil, err
+	}
 	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
-		"--permission-mode", cl.app.cfg.ClaudeMode, "--model", c.Model,
-		"--append-system-prompt", "Earlier chats for this project are in " + logsDir(project.Repo) + ". Formatting, linting and type checks run automatically after each turn."}
+		"--permission-mode", cl.app.cfg.ClaudeMode, "--model", c.Model, "--settings", settings,
+		"--append-system-prompt", agentGuide(project) + "\n\n" + stack}
 	if resume {
 		args = append(args, "--resume", session)
 	} else {

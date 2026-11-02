@@ -44,6 +44,11 @@ func main() {
 		fmt.Print(usage)
 		return
 	}
+	// Runs on every agent file access, so it skips all app setup.
+	if os.Args[1] == "readme-hook" && len(os.Args) == 3 {
+		readmeHook(os.Args[2])
+		return
+	}
 	a, err := newApp()
 	if err != nil {
 		log.Fatal("exo: ", err)

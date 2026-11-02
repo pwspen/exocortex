@@ -25,9 +25,10 @@ type CheckStep struct {
 }
 
 type CheckResult struct {
-	OK    bool        `json:"ok"`
-	Time  int64       `json:"time"`
-	Steps []CheckStep `json:"steps"`
+	OK       bool        `json:"ok"`
+	Time     int64       `json:"time"`
+	Steps    []CheckStep `json:"steps"`
+	Warnings []string    `json:"warnings,omitempty"`
 }
 
 type command struct {
@@ -326,6 +327,12 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 	if len(unsupported) > 0 {
 		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), 20)], "\n")})
 	}
+	if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
+		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), 20)], "\n")})
+	} else {
+		add(CheckStep{"", "readme", true, ""})
+	}
+	res.Warnings = staleReadmes(dir, p.Base)
 	for _, l := range languages {
 		fs := byLang[l.Name]
 		if len(fs) == 0 {

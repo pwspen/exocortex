@@ -51,6 +51,8 @@ type RepoConfig struct {
 	Exempt    []string   `json:"exempt"`
 	AllowDeps []AllowDep `json:"allow_deps"`
 	Site      string     `json:"site"`
+	// ReadmeMaxLines overrides the limit for repos with a long public README.
+	ReadmeMaxLines int `json:"readme_max_lines"`
 }
 
 // AllowDep is a named exception to the one-week dependency rule, for cases
@@ -198,7 +200,7 @@ func saveProjects(ps []Project) error {
 }
 
 func loadRepoConfig(dir string) RepoConfig {
-	c := RepoConfig{Site: "site"}
+	c := RepoConfig{Site: "site", ReadmeMaxLines: defaultReadmeMaxLines}
 	if err := readJSON(filepath.Join(dir, "exo.json"), &c); err != nil && !errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintln(os.Stderr, "exo:", err)
 	}

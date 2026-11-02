@@ -32,6 +32,7 @@ export interface CheckResult {
   ok: boolean;
   time: number;
   steps: CheckStep[];
+  warnings?: string[];
 }
 export interface Option {
   label: string;

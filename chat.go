@@ -236,6 +236,11 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
+	if s.Agent == "opencode" {
+		if err := linkAgentsFiles(p.Repo, dir); err != nil {
+			log.Printf("link AGENTS.md for %s: %v", id, err)
+		}
+	}
 	// Worktrees start without node_modules or a venv.
 	go setupWorktree(filepath.Join(dir, p.Path))
 	return a.Send(id, text, images)
@@ -558,10 +563,18 @@ func attention(c *Chat) (int, string) {
 		return 1, "Interrupted"
 	case c.Status == StatusIdle && c.Checks != nil && !c.Checks.OK:
 		return 2, "Checks failed"
+	case c.Status == StatusIdle && c.Unseen && c.Checks != nil && len(c.Checks.Warnings) > 0:
+		return 3, "Finished, README may be stale"
 	case c.Status == StatusIdle && c.Unseen:
 		return 3, "Finished"
 	}
 	return -1, ""
+}
+
+// agentGuide is the short briefing every agent gets about how exo works.
+func agentGuide(p Project) string {
+	return "Earlier chats for this project are in " + logsDir(p.Repo) + ". Formatting, linting and type checks run automatically after each turn. " +
+		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work."
 }
 
 // summarize renders tool input for an approval card or a transcript row.

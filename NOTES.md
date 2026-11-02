@@ -51,6 +51,16 @@ several agents.
 It applies to Claude Code chats only, and uses `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, which needs
 Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for version 2.2.1.
 
+## README stack
+
+- Claude Code's hook only sees file tools, so a folder reached through a shell command gets no
+  context until a file tool touches it.
+- The OpenCode links exist from chat start, so a README an agent creates or a repo's own
+  `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
+- Failed checks reach the attention queue but aren't sent back to the agent. Feeding them back is
+  the natural next step, since a chat could then fix a missing README itself.
+- The stale warning is a simple line count. It says nothing about whether the README is wrong.
+
 ## Not built yet
 
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).

@@ -851,6 +851,11 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
                 <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
               </div>
             )}
+            {chat.checks?.warnings?.map((w) => (
+              <div key={w} class="notice">
+                {w}
+              </div>
+            ))}
             {chat.asks?.map((a) => (
               <AskCard key={a.id} chat={id} ask={a} />
             ))}
