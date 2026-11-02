@@ -1019,23 +1019,17 @@ function LOCChart({ points }: { points: LOCPoint[] }) {
   if (!last) return null;
   const maxY = Math.max(...points.map((p) => p.total), 1);
   const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
-  const t0 = points[0]?.time ?? 0;
-  const span = Math.max(last.time - t0, 1);
-  const x = (t: number) => L + ((t - t0) / span) * (W - L - 10);
+  const x = (i: number) => L + (i / Math.max(points.length - 1, 1)) * (W - L - 10);
   const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
-  const path = points
-    .map((p, i) => `${i ? "L" : "M"}${x(p.time).toFixed(1)} ${y(p.total).toFixed(1)}`)
-    .join("");
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.total).toFixed(1)}`).join("");
   const shown = hover === null ? null : (points[hover] ?? null);
+  const shownX = hover === null ? 0 : x(hover);
   const move = (e: MouseEvent) => {
     const r = box.current?.getBoundingClientRect();
     if (!r) return;
-    const t = t0 + (((e.clientX - r.left) / r.width) * W - L) * (span / (W - L - 10));
-    let best = 0;
-    points.forEach((p, i) => {
-      if (Math.abs(p.time - t) < Math.abs((points[best]?.time ?? 0) - t)) best = i;
-    });
-    setHover(best);
+    const offset = ((e.clientX - r.left) / r.width) * W - L;
+    const i = Math.round((offset / (W - L - 10)) * (points.length - 1));
+    setHover(Math.max(0, Math.min(points.length - 1, i)));
   };
   const langs = Object.entries(last.by_lang).sort((a, b) => b[1] - a[1]);
   return (
@@ -1076,18 +1070,18 @@ function LOCChart({ points }: { points: LOCPoint[] }) {
               <>
                 <line
                   class="cross"
-                  x1={x(shown.time)}
-                  x2={x(shown.time)}
+                  x1={shownX}
+                  x2={shownX}
                   y1={10}
                   y2={H - B}
                   vector-effect="non-scaling-stroke"
                 />
-                <circle class="mark" cx={x(shown.time)} cy={y(shown.total)} r={4} />
+                <circle class="mark" cx={shownX} cy={y(shown.total)} r={4} />
               </>
             )}
           </svg>
           {shown && (
-            <div class="tip" style={{ left: `min(${(x(shown.time) / W) * 100}%, calc(100% - 170px))` }}>
+            <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 170px))` }}>
               {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
               {new Date(shown.time).toLocaleDateString()}
             </div>
