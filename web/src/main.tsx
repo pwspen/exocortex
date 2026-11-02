@@ -16,11 +16,14 @@ import type {
   Msg,
   Project,
   ProjectDetail,
+  RelaunchStatus,
+  SessionInfo,
   Slot,
 } from "./api";
 import { api, post, readImage } from "./api";
 
 type Route =
+  | { view: "sessions"; slug: string }
   | { view: "inbox" }
   | { view: "add" }
   | { view: "models" }
@@ -28,7 +31,8 @@ type Route =
   | { view: "chat"; id: string };
 
 function parseRoute(): Route {
-  const [, kind, id] = location.hash.split("/");
+  const [, kind, id, sub] = location.hash.split("/");
+  if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id };
   if (kind === "c" && id) return { view: "chat", id };
   if (kind === "add") return { view: "add" };
@@ -698,6 +702,93 @@ function Checks({ result }: { result: CheckResult }) {
   );
 }
 
+function ImportSessions({ slug }: { slug: string }) {
+  const [list, setList] = useState<SessionInfo[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<SessionInfo[]>(`/api/projects/${slug}/sessions`).then(setList).catch(fail);
+  }, [slug]);
+  if (!list) return <div class="page sub">Reading Claude Code sessions</div>;
+  const available = list.filter((s) => !s.imported);
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (!next.delete(id)) next.add(id);
+    setPicked(next);
+  };
+  const chosen = available.filter((s) => picked.has(s.id));
+  const redactions = chosen.reduce((n, s) => n + s.redactions, 0);
+  const images = chosen.reduce((n, s) => n + s.images, 0);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await post<{ imported: number }>(`/api/projects/${slug}/sessions`, { sessions: [...picked] });
+      showToast(`Imported ${r.imported} ${r.imported === 1 ? "chat" : "chats"}`);
+      location.hash = `#/p/${slug}`;
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="page">
+      <h1>Import Claude Code chats</h1>
+      <p class="sub">
+        Chosen chats become permanent history on this repo's exo/logs branch. Secrets are redacted on a
+        best-effort basis, so only import what you're comfortable keeping in git. Images are left out.
+      </p>
+      {list.length === 0 && <div class="empty">No Claude Code sessions ran in this project.</div>}
+      {available.length > 0 && (
+        <p>
+          <button
+            type="button"
+            class="btn"
+            onClick={() =>
+              setPicked(new Set(picked.size === available.length ? [] : available.map((s) => s.id)))
+            }
+          >
+            {picked.size === available.length ? "Select none" : "Select all"}
+          </button>
+        </p>
+      )}
+      {list.map((s) => (
+        <label key={s.id} class="item">
+          <input
+            type="checkbox"
+            disabled={s.imported}
+            checked={s.imported || picked.has(s.id)}
+            onChange={() => toggle(s.id)}
+          />
+          <span class="main">
+            <div class="t">{s.title}</div>
+            <div class="s">
+              {[
+                new Date(s.time).toLocaleDateString(),
+                `${s.messages} messages`,
+                s.branch,
+                s.redactions > 0 ? `${s.redactions} redactions` : "",
+                s.images > 0 ? `${s.images} images left out` : "",
+                s.imported ? "already imported" : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          </span>
+        </label>
+      ))}
+      {chosen.length > 0 && (
+        <p class="sub">
+          {chosen.length} chosen, with {redactions} redactions and {images} images left out.
+        </p>
+      )}
+      <button type="button" class="btn primary" disabled={busy || chosen.length === 0} onClick={run}>
+        {busy ? "Importing" : "Import"}
+      </button>
+    </div>
+  );
+}
+
 function ProjectView({ slug, state, tick }: { slug: string; state: AppState | null; tick: number }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [slot, setSlot] = useState("");
@@ -743,11 +834,57 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       .join("\n\n");
     return start(`Fix these exo check failures. Keep behavior the same.\n\n${failures}`, []).catch(fail);
   };
-  const open = d.chats.filter((c) => c.status !== "merged" && c.status !== "closed");
+  const relaunch = async () => {
+    const info = d.relaunch;
+    if (!info) return;
+    const working = state?.projects.reduce((n, p) => n + p.working, 0) ?? 0;
+    const warning =
+      working > 0 ? `\n\nThis interrupts ${working} running chat(s). They resume on your next message.` : "";
+    const local = info.dirty ? " with uncommitted changes" : "";
+    if (!confirm(`Build ${info.branch} at ${info.commit}${local} and restart exo?${warning}`)) return;
+    try {
+      await post(`/api/projects/${slug}/relaunch`);
+      showToast("Relaunching. This page reloads when exo is back.");
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    const boot = state?.boot;
+    for (let i = 0; i < 200; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const status = await api<RelaunchStatus>("/api/relaunch").catch(() => null);
+      if (status && !status.running && status.failed) {
+        fail(`Relaunch failed, and exo is still running:\n${status.log}`);
+        return;
+      }
+      const next = await api<AppState>("/api/state").catch(() => null);
+      if (next && next.boot !== boot) {
+        const done = await api<RelaunchStatus>("/api/relaunch").catch(() => null);
+        if (done?.log.includes("Rolled back")) {
+          fail(
+            "The new build didn't start, so exo rolled back to the previous one. See ~/.exo/relaunch.log.",
+          );
+          return;
+        }
+        location.reload();
+        return;
+      }
+    }
+    fail("Relaunch is taking too long. See ~/.exo/relaunch.log.");
+  };
+  const open = d.chats.filter((c) => !["merged", "closed", "imported"].includes(c.status));
   const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
+  const imported = d.chats.filter((c) => c.status === "imported");
   return (
     <div class="page">
-      <h1>{d.project.name}</h1>
+      <div class="row">
+        <h1 style={{ flex: 1 }}>{d.project.name}</h1>
+        {d.relaunch && (
+          <button type="button" class="btn" onClick={relaunch}>
+            Relaunch
+          </button>
+        )}
+      </div>
       <p class="sub">
         {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
         {d.site && (
@@ -819,6 +956,13 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       {done.slice(0, 20).map((c) => (
         <ChatRow key={c.id} chat={c} />
       ))}
+      {imported.length > 0 && <h2>Imported chats</h2>}
+      {imported.slice(0, 50).map((c) => (
+        <ChatRow key={c.id} chat={c} />
+      ))}
+      <a class="btn" href={`#/p/${slug}/import`}>
+        Import Claude Code chats
+      </a>
     </div>
   );
 }
@@ -887,6 +1031,14 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
     () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
     [m.role, m.text],
   );
+  if (m.auto) {
+    return (
+      <details class="tool msg">
+        <summary>exo sent the failed checks back to the agent</summary>
+        <pre>{m.text}</pre>
+      </details>
+    );
+  }
   if (m.role === "user") {
     return (
       <div class="msg user">
@@ -973,7 +1125,8 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
   };
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
-  const open = chat.status !== "merged" && chat.status !== "closed";
+  const imported = chat.status === "imported";
+  const open = !imported && chat.status !== "merged" && chat.status !== "closed";
   const act = async (name: string) => {
     if (name === "close" && !confirm("Close this chat? Its branch stays, but the worktree is removed."))
       return;
@@ -1001,6 +1154,11 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
           >
             {tab === "chat" ? "Changes" : "Chat"}
           </button>
+          {imported && (
+            <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
+              {busy === "continue" ? "Continuing" : "Continue"}
+            </button>
+          )}
           {open && (
             <>
               <button
@@ -1125,6 +1283,7 @@ function App() {
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "models" && <ModelsPage onSaved={reload} />}
         {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
+        {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "chat" && <ChatView id={route.id} event={event} />}
       </main>
       {toast && <div class="toast">{toast}</div>}

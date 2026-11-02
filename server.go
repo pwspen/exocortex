@@ -139,7 +139,7 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster}
+	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster, "boot": a.boot}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -195,6 +195,10 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace))
 	})
+	mux.HandleFunc("POST /api/projects/{slug}/relaunch", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.Relaunch(r.PathValue("slug")))
+	})
+	mux.HandleFunc("GET /api/relaunch", func(w http.ResponseWriter, r *http.Request) { reply(w, a.relaunchStatus(), nil) })
 	mux.HandleFunc("POST /api/import/inspect", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Source string `json:"source"`
@@ -229,6 +233,9 @@ func (a *App) routes() http.Handler {
 		a.mu.RLock()
 		out["loc"], out["checks"] = loc, a.checks[p.Slug]
 		a.mu.RUnlock()
+		if info := relaunchInfo(p); info != nil {
+			out["relaunch"] = info
+		}
 		reply(w, out, nil)
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check", func(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +252,21 @@ func (a *App) routes() http.Handler {
 			a.endGrace(p.Slug)
 		}
 		reply(w, res, nil)
+	})
+	mux.HandleFunc("GET /api/projects/{slug}/sessions", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.ClaudeSessions(r.PathValue("slug"))
+		reply(w, list, err)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/sessions", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Sessions []string `json:"sessions"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		n, err := a.ImportSessions(r.PathValue("slug"), b.Sessions)
+		reply(w, map[string]int{"imported": n}, err)
 	})
 	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -326,6 +348,7 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.Answer(id, b.Ask, b.Answer)
 	})
+	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
 	act("close", func(id string, _ *http.Request) (any, error) { return nil, a.Close(id) })

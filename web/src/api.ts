@@ -79,6 +79,7 @@ export interface Msg {
   text: string;
   time: number;
   model?: string;
+  auto?: boolean;
   images?: string[];
   tools?: Tool[];
 }
@@ -91,6 +92,27 @@ export interface AppState {
   projects: Project[];
   attention: AttentionItem[];
   roster: Slot[];
+  boot: number;
+}
+export interface SessionInfo {
+  id: string;
+  title: string;
+  messages: number;
+  time: number;
+  branch?: string;
+  images: number;
+  redactions: number;
+  imported: boolean;
+}
+export interface RelaunchInfo {
+  branch: string;
+  commit: string;
+  dirty: boolean;
+}
+export interface RelaunchStatus {
+  running: boolean;
+  failed: boolean;
+  log: string;
 }
 export interface LOCPoint {
   commit: string;
@@ -106,6 +128,7 @@ export interface ProjectDetail {
   site?: string;
   branches: string[];
   loc_error?: string;
+  relaunch?: RelaunchInfo;
 }
 export interface GithubRepo {
   nameWithOwner: string;

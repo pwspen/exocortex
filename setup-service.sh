@@ -71,6 +71,9 @@ stop_service
 
 # Replaced by rename. Overwriting a binary in place can get it killed by macOS
 # code signing checks.
+if [[ -f "$bin_dir/exo" ]]; then
+  cp "$bin_dir/exo" "$bin_dir/exo.prev"
+fi
 cp exo "$bin_dir/exo.new"
 mv "$bin_dir/exo.new" "$bin_dir/exo"
 
@@ -89,6 +92,7 @@ cat >"$plist.new" <<PLIST
   <dict>
     <key>PATH</key><string>$(xml "$path")</string>
     <key>EXO_HOME</key><string>$(xml "$exo_home")</string>
+    <key>HOME</key><string>$(xml "$HOME")</string>
   </dict>
   <key>WorkingDirectory</key><string>$(xml "$HOME")</string>
   <key>RunAtLoad</key><true/>
@@ -107,14 +111,29 @@ listen="127.0.0.1:7777"
 if [[ -f "$exo_home/config.json" ]]; then
   listen="$(plutil -extract listen raw -o - "$exo_home/config.json" 2>/dev/null || echo "$listen")"
 fi
-for _ in $(seq 1 50); do
-  if curl -fs -o /dev/null "http://$listen/api/state"; then
-    echo "exo is running at http://$listen"
-    echo "Logs are in $exo_home/exo.log. Run this script again after rebuilding or changing Node versions."
-    exit 0
-  fi
-  sleep 0.2
-done
+is_up() {
+  for _ in $(seq 1 50); do
+    curl -fs -o /dev/null "http://$listen/api/state" && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+if is_up; then
+  echo "exo is running at http://$listen"
+  echo "Logs are in $exo_home/exo.log. Run this script again after rebuilding or changing Node versions."
+  exit 0
+fi
 echo "exo didn't respond at http://$listen. Recent log:" >&2
 tail -n 20 "$exo_home/exo.log" >&2 || true
+if [[ -f "$bin_dir/exo.prev" ]]; then
+  stop_service
+  mv "$bin_dir/exo.prev" "$bin_dir/exo"
+  launchctl bootstrap "$domain" "$plist"
+  if is_up; then
+    echo "Rolled back: the previous build is running again." >&2
+  else
+    echo "Rollback failed too. See $exo_home/exo.log." >&2
+  fi
+fi
 exit 1

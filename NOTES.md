@@ -57,8 +57,6 @@ Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for vers
   context until a file tool touches it.
 - The OpenCode links exist from chat start, so a README an agent creates or a repo's own
   `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
-- Failed checks reach the attention queue but aren't sent back to the agent. Feeding them back is
-  the natural next step, since a chat could then fix a missing README itself.
 - The stale warning is a simple line count. It says nothing about whether the README is wrong.
 
 ## LOC plot
@@ -69,6 +67,18 @@ Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for vers
 - Dark mode uses a CSS media query, which follows the system setting. The panel is opaque so it
   stays readable if a site's theme differs. Check this on GitHub once a real repo uses it.
 - It's a static image, so there's no hover. The latest value is labeled instead.
+
+## Self-hosting
+
+Relaunch is a person's button. Agents shouldn't run `setup-service.sh`: it would stop the chat doing
+it. Rollback covers a build that won't start, not one that starts and misbehaves. For that, fall back
+to Claude Code in a terminal. The UI has no per-chat preview, so frontend changes only show after a
+merge and relaunch. It would need a second exo running from the worktree.
+
+## Importing chats
+
+Session files are Claude Code's internal format, so check the import after upgrades. Sessions from
+folders that no longer exist only match if they were inside the repo's path.
 
 ## Not built yet
 

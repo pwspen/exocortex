@@ -30,6 +30,9 @@ type Config struct {
 	OpenCodePort int      `json:"opencode_port"`
 	ClaudeMode   string   `json:"claude_permission_mode"`
 	IdleMinutes  int      `json:"idle_minutes"`
+	// AutoFixRounds is how many times exo sends failed checks back to an agent
+	// before asking a person. 0 turns it off.
+	AutoFixRounds int `json:"auto_fix_rounds"`
 	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
 	SubagentModel string `json:"subagent_model,omitempty"`
 }
@@ -83,10 +86,11 @@ func defaultConfig() Config {
 			{"strong", "claude", "sonnet"},
 			{"best", "claude", "opus"},
 		},
-		ScanDirs:     []string{filepath.Join(home, "projects")},
-		OpenCodePort: 4097,
-		ClaudeMode:   "acceptEdits",
-		IdleMinutes:  15,
+		ScanDirs:      []string{filepath.Join(home, "projects")},
+		OpenCodePort:  4097,
+		ClaudeMode:    "acceptEdits",
+		IdleMinutes:   15,
+		AutoFixRounds: 2,
 	}
 }
 

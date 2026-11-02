@@ -172,10 +172,10 @@ func hasCommits(repo string) bool {
 	return err == nil
 }
 
-func createWorktree(p Project, chatID string) (branch, dir string, err error) {
+func createWorktree(p Project, chatID, start string) (branch, dir string, err error) {
 	branch = "exo/chat/" + chatID
 	dir = filepath.Join(p.Repo, ".exo", "wt", chatID)
-	_, err = git(p.Repo, "worktree", "add", "-q", "-b", branch, dir, p.Base)
+	_, err = git(p.Repo, "worktree", "add", "-q", "-b", branch, dir, start)
 	return branch, dir, err
 }
 
