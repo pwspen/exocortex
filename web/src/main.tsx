@@ -125,17 +125,28 @@ function Gauge({ used }: { used: number }) {
 function TopBar({ meter }: { meter: Meter }) {
   return (
     <a class="topbar" href="#/usage">
-      <span class="topbar-spend">
-        {money(meter.spent)} of {money(meter.limit)} in the last {meter.period}
-      </span>
-      <Gauge used={meter.spent / meter.limit} />
-      {meter.spent >= meter.limit && <b>Over budget</b>}
-      {meter.quota.length > 0 && <span class="topbar-quota">Claude</span>}
-      {meter.quota.map((q) => (
-        <span key={q.name} class="topbar-quota">
-          {quotaName(q.name)} {Math.round(q.used * 100)}%
+      {meter.quota.length > 0 && (
+        <>
+          <span class="topbar-wide">Claude Code</span>
+          {meter.quota.map((q) => (
+            <span key={q.name} class="topbar-meter">
+              {quotaName(q.name)}
+              <Gauge used={q.used} />
+              {Math.round(q.used * 100)}%
+            </span>
+          ))}
+          <span class="topbar-sep" />
+        </>
+      )}
+      <span class="topbar-wide">API</span>
+      <span class="topbar-meter">
+        <span>
+          {money(meter.spent)} of {money(meter.limit)}
+          <span class="topbar-wide"> in the last {meter.period}</span>
         </span>
-      ))}
+        <Gauge used={meter.spent / meter.limit} />
+      </span>
+      {meter.spent >= meter.limit && <b class="topbar-wide">Over budget</b>}
     </a>
   );
 }

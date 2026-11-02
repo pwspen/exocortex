@@ -91,9 +91,10 @@ cost. **API equivalent** is Claude subscription use priced at API rates, for com
 them apart from what Claude Code reports about its login, and counts everything through OpenCode as
 API. Cache reads are shown apart from tokens, since they can outnumber everything else.
 
-The bar across the top shows billed dollars over a rolling hour, day, week or month against a limit you
-set on the **Usage** page, or as `budget` in `config.json`. It's a gauge and doesn't stop anything. Next
-to it are Claude's 5-hour and 7-day quota, as of the last Claude turn. A chat that stops on a limit shows
+The bar across the top has Claude Code on the left: a bar each for the 5-hour and 7-day quota, as of the
+last Claude turn. Past a separator, a third bar shows billed dollars over a rolling hour, day, week or
+month against a limit you set on the **Usage** page, or as `budget` in `config.json`. That one covers
+OpenCode and any Claude Code API login. It's a gauge and doesn't stop anything. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
 
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to

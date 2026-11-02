@@ -94,6 +94,18 @@ a {
 .topbar .gauge {
   flex: 1;
 }
+.topbar-meter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.topbar-sep {
+  align-self: stretch;
+  width: 1px;
+  background: var(--line);
+}
 .gauge {
   display: block;
   min-width: 40px;
@@ -705,7 +717,7 @@ pre {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
   }
-  .topbar-quota {
+  .topbar-wide {
     display: none;
   }
   aside {
