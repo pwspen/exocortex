@@ -94,6 +94,9 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 		"--append-system-prompt", agentGuide(project) + "\n\n" + stack}
 	if resume {
 		args = append(args, "--resume", session)
+		if c.Fork {
+			args = append(args, "--fork-session")
+		}
 	} else {
 		args = append(args, "--session-id", session)
 	}
@@ -174,6 +177,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		Result    string  `json:"result"`
 		Cost      float64 `json:"total_cost_usd"`
 		RequestID string  `json:"request_id"`
+		SessionID string  `json:"session_id"`
 		Event     struct {
 			Type  string `json:"type"`
 			Delta struct {
@@ -196,6 +200,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		return
 	}
 	switch m.Type {
+	case "system":
+		if c.Fork && m.Subtype == "init" && m.SessionID != "" {
+			cl.app.event(c.ID, Event{Kind: "session", Session: m.SessionID})
+		}
 	case "stream_event":
 		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
 			p.mu.Lock()
@@ -348,6 +356,10 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		resume := session != ""
 		if session == "" {
 			session = newUUID()
+		} else if c.Fork {
+			if err := placeTranscript(c, p0); err != nil {
+				return "", err
+			}
 		} else if err := cl.restore(c, p0); err != nil {
 			log.Printf("restore %s: %v", c.ID, err)
 		}
@@ -361,6 +373,9 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		cl.mu.Lock()
 		cl.procs[c.ID] = p
 		cl.mu.Unlock()
+		if c.Fork {
+			session = ""
+		}
 	}
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
@@ -453,6 +468,39 @@ func (cl *Claude) Raw(c Chat) (string, []byte, error) {
 	return "claude.jsonl", data, err
 }
 
+// placeTranscript copies a session to the folder Claude Code looks in for this
+// worktree, so a fork can start there. The original stays where it is.
+func placeTranscript(c Chat, p Project) error {
+	src := claudeTranscript(c.Session)
+	if src == "" {
+		return errors.New("Claude Code no longer has this session")
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	dst, err := transcriptPath(c, p)
+	if err != nil {
+		return err
+	}
+	if dst == src {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o600)
+}
+
+func transcriptPath(c Chat, p Project) (string, error) {
+	cwd, err := filepath.EvalSymlinks(filepath.Join(c.Worktree, p.Path))
+	if err != nil {
+		return "", err
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".claude", "projects", nonAlnum.ReplaceAllString(cwd, "-"), c.Session+".jsonl"), nil
+}
+
 // restore puts the logged transcript back when Claude Code no longer has the
 // session, such as on a fresh machine. Secrets stay redacted and images become
 // placeholders, so the agent sees a slightly lossy history.
@@ -464,14 +512,12 @@ func (cl *Claude) restore(c Chat, p Project) error {
 	if err != nil {
 		return err
 	}
-	cwd, err := filepath.EvalSymlinks(filepath.Join(c.Worktree, p.Path))
+	path, err := transcriptPath(c, p)
 	if err != nil {
 		return err
 	}
-	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, ".claude", "projects", nonAlnum.ReplaceAllString(cwd, "-"))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, c.Session+".jsonl"), data, 0o600)
+	return os.WriteFile(path, data, 0o600)
 }

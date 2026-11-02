@@ -360,16 +360,20 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 }
 
 // setupWorktree installs dependencies from lockfiles, which a new worktree
-// doesn't have. Install scripts stay off, and a failure surfaces in the checks.
-func setupWorktree(dir string) {
+// doesn't have. Install scripts stay off. It returns what went wrong, for the
+// checks to report, because a failed install looks like a broken type check.
+func setupWorktree(dir string) string {
 	files, err := listFiles(dir)
 	if err != nil {
-		return
+		return err.Error()
 	}
+	var failed []string
 	run := func(d string, args ...string) {
 		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = filepath.Join(dir, d)
-		_ = cmd.Run()
+		cmd.Dir, cmd.Env = filepath.Join(dir, d), agentEnv()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			failed = append(failed, fmt.Sprintf("%s in %s: %v\n%s", strings.Join(args, " "), d, err, tail(string(out), 800)))
+		}
 	}
 	for _, d := range markerDirs(files, "package-lock.json") {
 		run(d, "npm", "ci", "--ignore-scripts")
@@ -377,4 +381,5 @@ func setupWorktree(dir string) {
 	for _, d := range markerDirs(files, "uv.lock") {
 		run(d, "uv", "sync", "--frozen")
 	}
+	return strings.Join(failed, "\n")
 }

@@ -10,6 +10,12 @@ New projects start in a grace period: failed checks warn but don't block commits
 when the project first passes, on a manual check or a merge, and you can change it on the project
 page along with the base branch. **Fix these** starts a chat with the current failures as its prompt.
 
+**Past Claude Code chats.** The project page can import sessions that ran in that repo. A preview shows
+each session with its redaction count, and you pick which to keep. They become read-only history on
+`exo/logs`: normalized messages only, with images left out. **Continue** makes one live, in a worktree
+from its original branch if that still exists. It forks the session, so the original is untouched, but
+files it left uncommitted back then aren't included. Subagent transcripts aren't imported.
+
 **Projects.** A project is a repo plus a path, so one repo per project and a monorepo work the same
 way. Add a whole repo, a folder inside one, or use `--monorepo` to add each top-level folder.
 Chats only start inside a project.
@@ -78,6 +84,15 @@ publish date. `allow_deps` is the only exception, and it needs a reason. Install
 don't count, and neither do prose or config. To mark something else, use `linguist-vendored` or
 `linguist-generated` in `.gitattributes`. Results are cached by blob, so history backfills on its
 own when you add a repo.
+
+**Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
+`auto_fix_rounds` times (2 by default; 0 turns it off). A message from you resets the count. If it
+still fails, it goes to the attention queue. Grace-period projects skip this, since their failures are
+older than the chat. Chat worktrees install dependencies first, and a failed install shows as a check.
+
+**Relaunch.** On exo's own repo, when exo runs as a login service, the project page has a Relaunch
+button. It runs `setup-service.sh` on the main checkout, as it stands. If the build fails, exo keeps
+running. If the new build won't start, the script restores the previous one.
 
 **LOC plot.** Add `![Lines of code](loc.svg)` to a project's README and exo keeps that chart current.
 It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct

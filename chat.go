@@ -34,6 +34,8 @@ type Msg struct {
 	Model  string   `json:"model,omitempty"`
 	Images []string `json:"images,omitempty"`
 	Tools  []Tool   `json:"tools,omitempty"`
+	// Auto marks a message exo sent, not the person.
+	Auto bool `json:"auto,omitempty"`
 }
 
 type Image struct {
@@ -76,6 +78,7 @@ const (
 	StatusInterrupted = "interrupted"
 	StatusMerged      = "merged"
 	StatusClosed      = "closed"
+	StatusImported    = "imported" // read-only history until continued
 )
 
 type Chat struct {
@@ -92,19 +95,29 @@ type Chat struct {
 	Unseen   bool         `json:"unseen"`
 	Error    string       `json:"error,omitempty"`
 	Checks   *CheckResult `json:"checks,omitempty"`
-	Commit   string       `json:"commit,omitempty"`
-	Cost     float64      `json:"cost"`
-	Created  int64        `json:"created"`
-	Updated  int64        `json:"updated"`
-	Asks     []Ask        `json:"asks,omitempty"`
+	// AutoFixes counts failed-check rounds since the person last wrote.
+	AutoFixes int     `json:"auto_fixes,omitempty"`
+	Commit    string  `json:"commit,omitempty"`
+	Cost      float64 `json:"cost"`
+	Created   int64   `json:"created"`
+	Updated   int64   `json:"updated"`
+	Asks      []Ask   `json:"asks,omitempty"`
+	// Source is the Claude Code session an imported chat came from, and Origin
+	// its git branch. Fork makes the next run a copy, leaving that session alone.
+	Source string `json:"source,omitempty"`
+	Origin string `json:"origin,omitempty"`
+	Fork   bool   `json:"fork,omitempty"`
 }
 
 // open reports whether the chat still has a live worktree.
-func (c *Chat) open() bool { return c.Status != StatusMerged && c.Status != StatusClosed }
+func (c *Chat) open() bool {
+	return c.Status != StatusMerged && c.Status != StatusClosed && c.Status != StatusImported
+}
 
 // Event is how an adapter reports. Msg replaces the current assistant message.
 type Event struct {
-	Kind    string // update | ask | ask_done | end
+	Kind    string // session | update | ask | ask_done | end
+	Session string
 	Msg     *Msg
 	Ask     *Ask
 	AskID   string
@@ -136,6 +149,15 @@ type App struct {
 	checking map[string]bool
 	checks   map[string]*CheckResult
 	reports  map[string]*CheckResult // import reports by folder
+	setups   sync.Map                // chat id -> *worktreeSetup
+	relaunch relaunchState
+	boot     int64
+}
+
+// worktreeSetup tracks dependency installs, so checks don't run halfway through.
+type worktreeSetup struct {
+	done chan struct{}
+	err  string
 }
 
 func newID() string {
@@ -227,7 +249,7 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 		return Chat{}, err
 	}
 	id := newID()
-	branch, dir, err := createWorktree(p, id)
+	branch, dir, err := createWorktree(p, id, p.Base)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -243,11 +265,21 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 		}
 	}
 	// Worktrees start without node_modules or a venv.
-	go setupWorktree(filepath.Join(dir, p.Path))
+	setup := &worktreeSetup{done: make(chan struct{})}
+	a.setups.Store(id, setup)
+	go func() {
+		defer close(setup.done)
+		setup.err = setupWorktree(filepath.Join(dir, p.Path))
+	}()
 	return a.Send(id, text, images)
 }
 
+// Send is a message from the person.
 func (a *App) Send(id, text string, images []Image) (Chat, error) {
+	return a.send(id, text, images, false)
+}
+
+func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -259,7 +291,7 @@ func (a *App) Send(id, text string, images []Image) (Chat, error) {
 		return c, errors.New("the agent is still working")
 	}
 	p, _ := a.project(c.Project)
-	m := Msg{Role: "user", Text: text, Time: nowMs()}
+	m := Msg{Role: "user", Text: text, Time: nowMs(), Auto: auto}
 	dir := chatLogDir(p, id)
 	for _, img := range images {
 		name, err := saveImage(dir, img)
@@ -273,6 +305,9 @@ func (a *App) Send(id, text string, images []Image) (Chat, error) {
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
 	live.Status, live.Error, live.Unseen, live.Updated = StatusWorking, "", false, nowMs()
+	if !auto {
+		live.AutoFixes = 0
+	}
 	snap := *live
 	a.mu.Unlock()
 	a.publish(id)
@@ -282,7 +317,10 @@ func (a *App) Send(id, text string, images []Image) (Chat, error) {
 		return snap, err
 	}
 	a.mu.Lock()
-	live.Session = session
+	// A forked run reports its new session id once it starts.
+	if session != "" {
+		live.Session = session
+	}
 	snap = *live
 	a.mu.Unlock()
 	// Recorded now, not at the end of the turn, so a crash keeps the session id
@@ -301,6 +339,8 @@ func (a *App) event(id string, e Event) {
 	}
 	c.Updated = nowMs()
 	switch e.Kind {
+	case "session":
+		c.Session, c.Fork = e.Session, false
 	case "update":
 		ms := a.msgs[id]
 		if n := len(ms); n > 0 && ms[n-1].Role == "assistant" {
@@ -348,7 +388,12 @@ func (a *App) afterTurn(id string) {
 	}
 	if changed(c.Worktree, p.Base) {
 		dir := filepath.Join(c.Worktree, p.Path)
+		setupErr := a.waitSetup(id)
 		result := a.runChecks(p, dir, true)
+		if setupErr != "" {
+			result.OK = false
+			result.Steps = append(result.Steps, CheckStep{"", "setup", false, setupErr})
+		}
 		result.Warnings = staleReadmes(dir, p.Base)
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
@@ -357,7 +402,47 @@ func (a *App) afterTurn(id string) {
 		a.mu.Unlock()
 		a.publish(id)
 		a.persist(id, "checks")
+		if !result.OK && !p.Grace {
+			a.autoFix(id, result)
+		}
 	}
+}
+
+func (a *App) waitSetup(id string) string {
+	if v, ok := a.setups.Load(id); ok {
+		s := v.(*worktreeSetup)
+		<-s.done
+		return s.err
+	}
+	return ""
+}
+
+// autoFix hands failed checks back to the agent, a limited number of times so
+// two agents' worth of disagreement can't loop forever. Grace-period projects
+// skip this: their failures are older than the chat, and aren't its job.
+func (a *App) autoFix(id string, result CheckResult) {
+	a.mu.Lock()
+	live := a.chats[id]
+	if live == nil || live.Status != StatusIdle || live.AutoFixes >= a.cfg.AutoFixRounds {
+		a.mu.Unlock()
+		return
+	}
+	live.AutoFixes++
+	a.mu.Unlock()
+	if _, err := a.send(id, checkFailures(result), nil, true); err != nil {
+		log.Printf("auto-fix %s: %v", id, err)
+	}
+}
+
+func checkFailures(result CheckResult) string {
+	var b strings.Builder
+	b.WriteString("exo's checks failed after your last turn. Fix these, keeping behavior the same.\n")
+	for _, s := range result.Steps {
+		if !s.OK {
+			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, 3000))
+		}
+	}
+	return b.String()
 }
 
 func changed(dir, base string) bool {
@@ -466,6 +551,7 @@ func (a *App) Merge(id string) (Chat, error) {
 		a.persist(id, "merge failed")
 		return c, err
 	}
+	a.waitSetup(id)
 	a.runChecks(p, dir, true)
 	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
 		return fail(err)
