@@ -20,7 +20,7 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{},
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{},
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.runners = map[string]Runner{
 		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
@@ -33,6 +33,7 @@ const usage = `exo: run coding agents across your repos from a local website
 
   exo serve                     start the app
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
+                [--enforce]     block on failed checks from the start
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
   exo loc                       print LOC per commit for the current project
@@ -66,10 +67,10 @@ func main() {
 		err = a.serve()
 	case "add":
 		if len(args) == 0 {
-			log.Fatal("usage: exo add <path> [--monorepo]")
+			log.Fatal("usage: exo add <path> [--monorepo] [--enforce]")
 		}
 		var ps []Project
-		ps, err = a.AddProject(args[0], slices.Contains(args, "--monorepo"))
+		ps, err = a.AddProject(args[0], AddOptions{Monorepo: slices.Contains(args, "--monorepo"), Grace: !slices.Contains(args, "--enforce")})
 		for _, p := range ps {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
@@ -146,9 +147,12 @@ func (a *App) checkCommand(format, hook bool) error {
 		}
 		touched = append(touched, p)
 		res := a.runChecks(p, filepath.Join(top, p.Path), format)
+		if hook && p.Grace && !res.OK {
+			fmt.Printf("exo: %s is in its grace period, so this commit isn't blocked.\n", p.Name)
+		}
 		for _, s := range res.Steps {
 			if !s.OK {
-				failed = true
+				failed = failed || !hook || !p.Grace
 				fmt.Printf("✕ %s %s %s\n%s\n", p.Name, s.Lang, s.Step, s.Output)
 			} else if !hook {
 				fmt.Printf("✓ %s %s %s\n", p.Name, s.Lang, s.Step)

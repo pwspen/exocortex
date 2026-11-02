@@ -42,6 +42,9 @@ type Project struct {
 	Repo string `json:"repo"`
 	Path string `json:"path"`
 	Base string `json:"base"`
+	// Grace means checks show failures but don't block commits or merges yet, so
+	// importing a repo doesn't stop work in it. It ends at the first full pass.
+	Grace bool `json:"grace,omitempty"`
 }
 
 func (p Project) Dir() string { return filepath.Join(p.Repo, p.Path) }

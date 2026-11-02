@@ -174,15 +174,41 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Path     string `json:"path"`
-			Monorepo bool   `json:"monorepo"`
+			Path string `json:"path"`
+			AddOptions
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		ps, err := a.AddProject(b.Path, b.Monorepo)
+		ps, err := a.AddProject(b.Path, b.AddOptions)
 		reply(w, ps, err)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Base  string `json:"base"`
+			Grace bool   `json:"grace"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace))
+	})
+	mux.HandleFunc("POST /api/import/inspect", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Source string `json:"source"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		report, err := a.Inspect(b.Source)
+		reply(w, report, err)
+	})
+	mux.HandleFunc("GET /api/import/github", func(w http.ResponseWriter, r *http.Request) {
+		repos, err := githubRepos()
+		reply(w, repos, err)
 	})
 	mux.HandleFunc("DELETE /api/projects/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.RemoveProject(r.PathValue("slug")))
@@ -193,11 +219,17 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, errors.New("no such project"))
 			return
 		}
+		// A LOC failure shouldn't take the rest of the project page with it.
+		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p), "branches": localBranches(p.Repo)}
 		loc, err := a.loc.Series(p)
+		if err != nil {
+			loc = []LOCPoint{}
+			out["loc_error"] = err.Error()
+		}
 		a.mu.RLock()
-		checks := a.checks[p.Slug]
+		out["loc"], out["checks"] = loc, a.checks[p.Slug]
 		a.mu.RUnlock()
-		reply(w, map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "loc": loc, "checks": checks, "site": a.siteURL(r, p)}, err)
+		reply(w, out, nil)
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := a.project(r.PathValue("slug"))
@@ -209,6 +241,9 @@ func (a *App) routes() http.Handler {
 		a.mu.Lock()
 		a.checks[p.Slug] = &res
 		a.mu.Unlock()
+		if res.OK {
+			a.endGrace(p.Slug)
+		}
 		reply(w, res, nil)
 	})
 	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
@@ -437,46 +472,70 @@ func (a *App) SetModels(roster []Slot, subagent string) error {
 	return nil
 }
 
-// AddProject registers a repo, or with monorepo set, each top-level folder of
-// it. A subfolder path on its own also works: a project is a repo plus a path.
-func (a *App) AddProject(path string, monorepo bool) ([]Project, error) {
+// AddOptions choose how a repo joins. An empty Base means its default branch.
+type AddOptions struct {
+	Monorepo bool   `json:"monorepo"`
+	Base     string `json:"base"`
+	Grace    bool   `json:"grace"`
+}
+
+// resolveRepo turns a pasted path into the repo root and the absolute folder.
+func resolveRepo(path string) (repo, abs string, err error) {
 	path = strings.TrimSpace(path)
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
 		home, _ := os.UserHomeDir()
 		path = filepath.Join(home, rest)
 	}
-	repo, err := repoRoot(path)
-	if err != nil {
-		return nil, err
+	if repo, err = repoRoot(path); err != nil {
+		return "", "", err
 	}
 	if !hasCommits(repo) {
-		return nil, fmt.Errorf("%s has no commits yet; make one first", repo)
+		return "", "", fmt.Errorf("%s has no commits yet; make one first", repo)
 	}
-	abs, err := filepath.EvalSymlinks(path)
+	if abs, err = filepath.EvalSymlinks(path); err != nil {
+		return "", "", err
+	}
+	abs, err = filepath.Abs(abs)
+	return repo, abs, err
+}
+
+// projectFolders lists the top-level folders that count as monorepo projects.
+func projectFolders(abs string) []string {
+	var out []string
+	entries, _ := os.ReadDir(abs)
+	for _, e := range entries {
+		if !e.IsDir() || hiddenDirRe.MatchString(e.Name()) || hasDir(e.Name()+"/x", vendoredDirs) {
+			continue
+		}
+		if tracked, _ := git(abs, "ls-files", e.Name()); tracked != "" {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// AddProject registers a repo, or with Monorepo set, each top-level folder of
+// it. A subfolder path on its own also works: a project is a repo plus a path.
+func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
+	repo, abs, err := resolveRepo(path)
 	if err != nil {
 		return nil, err
 	}
-	if abs, err = filepath.Abs(abs); err != nil {
-		return nil, err
+	base := opt.Base
+	if base == "" {
+		base = baseBranch(repo)
+	} else if !branchExists(repo, base) {
+		return nil, fmt.Errorf("no branch %q in %s", base, repo)
 	}
 	rel, err := filepath.Rel(repo, abs)
 	if err != nil {
 		return nil, err
 	}
 	paths := []string{rel}
-	if monorepo {
+	if opt.Monorepo {
 		paths = nil
-		entries, err := os.ReadDir(abs)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range entries {
-			if !e.IsDir() || hiddenDirRe.MatchString(e.Name()) || hasDir(e.Name()+"/x", vendoredDirs) {
-				continue
-			}
-			if tracked, _ := git(abs, "ls-files", e.Name()); tracked != "" {
-				paths = append(paths, filepath.Join(rel, e.Name()))
-			}
+		for _, name := range projectFolders(abs) {
+			paths = append(paths, filepath.Join(rel, name))
 		}
 		if len(paths) == 0 {
 			return nil, errors.New("no tracked folders to add")
@@ -492,7 +551,7 @@ func (a *App) AddProject(path string, monorepo bool) ([]Project, error) {
 		name := filepath.Base(repo)
 		if rp != "." {
 			name = rp
-			if monorepo {
+			if opt.Monorepo {
 				name = filepath.Base(rp)
 			}
 		}
@@ -504,11 +563,55 @@ func (a *App) AddProject(path string, monorepo bool) ([]Project, error) {
 		for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
 			slug = fmt.Sprintf("%s-%d", slugify(name), n)
 		}
-		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: baseBranch(repo)}
+		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: base, Grace: opt.Grace}
 		a.projects = append(a.projects, p)
 		added = append(added, p)
+		// The import report already ran these, so the project page can show them.
+		if r, ok := a.reports[p.Dir()]; ok {
+			a.checks[slug] = r
+		}
 	}
 	return added, saveProjects(a.projects)
+}
+
+// endGrace turns enforcement on after a project first passes every check. The
+// server owns this, because the commit hook runs in a separate process.
+func (a *App) endGrace(slug string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug }); i >= 0 && a.projects[i].Grace {
+		a.projects[i].Grace = false
+		if err := saveProjects(a.projects); err != nil {
+			log.Print(err)
+		}
+	}
+}
+
+// UpdateProject changes a project's base branch or grace period.
+func (a *App) UpdateProject(slug, base string, grace bool) error {
+	p, ok := a.project(slug)
+	if !ok {
+		return errors.New("no such project")
+	}
+	if base != p.Base {
+		if !branchExists(p.Repo, base) {
+			return fmt.Errorf("no branch %q", base)
+		}
+		// Open chats branched from the old base and would land somewhere else.
+		for _, c := range a.chatsFor(slug) {
+			if c.open() {
+				return errors.New("close this project's open chats before changing its base branch")
+			}
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := slices.IndexFunc(a.projects, func(q Project) bool { return q.Slug == slug })
+	if i < 0 {
+		return errors.New("no such project")
+	}
+	a.projects[i].Base, a.projects[i].Grace = base, grace
+	return saveProjects(a.projects)
 }
 
 // RemoveProject only forgets the registration. The repo and its logs stay.

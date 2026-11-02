@@ -44,7 +44,8 @@ func gitLine(dir string, args ...string) (string, error) {
 func tail(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) > n {
-		return "…" + s[len(s)-n:]
+		// The cut can land inside a multi-byte character.
+		return "…" + strings.ToValidUTF8(s[len(s)-n:], "")
 	}
 	return s
 }
@@ -74,11 +75,54 @@ func repoRoot(path string) (string, error) {
 	return filepath.Dir(common), nil
 }
 
+// baseBranch finds a repo's default branch. The checked-out branch is only a
+// last resort, because it's often a feature branch.
 func baseBranch(repo string) string {
+	if s, err := gitLine(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if name := strings.TrimPrefix(s, "origin/"); branchExists(repo, name) {
+			return name
+		}
+	}
+	for _, name := range []string{"main", "master"} {
+		if branchExists(repo, name) {
+			return name
+		}
+	}
 	if s, err := gitLine(repo, "symbolic-ref", "--short", "HEAD"); err == nil && s != "" {
 		return s
 	}
 	return "main"
+}
+
+func branchExists(repo, name string) bool {
+	_, err := git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+name)
+	return err == nil
+}
+
+func localBranches(repo string) []string {
+	out, err := git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for name := range strings.Lines(out) {
+		name = strings.TrimSpace(name)
+		if !strings.HasPrefix(name, "exo/") && !strings.HasPrefix(name, "worktree-agent-") {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// otherHook reports a pre-commit hook exo didn't write. exo leaves it in place,
+// which means its checks don't run at commit.
+func otherHook(repo string) bool {
+	path, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-commit")
+	if err != nil {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	return err == nil && !bytes.Contains(b, []byte("Added by exo"))
 }
 
 // prepareRepo keeps exo's working files out of the repo's status and diffs

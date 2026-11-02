@@ -21,6 +21,7 @@ export interface Project {
   attention: number;
   top: number;
   site?: string;
+  grace?: boolean;
 }
 export interface CheckStep {
   lang: string;
@@ -103,6 +104,28 @@ export interface ProjectDetail {
   loc: LOCPoint[];
   checks?: CheckResult;
   site?: string;
+  branches: string[];
+  loc_error?: string;
+}
+export interface GithubRepo {
+  nameWithOwner: string;
+  isPrivate: boolean;
+}
+export interface ImportReport {
+  path: string;
+  repo: string;
+  name: string;
+  cloned: boolean;
+  added: boolean;
+  base: string;
+  branches: string[];
+  languages: Record<string, number>;
+  monorepo: boolean;
+  folders: string[];
+  missing_tools: string[];
+  other_hook: boolean;
+  not_installed: boolean;
+  checks: CheckResult;
 }
 export interface Attachment {
   mime: string;

@@ -1,5 +1,15 @@
 # How exo works
 
+**Importing.** Add project accepts a local path, a folder inside a repo, or a GitHub repo, which `gh`
+clones into your first `scan_dirs` folder. Before anything is set up, a report shows languages,
+missing tools, an existing pre-commit hook and what fails today. Inspecting runs the checks without
+formatting, so tracked files stay as they are, though tools may leave ignored caches like
+`.ruff_cache`. The base defaults to the repo's default branch, not whatever is checked out.
+
+New projects start in a grace period: failed checks warn but don't block commits or merges. It ends
+when the project first passes, on a manual check or a merge, and you can change it on the project
+page along with the base branch. **Fix these** starts a chat with the current failures as its prompt.
+
 **Projects.** A project is a repo plus a path, so one repo per project and a monorepo work the same
 way. Add a whole repo, a folder inside one, or use `--monorepo` to add each top-level folder.
 Chats only start inside a project.

@@ -332,7 +332,6 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 	} else {
 		add(CheckStep{"", "readme", true, ""})
 	}
-	res.Warnings = staleReadmes(dir, p.Base)
 	for _, l := range languages {
 		fs := byLang[l.Name]
 		if len(fs) == 0 {

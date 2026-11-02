@@ -135,6 +135,7 @@ type App struct {
 	deps     *DepIndex
 	checking map[string]bool
 	checks   map[string]*CheckResult
+	reports  map[string]*CheckResult // import reports by folder
 }
 
 func newID() string {
@@ -346,7 +347,9 @@ func (a *App) afterTurn(id string) {
 		return
 	}
 	if changed(c.Worktree, p.Base) {
-		result := a.runChecks(p, filepath.Join(c.Worktree, p.Path), true)
+		dir := filepath.Join(c.Worktree, p.Path)
+		result := a.runChecks(p, dir, true)
+		result.Warnings = staleReadmes(dir, p.Base)
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
 			live.Checks = &result
@@ -361,7 +364,7 @@ func changed(dir, base string) bool {
 	if dirty(dir) {
 		return true
 	}
-	n, err := gitLine(dir, "rev-list", "--count", base+"..HEAD")
+	n, err := gitLine(dir, "rev-list", "--count", base+"..HEAD", "--")
 	return err == nil && n != "0"
 }
 
@@ -475,8 +478,11 @@ func (a *App) Merge(id string) (Chat, error) {
 	a.mu.Lock()
 	a.chats[id].Checks = &result
 	a.mu.Unlock()
-	if !result.OK {
+	if !result.OK && !p.Grace {
 		return fail(errors.New("checks failed after rebasing, so nothing was merged"))
+	}
+	if result.OK {
+		a.endGrace(p.Slug)
 	}
 	sha = a.plotOnMerge(p, c.Worktree, sha)
 	if err := advance(p.Repo, p.Base, sha); err != nil {

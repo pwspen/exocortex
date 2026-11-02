@@ -25,6 +25,7 @@ keys exported only in your shell won't reach the service.
 
 ## What it does
 
+- Import local or GitHub repos, with a report first and a grace period for the rules.
 - Each chat runs in its own worktree and lands through a checked merge.
 - One attention queue covers every project.
 - Every language gets a formatter, linter and type checker, enforced automatically.
@@ -49,6 +50,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `plot.go` | the `loc.svg` chart for READMEs |
 | `readme.go` | README rules, the context stack, stale warnings |
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
+| `import.go` | import report, GitHub clone |
 | `git.go` | worktrees, merging, the pre-commit hook |
 | `server.go` | HTTP API, origin boundary, hosted pages |
 | `web/src/` | the UI: Preact and TypeScript, embedded in the binary |

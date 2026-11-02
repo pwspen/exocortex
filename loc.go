@@ -205,7 +205,7 @@ func (l *LOCIndex) Series(p Project) ([]LOCPoint, error) { return l.SeriesAt(p, 
 
 // SeriesAt is Series for any revision, such as a chat branch about to land.
 func (l *LOCIndex) SeriesAt(p Project, rev string) ([]LOCPoint, error) {
-	log, err := git(p.Repo, "log", "--first-parent", "--reverse", "--format=%H %ct", rev)
+	log, err := git(p.Repo, "log", "--first-parent", "--reverse", "--format=%H %ct", rev, "--")
 	if err != nil {
 		return nil, err
 	}

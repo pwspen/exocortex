@@ -245,7 +245,7 @@ func (a *App) plotOnMerge(p Project, worktree, sha string) string {
 		return sha
 	}
 	// With nothing to land, amending would rewrite the base's own commit.
-	if n, err := gitLine(worktree, "rev-list", "--count", p.Base+".."+sha); err != nil || n == "0" {
+	if n, err := gitLine(worktree, "rev-list", "--count", p.Base+".."+sha, "--"); err != nil || n == "0" {
 		return sha
 	}
 	points, err := a.loc.SeriesAt(p, sha)
