@@ -173,7 +173,20 @@ type ocMessage struct {
 		Name  string          `json:"name"`
 		State json.RawMessage `json:"state"`
 	} `json:"content"`
-	Cost float64 `json:"cost"`
+	Cost  float64 `json:"cost"`
+	Model struct {
+		ID       string `json:"id"`
+		Provider string `json:"providerID"`
+	} `json:"model"`
+	Tokens struct {
+		Input     int64 `json:"input"`
+		Output    int64 `json:"output"`
+		Reasoning int64 `json:"reasoning"`
+		Cache     struct {
+			Read  int64 `json:"read"`
+			Write int64 `json:"write"`
+		} `json:"cache"`
+	} `json:"tokens"`
 }
 
 func (o *OpenCode) messages(id string) ([]ocMessage, error) {
@@ -311,7 +324,7 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 		for i := len(ms) - 1; i >= 0 && ms[i].Type != "user"; i-- {
 			turn = append([]ocMessage{ms[i]}, turn...)
 		}
-		next, cost := ocTurn(turn, msg)
+		next := ocTurn(turn, msg)
 		if b, _ := json.Marshal(next); string(b) != last {
 			last = string(b)
 			msg2 := next
@@ -341,19 +354,17 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 		}
 		// One clean poll can land between turns' steps, so require a few.
 		if idle++; idle >= 3 {
-			o.app.event(c.ID, Event{Kind: "end", Cost: cost})
+			o.app.event(c.ID, Event{Kind: "end", Turns: ocTurns(turn)})
 			return
 		}
 	}
 }
 
-func ocTurn(turn []ocMessage, base Msg) (Msg, float64) {
+func ocTurn(turn []ocMessage, base Msg) Msg {
 	m := base
 	m.Text, m.Tools = "", nil
 	var text []string
-	cost := 0.0
 	for _, t := range turn {
-		cost += t.Cost
 		for _, c := range t.Content {
 			switch c.Type {
 			case "text":
@@ -375,7 +386,7 @@ func ocTurn(turn []ocMessage, base Msg) (Msg, float64) {
 		}
 	}
 	m.Text = strings.Join(text, "\n\n")
-	return m, cost
+	return m
 }
 
 func (o *OpenCode) pendingAsks(session string) []Ask {

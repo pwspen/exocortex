@@ -139,7 +139,7 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster, "boot": a.boot}
+	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -170,6 +170,18 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		reply(w, nil, a.SetModels(b.Roster, b.SubagentModel))
+	})
+	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
+		report, err := a.usageReport(r.URL.Query().Get("period"), time.Now())
+		reply(w, report, err)
+	})
+	mux.HandleFunc("PUT /api/usage/budget", func(w http.ResponseWriter, r *http.Request) {
+		var b Budget
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetBudget(b))
 	})
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
@@ -651,6 +663,7 @@ func (a *App) RemoveProject(slug string) error {
 		if c.Project == slug {
 			delete(a.chats, id)
 			delete(a.msgs, id)
+			delete(a.turns, id)
 		}
 	}
 	return saveProjects(a.projects)

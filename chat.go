@@ -99,9 +99,17 @@ type Chat struct {
 	AutoFixes int     `json:"auto_fixes,omitempty"`
 	Commit    string  `json:"commit,omitempty"`
 	Cost      float64 `json:"cost"`
-	Created   int64   `json:"created"`
-	Updated   int64   `json:"updated"`
-	Asks      []Ask   `json:"asks,omitempty"`
+	// Billing says whether Cost is real money. See usage.go.
+	Billing string `json:"billing,omitempty"`
+	Tokens  int64  `json:"tokens,omitempty"`
+	// Totals is the last reading of Claude Code's per-model counters, which keep
+	// running across resumes.
+	Totals map[string]Turn `json:"totals,omitempty"`
+	// Limited means the agent stopped on a subscription limit.
+	Limited bool  `json:"limited,omitempty"`
+	Created int64 `json:"created"`
+	Updated int64 `json:"updated"`
+	Asks    []Ask `json:"asks,omitempty"`
 	// Source is the Claude Code session an imported chat came from, and Origin
 	// its git branch. Fork makes the next run a copy, leaving that session alone.
 	Source string `json:"source,omitempty"`
@@ -121,7 +129,8 @@ type Event struct {
 	Msg     *Msg
 	Ask     *Ask
 	AskID   string
-	Cost    float64
+	Turns   []Turn
+	Totals  map[string]Turn
 	Err     string
 	Stopped bool
 }
@@ -142,6 +151,8 @@ type App struct {
 	projects []Project
 	chats    map[string]*Chat
 	msgs     map[string][]Msg
+	turns    map[string][]Turn
+	quota    Quota
 	runners  map[string]Runner
 	hub      *Hub
 	loc      *LOCIndex
@@ -210,6 +221,14 @@ func (a *App) loadChats() {
 				log.Print(err)
 			}
 			a.chats[c.ID], a.msgs[c.ID] = &c, msgs
+			turns, err := readUsage(filepath.Dir(path))
+			if errors.Is(err, os.ErrNotExist) {
+				turns, err = pastTurns(&c), nil
+			}
+			if err != nil {
+				log.Print(err)
+			}
+			a.turns[c.ID] = turns
 		}
 	}
 }
@@ -304,7 +323,7 @@ func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
 	prior := append([]Msg(nil), a.msgs[id]...)
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
-	live.Status, live.Error, live.Unseen, live.Updated = StatusWorking, "", false, nowMs()
+	live.Status, live.Error, live.Unseen, live.Limited, live.Updated = StatusWorking, "", false, false, nowMs()
 	if !auto {
 		live.AutoFixes = 0
 	}
@@ -358,7 +377,16 @@ func (a *App) event(id string, e Event) {
 		}
 	case "end":
 		c.Asks, c.Unseen = nil, true
-		c.Cost += e.Cost
+		for _, t := range e.Turns {
+			t.Time = c.Updated
+			a.turns[id] = append(a.turns[id], t)
+			c.Cost += t.Cost
+			c.Tokens += t.tokens()
+			c.Billing = t.Billing
+		}
+		if e.Totals != nil {
+			c.Totals = e.Totals
+		}
 		switch {
 		case e.Err != "":
 			c.Status, c.Error = StatusFailed, e.Err
@@ -468,12 +496,16 @@ func (a *App) persist(id, why string) {
 	}
 	a.mu.RLock()
 	msgs := append([]Msg(nil), a.msgs[id]...)
+	turns := append([]Turn(nil), a.turns[id]...)
 	a.mu.RUnlock()
 	r := a.redactor(p, c.Worktree)
 	dir := chatLogDir(p, id)
 	if err := writeChat(p, c, msgs, r); err != nil {
 		log.Printf("log %s: %v", id, err)
 		return
+	}
+	if err := writeUsage(dir, turns); err != nil {
+		log.Printf("usage log %s: %v", id, err)
 	}
 	if run := a.runners[c.Agent]; run != nil && c.Session != "" {
 		if name, data, err := run.Raw(c); err == nil && len(data) > 0 {
@@ -648,6 +680,8 @@ func attention(c *Chat) (int, string) {
 	switch {
 	case c.Status == StatusBlocked:
 		return 0, "Needs an answer"
+	case c.Status == StatusFailed && c.Limited:
+		return 1, "Out of quota"
 	case c.Status == StatusFailed:
 		return 1, "Agent failed"
 	case c.Error != "":

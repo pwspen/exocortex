@@ -24,11 +24,16 @@ import (
 )
 
 type claudeProc struct {
-	cmd      *exec.Cmd
-	stdin    io.WriteCloser
-	mu       sync.Mutex
-	cost     float64 // cumulative for this process, as `result` reports it
-	turnBase float64
+	cmd   *exec.Cmd
+	stdin io.WriteCloser
+	mu    sync.Mutex
+	// totals is the last reading of Claude Code's counters, which are cumulative
+	// and survive --resume and --fork-session.
+	totals map[string]Turn
+	// baseline means the counters include work exo never recorded, so the first
+	// reading only sets the starting point.
+	baseline bool
+	billing  string
 	msg      Msg
 	ending   bool
 	stopping bool
@@ -129,7 +134,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}}
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	var errTail strings.Builder
 	go func() {
 		sc := bufio.NewScanner(stderr)
@@ -175,13 +180,29 @@ func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings
 
 func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 	var m struct {
-		Type      string  `json:"type"`
-		Subtype   string  `json:"subtype"`
-		IsError   bool    `json:"is_error"`
-		Result    string  `json:"result"`
-		Cost      float64 `json:"total_cost_usd"`
-		RequestID string  `json:"request_id"`
-		SessionID string  `json:"session_id"`
+		Type      string `json:"type"`
+		Subtype   string `json:"subtype"`
+		IsError   bool   `json:"is_error"`
+		Result    string `json:"result"`
+		APIKey    string `json:"apiKeySource"`
+		RequestID string `json:"request_id"`
+		SessionID string `json:"session_id"`
+		// Usage covers this turn's main model. ModelUsage counts every model,
+		// subagents too, but it's cumulative.
+		Usage struct {
+			Input      int64 `json:"input_tokens"`
+			Output     int64 `json:"output_tokens"`
+			CacheRead  int64 `json:"cache_read_input_tokens"`
+			CacheWrite int64 `json:"cache_creation_input_tokens"`
+		} `json:"usage"`
+		ModelUsage map[string]struct {
+			Input      int64   `json:"inputTokens"`
+			Output     int64   `json:"outputTokens"`
+			CacheRead  int64   `json:"cacheReadInputTokens"`
+			CacheWrite int64   `json:"cacheCreationInputTokens"`
+			Cost       float64 `json:"costUSD"`
+		} `json:"modelUsage"`
+		RateLimit claudeRateLimit `json:"rate_limit_info"`
 		Event     struct {
 			Type  string `json:"type"`
 			Delta struct {
@@ -205,9 +226,19 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 	}
 	switch m.Type {
 	case "system":
+		if m.Subtype == "init" {
+			p.mu.Lock()
+			p.billing = BillingSubscription
+			if m.APIKey != "" && m.APIKey != "none" {
+				p.billing = BillingAPI
+			}
+			p.mu.Unlock()
+		}
 		if c.Fork && m.Subtype == "init" && m.SessionID != "" {
 			cl.app.event(c.ID, Event{Kind: "session", Session: m.SessionID})
 		}
+	case "rate_limit_event":
+		cl.app.setQuota(c.ID, m.RateLimit.quota())
 	case "stream_event":
 		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
 			p.mu.Lock()
@@ -278,16 +309,31 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		p.mu.Unlock()
 		cl.app.event(c.ID, Event{Kind: "ask_done", AskID: m.RequestID})
 	case "result":
+		now := map[string]Turn{}
+		for model, u := range m.ModelUsage {
+			now[model] = Turn{Cost: u.Cost, Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+		}
 		p.mu.Lock()
-		cost := m.Cost - p.turnBase
-		p.turnBase, p.cost, p.ending = m.Cost, m.Cost, true
+		var turns []Turn
+		if p.baseline {
+			turns = []Turn{{Model: c.Model, Billing: p.billing, Input: m.Usage.Input, Output: m.Usage.Output,
+				CacheRead: m.Usage.CacheRead, CacheWrite: m.Usage.CacheWrite}}
+		} else {
+			turns = claudeTurns(p.totals, now, p.billing)
+		}
+		// A failed result can come without counters, and the next one catches up.
+		if len(now) > 0 {
+			p.totals, p.baseline = now, false
+		}
+		totals := p.totals
+		p.ending = true
 		stopped := p.stopping
 		p.stopping = false
 		if p.idle != nil {
 			p.idle.Reset(time.Duration(cl.app.cfg.IdleMinutes) * time.Minute)
 		}
 		p.mu.Unlock()
-		e := Event{Kind: "end", Cost: cost, Stopped: stopped}
+		e := Event{Kind: "end", Turns: turns, Totals: totals, Stopped: stopped}
 		if m.IsError && !stopped {
 			e.Err = m.Result
 			if e.Err == "" {

@@ -80,6 +80,22 @@ merge and relaunch. It would need a second exo running from the worktree.
 Session files are Claude Code's internal format, so check the import after upgrades. Sessions from
 folders that no longer exist only match if they were inside the repo's path.
 
+## Usage
+
+- `total_cost_usd` and `modelUsage` in Claude Code's `result` are cumulative and survive `--resume` and
+  `--fork-session`; only `usage` is per turn. exo compares `modelUsage` with the last reading saved in
+  `chat.json`, because it also covers subagents. These fields are undocumented, so check after upgrades.
+- A resumed chat with no saved reading, which means forks and chats from before this, can't tell old
+  usage from new. Its first turn records tokens from `usage` for the main model at a cost of $0, so one
+  turn goes uncounted instead of a whole session being counted twice.
+- Totals from before `usage.jsonl` can be too high, since resumes used to add the session's cost again.
+  They appear as one turn at the chat's last update.
+- Quota comes from `rate_limit_event`, on Claude Code 2.1.302. The `rejected` status behind "Out of
+  quota" hasn't been seen for real yet. Paid overage on a subscription isn't counted as billed.
+- A ChatGPT login through OpenCode is untested. It would count as API at $0, and OpenCode shows no quota.
+- Work done in Claude Code outside exo uses the same quota. The percentages include it, the dollar
+  and token totals don't.
+
 ## Not built yet
 
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).

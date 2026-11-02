@@ -5,7 +5,8 @@ package main
 //
 //	.exo/logs/<project>/<chat>/chat.json       metadata; enough to rebuild the list
 //	.exo/logs/<project>/<chat>/messages.jsonl  normalized, for every agent alike
-//	.exo/logs/<project>/<chat>/images/         attachments, by content hash
+//	.exo/logs/<project>/<chat>/usage.jsonl     tokens and cost, one line per turn and model
+//	.exo/logs/<project>/<chat>/images/       attachments, by content hash
 //	.exo/logs/<project>/<chat>/raw/            the agent's own transcript, for resume
 //
 // Everything passes through the Redactor. Images can't be scanned for secrets.

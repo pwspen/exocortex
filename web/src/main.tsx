@@ -12,6 +12,7 @@ import type {
   GithubRepo,
   ImportReport,
   LOCPoint,
+  Meter,
   ModelInfo,
   Msg,
   Project,
@@ -19,6 +20,8 @@ import type {
   RelaunchStatus,
   SessionInfo,
   Slot,
+  UsageReport,
+  UsageRow,
 } from "./api";
 import { api, post, readImage } from "./api";
 
@@ -27,6 +30,7 @@ type Route =
   | { view: "inbox" }
   | { view: "add" }
   | { view: "models" }
+  | { view: "usage" }
   | { view: "project"; slug: string }
   | { view: "chat"; id: string };
 
@@ -37,6 +41,7 @@ function parseRoute(): Route {
   if (kind === "c" && id) return { view: "chat", id };
   if (kind === "add") return { view: "add" };
   if (kind === "models") return { view: "models" };
+  if (kind === "usage") return { view: "usage" };
   return { view: "inbox" };
 }
 
@@ -49,6 +54,14 @@ function ago(ms: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
+}
+
+const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+
+function compact(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(n);
 }
 
 function statusText(c: Chat): string {
@@ -86,10 +99,43 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <span class="name">Add project</span>
       </a>
       <span class="spacer" />
+      <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
+        <span class="name">Usage</span>
+      </a>
       <a class={`nav ${route.view === "models" ? "on" : ""}`} href="#/models">
         <span class="name">Models</span>
       </a>
     </aside>
+  );
+}
+
+const quotaNames: Record<string, string> = { five_hour: "5h", seven_day: "7d" };
+const quotaName = (name: string) => quotaNames[name] ?? name.replaceAll("_", " ");
+
+function Gauge({ used }: { used: number }) {
+  const level = used >= 1 ? "bad" : used >= 0.8 ? "warn" : "";
+  return (
+    <span class={`gauge ${level}`}>
+      <i style={{ width: `${Math.min(used, 1) * 100}%` }} />
+    </span>
+  );
+}
+
+function TopBar({ meter }: { meter: Meter }) {
+  return (
+    <a class="topbar" href="#/usage">
+      <span class="topbar-spend">
+        {money(meter.spent)} of {money(meter.limit)} in the last {meter.period}
+      </span>
+      <Gauge used={meter.spent / meter.limit} />
+      {meter.spent >= meter.limit && <b>Over budget</b>}
+      {meter.quota.length > 0 && <span class="topbar-quota">Claude</span>}
+      {meter.quota.map((q) => (
+        <span key={q.name} class="topbar-quota">
+          {quotaName(q.name)} {Math.round(q.used * 100)}%
+        </span>
+      ))}
+    </a>
   );
 }
 
@@ -476,6 +522,257 @@ function ModelsPage({ onSaved }: { onSaved: () => void }) {
       <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
         {busy ? "Saving" : "Save"}
       </button>
+    </div>
+  );
+}
+
+type Measure = "billed" | "equivalent" | "tokens";
+
+const measures: { id: Measure; label: string }[] = [
+  { id: "billed", label: "Billed" },
+  { id: "equivalent", label: "API equivalent" },
+  { id: "tokens", label: "Tokens" },
+];
+
+const showMeasure = (m: Measure, n: number) => (m === "tokens" ? compact(n) : money(n));
+
+// The next round number at or above n, so the axis reads cleanly.
+function roundUp(n: number): number {
+  const e = 10 ** Math.floor(Math.log10(n));
+  const f = n / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+}
+
+function UsageBars({ report, measure }: { report: UsageReport; measure: Measure }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const rows = report.buckets;
+  const peak = Math.max(...rows.map((r) => r[measure]), 0);
+  if (peak === 0) return <div class="empty">Nothing to show for this measure in this period.</div>;
+  const top = roundUp(peak);
+  const shortTimes = report.period === "hour" || report.period === "day";
+  const when = (r: UsageRow) => {
+    const d = new Date(Number(r.key));
+    return shortTimes
+      ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : d.toLocaleDateString([], { month: "short", day: "numeric" });
+  };
+  const move = (e: MouseEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    if (r) setHover(Math.min(Math.floor(((e.clientX - r.left) / r.width) * rows.length), rows.length - 1));
+  };
+  const shown = hover === null ? undefined : rows[hover];
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  return (
+    <div class="usage-chart">
+      <div class="usage-axis">
+        <span>{showMeasure(measure, top)}</span>
+        <span>{showMeasure(measure, top / 2)}</span>
+        <span>{showMeasure(measure, 0)}</span>
+      </div>
+      <div class="usage-plot">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: hover only; the tables below hold the same data */}
+        <div ref={box} class="usage-bars" onMouseMove={move} onMouseLeave={() => setHover(null)}>
+          {rows.map((r) => (
+            <div key={r.key} class="usage-slot">
+              {r[measure] > 0 && <i style={{ height: `${(r[measure] / top) * 100}%` }} />}
+            </div>
+          ))}
+          {shown && hover !== null && (
+            <div class="tip" style={{ left: `min(${(hover / rows.length) * 100}%, calc(100% - 170px))` }}>
+              {when(shown)} · {showMeasure(measure, shown[measure])}
+            </div>
+          )}
+        </div>
+        {first && last && (
+          <div class="usage-times">
+            <span>{when(first)}</span>
+            <span>{when(last)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UsageTable({ title, rows, link }: { title: string; rows: UsageRow[]; link?: boolean }) {
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h2>{title}</h2>
+      <table class="usage-table">
+        <thead>
+          <tr>
+            <th />
+            <th>Billed</th>
+            <th>API equivalent</th>
+            <th>Tokens</th>
+            <th>Cached</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td>{link ? <a href={`#/c/${r.key}`}>{r.label}</a> : r.label}</td>
+              <td>{money(r.billed)}</td>
+              <td>{money(r.equivalent)}</td>
+              <td>{compact(r.tokens)}</td>
+              <td>{compact(r.cached)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function UsagePage({ state, tick, onSaved }: { state: AppState | null; tick: number; onSaved: () => void }) {
+  const [period, setPeriod] = useState("week");
+  const [measure, setMeasure] = useState<Measure>("billed");
+  const [report, setReport] = useState<UsageReport | null>(null);
+  const [limit, setLimit] = useState("");
+  const [budgetPeriod, setBudgetPeriod] = useState("");
+  const meter = state?.meter;
+  useEffect(() => {
+    api<UsageReport>(`/api/usage?period=${period}`).then(setReport).catch(fail);
+  }, [period, tick]);
+  const shownLimit = limit || String(meter?.limit ?? "");
+  const shownPeriod = budgetPeriod || meter?.period || "day";
+  const saveBudget = async () => {
+    try {
+      await api("/api/usage/budget", "PUT", { limit: Number(shownLimit), period: shownPeriod });
+      onSaved();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    }
+  };
+  return (
+    <div class="page">
+      <h1>Usage</h1>
+      <p class="sub">
+        Billed is what API logins cost. API equivalent prices subscription use at API rates, which is useful
+        for comparison but isn't money you paid.
+      </p>
+      <div class="pills" style={{ marginBottom: 14 }}>
+        {[
+          ["hour", "Hour"],
+          ["day", "Day"],
+          ["week", "Week"],
+          ["month", "Month"],
+          ["all", "All"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            class={`pill ${period === id ? "on" : ""}`}
+            onClick={() => setPeriod(id ?? "week")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {report && report.period === period && (
+        <>
+          <div class="tiles">
+            <div>
+              <div class="stat">{money(report.total.billed)}</div>
+              <div class="sub">Billed</div>
+            </div>
+            <div>
+              <div class="stat">{money(report.total.equivalent)}</div>
+              <div class="sub">API equivalent</div>
+            </div>
+            <div>
+              <div class="stat">{compact(report.total.tokens)}</div>
+              <div class="sub">Tokens</div>
+            </div>
+            <div>
+              <div class="stat">{compact(report.total.cached)}</div>
+              <div class="sub">Cached tokens read</div>
+            </div>
+          </div>
+          {meter && meter.quota.length > 0 && (
+            <>
+              <h2>Claude subscription</h2>
+              {meter.quota.map((q) => (
+                <div key={q.name} class="quota">
+                  <span>{quotaName(q.name)}</span>
+                  <Gauge used={q.used} />
+                  <span>
+                    {Math.round(q.used * 100)}% · resets{" "}
+                    {new Date(q.resets).toLocaleString([], {
+                      weekday: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+          {report.total.turns === 0 ? (
+            <div class="empty">No agent turns in this period.</div>
+          ) : (
+            <>
+              <h2 class="row">
+                Over time
+                <span class="spacer" />
+                <span class="pills">
+                  {measures.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      class={`pill ${measure === m.id ? "on" : ""}`}
+                      onClick={() => setMeasure(m.id)}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </span>
+              </h2>
+              <UsageBars report={report} measure={measure} />
+              <UsageTable title="Projects" rows={report.projects} />
+              <UsageTable title="Models" rows={report.models} />
+              <UsageTable title="Biggest chats" rows={report.chats} link />
+            </>
+          )}
+        </>
+      )}
+      <h2>Budget bar</h2>
+      <p class="sub">The bar at the top of the app shows billed dollars against this limit.</p>
+      <div class="row">
+        <label class="row">
+          Limit in dollars
+          <input
+            class="field"
+            style={{ width: 90 }}
+            type="number"
+            min="0"
+            step="any"
+            value={shownLimit}
+            onInput={(e) => setLimit(e.currentTarget.value)}
+          />
+        </label>
+        <label class="row">
+          Over the last
+          <select
+            class="field"
+            style={{ width: "auto" }}
+            value={shownPeriod}
+            onChange={(e) => setBudgetPeriod(e.currentTarget.value)}
+          >
+            <option value="hour">Hour</option>
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+          </select>
+        </label>
+        <button type="button" class="btn primary" onClick={saveBudget}>
+          Save
+        </button>
+      </div>
     </div>
   );
 }
@@ -1193,7 +1490,10 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
         </div>
         <div class="sub" style={{ margin: 0, fontSize: 12 }}>
           <a href={`#/p/${chat.project}`}>{chat.project}</a> · {chat.slot} · {statusText(chat)}
-          {chat.cost > 0 ? ` · $${chat.cost.toFixed(4)}` : ""}
+          {chat.tokens ? ` · ${compact(chat.tokens)} tokens` : ""}
+          {chat.cost > 0
+            ? ` · ${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}`
+            : ""}
         </div>
       </div>
       <div class="chat-body" ref={body}>
@@ -1279,6 +1579,11 @@ function App() {
       es.close();
     };
   }, [reload]);
+  // The bar's window slides even when no chat is running.
+  useEffect(() => {
+    const id = setInterval(reload, 60_000);
+    return () => clearInterval(id);
+  }, [reload]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
@@ -1295,11 +1600,13 @@ function App() {
   }, [state]);
   return (
     <div class="shell">
+      {state && <TopBar meter={state.meter} />}
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "inbox" && <Inbox state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "models" && <ModelsPage onSaved={reload} />}
+        {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "chat" && <ChatView id={route.id} event={event} />}

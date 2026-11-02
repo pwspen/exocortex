@@ -23,6 +23,13 @@ type Slot struct {
 	Model string `json:"model"`
 }
 
+// Budget is the scale of the bar at the top of the app: Limit dollars over the
+// last Period, one of hour, day, week or month.
+type Budget struct {
+	Limit  float64 `json:"limit"`
+	Period string  `json:"period"`
+}
+
 type Config struct {
 	Listen       string   `json:"listen"`
 	Roster       []Slot   `json:"roster"`
@@ -35,6 +42,7 @@ type Config struct {
 	AutoFixRounds int `json:"auto_fix_rounds"`
 	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
 	SubagentModel string `json:"subagent_model,omitempty"`
+	Budget        Budget `json:"budget"`
 }
 
 // Project is a repo plus a path, so one repo per project and folders of a
@@ -91,6 +99,7 @@ func defaultConfig() Config {
 		ClaudeMode:    "acceptEdits",
 		IdleMinutes:   15,
 		AutoFixRounds: 2,
+		Budget:        Budget{20, "day"},
 	}
 }
 
@@ -190,6 +199,21 @@ func saveModels(roster []Slot, subagent string) error {
 		return err
 	}
 	c.Roster, c.SubagentModel = roster, subagent
+	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
+}
+
+func saveBudget(b Budget) error {
+	if b.Limit <= 0 {
+		return errors.New("the budget needs to be more than $0")
+	}
+	if periods[b.Period] == 0 {
+		return fmt.Errorf("unknown period %q", b.Period)
+	}
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	c.Budget = b
 	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
 }
 

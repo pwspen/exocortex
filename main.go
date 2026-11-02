@@ -20,7 +20,7 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.runners = map[string]Runner{
 		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},

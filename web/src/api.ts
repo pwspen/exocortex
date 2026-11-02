@@ -64,6 +64,8 @@ export interface Chat {
   error?: string;
   checks?: CheckResult;
   cost: number;
+  billing?: string;
+  tokens?: number;
   created: number;
   updated: number;
   asks?: Ask[];
@@ -88,10 +90,39 @@ export interface AttentionItem {
   reason: string;
   chat: Chat;
 }
+export interface QuotaWindow {
+  name: string;
+  used: number;
+  resets: number;
+}
+export interface Meter {
+  spent: number;
+  limit: number;
+  period: string;
+  quota: QuotaWindow[];
+}
+export interface UsageRow {
+  key: string;
+  label?: string;
+  billed: number;
+  equivalent: number;
+  tokens: number;
+  cached: number;
+  turns: number;
+}
+export interface UsageReport {
+  period: string;
+  total: UsageRow;
+  buckets: UsageRow[];
+  projects: UsageRow[];
+  models: UsageRow[];
+  chats: UsageRow[];
+}
 export interface AppState {
   projects: Project[];
   attention: AttentionItem[];
   roster: Slot[];
+  meter: Meter;
   boot: number;
 }
 export interface SessionInfo {

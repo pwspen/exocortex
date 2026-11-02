@@ -30,6 +30,7 @@ keys exported only in your shell won't reach the service.
 - One attention queue covers every project.
 - Every language gets a formatter, linter and type checker, enforced automatically.
 - Locked dependencies must be at least a week old.
+- Tokens, API cost and Claude quota are tracked per chat, with a budget bar across the top.
 - LOC is tracked per commit, counting only code you wrote.
 - A LOC-per-commit chart can stay current inside your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
@@ -45,10 +46,10 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `chat.go` | chats, events, attention, merge |
 | `claude.go`, `opencode.go` | agent adapters behind the `Runner` interface |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
+| `usage.go` | tokens, cost and quota per turn, and their totals |
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
-| `loc.go` | LOC per commit, what counts as code |
-| `plot.go` | the `loc.svg` chart for READMEs |
+| `loc.go`, `plot.go` | LOC per commit, what counts as code, the `loc.svg` chart |
 | `readme.go` | README rules, the context stack, stale warnings |
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
 | `import.go` | import report, GitHub clone |

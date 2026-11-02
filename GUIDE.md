@@ -85,6 +85,17 @@ don't count, and neither do prose or config. To mark something else, use `lingui
 `linguist-generated` in `.gitattributes`. Results are cached by blob, so history backfills on its
 own when you add a repo.
 
+**Usage.** Each turn records its tokens and cost by model in the chat's `usage.jsonl`. Dollars are kept
+in two separate columns, because they mean different things. **Billed** is what API logins actually
+cost. **API equivalent** is Claude subscription use priced at API rates, for comparison only. exo tells
+them apart from what Claude Code reports about its login, and counts everything through OpenCode as
+API. Cache reads are shown apart from tokens, since they can outnumber everything else.
+
+The bar across the top shows billed dollars over a rolling hour, day, week or month against a limit you
+set on the **Usage** page, or as `budget` in `config.json`. It's a gauge and doesn't stop anything. Next
+to it are Claude's 5-hour and 7-day quota, as of the last Claude turn. A chat that stops on a limit shows
+as **Out of quota** in the attention queue.
+
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
 `auto_fix_rounds` times (2 by default; 0 turns it off). A message from you resets the count. If it
 still fails, it goes to the attention queue. Grace-period projects skip this, since their failures are
