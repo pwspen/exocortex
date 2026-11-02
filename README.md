@@ -13,6 +13,16 @@ You need Go and Node to build. To run agents you need [Claude Code](https://code
 [OpenCode](https://opencode.ai), or both. The checks use `uv` for Python and `rustup` tools for Rust
 when a repo has those languages.
 
+To run it at login and restart it after a crash on macOS:
+
+```bash
+./setup-service.sh              # also updates it after a rebuild
+./setup-service.sh --uninstall
+```
+
+Run that from a normal terminal, because it records where your agent tools are from your PATH. API
+keys exported only in your shell won't reach the service.
+
 ## What it does
 
 - Each chat runs in its own worktree and lands through a checked merge.
