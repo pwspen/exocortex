@@ -26,6 +26,7 @@ export interface Project {
   top: number;
   site?: string;
   grace?: boolean;
+  auto_restart?: boolean;
 }
 export interface CheckStep {
   lang: string;
@@ -138,6 +139,7 @@ export interface AppState {
   roster: Slot[];
   meter: Meter;
   boot: number;
+  restart: RestartStatus;
 }
 export interface SessionInfo {
   id: string;
@@ -149,15 +151,16 @@ export interface SessionInfo {
   redactions: number;
   imported: boolean;
 }
-export interface RelaunchInfo {
-  branch: string;
-  commit: string;
-  dirty: boolean;
+export interface RestartInfo {
+  backend: boolean;
 }
-export interface RelaunchStatus {
+export interface RestartStatus {
   running: boolean;
+  pending: boolean;
+  waiting: number;
   failed: boolean;
-  log: string;
+  log?: string;
+  ui: number;
 }
 export interface LOCPoint {
   commit: string;
@@ -173,7 +176,7 @@ export interface ProjectDetail {
   site?: string;
   branches: string[];
   loc_error?: string;
-  relaunch?: RelaunchInfo;
+  restart?: RestartInfo;
 }
 export interface GithubRepo {
   nameWithOwner: string;

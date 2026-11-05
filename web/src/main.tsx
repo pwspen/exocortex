@@ -20,7 +20,6 @@ import type {
   OpenChat,
   Project,
   ProjectDetail,
-  RelaunchStatus,
   SessionInfo,
   Slot,
   UsageReport,
@@ -1372,11 +1371,12 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       setRunning(false);
     }
   };
-  const settings = async (patch: { base?: string; grace?: boolean }) => {
+  const settings = async (patch: { base?: string; grace?: boolean; auto_restart?: boolean }) => {
     try {
       await post(`/api/projects/${slug}/settings`, {
         base: d.project.base,
         grace: !!d.project.grace,
+        auto_restart: !!d.project.auto_restart,
         ...patch,
       });
       setD({ ...d, project: { ...d.project, ...patch } });
@@ -1405,44 +1405,23 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       newChatItems,
     ).catch(fail);
   };
-  const relaunch = async () => {
-    const info = d.relaunch;
-    if (!info) return;
-    const working = state?.projects.reduce((n, p) => n + p.working, 0) ?? 0;
-    const warning =
-      working > 0 ? `\n\nThis interrupts ${working} running chat(s). They resume on your next message.` : "";
-    const local = info.dirty ? " with uncommitted changes" : "";
-    if (!confirm(`Build ${info.branch} at ${info.commit}${local} and restart exo?${warning}`)) return;
+  const restart = async (part: "frontend" | "backend") => {
+    const busy = state?.chats.filter((c) => c.status === "working" || c.status === "blocked").length ?? 0;
+    if (
+      part === "backend" &&
+      busy > 0 &&
+      !confirm(
+        `This stops ${busy} running chat(s). They pick up again when you next message them. Restart the backend?`,
+      )
+    )
+      return;
     try {
-      await post(`/api/projects/${slug}/relaunch`);
-      showToast("Relaunching. This page reloads when exo is back.");
+      await post(`/api/projects/${slug}/restart/${part}`);
     } catch (e) {
       fail(e);
-      return;
     }
-    const boot = state?.boot;
-    for (let i = 0; i < 200; i++) {
-      await new Promise((r) => setTimeout(r, 1500));
-      const status = await api<RelaunchStatus>("/api/relaunch").catch(() => null);
-      if (status && !status.running && status.failed) {
-        fail(`Relaunch failed, and exo is still running:\n${status.log}`);
-        return;
-      }
-      const next = await api<AppState>("/api/state").catch(() => null);
-      if (next && next.boot !== boot) {
-        const done = await api<RelaunchStatus>("/api/relaunch").catch(() => null);
-        if (done?.log.includes("Rolled back")) {
-          fail(
-            "The new build didn't start, so exo rolled back to the previous one. See ~/.exo/relaunch.log.",
-          );
-          return;
-        }
-        location.reload();
-        return;
-      }
-    }
-    fail("Relaunch is taking too long. See ~/.exo/relaunch.log.");
   };
+  const status = state?.restart;
   const live = new Map(state?.chats.map((c) => [c.id, c]));
   const open = d.chats.filter((c) => !["merged", "closed", "imported"].includes(c.status));
   const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
@@ -1451,12 +1430,41 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
     <div class="page">
       <div class="row">
         <h1 style={{ flex: 1 }}>{d.project.name}</h1>
-        {d.relaunch && (
-          <button type="button" class="btn" onClick={relaunch}>
-            Relaunch
-          </button>
+        {d.restart && (
+          <>
+            <button
+              type="button"
+              class={`switch${d.project.auto_restart ? " on" : ""}`}
+              role="switch"
+              aria-checked={!!d.project.auto_restart}
+              title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
+              onClick={() => void settings({ auto_restart: !d.project.auto_restart })}
+            >
+              <span class="knob" />
+              Restart on merge
+            </button>
+            <button type="button" class="btn" onClick={() => void restart("frontend")}>
+              Restart frontend
+            </button>
+            {d.restart.backend && (
+              <button
+                type="button"
+                class="btn"
+                disabled={status?.running}
+                onClick={() => void restart("backend")}
+              >
+                {status?.running ? "Restarting backend" : "Restart backend"}
+              </button>
+            )}
+          </>
         )}
       </div>
+      {d.restart && status?.pending && (
+        <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
+      )}
+      {d.restart && status?.failed && (
+        <div class="notice bad">{`The last restart failed, and exo is still running.\n\n${status.log ?? ""}`}</div>
+      )}
       <p class="sub">
         {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
         {d.site && (
@@ -1900,8 +1908,8 @@ function App() {
     addEventListener("hashchange", onHash);
     const es = new EventSource("/api/events");
     es.onmessage = (e) => {
-      const ev = JSON.parse(e.data) as ChatEvent;
-      for (const listen of chatListeners) listen(ev);
+      const ev = JSON.parse(e.data) as ChatEvent | { restart: true };
+      if ("chat" in ev) for (const listen of chatListeners) listen(ev);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
         reload();
@@ -1940,6 +1948,20 @@ function App() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [state, route]);
+  // A restart shows up as a new boot or frontend version, and every open page
+  // reloads to pick it up.
+  const loaded = useRef<AppState | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const was = loaded.current;
+    loaded.current = state;
+    if (!was) return;
+    if (was.boot !== state.boot || was.restart.ui !== state.restart.ui) location.reload();
+    else if (state.restart.pending && !was.restart.pending)
+      showToast(`The backend restarts when ${state.restart.waiting} running chat(s) finish.`);
+    else if (state.restart.failed && !was.restart.failed)
+      showToast("A restart failed. See the exo project page.");
+  }, [state]);
   useEffect(() => {
     const n = waiting(state);
     document.title = n > 0 ? `(${n}) exo` : "exo";

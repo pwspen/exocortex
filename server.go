@@ -140,7 +140,7 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot}
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot, "restart": a.restartStatus()}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -225,19 +225,22 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Base  string `json:"base"`
-			Grace bool   `json:"grace"`
+			Base        string `json:"base"`
+			Grace       bool   `json:"grace"`
+			AutoRestart bool   `json:"auto_restart"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace))
+		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace, b.AutoRestart))
 	})
-	mux.HandleFunc("POST /api/projects/{slug}/relaunch", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, a.Relaunch(r.PathValue("slug")))
+	mux.HandleFunc("POST /api/projects/{slug}/restart/frontend", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.RestartFrontend(r.PathValue("slug")))
 	})
-	mux.HandleFunc("GET /api/relaunch", func(w http.ResponseWriter, r *http.Request) { reply(w, a.relaunchStatus(), nil) })
+	mux.HandleFunc("POST /api/projects/{slug}/restart/backend", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.RestartBackend(r.PathValue("slug")))
+	})
 	mux.HandleFunc("POST /api/import/inspect", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Source string `json:"source"`
@@ -272,8 +275,8 @@ func (a *App) routes() http.Handler {
 		a.mu.RLock()
 		out["loc"], out["checks"] = loc, a.checks[p.Slug]
 		a.mu.RUnlock()
-		if info := relaunchInfo(p); info != nil {
-			out["relaunch"] = info
+		if info := restartInfo(p); info != nil {
+			out["restart"] = info
 		}
 		reply(w, out, nil)
 	})
@@ -434,7 +437,7 @@ func (a *App) routes() http.Handler {
 	if dir := os.Getenv("EXO_UI_DIR"); dir != "" {
 		ui = http.FileServer(http.Dir(dir))
 	}
-	mux.Handle("/", ui)
+	mux.Handle("/", a.serveUI(ui))
 	return a.guard(mux)
 }
 
@@ -707,8 +710,8 @@ func (a *App) endGrace(slug string) {
 	}
 }
 
-// UpdateProject changes a project's base branch or grace period.
-func (a *App) UpdateProject(slug, base string, grace bool) error {
+// UpdateProject changes a project's base branch, grace period or restart on merge.
+func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
 	p, ok := a.project(slug)
 	if !ok {
 		return errors.New("no such project")
@@ -731,6 +734,7 @@ func (a *App) UpdateProject(slug, base string, grace bool) error {
 		return errors.New("no such project")
 	}
 	a.projects[i].Base, a.projects[i].Grace = base, grace
+	a.projects[i].AutoRestart = autoRestart && isExoRepo(a.projects[i])
 	return saveProjects(a.projects)
 }
 

@@ -118,9 +118,17 @@ as **Out of quota** in the attention queue.
 still fails, it goes to the attention queue. Grace-period projects skip this, since their failures are
 older than the chat. Chat worktrees install dependencies first, and a failed install shows as a check.
 
-**Relaunch.** On exo's own repo, when exo runs as a login service, the project page has a Relaunch
-button. It runs `setup-service.sh` on the main checkout, as it stands. If the build fails, exo keeps
-running. If the new build won't start, the script restores the previous one.
+**Restart.** On exo's own repo the project page has Restart frontend and Restart backend, both built
+from the main checkout as it stands. Restart frontend rebuilds the UI and serves it from `~/.exo/ui`
+without stopping exo, so running chats carry on and open pages reload. Restart backend, offered when
+exo runs as a login service, runs `setup-service.sh`. It stops every running agent, and they pick up
+again on your next message. If the build fails, exo keeps running. If the new build won't start, the
+script restores the previous one. Output goes to `~/.exo/restart.log`.
+
+The "Restart on merge" switch restarts whatever each merge changed, as long as the main checkout is
+on the base branch. A merge that only touches `web/` restarts the frontend. Anything else restarts
+the backend, once no chat is working or waiting on you, so merges meanwhile share one restart. Docs
+and `loc.svg` need neither.
 
 **LOC plot.** Add `![Lines of code](loc.svg)` to a project's README and exo keeps that chart current.
 It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct

@@ -85,10 +85,17 @@ for small lookups.
 
 ## Self-hosting
 
-Relaunch is a person's button. Agents shouldn't run `setup-service.sh`: it would stop the chat doing
-it. Rollback covers a build that won't start, not one that starts and misbehaves. For that, fall back
-to Claude Code in a terminal. The UI has no per-chat preview, so frontend changes only show after a
-merge and relaunch. It would need a second exo running from the worktree.
+Restarting is a person's button, or a merge. Agents shouldn't run `setup-service.sh`: it would stop
+the chat doing it. Rollback covers a build that won't start, not one that starts and misbehaves. For
+that, fall back to Claude Code in a terminal. The UI has no per-chat preview, so frontend changes only
+show after a merge and restart. It would need a second exo running from the worktree.
+
+The frontend is rebuilt and swapped in, not hot-reloaded. The esbuild build takes well under a second,
+so a dev server with HMR wouldn't be noticeably faster and would be one more process to run. A swapped
+frontend lasts until the next backend restart, whose binary embeds one at least as new.
+
+A pending backend restart counts chats waiting on a permission prompt as busy, since the agent is
+still running. One left unanswered holds the restart until you answer it or restart by hand.
 
 ## Importing chats
 

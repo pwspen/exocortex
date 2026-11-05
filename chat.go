@@ -202,7 +202,7 @@ type App struct {
 	checks   map[string]*CheckResult
 	reports  map[string]*CheckResult // import reports by folder
 	setups   sync.Map                // chat id -> *worktreeSetup
-	relaunch relaunchState
+	restart  restartState
 	boot     int64
 }
 
@@ -712,11 +712,13 @@ func (a *App) Merge(id string) (Chat, error) {
 		a.endGrace(p.Slug)
 	}
 	sha = a.plotOnMerge(p, c.Worktree, sha)
+	from, _ := gitLine(p.Repo, "rev-parse", p.Base)
 	if err := advance(p.Repo, p.Base, sha); err != nil {
 		return fail(err)
 	}
 	a.finish(id, StatusMerged, sha)
 	removeWorktree(p.Repo, c.Worktree, c.Branch)
+	a.restartOnMerge(p, from, sha)
 	c, _ = a.chat(id)
 	return c, nil
 }
