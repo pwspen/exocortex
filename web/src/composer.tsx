@@ -1,0 +1,210 @@
+import { useEffect, useState } from "preact/hooks";
+import type { Attachment, Chat, ContextItem, Slot } from "./api";
+import { readImage } from "./api";
+import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
+import { fail } from "./util";
+
+// Unsent text is kept in localStorage so it survives a reload. Images only last until
+// then, because they can overflow its quota.
+const draftImages = new Map<string, Attachment[]>();
+
+// cacheExpired is true when replying would rewrite a large history: Claude
+// Code's prompt cache lasts an hour after the last model call.
+export function cacheExpired(c: Chat): boolean {
+  return (c.context ?? 0) >= 50_000 && !!c.context_at && Date.now() - c.context_at > 60 * 60_000;
+}
+
+export function Composer(props: {
+  draft: string;
+  roster?: Slot[];
+  slot?: string;
+  onSlot?: (s: string) => void;
+  placeholder: string;
+  // status is the agent's run state, "working" or "blocked", while a turn is live.
+  status?: string;
+  // onStop adds the stop button, enabled while status is set.
+  onStop?: () => void;
+  // mode adds the implement switch beside the stop button; mode is "ideate" or "implement".
+  mode?: string;
+  onMode?: (implement: boolean) => void;
+  // tray turns on the context tray, starting from defaults.
+  tray?: TrayTarget & { defaults: ContextItem[] };
+  onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
+}) {
+  const key = `exo.draft.${props.draft}`;
+  const ctxKey = `exo.ctx.${props.draft}`;
+  const defaults = props.tray?.defaults ?? [];
+  const [items, setItems] = useState<ContextItem[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(ctxKey) ?? "") as ContextItem[];
+    } catch {
+      return defaults;
+    }
+  });
+  const [text, setText] = useState(() => localStorage.getItem(key) ?? "");
+  const [images, setImages] = useState(() => draftImages.get(key) ?? []);
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (text) localStorage.setItem(key, text);
+    else localStorage.removeItem(key);
+    draftImages.set(key, images);
+  }, [key, text, images]);
+  useEffect(() => {
+    if (JSON.stringify(items) === JSON.stringify(defaults)) localStorage.removeItem(ctxKey);
+    else localStorage.setItem(ctxKey, JSON.stringify(items));
+  }, [ctxKey, items]);
+  const addPath = async (raw: string) => {
+    if (!props.tray) return;
+    const path = await repoPath(props.tray, raw);
+    if (path) setItems((cur) => addItem(cur, { kind: "file", path }));
+    else fail(new Error(`${raw} isn't a file in this repo`));
+  };
+  const addFiles = async (files: Iterable<File>) => {
+    const pics = [...files].filter((f) => f.type.startsWith("image/"));
+    const read = await Promise.all(pics.map(readImage));
+    setImages((cur) => [...cur, ...read]);
+  };
+  const canSend = !busy && !props.status && (!!text.trim() || images.length > 0);
+  const spinning = busy || props.status === "working";
+  const goTitle =
+    props.status === "working"
+      ? "The agent is working"
+      : props.status === "blocked"
+        ? "The agent is waiting on you"
+        : busy
+          ? "Sending"
+          : "Send (Enter)";
+  const send = async () => {
+    if (!canSend) return;
+    setBusy(true);
+    try {
+      await props.onSend(text, images, props.tray ? items : []);
+      // Sending can navigate away, and an unmounted composer can't clear these through state.
+      localStorage.removeItem(key);
+      localStorage.removeItem(ctxKey);
+      draftImages.delete(key);
+      setText("");
+      setImages([]);
+      setItems(defaults);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      aria-label="Message"
+      class={`composer ${drag ? "drag" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
+      }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        const path = e.dataTransfer?.getData(pathMime);
+        if (path) void addPath(path).catch(fail);
+        else void addFiles(e.dataTransfer?.files ?? []);
+      }}
+    >
+      {props.tray && <ContextTray target={props.tray} items={items} setItems={setItems} />}
+      {images.length > 0 && (
+        <div class="thumbs">
+          {images.map((img, i) => (
+            <button
+              key={img.data.slice(0, 40)}
+              type="button"
+              class="pill"
+              title="Remove"
+              onClick={() => setImages(images.filter((_, j) => j !== i))}
+            >
+              <img src={`data:${img.mime};base64,${img.data}`} alt="Attachment" />
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        rows={2}
+        value={text}
+        placeholder={props.placeholder}
+        onInput={(e) => setText(e.currentTarget.value)}
+        onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+      />
+      <div class="row">
+        {props.roster && (
+          <div class="pills">
+            {props.roster.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                class={`pill ${props.slot === s.name ? "on" : ""}`}
+                title={`${s.agent}: ${s.model}`}
+                onClick={() => props.onSlot?.(s.name)}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <span class="spacer" />
+        {props.mode !== undefined && (
+          <button
+            type="button"
+            class={`switch${props.mode === "implement" ? " on" : ""}`}
+            role="switch"
+            aria-checked={props.mode === "implement"}
+            title={
+              props.mode === "implement"
+                ? "On: the agent edits files and commits before each turn ends"
+                : "Off: ideating, the agent reads and discusses but doesn't edit"
+            }
+            onClick={() => props.onMode?.(props.mode !== "implement")}
+          >
+            <span class="knob" />
+            Implement
+          </button>
+        )}
+        {props.onStop && (
+          <button
+            type="button"
+            class="run stop"
+            title={props.status ? "Stop the agent" : "Nothing is running"}
+            aria-label="Stop"
+            disabled={!props.status}
+            onClick={props.onStop}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="4" y="4" width="8" height="8" rx="1.5" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          class={`run go ${spinning ? "spinning" : ""} ${props.status === "blocked" ? "blocked" : ""}`}
+          title={goTitle}
+          aria-label={goTitle}
+          aria-busy={spinning}
+          disabled={!canSend}
+          onClick={send}
+        >
+          {spinning ? (
+            <span class="spin" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,432 @@
+import DOMPurify from "dompurify";
+import { marked } from "marked";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { Ask, Chat, ChatEvent, Commit, Msg, Tool } from "./api";
+import { api, post } from "./api";
+import { Composer, cacheExpired } from "./composer";
+import { Checks } from "./project";
+import { dragPath } from "./tray";
+import { chatListeners, compact, fail, money, statusText } from "./util";
+
+export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const send = (body: object) => post(`/api/chats/${chat}/answer`, { ask: ask.id, ...body }).catch(fail);
+  if (ask.kind === "permission") {
+    return (
+      <div class="ask">
+        <b>Allow {ask.tool}?</b>
+        {ask.detail && <pre>{ask.detail}</pre>}
+        <div class="row">
+          <button type="button" class="btn primary" onClick={() => send({ decision: "allow" })}>
+            Allow
+          </button>
+          <button type="button" class="btn" onClick={() => send({ decision: "always" })}>
+            Always
+          </button>
+          <button type="button" class="btn danger" onClick={() => send({ decision: "deny" })}>
+            Deny
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const qs = ask.questions ?? [];
+  const ready = qs.every((q) => picked[q.key]);
+  return (
+    <div class="ask">
+      {ask.detail && <b>{ask.detail}</b>}
+      {qs.map((q) => (
+        <div key={q.key} style={{ marginBottom: 8 }}>
+          <div>{q.text}</div>
+          <div class="pills" style={{ marginTop: 4 }}>
+            {q.options?.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                title={o.description}
+                class={`pill ${picked[q.key] === o.value ? "on" : ""}`}
+                onClick={() => setPicked({ ...picked, [q.key]: o.value })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <input
+            class="field"
+            style={{ marginTop: 6 }}
+            placeholder="Or type an answer"
+            value={q.options?.some((o) => o.value === picked[q.key]) ? "" : (picked[q.key] ?? "")}
+            onInput={(e) => setPicked({ ...picked, [q.key]: e.currentTarget.value })}
+          />
+        </div>
+      ))}
+      <button type="button" class="btn primary" disabled={!ready} onClick={() => send({ answers: picked })}>
+        Answer
+      </button>
+    </div>
+  );
+}
+
+function took(ms: number): string {
+  const s = ms / 1000;
+  if (s < 10) return `${s.toFixed(1)}s`;
+  if (s < 60) return `${Math.round(s)}s`;
+  return `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+}
+
+function toolKind(t: Tool): string {
+  if (t.error) return "err";
+  if (/^(read|grep|glob|ls|list|webfetch|websearch)$/i.test(t.name)) return "read";
+  if (/^(edit|write|multiedit|notebookedit|patch)$/i.test(t.name)) return "edit";
+  if (/^bash$/i.test(t.name)) return "bash";
+  return "other";
+}
+
+// Waterfall lays out a message's tool calls on one time axis, like a browser's
+// network tab. It returns null for messages without timings.
+function useWaterfall(tools: Tool[] | undefined) {
+  const timed = tools?.filter((t) => t.start) ?? [];
+  const running = timed.some((t) => !t.end);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [running]);
+  if (timed.length === 0) return null;
+  const from = Math.min(...timed.map((t) => t.start ?? 0));
+  const to = Math.max(...timed.map((t) => t.end || (running ? now : (t.start ?? 0))));
+  const span = Math.max(to - from, 1);
+  return (t: Tool) => {
+    if (!t.start) return null;
+    const end = t.end || Math.max(now, t.start);
+    const left = ((t.start - from) / span) * 100;
+    const width = ((end - t.start) / span) * 100;
+    const label = took(end - t.start);
+    return (
+      <span class="fall" title={`${t.name} ${t.input ?? ""} · +${took(t.start - from)} · took ${label}`}>
+        <span class="took">{label}</span>
+        <span class="track">
+          <span
+            class={`bar ${toolKind(t)}${t.end ? "" : " live"}`}
+            style={{ left: `${left}%`, width: `${width}%` }}
+          />
+        </span>
+      </span>
+    );
+  };
+}
+
+// CommitList sits in the gutter right of the column, beside the turn that
+// made each commit.
+function CommitList({ commits }: { commits?: Commit[] }) {
+  if (!commits?.length) return null;
+  return (
+    <div class="commits">
+      {commits.map((c) => (
+        <div key={c.sha} class="commit" title={`${c.sha.slice(0, 7)} ${c.title}`}>
+          <span class="add">+{c.adds}</span> <span class="del">−{c.dels}</span>{" "}
+          <span class="ct">{c.title}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// commitsByMessage files each commit under the last message sent before it.
+function commitsByMessage(msgs: Msg[], commits: Commit[] = []): Map<Msg, Commit[]> {
+  const by = new Map<Msg, Commit[]>();
+  for (const c of commits) {
+    let at = msgs[msgs.length - 1];
+    for (const m of msgs) if (m.time <= c.time) at = m;
+    if (!at) continue;
+    by.set(at, [...(by.get(at) ?? []), c]);
+  }
+  return by;
+}
+
+function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Commit[] }) {
+  const fall = useWaterfall(m.tools);
+  const html = useMemo(
+    () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
+    [m.role, m.text],
+  );
+  if (m.auto) {
+    return (
+      <div class="msg">
+        <CommitList commits={commits} />
+        <details class="tool">
+          <summary>exo sent the failed checks back to the agent</summary>
+          <pre>{m.text}</pre>
+        </details>
+      </div>
+    );
+  }
+  if (m.role === "user") {
+    return (
+      <div class="msg user">
+        <CommitList commits={commits} />
+        {m.text}
+        {m.context && m.context.length > 0 && (
+          <div class="attached">
+            Attached:{" "}
+            {m.context
+              .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
+              .join(", ")}
+          </div>
+        )}
+        {m.images?.map((name) => (
+          <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div class="msg">
+      <CommitList commits={commits} />
+      {m.tools?.map((t, i) => (
+        <details key={i} class={`tool ${t.error ? "err" : ""}`}>
+          <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
+            {fall?.(t)}
+            {t.name} {t.input}
+          </summary>
+          {t.output && <pre>{t.output}</pre>}
+        </details>
+      ))}
+      <div class="md" dangerouslySetInnerHTML={{ __html: html }} />
+    </div>
+  );
+}
+
+function DiffView({ text }: { text: string }) {
+  if (!text.trim()) return <div class="sub">No changes yet.</div>;
+  const kind = (l: string) => {
+    if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("@@")) return "h";
+    if (l.startsWith("+")) return "a";
+    if (l.startsWith("-")) return "d";
+    return "";
+  };
+  return (
+    <pre class="diff">
+      {text.split("\n").map((l, i) => {
+        const file = l.startsWith("+++ b/") ? l.slice(6) : null;
+        return (
+          <div key={i} class={kind(l)} {...(file ? dragPath(file) : {})}>
+            {l}
+          </div>
+        );
+      })}
+    </pre>
+  );
+}
+
+// Where each chat was scrolled to, so switching back lands in the same place.
+// A chat that isn't here was at the bottom.
+const scrolls = new Map<string, number>();
+
+export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
+  const [chat, setChat] = useState<Chat | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [tab, setTab] = useState<"chat" | "changes">("chat");
+  const [diff, setDiff] = useState("");
+  const [busy, setBusy] = useState("");
+  const body = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  const load = useCallback(async () => {
+    const d = await api<{ chat: Chat; messages: Msg[] }>(`/api/chats/${id}`);
+    setChat(d.chat);
+    setMsgs(d.messages);
+  }, [id]);
+  useEffect(() => {
+    setChat(null);
+    setTab("chat");
+    restored.current = false;
+    load().catch(fail);
+    void post(`/api/chats/${id}/seen`);
+  }, [id, load]);
+  useEffect(() => {
+    const listen = (event: ChatEvent) => {
+      if (event.chat.id !== id) return;
+      setChat(event.chat);
+      const last = event.last;
+      if (last) {
+        setMsgs((cur) => {
+          const end = cur[cur.length - 1];
+          if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
+          return [...cur, last];
+        });
+      }
+      if (event.chat.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
+    };
+    chatListeners.add(listen);
+    return () => {
+      chatListeners.delete(listen);
+    };
+  }, [id]);
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    if (!restored.current) {
+      restored.current = true;
+      el.scrollTop = scrolls.get(id) ?? el.scrollHeight;
+    } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [id, msgs, chat?.asks?.length]);
+  const onScroll = () => {
+    const el = body.current;
+    if (!el || tab !== "chat") return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) scrolls.delete(id);
+    else scrolls.set(id, el.scrollTop);
+  };
+  const showDiff = async () => {
+    setTab("changes");
+    const d = await api<{ diff: string }>(`/api/chats/${id}/diff`);
+    setDiff(d.diff);
+  };
+  if (!chat) return null;
+  const byMsg = commitsByMessage(msgs, chat.commits);
+  const live = chat.status === "working" || chat.status === "blocked";
+  const imported = chat.status === "imported";
+  const open = !imported && chat.status !== "merged" && chat.status !== "closed";
+  const act = async (name: string) => {
+    if (name === "close" && !confirm("Close this chat? Its branch stays, but the worktree is removed."))
+      return;
+    setBusy(name);
+    try {
+      await post(`/api/chats/${id}/${name}`);
+      await load();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div class="chat">
+      <div class="chat-head">
+        <div class="row">
+          <div class="t" style={{ flex: 1, minWidth: 0 }}>
+            {chat.title}
+          </div>
+          <button
+            type="button"
+            class="btn"
+            onClick={() => (tab === "chat" ? void showDiff().catch(fail) : setTab("chat"))}
+          >
+            {tab === "chat" ? "Changes" : "Chat"}
+          </button>
+          {imported && (
+            <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
+              {busy === "continue" ? "Continuing" : "Continue"}
+            </button>
+          )}
+          {open && (
+            <>
+              <button
+                type="button"
+                class={`switch${chat.auto_approve ? "" : " on"}`}
+                role="switch"
+                aria-checked={!chat.auto_approve}
+                title={
+                  chat.auto_approve
+                    ? "Off: every shell command runs without asking"
+                    : "On: commands outside the allowlist ask first"
+                }
+                onClick={() =>
+                  void post(`/api/chats/${id}/auto-approve`, { on: !chat.auto_approve })
+                    .then(load)
+                    .catch(fail)
+                }
+              >
+                <span class="knob" />
+                Run approval classifier
+              </button>
+              <button
+                type="button"
+                class="btn primary"
+                disabled={live || !!busy}
+                onClick={() => act("merge")}
+              >
+                {busy === "merge" ? "Merging" : "Merge"}
+              </button>
+              <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
+                Close
+              </button>
+            </>
+          )}
+          {onClose && (
+            <button type="button" class="btn" title="Close this pane" onClick={onClose}>
+              ×
+            </button>
+          )}
+        </div>
+        <div class="sub" style={{ margin: 0, fontSize: 12 }}>
+          <a href={`#/p/${chat.project}`}>{chat.project}</a> · {chat.slot} · {statusText(chat)}
+          {chat.tokens ? ` · ${compact(chat.tokens)} tokens` : ""}
+          {chat.cost > 0
+            ? ` · ${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}`
+            : ""}
+        </div>
+      </div>
+      <div class="chat-body" ref={body} onScroll={onScroll}>
+        <div class="chat-inner">
+          {tab === "changes" ? (
+            <DiffView text={diff} />
+          ) : (
+            msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} commits={byMsg.get(m)} />)
+          )}
+        </div>
+      </div>
+      {tab === "chat" && (
+        <div class="chat-foot">
+          <div class="chat-inner">
+            {chat.error && <div class="notice bad">{chat.error}</div>}
+            {chat.stray && (
+              <div class="notice">
+                Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
+              </div>
+            )}
+            {chat.checks && !chat.checks.ok && (
+              <div class="notice">
+                <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
+              </div>
+            )}
+            {chat.checks?.warnings?.map((w) => (
+              <div key={w} class="notice">
+                {w}
+              </div>
+            ))}
+            {chat.asks?.map((a) => (
+              <AskCard key={a.id} chat={id} ask={a} />
+            ))}
+            {open && !live && cacheExpired(chat) && (
+              <div class="notice">
+                This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens of
+                history again at the full cache-write price. If you don't need that history, a new chat is
+                cheaper.
+              </div>
+            )}
+            {open && (
+              <Composer
+                key={id}
+                draft={`chat.${id}`}
+                placeholder={live ? "The agent is working" : "Reply"}
+                status={live ? chat.status : undefined}
+                onStop={() => void act("stop")}
+                mode={chat.mode}
+                onMode={(implement) =>
+                  void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
+                }
+                tray={{ project: chat.project, chat: id, defaults: [] }}
+                onSend={async (text, images, context) => {
+                  await post(`/api/chats/${id}/send`, { text, images, context });
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

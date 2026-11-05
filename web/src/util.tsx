@@ -1,0 +1,118 @@
+import type { AppState, Chat, ChatEvent, OpenChat, Project } from "./api";
+
+export type Route =
+  | { view: "sessions"; slug: string }
+  | { view: "overview" }
+  | { view: "add" }
+  | { view: "usage" }
+  | { view: "settings"; section: string }
+  | { view: "project"; slug: string }
+  | { view: "chat"; ids: string[] };
+
+export function parseRoute(): Route {
+  const [, kind, id, sub] = location.hash.split("/");
+  if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
+  if (kind === "p" && id) return { view: "project", slug: id };
+  if (kind === "c" && id) return { view: "chat", ids: id.split(",").filter(Boolean) };
+  if (kind === "add") return { view: "add" };
+  if (kind === "usage") return { view: "usage" };
+  if (kind === "settings") return { view: "settings", section: id ?? "" };
+  return { view: "overview" };
+}
+
+export const shownChats = (r: Route) => (r.view === "chat" ? r.ids : []);
+
+// Shift-click opens a chat beside the ones already showing, up to four, or
+// closes it if it's already one of them.
+export function splitClick(id: string) {
+  return (e: MouseEvent) => {
+    if (!e.shiftKey) return;
+    e.preventDefault();
+    const ids = shownChats(parseRoute());
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(-4);
+    location.hash = next.length > 0 ? `#/c/${next.join(",")}` : "#/";
+  };
+}
+
+let toastTo: (msg: string) => void = () => {};
+export const showToast = (msg: string) => toastTo(msg);
+export const onToast = (f: (msg: string) => void) => {
+  toastTo = f;
+};
+export const fail = (e: unknown) => showToast(e instanceof Error ? e.message : String(e));
+
+// Each open chat pane listens for its own events. One shared state value would
+// drop updates when several chats report before a render.
+export const chatListeners = new Set<(e: ChatEvent) => void>();
+
+function ago(ms: number): string {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+export function elapsed(ms: number): string {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return "under a minute";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+export const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+
+export function compact(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(n);
+}
+
+export function statusText(c: Chat): string {
+  if (c.status === "idle") return c.checks && !c.checks.ok ? "checks failed" : "ready";
+  return c.status;
+}
+
+export const chatName = (c: Chat) => c.short || c.title;
+
+// The dot's color is the chat's state: orange needs an answer, red is broken,
+// green finished unseen, pulsing blue working, an outline idle.
+export function chatDot(c: OpenChat): string {
+  if (c.rank === 0) return "r0";
+  if (c.status === "working") return "working";
+  return c.rank > 0 ? `r${c.rank}` : "idle";
+}
+
+export const projectDot = (p: Project) => (p.top >= 0 ? `r${p.top}` : p.working > 0 ? "working" : "");
+
+// sidebarOrder is every open chat as the sidebar lists them: by project, then
+// in the order they started.
+export const sidebarOrder = (state: AppState) =>
+  state.projects.flatMap((p) => state.chats.filter((c) => c.project === p.slug));
+
+export const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;
+
+const quotaNames: Record<string, string> = { five_hour: "5h", seven_day: "7d" };
+export const quotaName = (name: string) => quotaNames[name] ?? name.replaceAll("_", " ");
+
+export function Gauge({ used }: { used: number }) {
+  const level = used >= 1 ? "bad" : used >= 0.8 ? "warn" : "";
+  return (
+    <span class={`gauge ${level}`}>
+      <i style={{ width: `${Math.min(used, 1) * 100}%` }} />
+    </span>
+  );
+}
+
+export function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason?: string }) {
+  return (
+    <a class="item" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
+      <span class={`dot ${dot}`} />
+      <span class="main">
+        <div class="t">{chatName(chat)}</div>
+        <div class="s">{[reason ?? statusText(chat), ago(chat.updated)].join(" · ")}</div>
+      </span>
+    </a>
+  );
+}
