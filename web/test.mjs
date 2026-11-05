@@ -21,10 +21,12 @@ const hooks = `
   export const useRef = current => ({ current });
   export const useEffect = fn => effects?.push(fn);
   export const useCallback = fn => fn;
+  export const useMemo = fn => fn();
 `;
 const { outputFiles } = await build({
   stdin: {
-    contents: `export { Composer } from "./src/composer";
+     contents: `export { Composer } from "./src/composer";
+      export { ChatView } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -53,7 +55,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, ChatView, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -69,6 +71,23 @@ function nodes(node, predicate) {
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
+
+test("chat actions stay in the footer in both conversation and Changes views", () => {
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
+  for (const tab of ["chat", "changes"]) {
+    snapshot([chat, [], tab, "", ""]);
+    const tree = ChatView({ id: "c", onClose() {} });
+    const header = nodes(tree, n => n.props?.class === "chat-head")[0];
+    const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
+    const actions = nodes(footer, n => n.props?.["aria-label"] === "Chat actions")[0];
+    assert.ok(actions);
+    assert.equal(nodes(header, n => n.type === "button").length, 1);
+    const labels = nodes(actions, n => n.type === "button").map(n =>
+      [n.props.children].flat().filter(child => typeof child === "string").join(""));
+    assert.deepEqual(labels, [tab === "chat" ? "Changes" : "Chat", "Run approval classifier", "Merge", "Close"]);
+    assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
+  }
+});
 
 test("Think / Build toggle is visible and off when ideating mode is omitted", () => {
   const changes = [];

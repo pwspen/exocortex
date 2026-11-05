@@ -309,52 +309,6 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
           <div class="t" style={{ flex: 1, minWidth: 0 }}>
             {chat.title}
           </div>
-          <button
-            type="button"
-            class="btn"
-            onClick={() => (tab === "chat" ? void showDiff().catch(fail) : setTab("chat"))}
-          >
-            {tab === "chat" ? "Changes" : "Chat"}
-          </button>
-          {imported && (
-            <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
-              {busy === "continue" ? "Continuing" : "Continue"}
-            </button>
-          )}
-          {open && (
-            <>
-              <button
-                type="button"
-                class={`switch${chat.auto_approve ? "" : " on"}`}
-                role="switch"
-                aria-checked={!chat.auto_approve}
-                title={
-                  chat.auto_approve
-                    ? "Off: every shell command runs without asking"
-                    : "On: commands outside the allowlist ask first"
-                }
-                onClick={() =>
-                  void post(`/api/chats/${id}/auto-approve`, { on: !chat.auto_approve })
-                    .then(load)
-                    .catch(fail)
-                }
-              >
-                <span class="knob" />
-                Run approval classifier
-              </button>
-              <button
-                type="button"
-                class="btn primary"
-                disabled={live || !!busy}
-                onClick={() => act("merge")}
-              >
-                {busy === "merge" ? "Merging" : "Merge"}
-              </button>
-              <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
-                Close
-              </button>
-            </>
-          )}
           {onClose && (
             <button type="button" class="btn" title="Close this pane" onClick={onClose}>
               ×
@@ -378,63 +332,114 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
           )}
         </div>
       </div>
-      {tab === "chat" && (
-        <div class="chat-foot">
-          <div class="chat-inner">
-            {chat.error && <div class="notice bad">{chat.error}</div>}
-            {chat.stray && (
-              <div class="notice">
-                Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
-              </div>
-            )}
-            {chat.checks && !chat.checks.ok && (
-              <div class="notice">
-                <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
-              </div>
-            )}
-            {chat.checks?.warnings?.map((w) => (
-              <div key={w} class="notice">
-                {w}
-              </div>
-            ))}
-            {chat.asks?.map((a) => (
-              <AskCard key={a.id} chat={id} ask={a} />
-            ))}
-            {open && !live && cacheExpired(chat) && (
-              <div class="notice">
-                This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens of
-                history again at the full cache-write price. If you don't need that history, a new chat is
-                cheaper.
-              </div>
+      <div class="chat-foot">
+        <div class="chat-inner">
+          <div class="row chat-actions" role="toolbar" aria-label="Chat actions">
+            <button
+              type="button"
+              class="btn"
+              onClick={() => (tab === "chat" ? void showDiff().catch(fail) : setTab("chat"))}
+            >
+              {tab === "chat" ? "Changes" : "Chat"}
+            </button>
+            {imported && (
+              <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
+                {busy === "continue" ? "Continuing" : "Continue"}
+              </button>
             )}
             {open && (
-              <Composer
-                key={id}
-                draft={`chat.${id}`}
-                placeholder={live ? "The agent is working" : "Reply"}
-                status={live ? chat.status : undefined}
-                onStop={() => void act("stop")}
-                mode={chat.mode}
-                onMode={(implement) =>
-                  void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
-                }
-                effortControl={{
-                  query: new URLSearchParams({ chat: id }).toString(),
-                  value: chat.effort ?? "",
-                  onChange: async (effort) => {
-                    await post(`/api/chats/${id}/effort`, { effort });
-                    await load();
-                  },
-                }}
-                tray={{ project: chat.project, chat: id, defaults: [] }}
-                onSend={async (text, images, context) => {
-                  await post(`/api/chats/${id}/send`, { text, images, context });
-                }}
-              />
+              <>
+                <button
+                  type="button"
+                  class={`switch${chat.auto_approve ? "" : " on"}`}
+                  role="switch"
+                  aria-checked={!chat.auto_approve}
+                  title={
+                    chat.auto_approve
+                      ? "Off: every shell command runs without asking"
+                      : "On: commands outside the allowlist ask first"
+                  }
+                  onClick={() =>
+                    void post(`/api/chats/${id}/auto-approve`, { on: !chat.auto_approve })
+                      .then(load)
+                      .catch(fail)
+                  }
+                >
+                  <span class="knob" />
+                  Run approval classifier
+                </button>
+                <button
+                  type="button"
+                  class="btn primary"
+                  disabled={live || !!busy}
+                  onClick={() => act("merge")}
+                >
+                  {busy === "merge" ? "Merging" : "Merge"}
+                </button>
+                <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
+                  Close
+                </button>
+              </>
             )}
           </div>
+          {tab === "chat" && (
+            <>
+              {chat.error && <div class="notice bad">{chat.error}</div>}
+              {chat.stray && (
+                <div class="notice">
+                  Files changed while ideating. Switch to implement to keep them, or ask the agent to undo
+                  them.
+                </div>
+              )}
+              {chat.checks && !chat.checks.ok && (
+                <div class="notice">
+                  <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
+                </div>
+              )}
+              {chat.checks?.warnings?.map((w) => (
+                <div key={w} class="notice">
+                  {w}
+                </div>
+              ))}
+              {chat.asks?.map((a) => (
+                <AskCard key={a.id} chat={id} ask={a} />
+              ))}
+              {open && !live && cacheExpired(chat) && (
+                <div class="notice">
+                  This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens
+                  of history again at the full cache-write price. If you don't need that history, a new chat
+                  is cheaper.
+                </div>
+              )}
+              {open && (
+                <Composer
+                  key={id}
+                  draft={`chat.${id}`}
+                  placeholder={live ? "The agent is working" : "Reply"}
+                  status={live ? chat.status : undefined}
+                  onStop={() => void act("stop")}
+                  mode={chat.mode}
+                  onMode={(implement) =>
+                    void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
+                  }
+                  effortControl={{
+                    query: new URLSearchParams({ chat: id }).toString(),
+                    value: chat.effort ?? "",
+                    onChange: async (effort) => {
+                      await post(`/api/chats/${id}/effort`, { effort });
+                      await load();
+                    },
+                  }}
+                  tray={{ project: chat.project, chat: id, defaults: [] }}
+                  onSend={async (text, images, context) => {
+                    await post(`/api/chats/${id}/send`, { text, images, context });
+                  }}
+                />
+              )}
+            </>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

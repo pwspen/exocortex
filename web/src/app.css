@@ -796,6 +796,9 @@ select.field option {
 .chat-foot {
   padding: 10px 24px 16px;
 }
+.chat-actions {
+  padding-bottom: 10px;
+}
 .chat-inner {
   max-width: 820px;
   margin: 0 auto;

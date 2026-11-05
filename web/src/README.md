@@ -26,6 +26,8 @@ component plus an entry in `settingsSections`, with its own Save and endpoint.
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
 buttons. Effort changes apply between turns and must not interrupt a running agent.
+Chat actions live in a wrapping bar above the reply box, outside the scrolling messages. Keep the bar
+available in the Changes view too, so the Chat button stays in the same place.
 
 Dictation shortcuts are opt-in and saved per browser in Settings → Dictation. The shortcut targets the
 focused or last-focused composer (first visible composer if neither exists). Its second press waits for
