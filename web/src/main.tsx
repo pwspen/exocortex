@@ -10,6 +10,7 @@ import type {
   Chat,
   ChatEvent,
   CheckResult,
+  Commit,
   ContextItem,
   GithubRepo,
   ImportReport,
@@ -1708,7 +1709,35 @@ function useWaterfall(tools: Tool[] | undefined) {
   };
 }
 
-function Message({ chatId, m }: { chatId: string; m: Msg }) {
+// CommitList sits in the gutter right of the column, beside the turn that
+// made each commit.
+function CommitList({ commits }: { commits?: Commit[] }) {
+  if (!commits?.length) return null;
+  return (
+    <div class="commits">
+      {commits.map((c) => (
+        <div key={c.sha} class="commit" title={`${c.sha.slice(0, 7)} ${c.title}`}>
+          <span class="add">+{c.adds}</span> <span class="del">−{c.dels}</span>{" "}
+          <span class="ct">{c.title}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// commitsByMessage files each commit under the last message sent before it.
+function commitsByMessage(msgs: Msg[], commits: Commit[] = []): Map<Msg, Commit[]> {
+  const by = new Map<Msg, Commit[]>();
+  for (const c of commits) {
+    let at = msgs[msgs.length - 1];
+    for (const m of msgs) if (m.time <= c.time) at = m;
+    if (!at) continue;
+    by.set(at, [...(by.get(at) ?? []), c]);
+  }
+  return by;
+}
+
+function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Commit[] }) {
   const fall = useWaterfall(m.tools);
   const html = useMemo(
     () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
@@ -1716,15 +1745,19 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
   );
   if (m.auto) {
     return (
-      <details class="tool msg">
-        <summary>exo sent the failed checks back to the agent</summary>
-        <pre>{m.text}</pre>
-      </details>
+      <div class="msg">
+        <CommitList commits={commits} />
+        <details class="tool">
+          <summary>exo sent the failed checks back to the agent</summary>
+          <pre>{m.text}</pre>
+        </details>
+      </div>
     );
   }
   if (m.role === "user") {
     return (
       <div class="msg user">
+        <CommitList commits={commits} />
         {m.text}
         {m.context && m.context.length > 0 && (
           <div class="attached">
@@ -1742,6 +1775,7 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
   }
   return (
     <div class="msg">
+      <CommitList commits={commits} />
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
@@ -1843,6 +1877,7 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
     setDiff(d.diff);
   };
   if (!chat) return null;
+  const byMsg = commitsByMessage(msgs, chat.commits);
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
   const open = !imported && chat.status !== "merged" && chat.status !== "closed";
@@ -1931,7 +1966,7 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
           {tab === "changes" ? (
             <DiffView text={diff} />
           ) : (
-            msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+            msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} commits={byMsg.get(m)} />)
           )}
         </div>
       </div>

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -235,4 +236,46 @@ func diffAgainstBase(dir, base string) (string, error) {
 	// Intent-to-add makes new files show up without staging their content.
 	_, _ = git(dir, "add", "-N", ".")
 	return git(dir, "diff", "--no-color", mb)
+}
+
+// Commit is one commit a chat made, for the gutter beside its messages.
+type Commit struct {
+	SHA   string `json:"sha"`
+	Title string `json:"title"`
+	Adds  int    `json:"adds"`
+	Dels  int    `json:"dels"`
+	Time  int64  `json:"time"` // author time in ms, which a rebase keeps
+}
+
+// chatCommits lists the commits on a worktree's branch since it left base,
+// oldest first, with the lines each added and removed.
+func chatCommits(dir, base string) []Commit {
+	mb, err := gitLine(dir, "merge-base", base, "HEAD")
+	if err != nil {
+		return nil
+	}
+	out, err := git(dir, "log", "--reverse", "--numstat", "--format=%x00%H%x1f%at%x1f%s", mb+"..HEAD")
+	if err != nil {
+		return nil
+	}
+	var commits []Commit
+	for _, rec := range strings.Split(out, "\x00")[1:] {
+		head, stats, _ := strings.Cut(rec, "\n")
+		f := strings.SplitN(head, "\x1f", 3)
+		if len(f) < 3 {
+			continue
+		}
+		at, _ := strconv.ParseInt(f[1], 10, 64)
+		c := Commit{SHA: f[0], Title: f[2], Time: at * 1000}
+		for _, l := range strings.Split(stats, "\n") {
+			// Binary files show "-" for both counts, which parse as 0.
+			if parts := strings.Fields(l); len(parts) >= 3 {
+				n, _ := strconv.Atoi(parts[0])
+				d, _ := strconv.Atoi(parts[1])
+				c.Adds, c.Dels = c.Adds+n, c.Dels+d
+			}
+		}
+		commits = append(commits, c)
+	}
+	return commits
 }

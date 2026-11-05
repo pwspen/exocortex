@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestOpenChatsKeepStartOrder(t *testing.T) {
 	a := &App{chats: map[string]*Chat{
@@ -55,5 +59,41 @@ func TestClaudeToolsAreTimed(t *testing.T) {
 	cl.line(*c, p, []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`))
 	if tool := p.msg.Tools[0]; tool.End < tool.Start {
 		t.Fatalf("after tool_result %+v", tool)
+	}
+}
+
+func TestChatCommits(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := git(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	write("a.txt", "one\ntwo\n")
+	run("add", "-A")
+	run("commit", "-q", "-m", "base")
+	run("checkout", "-q", "-b", "chat")
+	write("a.txt", "one\nthree\nfour\n")
+	run("commit", "-q", "-am", "first")
+	write("b.txt", "x\n")
+	run("add", "-A")
+	run("commit", "-q", "-m", "second")
+	got := chatCommits(dir, "main")
+	if len(got) != 2 {
+		t.Fatalf("got %d commits: %+v", len(got), got)
+	}
+	if got[0].Title != "first" || got[0].Adds != 2 || got[0].Dels != 1 {
+		t.Errorf("first = %+v", got[0])
+	}
+	if got[1].Title != "second" || got[1].Adds != 1 || got[1].Dels != 0 || got[1].Time == 0 {
+		t.Errorf("second = %+v", got[1])
 	}
 }

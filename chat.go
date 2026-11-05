@@ -139,6 +139,8 @@ type Chat struct {
 	Mode  string `json:"mode,omitempty"`
 	Task  bool   `json:"task,omitempty"`
 	Stray bool   `json:"stray,omitempty"`
+	// Commits are what the branch made, kept after the worktree goes.
+	Commits []Commit `json:"commits,omitempty"`
 }
 
 // isCommand reports whether an ask is a shell command, in either harness.
@@ -504,6 +506,9 @@ func (a *App) afterTurn(id string) {
 	if !ok {
 		return
 	}
+	if c.Worktree != "" && c.open() {
+		a.noteCommits(id, c.Worktree, p.Base)
+	}
 	a.persist(id, "turn")
 	start, ideated := a.turnStart.LoadAndDelete(id)
 	if c.Worktree == "" || !c.open() {
@@ -746,6 +751,7 @@ func (a *App) Merge(id string) (Chat, error) {
 		a.endGrace(p.Slug)
 	}
 	sha = a.plotOnMerge(p, c.Worktree, sha)
+	a.noteCommits(id, c.Worktree, p.Base)
 	from, _ := gitLine(p.Repo, "rev-parse", p.Base)
 	if err := advance(p.Repo, p.Base, sha); err != nil {
 		return fail(err)
@@ -772,11 +778,24 @@ func (a *App) Close(id string) error {
 	if err := snapshot(c.Worktree, "exo: closed with uncommitted work"); err != nil {
 		return err
 	}
+	a.noteCommits(id, c.Worktree, p.Base)
 	a.finish(id, StatusClosed, "")
 	if _, err := git(p.Repo, "worktree", "remove", "--force", c.Worktree); err != nil {
 		return err
 	}
 	return nil
+}
+
+// noteCommits records the branch's commits on the chat. finish and persist
+// save them along with the rest of the chat.
+func (a *App) noteCommits(id, dir, base string) {
+	commits := chatCommits(dir, base)
+	a.mu.Lock()
+	if live := a.chats[id]; live != nil {
+		live.Commits = commits
+	}
+	a.mu.Unlock()
+	a.publish(id)
 }
 
 func (a *App) finish(id, status, commit string) {

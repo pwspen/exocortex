@@ -86,6 +86,15 @@ export interface Chat {
   mode?: "implement";
   task?: boolean;
   stray?: boolean;
+  // What the branch committed, oldest first.
+  commits?: Commit[];
+}
+export interface Commit {
+  sha: string;
+  title: string;
+  adds: number;
+  dels: number;
+  time: number;
 }
 export interface Tool {
   name: string;
