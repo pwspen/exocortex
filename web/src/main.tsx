@@ -143,7 +143,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
             .map((c) => (
               <a
                 key={c.id}
-                class={`nav chat ${shown.includes(c.id) ? "on" : ""}`}
+                class={`nav nav-chat ${shown.includes(c.id) ? "on" : ""}`}
                 href={`#/c/${c.id}`}
                 title={`${c.title}\n${c.reason ?? statusText(c)}. Shift-click to open beside.`}
                 onClick={splitClick(c.id)}

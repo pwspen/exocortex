@@ -277,12 +277,12 @@ aside {
   border-radius: 9px;
   font-weight: 600;
 }
-.nav.chat {
+.nav.nav-chat {
   padding: 4px 10px 4px 26px;
   font-size: 13px;
   color: var(--muted);
 }
-.nav.chat.on {
+.nav.nav-chat.on {
   color: var(--text);
 }
 .section {
@@ -884,7 +884,7 @@ pre {
   }
   aside .brand,
   aside .section,
-  .nav.chat,
+  .nav-chat,
   .nav kbd {
     display: none;
   }
