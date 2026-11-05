@@ -159,9 +159,11 @@ Other tools and questions still stop at a card. It takes effect at once, without
 
 **Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
 OpenCode uses its `plan` agent, so the agent reads and discusses but doesn't edit. The **Implement**
-switch in the header changes that from the next message until you switch it back. Approving a plan the
-agent proposes also switches to implement, but only for that task: once a turn ends with its work
-committed, the chat goes back to ideating. While implementing, a turn can't end with uncommitted work.
+switch in the header changes that from the next message until you switch it back. With the switch on,
+each message you send asks the agent to first offer 2–5 directions to pick from, more the vaguer the
+request, unless only one reading makes sense. Approving a plan the agent proposes also switches to
+implement, but only for that task and without the directions, since the plan already chose one: once a
+turn ends with its work committed, the chat goes back to ideating. While implementing, a turn can't end with uncommitted work.
 A Claude Code `Stop` hook sends the agent back to commit once, and after that exo sends a follow-up
 message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.
