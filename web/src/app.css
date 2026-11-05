@@ -595,8 +595,8 @@ select.field option {
   border-color: var(--accent);
 }
 .run {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   margin-left: 6px;
   border: 0;
   border-radius: 50%;
@@ -606,8 +606,8 @@ select.field option {
   color: var(--accent-text);
 }
 .run svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   fill: currentColor;
   stroke: currentColor;
   stroke-width: 2;
@@ -635,8 +635,8 @@ select.field option {
   filter: brightness(1.1);
 }
 .run .spin {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border: 2px solid color-mix(in srgb, var(--accent-text) 35%, transparent);
   border-top-color: var(--accent-text);
   border-radius: 50%;

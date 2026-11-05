@@ -1016,6 +1016,9 @@ function Composer(props: {
   status?: string;
   // onStop adds the stop button, enabled while status is set.
   onStop?: () => void;
+  // mode adds the implement switch beside the stop button; mode is "ideate" or "implement".
+  mode?: string;
+  onMode?: (implement: boolean) => void;
   // tray turns on the context tray, starting from defaults.
   tray?: TrayTarget & { defaults: ContextItem[] };
   onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
@@ -1145,6 +1148,23 @@ function Composer(props: {
           </div>
         )}
         <span class="spacer" />
+        {props.mode !== undefined && (
+          <button
+            type="button"
+            class={`switch${props.mode === "implement" ? " on" : ""}`}
+            role="switch"
+            aria-checked={props.mode === "implement"}
+            title={
+              props.mode === "implement"
+                ? "On: the agent edits files and commits before each turn ends"
+                : "Off: ideating, the agent reads and discusses but doesn't edit"
+            }
+            onClick={() => props.onMode?.(props.mode !== "implement")}
+          >
+            <span class="knob" />
+            Implement
+          </button>
+        )}
         {props.onStop && (
           <button
             type="button"
@@ -1809,25 +1829,6 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
             <>
               <button
                 type="button"
-                class={`switch${chat.mode === "implement" ? " on" : ""}`}
-                role="switch"
-                aria-checked={chat.mode === "implement"}
-                title={
-                  chat.mode === "implement"
-                    ? "On: the agent edits files and commits before each turn ends"
-                    : "Off: ideating, the agent reads and discusses but doesn't edit"
-                }
-                onClick={() =>
-                  void post(`/api/chats/${id}/mode`, { implement: chat.mode !== "implement" })
-                    .then(load)
-                    .catch(fail)
-                }
-              >
-                <span class="knob" />
-                Implement
-              </button>
-              <button
-                type="button"
                 class={`switch${chat.auto_approve ? "" : " on"}`}
                 role="switch"
                 aria-checked={!chat.auto_approve}
@@ -1917,6 +1918,10 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
                 placeholder={live ? "The agent is working" : "Reply"}
                 status={live ? chat.status : undefined}
                 onStop={() => void act("stop")}
+                mode={chat.mode}
+                onMode={(implement) =>
+                  void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
+                }
                 tray={{ project: chat.project, chat: id, defaults: [] }}
                 onSend={async (text, images, context) => {
                   await post(`/api/chats/${id}/send`, { text, images, context });
