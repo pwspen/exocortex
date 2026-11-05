@@ -22,5 +22,6 @@ One file per view, so an agent only reads the part it changes:
 Keep colors as the tokens at the top of `app.css` so dark mode keeps working. A new settings section is a
 component plus an entry in `settingsSections`, with its own Save and endpoint.
 
-Ideating chats omit `mode` from JSON. Show the Implement switch when its handler exists, not when
-`mode` exists. Effort changes apply between turns and must not interrupt a running agent.
+Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
+not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
+buttons. Effort changes apply between turns and must not interrupt a running agent.

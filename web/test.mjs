@@ -48,19 +48,31 @@ function nodes(node, predicate) {
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
 
-test("Implement toggle is visible and off when ideating mode is omitted", () => {
+test("Think / Build toggle is visible and off when ideating mode is omitted", () => {
+  const changes = [];
   snapshot([]);
-  const tree = Composer({ draft: "test", placeholder: "Reply", onMode() {}, onSend: async () => {} });
+  const tree = Composer({ draft: "test", placeholder: "Reply", onMode: value => changes.push(value), onSend: async () => {} });
   const switches = nodes(tree, n => n.props?.role === "switch");
   assert.equal(switches.length, 1);
   assert.equal(switches[0].props["aria-checked"], false);
+  assert.equal(switches[0].props["aria-label"], "Build mode");
+  assert.match(switches[0].props.title, /^Think:/);
+  assert.equal(nodes(switches[0], n => n.type === "svg").length, 2);
+  assert.equal(nodes(switches[0], n => n.props?.title === "Think").length, 1);
+  assert.equal(nodes(switches[0], n => n.props?.title === "Build").length, 1);
+  switches[0].props.onClick();
+  assert.deepEqual(changes, [true]);
 });
 
-test("Implement toggle is on while implementing and absent without a handler", () => {
+test("Think / Build toggle is on while building and absent without a handler", () => {
+  const changes = [];
   snapshot([]);
   const props = { draft: "test", placeholder: "Reply", mode: "implement", onSend: async () => {} };
-  const on = nodes(Composer({ ...props, onMode() {} }), n => n.props?.role === "switch");
+  const on = nodes(Composer({ ...props, onMode: value => changes.push(value) }), n => n.props?.role === "switch");
   assert.equal(on[0].props["aria-checked"], true);
+  assert.match(on[0].props.title, /^Build:/);
+  on[0].props.onClick();
+  assert.deepEqual(changes, [false]);
   snapshot([]);
   assert.equal(nodes(Composer(props), n => n.props?.role === "switch").length, 0);
 });

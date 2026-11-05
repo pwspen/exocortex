@@ -495,6 +495,7 @@ a.plain {
 .switch {
   display: inline-flex;
   align-items: center;
+  height: 40px;
   gap: 6px;
   padding: 0;
   border: 0;
@@ -505,19 +506,20 @@ a.plain {
 }
 .switch .knob {
   position: relative;
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
+  flex-shrink: 0;
+  width: 64px;
+  height: 40px;
+  border-radius: 20px;
   background: var(--faint);
   transition: background 0.15s;
 }
 .switch .knob::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
+  top: 4px;
+  left: 4px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--raised);
   transition: left 0.15s;
@@ -526,7 +528,23 @@ a.plain {
   background: var(--accent);
 }
 .switch.on .knob::after {
-  left: 14px;
+  left: 28px;
+}
+.switch .mode-icon {
+  display: inline-flex;
+}
+.mode-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.switch:not(.on) .think,
+.switch.on .build {
+  color: var(--accent);
 }
 .field {
   width: 100%;

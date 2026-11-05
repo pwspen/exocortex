@@ -81,7 +81,7 @@ export function Composer(props: {
   status?: string;
   // onStop adds the stop button, enabled while status is set.
   onStop?: () => void;
-  // onMode adds the implement switch. Unset mode means ideating, not hidden.
+  // onMode adds the Think / Build switch. Unset mode means Think, not hidden.
   mode?: string;
   onMode?: (implement: boolean) => void;
   effortControl?: EffortControl;
@@ -245,15 +245,25 @@ export function Composer(props: {
             class={`switch${props.mode === "implement" ? " on" : ""}`}
             role="switch"
             aria-checked={props.mode === "implement"}
+            aria-label="Build mode"
             title={
               props.mode === "implement"
-                ? "On: the agent edits files and commits before each turn ends"
-                : "Off: ideating, the agent reads and discusses but doesn't edit"
+                ? "Build: the agent edits files and commits before each turn ends"
+                : "Think: the agent reads and discusses but doesn't edit"
             }
             onClick={() => props.onMode?.(props.mode !== "implement")}
           >
-            <span class="knob" />
-            Implement
+            <span class="mode-icon think" title="Think" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 18V5a3 3 0 0 0-5.8-1A4 4 0 0 0 3 10a4 4 0 0 0 .5 7A4 4 0 0 0 12 18Zm0 0V5a3 3 0 0 1 5.8-1A4 4 0 0 1 21 10a4 4 0 0 1-.5 7A4 4 0 0 1 12 18ZM8 8c0 2-1 3-3 3m11-3c0 2 1 3 3 3M7 16c2 0 3 1 3 3m7-3c-2 0-3 1-3 3" />
+              </svg>
+            </span>
+            <span class="knob" aria-hidden="true" />
+            <span class="mode-icon build" title="Build" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m14 13-8 8a2.1 2.1 0 0 1-3-3l8-8m-2-3 6-6 7 7-6 6zM12 4l7 7" />
+              </svg>
+            </span>
           </button>
         )}
         <MicButton onText={dictate} />
