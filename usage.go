@@ -179,18 +179,33 @@ type Meter struct {
 	Limit  float64       `json:"limit"`
 	Period string        `json:"period"`
 	Quota  []QuotaWindow `json:"quota"`
+	// Tokens sums each agent's token counts over the period, whatever the billing.
+	Tokens map[string]Turn `json:"tokens"`
 }
 
 func (a *App) meter(now time.Time) Meter {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	m := Meter{Limit: a.cfg.Budget.Limit, Period: a.cfg.Budget.Period, Quota: []QuotaWindow{}}
+	m := Meter{Limit: a.cfg.Budget.Limit, Period: a.cfg.Budget.Period, Quota: []QuotaWindow{}, Tokens: map[string]Turn{}}
 	since := now.Add(-periods[m.Period]).UnixMilli()
-	for _, turns := range a.turns {
+	for id, turns := range a.turns {
+		c := a.chats[id]
 		for _, t := range turns {
-			if t.Time >= since && t.Billing == BillingAPI {
+			if t.Time < since {
+				continue
+			}
+			if t.Billing == BillingAPI {
 				m.Spent += t.Cost
 			}
+			if c == nil {
+				continue
+			}
+			sum := m.Tokens[c.Agent]
+			sum.Input += t.Input
+			sum.Output += t.Output
+			sum.CacheRead += t.CacheRead
+			sum.CacheWrite += t.CacheWrite
+			m.Tokens[c.Agent] = sum
 		}
 	}
 	// A reading from before the reset says nothing about the new window.

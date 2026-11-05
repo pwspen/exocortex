@@ -134,6 +134,13 @@ export interface Meter {
   limit: number;
   period: string;
   quota: QuotaWindow[];
+  tokens: Record<string, TokenCounts>;
+}
+export interface TokenCounts {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
 }
 export interface UsageRow {
   key: string;

@@ -74,7 +74,7 @@ func usageApp(now time.Time) *App {
 	return &App{
 		cfg:      Config{Budget: Budget{20, "day"}},
 		projects: []Project{{Slug: "exo", Name: "Exo"}},
-		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo"}, "b": {ID: "b", Title: "Second", Project: "exo"}},
+		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "opencode"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
 		turns: map[string][]Turn{
 			"a": {
 				{Time: at(time.Hour), Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000},
@@ -95,6 +95,10 @@ func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	}
 	if len(m.Quota) != 1 || m.Quota[0].Name != "five_hour" {
 		t.Fatalf("a window past its reset should be dropped: %+v", m.Quota)
+	}
+	want := map[string]Turn{"opencode": {Input: 10, Output: 5, CacheRead: 1000}, "claude": {Output: 7}}
+	if !reflect.DeepEqual(m.Tokens, want) {
+		t.Fatalf("tokens %+v", m.Tokens)
 	}
 }
 

@@ -110,6 +110,10 @@ a {
   gap: 6px;
   min-width: 0;
 }
+.topbar-tokens {
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
 .gauge {
   display: block;
   min-width: 40px;

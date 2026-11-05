@@ -1,7 +1,7 @@
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
-import type { AppState, ChatEvent, Meter, OpenChat } from "./api";
+import type { AppState, ChatEvent, Meter, OpenChat, TokenCounts } from "./api";
 import { api } from "./api";
 import { AskCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
@@ -11,6 +11,7 @@ import {
   chatDot,
   chatListeners,
   chatName,
+  compact,
   elapsed,
   fail,
   Gauge,
@@ -80,11 +81,33 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   );
 }
 
+function TokenLine({ tokens }: { tokens?: TokenCounts }) {
+  if (!tokens || tokens.input + tokens.output + tokens.cache_read + tokens.cache_write === 0) return null;
+  const parts: [string, number][] = [
+    ["in", tokens.input],
+    ["out", tokens.output],
+    ["cache read", tokens.cache_read],
+    ["cache write", tokens.cache_write],
+  ];
+  return (
+    <span class="topbar-meter topbar-tokens">
+      {parts.map(([name, n], i) => (
+        <span key={name}>
+          {i > 0 && " · "}
+          <span class="topbar-wide">{name} </span>
+          {compact(n)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function TopBar({ meter }: { meter: Meter }) {
+  const claude = meter.tokens.claude;
   return (
     <a class="topbar" href="#/usage">
       <div class="topbar-col">
-        {meter.quota.length > 0 && (
+        {(meter.quota.length > 0 || claude) && (
           <>
             <span class="topbar-wide">Claude Code</span>
             {meter.quota.map((q) => (
@@ -94,6 +117,7 @@ function TopBar({ meter }: { meter: Meter }) {
                 {Math.round(q.used * 100)}%
               </span>
             ))}
+            <TokenLine tokens={claude} />
           </>
         )}
       </div>
@@ -106,6 +130,7 @@ function TopBar({ meter }: { meter: Meter }) {
           </span>
           <Gauge used={meter.spent / meter.limit} />
         </span>
+        <TokenLine tokens={meter.tokens.opencode} />
         {meter.spent >= meter.limit && <b class="topbar-wide">Over budget</b>}
       </div>
     </a>
