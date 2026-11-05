@@ -2,19 +2,21 @@
 
 One file per view, so an agent only reads the part it changes:
 
-| file | what |
-|---|---|
-| `main.tsx` | routes, sidebar, top bar, overview, and `App` |
-| `util.tsx` | route parsing, the toast, formatting helpers, shared `Gauge` and `ChatRow` |
-| `chat.tsx` | a chat pane: messages, asks, diff |
-| `composer.tsx` | the message box, its drafts and attachments |
-| `project.tsx` | a project's page, checks, LOC chart, session import |
-| `add.tsx` | adding a project and its import report |
-| `settings.tsx` | the settings page and its sections |
-| `usage.tsx` | the usage page |
-| `tray.tsx` | the context tray |
-| `api.ts` | API types and fetch helpers |
-| `app.css` | styles |
+| file           | what                                                                       |
+| -------------- | -------------------------------------------------------------------------- |
+| `main.tsx`     | routes, sidebar, top bar, overview, and `App`                              |
+| `util.tsx`     | route parsing, the toast, formatting helpers, shared `Gauge` and `ChatRow` |
+| `chat.tsx`     | a chat pane: messages, asks, diff                                          |
+| `composer.tsx` | the message box, its drafts and attachments                                |
+| `project.tsx`  | a project's page, checks, LOC chart, session import                        |
+| `add.tsx`      | adding a project and its import report                                     |
+| `settings.tsx` | the settings page and its sections                                         |
+| `usage.tsx`    | the usage page                                                             |
+| `tray.tsx`     | the context tray                                                           |
+| `stt.ts`       | dictation: mic, voice detection, the `Engine` seam, model settings         |
+| `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk    |
+| `api.ts`       | API types and fetch helpers                                                |
+| `app.css`      | styles                                                                     |
 
 Keep colors as the tokens at the top of `app.css` so dark mode keeps working. A new settings section is a
 component plus an entry in `settingsSections`, with its own Save and endpoint.

@@ -179,3 +179,13 @@ rule to `.claude/settings.local.json`, and OpenCode keeps it for the session.
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
 that approves its actions. The API refuses other origins and hostnames.
+
+**Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
+pause of about 0.7 s, is transcribed and put in the draft at the cursor. Nothing is sent until you send
+it. NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js` and ONNX Runtime Web, so
+audio never leaves the machine. The model downloads from Hugging Face the first time and stays in the
+browser's IndexedDB: 1.2 GB for WebGPU with an fp16 encoder, or 650 MB for int8 on the CPU when the
+GPU can't do fp16. **Settings → Dictation** picks the backend and can download or delete the model
+ahead of time. Those settings belong to the browser, not exo. Threaded wasm needs a cross-origin
+isolated page, so the app is served with COOP and COEP and can't load images or scripts from other
+origins.

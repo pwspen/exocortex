@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { AllowlistInfo, ModelInfo, Slot } from "./api";
 import { api } from "./api";
+import { type Backend, backendChoice, downloaded, forgetModel, loadEngine, setBackendChoice } from "./stt";
 import { fail, showToast } from "./util";
 
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
@@ -217,10 +218,80 @@ function ApprovalSettings() {
   );
 }
 
+const backendLabels: Record<Backend, string> = {
+  auto: "Auto: WebGPU if the GPU does fp16, else wasm",
+  webgpu: "WebGPU, fp16 encoder (1.2 GB download)",
+  wasm: "Wasm on the CPU, int8 (650 MB download)",
+};
+
+// DictationSettings is per browser, so it saves to localStorage, not exo.
+function DictationSettings() {
+  const [backend, setBackend] = useState(backendChoice);
+  const [have, setHave] = useState(downloaded);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const choose = (b: Backend) => {
+    setBackendChoice(b);
+    setBackend(b);
+  };
+  const download = async () => {
+    setBusy(true);
+    try {
+      await loadEngine(setStatus);
+      setHave(downloaded());
+      showToast("The speech model is ready");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+      setStatus("");
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        The mic button in the message box dictates hands-free: each pause turns what you said into text in the
+        draft, and nothing sends until you do. Speech is transcribed in this browser by NVIDIA Parakeet TDT
+        0.6B, so audio never leaves the machine. The model downloads from Hugging Face once and stays in the
+        browser's storage.
+      </p>
+      {(Object.keys(backendLabels) as Backend[]).map((b) => (
+        <p key={b}>
+          <label class="row">
+            <input type="radio" name="stt-backend" checked={backend === b} onChange={() => choose(b)} />
+            {backendLabels[b]}
+          </label>
+        </p>
+      ))}
+      <p class="sub">
+        {status ||
+          (have ? `Downloaded for ${have === "webgpu" ? "WebGPU" : "wasm"}.` : "Not downloaded yet.")}
+      </p>
+      <div class="row">
+        <button type="button" class="btn primary" disabled={busy} onClick={download}>
+          {busy ? "Loading" : have ? "Load now" : "Download now"}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          disabled={busy || !have}
+          onClick={() => {
+            forgetModel();
+            setHave("");
+          }}
+        >
+          Delete the model
+        </button>
+      </div>
+    </>
+  );
+}
+
 const firstSection = { id: "models", label: "Models", View: ModelsSettings };
 const settingsSections = [
   firstSection,
   { id: "approval", label: "Command approval", View: ApprovalSettings },
+  { id: "dictation", label: "Dictation", View: DictationSettings },
 ];
 
 export function SettingsPage({ section, onSaved }: { section: string; onSaved: () => void }) {

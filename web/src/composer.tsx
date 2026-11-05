@@ -1,6 +1,7 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Attachment, Chat, ContextItem, Slot } from "./api";
 import { readImage } from "./api";
+import { Dictation, type MicState } from "./stt";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
 import { fail } from "./util";
 
@@ -12,6 +13,61 @@ const draftImages = new Map<string, Attachment[]>();
 // Code's prompt cache lasts an hour after the last model call.
 export function cacheExpired(c: Chat): boolean {
   return (c.context ?? 0) >= 50_000 && !!c.context_at && Date.now() - c.context_at > 60 * 60_000;
+}
+
+const micTitles: Record<MicState, string> = {
+  off: "Dictate",
+  loading: "Loading the speech model",
+  listening: "Listening. Click to stop",
+  hearing: "Hearing you. Click to stop",
+  transcribing: "Transcribing",
+};
+
+// MicButton toggles hands-free dictation. Text goes into the draft, never straight
+// to the agent.
+function MicButton({ onText }: { onText: (text: string) => void }) {
+  const [state, setState] = useState<MicState>("off");
+  const [detail, setDetail] = useState("");
+  const mic = useRef<Dictation | null>(null);
+  const deliver = useRef(onText);
+  deliver.current = onText;
+  useEffect(() => () => mic.current?.stop(), []);
+  const toggle = () => {
+    if (mic.current?.active) {
+      mic.current.stop();
+      return;
+    }
+    mic.current = new Dictation(
+      (text) => deliver.current(text),
+      (s, d) => {
+        setState(s);
+        setDetail(d ?? "");
+      },
+      fail,
+    );
+    void mic.current.start();
+  };
+  const on = state !== "off";
+  const title = detail || micTitles[state];
+  return (
+    <button
+      type="button"
+      class={`run mic ${on ? "on" : ""} ${state === "hearing" ? "hearing" : ""}`}
+      title={title}
+      aria-label={title}
+      aria-pressed={on}
+      onClick={toggle}
+    >
+      {state === "loading" || state === "transcribing" ? (
+        <span class="spin" aria-hidden="true" />
+      ) : (
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="6" y="2" width="4" height="8" rx="2" />
+          <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2" fill="none" />
+        </svg>
+      )}
+    </button>
+  );
 }
 
 export function Composer(props: {
@@ -45,6 +101,21 @@ export function Composer(props: {
   const [images, setImages] = useState(() => draftImages.get(key) ?? []);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // dictate puts text at the cursor, or at the end if the box isn't focused.
+  const dictate = (said: string) => {
+    const el = box.current;
+    const focused = !!el && document.activeElement === el;
+    setText((cur) => {
+      const at = focused && el ? el.selectionEnd : cur.length;
+      const before = cur.slice(0, at);
+      const after = cur.slice(at);
+      const ins =
+        (before && !/\s$/.test(before) ? " " : "") + said + (after && !/^\s/.test(after) ? " " : "");
+      if (focused) requestAnimationFrame(() => el?.setSelectionRange(at + ins.length, at + ins.length));
+      return before + ins + after;
+    });
+  };
   useEffect(() => {
     if (text) localStorage.setItem(key, text);
     else localStorage.removeItem(key);
@@ -127,6 +198,7 @@ export function Composer(props: {
         </div>
       )}
       <textarea
+        ref={box}
         rows={2}
         value={text}
         placeholder={props.placeholder}
@@ -173,6 +245,7 @@ export function Composer(props: {
             Implement
           </button>
         )}
+        <MicButton onText={dictate} />
         {props.onStop && (
           <button
             type="button"

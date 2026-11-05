@@ -31,11 +31,11 @@ keys exported only in your shell won't reach the service.
 - Every language gets a formatter, linter and type checker, enforced automatically.
 - Locked dependencies must be at least a week old.
 - Tokens, API cost and Claude quota are tracked per chat, with a budget bar across the top.
-- LOC is tracked per commit, counting only code you wrote.
-- A LOC-per-commit chart can stay current inside your README.
+- LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
 - Repos can host their own pages, on a separate origin from the app.
+- Dictation in the composer, transcribed in the browser by Parakeet, with no audio leaving the machine.
 
 See [GUIDE.md](GUIDE.md) for how each part works.
 

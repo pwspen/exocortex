@@ -118,6 +118,19 @@ folders that no longer exist only match if they were inside the repo's path.
 - Work done in Claude Code outside exo uses the same quota. The percentages include it, the dollar
   and token totals don't.
 
+## Dictation
+
+- Next is an online engine like Deepgram, as a second `Engine` in `web/src/stt.ts`. Streaming would
+  show words while you speak, which per-clip transcription can't.
+- Voice detection is a level threshold over a tracked noise floor. Silero VAD would ignore keyboards
+  and fans better, at a few MB of wasm.
+- Parakeet takes no prompt, so identifiers come out as words ("use effect"). Matching those against
+  the file map after transcription would fix most of them.
+- exo could serve the model files from `~/.exo` instead of each browser fetching them from Hugging
+  Face.
+- No push-to-talk hotkey yet.
+- `parakeet.js` falls back to jsdelivr for ORT's wasm unless `wasmPaths` is set; `parakeet.ts` sets it.
+
 ## Not built yet
 
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).

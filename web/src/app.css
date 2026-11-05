@@ -631,6 +631,25 @@ select.field option {
 .run.go.blocked {
   background: var(--warn);
 }
+.run.mic {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.run.mic.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+.run.mic.hearing {
+  background: var(--good);
+  animation: pulse 1.4s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .run.mic.hearing {
+    animation: none;
+  }
+}
 .run:not(:disabled):hover {
   filter: brightness(1.1);
 }
