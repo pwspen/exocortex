@@ -492,6 +492,42 @@ a.plain {
 .btn.danger {
   color: var(--bad);
 }
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.switch .knob {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--faint);
+  transition: background 0.15s;
+}
+.switch .knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--raised);
+  transition: left 0.15s;
+}
+.switch.on .knob {
+  background: var(--accent);
+}
+.switch.on .knob::after {
+  left: 14px;
+}
 .field {
   width: 100%;
   padding: 8px 10px;

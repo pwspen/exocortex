@@ -1729,6 +1729,25 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
             <>
               <button
                 type="button"
+                class={`switch${chat.auto_approve ? "" : " on"}`}
+                role="switch"
+                aria-checked={!chat.auto_approve}
+                title={
+                  chat.auto_approve
+                    ? "Off: every shell command runs without asking"
+                    : "On: commands outside the allowlist ask first"
+                }
+                onClick={() =>
+                  void post(`/api/chats/${id}/auto-approve`, { on: !chat.auto_approve })
+                    .then(load)
+                    .catch(fail)
+                }
+              >
+                <span class="knob" />
+                Run approval classifier
+              </button>
+              <button
+                type="button"
                 class="btn primary"
                 disabled={live || !!busy}
                 onClick={() => act("merge")}

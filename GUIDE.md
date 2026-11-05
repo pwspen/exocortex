@@ -125,6 +125,10 @@ to exo again. exo hands it to Claude Code through `--settings` and to OpenCode t
 approval card. Entries are command prefixes, so list subcommands where the bare command can do harm:
 `git` would allow `git push`.
 
+Each chat has a **Run approval classifier** switch in its header, on (blue) by default. Off (grey),
+exo approves every shell command in that chat as soon as it's asked, including any already waiting.
+Other tools and questions still stop at a card. It takes effect at once, without restarting the agent.
+
 New chats get a change right away. An open Claude Code chat gets it when its agent next starts, after
 `idle_minutes` idle or an exo restart. OpenCode's server has to restart to take a change, so exo does
 that on the next OpenCode message, waiting while another OpenCode chat is mid-turn. Until then a

@@ -75,6 +75,8 @@ export interface Chat {
   updated: number;
   since?: number;
   asks?: Ask[];
+  // Set when the approval classifier is off: every shell command runs unasked.
+  auto_approve?: boolean;
 }
 export interface Tool {
   name: string;

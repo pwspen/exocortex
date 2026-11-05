@@ -137,3 +137,44 @@ func TestAgentBusy(t *testing.T) {
 		t.Fatal("a chat waiting on an approval is mid-turn")
 	}
 }
+
+type answerRunner struct {
+	Runner
+	answered chan string
+}
+
+func (r answerRunner) Answer(_ Chat, ask string, a Answer) error {
+	r.answered <- ask + ":" + a.Decision
+	return nil
+}
+
+func TestAutoApprove(t *testing.T) {
+	run := answerRunner{answered: make(chan string, 4)}
+	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking}
+	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
+		hub: &Hub{subs: map[chan []byte]bool{}}}
+
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "1", Kind: "permission", Tool: "Bash"}})
+	if len(c.Asks) != 1 || c.Status != StatusBlocked {
+		t.Fatal("with the classifier on, a command outside the list should wait")
+	}
+	if err := a.SetAutoApprove("c", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.answered; got != "1:allow" || len(c.Asks) != 0 {
+		t.Fatalf("switching the classifier off should let the waiting command through, got %q", got)
+	}
+
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "2", Kind: "permission", Tool: "bash"}})
+	if got := <-run.answered; got != "2:allow" {
+		t.Fatalf("got %q", got)
+	}
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "3", Kind: "permission", Tool: "Write"}})
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "4", Kind: "question"}})
+	a.mu.RLock()
+	n := len(c.Asks)
+	a.mu.RUnlock()
+	if n != 2 {
+		t.Fatalf("only shell commands skip the approval, %d asks left", n)
+	}
+}

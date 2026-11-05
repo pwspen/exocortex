@@ -120,6 +120,14 @@ type Chat struct {
 	Source string `json:"source,omitempty"`
 	Origin string `json:"origin,omitempty"`
 	Fork   bool   `json:"fork,omitempty"`
+	// AutoApprove turns the approval classifier off: every shell command runs
+	// without asking, not just the allowlist.
+	AutoApprove bool `json:"auto_approve,omitempty"`
+}
+
+// isCommand reports whether an ask is a shell command, in either harness.
+func (q Ask) isCommand() bool {
+	return q.Kind == "permission" && strings.EqualFold(q.Tool, "bash")
 }
 
 // agentBusy reports whether a chat other than except is mid-turn on this agent.
@@ -403,6 +411,11 @@ func (a *App) event(id string, e Event) {
 		return
 	}
 	c.Updated = nowMs()
+	if e.Kind == "ask" && c.AutoApprove && e.Ask.isCommand() {
+		a.mu.Unlock()
+		go a.approve(id, e.Ask.ID)
+		return
+	}
 	switch e.Kind {
 	case "session":
 		c.Session, c.Fork = e.Session, false
@@ -579,6 +592,38 @@ func (a *App) Answer(id, ask string, ans Answer) error {
 		return err
 	}
 	a.event(id, Event{Kind: "ask_done", AskID: ask})
+	return nil
+}
+
+func (a *App) approve(id, ask string) {
+	if err := a.Answer(id, ask, Answer{Decision: "allow"}); err != nil {
+		log.Printf("auto-approve %s: %v", id, err)
+	}
+}
+
+// SetAutoApprove switches the classifier for one chat. It applies from the next
+// ask, and switching the classifier off also lets through commands already
+// waiting.
+func (a *App) SetAutoApprove(id string, on bool) error {
+	a.mu.Lock()
+	c, ok := a.chats[id]
+	if !ok {
+		a.mu.Unlock()
+		return errors.New("no such chat")
+	}
+	c.AutoApprove = on
+	var waiting []string
+	for _, q := range c.Asks {
+		if q.isCommand() && on {
+			waiting = append(waiting, q.ID)
+		}
+	}
+	a.mu.Unlock()
+	a.publish(id)
+	go a.persist(id, "settings")
+	for _, ask := range waiting {
+		a.approve(id, ask)
+	}
 	return nil
 }
 
