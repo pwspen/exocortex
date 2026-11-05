@@ -258,7 +258,54 @@ func (o *OpenCode) userTurns(session string) int {
 
 func splitModel(s string) map[string]string {
 	provider, id, _ := strings.Cut(s, "/")
-	return map[string]string{"providerID": provider, "id": id}
+	id, variant, _ := strings.Cut(id, "#")
+	ref := map[string]string{"providerID": provider, "id": id}
+	if variant != "" {
+		ref["variant"] = variant
+	}
+	return ref
+}
+
+func effortModel(c Chat) map[string]string {
+	ref := splitModel(c.Model)
+	if c.Effort != "" {
+		ref["variant"] = c.Effort
+	}
+	return ref
+}
+
+// Efforts uses the catalog for the actual project, including custom providers.
+// Only ordered effort variants belong on a slider; unrelated variants do not.
+func (o *OpenCode) Efforts(model, directory string) ([]string, error) {
+	if err := o.ensure(""); err != nil {
+		return nil, err
+	}
+	var r struct {
+		Data []struct {
+			ID         string `json:"id"`
+			ProviderID string `json:"providerID"`
+			Enabled    bool   `json:"enabled"`
+			Variants   []struct {
+				ID string `json:"id"`
+			} `json:"variants"`
+		} `json:"data"`
+	}
+	q := url.Values{"location[directory]": {directory}}
+	if err := o.do("GET", "/api/model?"+q.Encode(), nil, &r); err != nil {
+		return nil, err
+	}
+	ref := splitModel(model)
+	for _, m := range r.Data {
+		if m.ID != ref["id"] || m.ProviderID != ref["providerID"] || !m.Enabled {
+			continue
+		}
+		variants := []string{}
+		for _, v := range m.Variants {
+			variants = append(variants, v.ID)
+		}
+		return intersectEfforts([]string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, variants), nil
+	}
+	return nil, fmt.Errorf("model %s is not available in this project", model)
 }
 
 func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string, error) {
@@ -282,7 +329,7 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 			}
 		}
 		body := map[string]any{"location": map[string]any{"directory": filepath.Join(c.Worktree, p.Path)},
-			"model": splitModel(c.Model), "metadata": map[string]any{"exo_chat": c.ID}}
+			"model": effortModel(c), "metadata": map[string]any{"exo_chat": c.ID}}
 		if err := o.do("POST", "/api/session", body, &r); err != nil {
 			return "", err
 		}
@@ -290,6 +337,11 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 		text = agentGuide(p) + "\n\n" + text
 	}
 	if err := o.do("POST", "/api/session/"+session+"/agent", map[string]any{"agent": opencodeAgent(c)}, nil); err != nil {
+		return "", err
+	}
+	// The session survives exo restarts. Always set its selection before a turn,
+	// including Default, so clearing an effort override clears the old variant.
+	if err := o.do("POST", "/api/session/"+session+"/model", map[string]any{"model": effortModel(c)}, nil); err != nil {
 		return "", err
 	}
 	before := o.userTurns(session)

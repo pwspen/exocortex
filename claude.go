@@ -44,6 +44,9 @@ type claudeProc struct {
 	idle     *time.Timer
 	// mode is the permission mode the process was last given.
 	mode string
+	// effort is fixed at launch; changing it resumes this session in a new process.
+	effort string
+	done   chan struct{}
 }
 
 type pendingAsk struct {
@@ -158,6 +161,60 @@ func systemPrompt(c Chat, project Project, session string, resume bool) string {
 	return prompt
 }
 
+// Efforts follows Claude Code's documented model support. Unknown deployments
+// stay at Default rather than advertising controls that the CLI would ignore.
+func (cl *Claude) Efforts(model, _ string) ([]string, error) {
+	model = strings.TrimSuffix(model, "[1m]")
+	if model == "opusplan" {
+		opus, _ := cl.Efforts("opus", "")
+		sonnet, _ := cl.Efforts("sonnet", "")
+		return intersectEfforts(opus, sonnet), nil
+	}
+	family := model
+	if model == "best" {
+		family = "fable"
+	}
+	switch family {
+	case "opus", "sonnet", "haiku", "fable":
+		if override := os.Getenv("ANTHROPIC_DEFAULT_" + strings.ToUpper(family) + "_MODEL"); override != "" && override != model {
+			model = override
+		} else {
+			return []string{"low", "medium", "high", "xhigh", "max"}, nil
+		}
+	}
+	for _, name := range []string{"opus-5", "sonnet-5", "haiku-5-5", "fable-5", "opus-4-8", "opus-4-7"} {
+		if claudeModelVersion(model, name) {
+			return []string{"low", "medium", "high", "xhigh", "max"}, nil
+		}
+	}
+	for _, name := range []string{"opus-4-6", "sonnet-4-6"} {
+		if claudeModelVersion(model, name) {
+			return []string{"low", "medium", "high", "max"}, nil
+		}
+	}
+	return []string{}, nil
+}
+
+func claudeModelVersion(model, version string) bool {
+	_, rest, ok := strings.Cut(model, "claude-"+version)
+	return ok && (rest == "" || strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, ":") || strings.HasPrefix(rest, "["))
+}
+
+// Explicit per-chat effort outranks inherited settings, without writing any
+// account files. Default leaves the person's environment and settings intact.
+func claudeEffortEnv(env []string, effort string) []string {
+	if effort == "" {
+		return env
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, "CLAUDE_CODE_EFFORT_LEVEL=") {
+			out = append(out, entry)
+		}
+	}
+	return append(out, "CLAUDE_CODE_EFFORT_LEVEL="+effort)
+}
+
 func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
 	settings, err := chatSettings(c.Worktree, cl.app.allowed())
 	if err != nil {
@@ -178,6 +235,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	}
 	cmd := exec.Command("claude", args...)
 	cmd.Dir, cmd.Env = filepath.Join(c.Worktree, project.Path), agentEnv()
+	cmd.Env = claudeEffortEnv(cmd.Env, c.Effort)
 	cl.app.mu.RLock()
 	subagent := cl.app.cfg.SubagentModel
 	cl.app.mu.RUnlock()
@@ -201,7 +259,8 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: cl.app.claudeMode(c), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: cl.app.claudeMode(c), effort: c.Effort,
+		done: make(chan struct{}), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	var errTail strings.Builder
 	go func() {
 		sc := bufio.NewScanner(stderr)
@@ -216,6 +275,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 }
 
 func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings.Builder) {
+	defer close(p.done)
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
@@ -480,6 +540,17 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p := cl.procs[c.ID]
 	cl.mu.Unlock()
 	session := c.Session
+	if p != nil && p.effort != c.Effort {
+		// Wait for the old process to flush its transcript before restoring it.
+		cl.Forget(c.ID)
+		select {
+		case <-p.done:
+		case <-time.After(5 * time.Second):
+			_ = p.cmd.Process.Kill()
+			<-p.done
+		}
+		p = nil
+	}
 	if p == nil {
 		resume := session != ""
 		if session == "" {
@@ -591,6 +662,9 @@ func (cl *Claude) Forget(id string) {
 		p.mu.Lock()
 		p.ending = true
 		p.mu.Unlock()
+		if p.idle != nil {
+			p.idle.Stop()
+		}
 		_ = p.stdin.Close()
 	}
 }

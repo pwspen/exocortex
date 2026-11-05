@@ -66,6 +66,8 @@ export interface Chat {
   agent: string;
   model: string;
   status: string;
+  // Empty/unset keeps the agent's defaults; otherwise a supported effort level.
+  effort?: string;
   unseen: boolean;
   error?: string;
   checks?: CheckResult;

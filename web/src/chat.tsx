@@ -418,6 +418,14 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                 onMode={(implement) =>
                   void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
                 }
+                effortControl={{
+                  query: new URLSearchParams({ chat: id }).toString(),
+                  value: chat.effort ?? "",
+                  onChange: async (effort) => {
+                    await post(`/api/chats/${id}/effort`, { effort });
+                    await load();
+                  },
+                }}
                 tray={{ project: chat.project, chat: id, defaults: [] }}
                 onSend={async (text, images, context) => {
                   await post(`/api/chats/${id}/send`, { text, images, context });

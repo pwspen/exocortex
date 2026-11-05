@@ -203,6 +203,7 @@ export function ImportSessions({ slug }: { slug: string }) {
 export function ProjectView({ slug, state, tick }: { slug: string; state: AppState | null; tick: number }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [slot, setSlot] = useState("");
+  const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const [running, setRunning] = useState(false);
   useEffect(() => {
     api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
@@ -210,9 +211,20 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
   const roster = state?.roster ?? [];
   // A saved roster may have dropped the picked slot.
   const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
+  const picked = roster.find((s) => s.name === current);
+  // A roster edit can change a model without renaming its slot. Reset the draft
+  // override and rediscover capabilities in that case as well as on selection.
+  const effortQuery = new URLSearchParams({
+    project: slug,
+    slot: current,
+    agent: picked?.agent ?? "",
+    model: picked?.model ?? "",
+  }).toString();
+  const effortTarget = effortQuery;
+  const effort = effortChoice.target === effortTarget ? effortChoice.value : "";
   if (!d || d.project.slug !== slug) return null;
   const start = async (text: string, images: Attachment[], context: ContextItem[]) => {
-    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images, context });
+    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images, context, effort });
     location.hash = `#/c/${c.id}`;
   };
   const check = async () => {
@@ -337,6 +349,11 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
         roster={roster}
         slot={current}
         onSlot={setSlot}
+        effortControl={{
+          query: effortQuery,
+          value: effort,
+          onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
+        }}
         placeholder="Start a chat in this project"
         tray={{ project: slug, defaults: newChatItems }}
         onSend={start}

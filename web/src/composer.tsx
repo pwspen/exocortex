@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Attachment, Chat, ContextItem, Slot } from "./api";
 import { readImage } from "./api";
+import { type EffortControl, EffortSlider } from "./effort";
 import { Dictation, type MicState } from "./stt";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
 import { fail } from "./util";
@@ -80,9 +81,10 @@ export function Composer(props: {
   status?: string;
   // onStop adds the stop button, enabled while status is set.
   onStop?: () => void;
-  // mode adds the implement switch beside the stop button; mode is "ideate" or "implement".
+  // onMode adds the implement switch. Unset mode means ideating, not hidden.
   mode?: string;
   onMode?: (implement: boolean) => void;
+  effortControl?: EffortControl;
   // tray turns on the context tray, starting from defaults.
   tray?: TrayTarget & { defaults: ContextItem[] };
   onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
@@ -101,6 +103,7 @@ export function Composer(props: {
   const [images, setImages] = useState(() => draftImages.get(key) ?? []);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [effortBusy, setEffortBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   // dictate puts text at the cursor, or at the end if the box isn't focused.
   const dictate = (said: string) => {
@@ -136,7 +139,7 @@ export function Composer(props: {
     const read = await Promise.all(pics.map(readImage));
     setImages((cur) => [...cur, ...read]);
   };
-  const canSend = !busy && !props.status && (!!text.trim() || images.length > 0);
+  const canSend = !busy && !effortBusy && !props.status && (!!text.trim() || images.length > 0);
   const spinning = busy || props.status === "working";
   const goTitle =
     props.status === "working"
@@ -227,8 +230,16 @@ export function Composer(props: {
             ))}
           </div>
         )}
+        {props.effortControl && (
+          <EffortSlider
+            key={props.effortControl.query}
+            {...props.effortControl}
+            disabled={busy || !!props.status}
+            onBusy={setEffortBusy}
+          />
+        )}
         <span class="spacer" />
-        {props.mode !== undefined && (
+        {props.onMode && (
           <button
             type="button"
             class={`switch${props.mode === "implement" ? " on" : ""}`}

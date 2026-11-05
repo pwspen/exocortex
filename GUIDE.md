@@ -43,6 +43,16 @@ Local models go through OpenCode: register them as a provider in OpenCode's conf
 server, and they appear in the model list. The same page sets one subagent model for all
 Claude Code chats, passed per process so your global Claude settings stay untouched.
 
+**Effort.** The composer has a stepped reasoning-effort slider for both Claude Code and OpenCode,
+before starting a chat and between turns. Its levels depend on the selected model: Claude Code's
+documented effort levels, or the effort variants in OpenCode's project-scoped catalog. Unsupported
+models show a disabled control. **Default** leaves the agent's settings (and any model variant pinned
+in the roster) alone. Explicit choices are saved per chat, not to your account. Higher effort may take
+longer and cost more; the same level isn't equivalent across models. Claude Code resumes the same
+session in a new process when effort changes; OpenCode updates the existing session's variant before
+the next turn. Provider or organization limits can still cap the effective effort. Standalone Codex
+is not integrated yet.
+
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
 finished work you haven't seen. Press `1`–`9` to jump to a project and `0` for the queue.
 

@@ -174,6 +174,11 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
+	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		levels, err := a.EffortLevels(q.Get("project"), q.Get("slot"), q.Get("chat"))
+		reply(w, map[string]any{"levels": levels}, err)
+	})
 	mux.HandleFunc("PUT /api/models", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Roster        []Slot `json:"roster"`
@@ -314,6 +319,7 @@ func (a *App) routes() http.Handler {
 		var b struct {
 			Project string        `json:"project"`
 			Slot    string        `json:"slot"`
+			Effort  string        `json:"effort"`
 			Text    string        `json:"text"`
 			Images  []Image       `json:"images"`
 			Context []ContextItem `json:"context"`
@@ -322,7 +328,7 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, err)
 			return
 		}
-		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images, b.Context)
+		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images, b.Context, b.Effort)
 		reply(w, c, err)
 	})
 	mux.HandleFunc("POST /api/context/preview", func(w http.ResponseWriter, r *http.Request) {
@@ -431,6 +437,15 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		return nil, a.SetMode(id, b.Implement)
+	})
+	act("effort", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Effort string `json:"effort"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.SetEffort(id, b.Effort)
 	})
 	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })

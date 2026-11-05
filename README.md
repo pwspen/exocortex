@@ -43,7 +43,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 
 | file | what |
 |---|---|
-| `chat.go`, `mode.go` | chats, events, attention, merge; ideating and implementing |
+| `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
 | `claude.go`, `opencode.go` | agent adapters behind the `Runner` interface |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
 | `usage.go` | tokens, cost and quota per turn, and their totals |

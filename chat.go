@@ -96,6 +96,7 @@ type Chat struct {
 	Slot     string       `json:"slot"`
 	Agent    string       `json:"agent"`
 	Model    string       `json:"model"`
+	Effort   string       `json:"effort,omitempty"`
 	Session  string       `json:"session"`
 	Branch   string       `json:"branch"`
 	Worktree string       `json:"worktree"`
@@ -313,13 +314,16 @@ func title(text string) string {
 	return line
 }
 
-func (a *App) NewChat(project, slotName, text string, images []Image, items []ContextItem) (Chat, error) {
+func (a *App) NewChat(project, slotName, text string, images []Image, items []ContextItem, effort string) (Chat, error) {
 	p, ok := a.project(project)
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
 	}
 	s, err := a.slot(slotName)
 	if err != nil {
+		return Chat{}, err
+	}
+	if err := a.validateEffort(Chat{Agent: s.Agent, Model: s.Model}, p.Dir(), effort); err != nil {
 		return Chat{}, err
 	}
 	id := newID()
@@ -329,7 +333,7 @@ func (a *App) NewChat(project, slotName, text string, images []Image, items []Co
 	}
 	now := nowMs()
 	c := &Chat{ID: id, Title: title(text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
-		Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now, Since: now}
+		Effort: effort, Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now, Since: now}
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
