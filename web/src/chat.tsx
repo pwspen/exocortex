@@ -117,12 +117,18 @@ function useWaterfall(tools: Tool[] | undefined) {
   };
 }
 
-// CommitList sits in the gutter right of the column, beside the turn that
-// made each commit.
+// CommitList is pinned in the gutter right of the column for the whole chat,
+// newest at the bottom, so commits stay readable however far the messages scroll.
 function CommitList({ commits }: { commits?: Commit[] }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const count = commits?.length ?? 0;
+  useEffect(() => {
+    const el = rail.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [count]);
   if (!commits?.length) return null;
   return (
-    <div class="commits">
+    <div class="commits" ref={rail}>
       {commits.map((c) => (
         <div key={c.sha} class="commit" title={`${c.sha.slice(0, 7)} ${c.title}`}>
           <span class="add">+{c.adds}</span> <span class="del">−{c.dels}</span>{" "}
@@ -133,19 +139,7 @@ function CommitList({ commits }: { commits?: Commit[] }) {
   );
 }
 
-// commitsByMessage files each commit under the last message sent before it.
-function commitsByMessage(msgs: Msg[], commits: Commit[] = []): Map<Msg, Commit[]> {
-  const by = new Map<Msg, Commit[]>();
-  for (const c of commits) {
-    let at = msgs[msgs.length - 1];
-    for (const m of msgs) if (m.time <= c.time) at = m;
-    if (!at) continue;
-    by.set(at, [...(by.get(at) ?? []), c]);
-  }
-  return by;
-}
-
-function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Commit[] }) {
+function Message({ chatId, m }: { chatId: string; m: Msg }) {
   const fall = useWaterfall(m.tools);
   const html = useMemo(
     () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
@@ -154,7 +148,6 @@ function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Com
   if (m.auto) {
     return (
       <div class="msg">
-        <CommitList commits={commits} />
         <details class="tool">
           <summary>exo sent the failed checks back to the agent</summary>
           <pre>{m.text}</pre>
@@ -165,7 +158,6 @@ function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Com
   if (m.role === "user") {
     return (
       <div class="msg user">
-        <CommitList commits={commits} />
         {m.text}
         {m.context && m.context.length > 0 && (
           <div class="attached">
@@ -183,7 +175,6 @@ function Message({ chatId, m, commits }: { chatId: string; m: Msg; commits?: Com
   }
   return (
     <div class="msg">
-      <CommitList commits={commits} />
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
@@ -285,7 +276,6 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
     setDiff(d.diff);
   };
   if (!chat) return null;
-  const byMsg = commitsByMessage(msgs, chat.commits);
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
   const open = !imported && chat.status !== "merged" && chat.status !== "closed";
@@ -323,14 +313,17 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
             : ""}
         </div>
       </div>
-      <div class="chat-body" ref={body} onScroll={onScroll}>
-        <div class="chat-inner">
-          {tab === "changes" ? (
-            <DiffView text={diff} />
-          ) : (
-            msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} commits={byMsg.get(m)} />)
-          )}
+      <div class="chat-main">
+        <div class="chat-body" ref={body} onScroll={onScroll}>
+          <div class="chat-inner">
+            {tab === "changes" ? (
+              <DiffView text={diff} />
+            ) : (
+              msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+            )}
+          </div>
         </div>
+        <CommitList commits={chat.commits} />
       </div>
       <div class="chat-foot">
         <div class="chat-inner">

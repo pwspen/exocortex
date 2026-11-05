@@ -27,8 +27,9 @@ anything fails, the base branch doesn't move. **Close** removes the worktree and
 **Tool waterfall.** When the window is wide enough, the gutter left of a chat shows each tool call as
 a bar on its message's time axis, like a browser's network tab, with its duration. Gaps are the model
 thinking. Claude Code times are when exo saw the call and its result; OpenCode reports its own.
-The gutter on the right lists the chat's commits with lines added and removed, each beside the
-message it followed. They stay on the chat after it merges.
+The rail on the right is pinned: it lists the chat's commits with lines added and removed, newest at
+the bottom, and stays put while the messages scroll under it. Commits stay on the chat after it
+merges.
 
 **Roster.** 2 to 5 slots, edited under **Settings → Models** and applied as soon as you save. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
