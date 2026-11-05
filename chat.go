@@ -388,6 +388,9 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	if len(items) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, items)
 	}
+	if wantsDirections(c, auto) {
+		attached += directionsPrompt + "\n\n"
+	}
 	dir := chatLogDir(p, id)
 	for _, img := range images {
 		name, err := saveImage(dir, img)

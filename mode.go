@@ -3,7 +3,9 @@ package main
 // A chat is either ideating, where the agent reads and talks but can't edit, or
 // implementing, where every turn has to end with its work committed. Chats
 // start out ideating, and only the person moves one on: with the toggle, or by
-// approving a plan the agent proposed, which lasts for that one task. Merging is
+// approving a plan the agent proposed, which lasts for that one task. With the
+// toggle there was no plan, so each request first gets a few directions to pick
+// from. Merging is
 // separate from both and ends the chat in either mode.
 
 import (
@@ -22,7 +24,21 @@ const ModeImplement = "implement"
 const commitNudge = "You're implementing, so commit your work before ending the turn. " +
 	"The commit runs exo's checks; fix anything they report rather than skipping them."
 
+// directionsPrompt goes before each message the person sends while the toggle
+// has a chat implementing. It goes in the message rather than the system prompt
+// so switching modes keeps the cached history.
+const directionsPrompt = "Before editing, call AskUserQuestion with 2-5 distinct directions for this request: " +
+	"2 when it's specific, up to 5 when it's open-ended. Then do the one picked. " +
+	"If there's truly only one reasonable reading, say so in a sentence and proceed."
+
 func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
+
+// wantsDirections reports whether a message should ask the agent to offer
+// directions first. A picked task already settled its direction when the plan
+// was approved, and exo's own messages aren't new requests.
+func wantsDirections(c Chat, auto bool) bool {
+	return !c.ideating() && !c.Task && !auto
+}
 
 // claudeMode is the Claude Code permission mode for a chat's next turn.
 func (a *App) claudeMode(c Chat) string {

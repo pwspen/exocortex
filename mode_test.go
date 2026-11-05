@@ -72,3 +72,21 @@ func TestStopBlock(t *testing.T) {
 		t.Fatal("the hook should send the agent back only once")
 	}
 }
+
+func TestWantsDirections(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		c    Chat
+		auto bool
+		want bool
+	}{
+		{"ideating", Chat{}, false, false},
+		{"toggled", Chat{Mode: ModeImplement}, false, true},
+		{"picked task", Chat{Mode: ModeImplement, Task: true}, false, false},
+		{"exo's nudge", Chat{Mode: ModeImplement}, true, false},
+	} {
+		if got := wantsDirections(tc.c, tc.auto); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
