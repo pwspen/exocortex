@@ -73,7 +73,7 @@ func commitLogs(repo, msg string) error {
 // never the encoded JSON, because a pattern could swallow an escaped quote.
 func writeChat(p Project, c Chat, msgs []Msg, r *Redactor) error {
 	dir := chatLogDir(p, c.ID)
-	c.Title, c.Error = r.Clean(c.Title), r.Clean(c.Error)
+	c.Title, c.Short, c.Error = r.Clean(c.Title), r.Clean(c.Short), r.Clean(c.Error)
 	c.Asks = nil
 	if c.Checks != nil {
 		chk := *c.Checks

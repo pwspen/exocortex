@@ -9,6 +9,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,31 @@ func agentEnv() []string {
 		}
 	}
 	return out
+}
+
+// claudeTitle asks a small model for a few-word name for a task. It runs with
+// no tools, settings or saved session, outside any repo.
+func claudeTitle(text string) (string, error) {
+	if r := []rune(text); len(r) > 2000 {
+		text = string(r[:2000])
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "claude", "-p", "--model", "haiku", "--no-session-persistence",
+		"--tools", "", "--setting-sources", "", "--system-prompt", "You name coding tasks.")
+	cmd.Dir, cmd.Env = os.TempDir(), agentEnv()
+	cmd.Stdin = strings.NewReader("Name this coding task in 3 to 5 words, sentence case, no punctuation at the end. " +
+		"Reply with the name only.\n\nTask:\n" + text)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("name chat: %w", err)
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	line = strings.TrimRight(strings.Trim(strings.TrimSpace(line), `"'*`), ".")
+	if r := []rune(line); len(r) > 48 {
+		line = string(r[:48])
+	}
+	return line, nil
 }
 
 // chatSettings adds the per-chat hook that delivers deeper READMEs and exo's

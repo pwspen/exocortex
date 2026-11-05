@@ -5,6 +5,7 @@ package main
 // at <slug>.localhost and must never reach the API that approves its actions.
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -139,7 +140,7 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "attention": a.Attention(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot}
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -151,7 +152,20 @@ func (a *App) chatsFor(slug string) []Chat {
 			out = append(out, *c)
 		}
 	}
-	slices.SortFunc(out, func(x, y Chat) int { return int(y.Updated - x.Updated) })
+	// Open chats keep the order they started in, like the sidebar. Ended ones
+	// show the latest first.
+	slices.SortFunc(out, func(x, y Chat) int {
+		if x.open() != y.open() {
+			if x.open() {
+				return -1
+			}
+			return 1
+		}
+		if x.open() {
+			return cmp.Compare(x.Created, y.Created)
+		}
+		return cmp.Compare(y.Updated, x.Updated)
+	})
 	return out
 }
 

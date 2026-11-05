@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { render } from "preact";
+import { Fragment, render } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type {
   AllowlistInfo,
@@ -16,6 +16,7 @@ import type {
   Meter,
   ModelInfo,
   Msg,
+  OpenChat,
   Project,
   ProjectDetail,
   RelaunchStatus,
@@ -28,26 +29,44 @@ import { api, post, readImage } from "./api";
 
 type Route =
   | { view: "sessions"; slug: string }
-  | { view: "inbox" }
+  | { view: "overview" }
   | { view: "add" }
   | { view: "usage" }
   | { view: "settings"; section: string }
   | { view: "project"; slug: string }
-  | { view: "chat"; id: string };
+  | { view: "chat"; ids: string[] };
 
 function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id };
-  if (kind === "c" && id) return { view: "chat", id };
+  if (kind === "c" && id) return { view: "chat", ids: id.split(",").filter(Boolean) };
   if (kind === "add") return { view: "add" };
   if (kind === "usage") return { view: "usage" };
   if (kind === "settings") return { view: "settings", section: id ?? "" };
-  return { view: "inbox" };
+  return { view: "overview" };
+}
+
+const shownChats = (r: Route) => (r.view === "chat" ? r.ids : []);
+
+// Shift-click opens a chat beside the ones already showing, up to four, or
+// closes it if it's already one of them.
+function splitClick(id: string) {
+  return (e: MouseEvent) => {
+    if (!e.shiftKey) return;
+    e.preventDefault();
+    const ids = shownChats(parseRoute());
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(-4);
+    location.hash = next.length > 0 ? `#/c/${next.join(",")}` : "#/";
+  };
 }
 
 let showToast: (msg: string) => void = () => {};
 const fail = (e: unknown) => showToast(e instanceof Error ? e.message : String(e));
+
+// Each open chat pane listens for its own events. One shared state value would
+// drop updates when several chats report before a render.
+const chatListeners = new Set<(e: ChatEvent) => void>();
 
 function ago(ms: number): string {
   const s = (Date.now() - ms) / 1000;
@@ -55,6 +74,14 @@ function ago(ms: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
+}
+
+function elapsed(ms: number): string {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return "under a minute";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
 }
 
 const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
@@ -70,31 +97,62 @@ function statusText(c: Chat): string {
   return c.status;
 }
 
-function Dot({ rank, working }: { rank: number; working: boolean }) {
-  return <span class={`dot ${rank >= 0 ? `r${rank}` : working ? "working" : ""}`} />;
+const chatName = (c: Chat) => c.short || c.title;
+
+// The dot's color is the chat's state: orange needs an answer, red is broken,
+// green finished unseen, pulsing blue working, an outline idle.
+function chatDot(c: OpenChat): string {
+  if (c.rank === 0) return "r0";
+  if (c.status === "working") return "working";
+  return c.rank > 0 ? `r${c.rank}` : "idle";
 }
 
+const projectDot = (p: Project) => (p.top >= 0 ? `r${p.top}` : p.working > 0 ? "working" : "");
+
+// sidebarOrder is every open chat as the sidebar lists them: by project, then
+// in the order they started.
+const sidebarOrder = (state: AppState) =>
+  state.projects.flatMap((p) => state.chats.filter((c) => c.project === p.slug));
+
+const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;
+
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
-  const n = state?.attention.length ?? 0;
+  const n = waiting(state);
+  const shown = shownChats(route);
   return (
     <aside>
       <div class="brand">exo</div>
-      <a class={`nav ${route.view === "inbox" ? "on" : ""}`} href="#/">
-        <span class="name">Attention</span>
+      <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
+        <span class="name">Overview</span>
         {n > 0 && <span class="count hot">{n}</span>}
       </a>
       <div class="section">Projects</div>
       {state?.projects.map((p, i) => (
-        <a
-          key={p.slug}
-          class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
-          href={`#/p/${p.slug}`}
-          title={p.repo}
-        >
-          <Dot rank={p.top} working={p.working > 0} />
-          <span class="name">{p.name}</span>
-          {i < 9 && <kbd>{i + 1}</kbd>}
-        </a>
+        <Fragment key={p.slug}>
+          <a
+            class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
+            href={`#/p/${p.slug}`}
+            title={p.repo}
+          >
+            <span class={`dot ${projectDot(p)}`} />
+            <span class="name">{p.name}</span>
+            {i < 9 && <kbd>{i + 1}</kbd>}
+          </a>
+          {state.chats
+            .filter((c) => c.project === p.slug)
+            .map((c) => (
+              <a
+                key={c.id}
+                class={`nav chat ${shown.includes(c.id) ? "on" : ""}`}
+                href={`#/c/${c.id}`}
+                title={`${c.title}\n${c.reason ?? statusText(c)}. Shift-click to open beside.`}
+                onClick={splitClick(c.id)}
+              >
+                <span class={`dot ${chatDot(c)}`} />
+                <span class="name">{chatName(c)}</span>
+              </a>
+            ))}
+        </Fragment>
       ))}
       <a class={`nav ${route.view === "add" ? "on" : ""}`} href="#/add">
         <span class="name">Add project</span>
@@ -154,21 +212,46 @@ function TopBar({ meter }: { meter: Meter }) {
   );
 }
 
-function ChatRow({ chat, reason, project }: { chat: Chat; reason?: string; project?: string }) {
+function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason?: string }) {
   return (
-    <a class="item" href={`#/c/${chat.id}`}>
-      <Dot rank={chat.status === "working" ? -1 : reason ? 1 : -2} working={chat.status === "working"} />
+    <a class="item" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
+      <span class={`dot ${dot}`} />
       <span class="main">
-        <div class="t">{chat.title}</div>
-        <div class="s">
-          {[reason ?? statusText(chat), project, ago(chat.updated)].filter(Boolean).join(" · ")}
-        </div>
+        <div class="t">{chatName(chat)}</div>
+        <div class="s">{[reason ?? statusText(chat), ago(chat.updated)].join(" · ")}</div>
       </span>
     </a>
   );
 }
 
-function Inbox({ state }: { state: AppState | null }) {
+function ChatCard({ chat }: { chat: OpenChat }) {
+  const cost =
+    chat.cost > 0 ? `${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}` : "";
+  const facts = [
+    chat.reason ?? statusText(chat),
+    chat.since ? `for ${elapsed(chat.since)}` : "",
+    chat.slot,
+    cost,
+  ].filter(Boolean);
+  return (
+    <div class={`card ${chatDot(chat)}`}>
+      <a class="card-head" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
+        <span class={`dot ${chatDot(chat)}`} />
+        <span class="t">{chatName(chat)}</span>
+      </a>
+      <div class="s">{facts.join(" · ")}</div>
+      {chat.activity && <div class="activity">{chat.activity}</div>}
+      {chat.asks?.map((a) => (
+        <AskCard key={a.id} chat={chat.id} ask={a} />
+      ))}
+    </div>
+  );
+}
+
+const notifyPermission = () => (typeof Notification === "undefined" ? "denied" : Notification.permission);
+
+function Overview({ state }: { state: AppState | null }) {
+  const [permission, setPermission] = useState(notifyPermission);
   if (!state) return null;
   if (state.projects.length === 0) {
     return (
@@ -181,15 +264,50 @@ function Inbox({ state }: { state: AppState | null }) {
       </div>
     );
   }
-  const name = (slug: string) => state.projects.find((p) => p.slug === slug)?.name;
+  const working = state.chats.filter((c) => c.status === "working").length;
+  const n = waiting(state);
+  const summary = [
+    `${state.chats.length} open`,
+    working > 0 ? `${working} working` : "",
+    n > 0 ? `${n} need${n === 1 ? "s" : ""} you` : "",
+  ].filter(Boolean);
   return (
-    <div class="page">
-      <h1>Attention</h1>
-      <p class="sub">Blocked first, then anything broken, then finished work you haven't seen.</p>
-      {state.attention.length === 0 && <div class="empty">Nothing needs you right now.</div>}
-      {state.attention.map((it) => (
-        <ChatRow key={it.chat.id} chat={it.chat} reason={it.reason} project={name(it.chat.project)} />
-      ))}
+    <div class="page wide">
+      <div class="row">
+        <h1 style={{ flex: 1 }}>Overview</h1>
+        {permission === "default" && (
+          <button
+            type="button"
+            class="btn"
+            onClick={() => void Notification.requestPermission().then(setPermission)}
+          >
+            Turn on notifications
+          </button>
+        )}
+      </div>
+      <p class="sub">
+        {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
+        open it beside the others.
+      </p>
+      {state.chats.length === 0 && <div class="empty">No open chats. Start one from a project.</div>}
+      {state.projects.map((p) => {
+        const chats = state.chats.filter((c) => c.project === p.slug);
+        if (chats.length === 0) return null;
+        return (
+          <section key={p.slug}>
+            <h2>
+              <a class="plain" href={`#/p/${p.slug}`}>
+                {p.name}
+              </a>
+            </h2>
+            <div class="cards">
+              {chats.map((c) => (
+                <ChatCard key={c.id} chat={c} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -1287,6 +1405,7 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
     }
     fail("Relaunch is taking too long. See ~/.exo/relaunch.log.");
   };
+  const live = new Map(state?.chats.map((c) => [c.id, c]));
   const open = d.chats.filter((c) => !["merged", "closed", "imported"].includes(c.status));
   const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
   const imported = d.chats.filter((c) => c.status === "imported");
@@ -1321,9 +1440,10 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
         onSend={start}
       />
       {open.length > 0 && <h2>Open chats</h2>}
-      {open.map((c) => (
-        <ChatRow key={c.id} chat={c} />
-      ))}
+      {open.map((c) => {
+        const o = live.get(c.id);
+        return <ChatRow key={c.id} chat={o ?? c} dot={o ? chatDot(o) : "idle"} reason={o?.reason} />;
+      })}
       <h2>Code</h2>
       {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
       <LOCChart points={d.loc} />
@@ -1371,11 +1491,11 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       )}
       {done.length > 0 && <h2>Finished chats</h2>}
       {done.slice(0, 20).map((c) => (
-        <ChatRow key={c.id} chat={c} />
+        <ChatRow key={c.id} chat={c} dot="" />
       ))}
       {imported.length > 0 && <h2>Imported chats</h2>}
       {imported.slice(0, 50).map((c) => (
-        <ChatRow key={c.id} chat={c} />
+        <ChatRow key={c.id} chat={c} dot="" />
       ))}
       <div class="row">
         <a class="btn" href={`#/p/${slug}/import`}>
@@ -1505,13 +1625,18 @@ function DiffView({ text }: { text: string }) {
   );
 }
 
-function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
+// Where each chat was scrolled to, so switching back lands in the same place.
+// A chat that isn't here was at the bottom.
+const scrolls = new Map<string, number>();
+
+function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [tab, setTab] = useState<"chat" | "changes">("chat");
   const [diff, setDiff] = useState("");
   const [busy, setBusy] = useState("");
   const body = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
   const load = useCallback(async () => {
     const d = await api<{ chat: Chat; messages: Msg[] }>(`/api/chats/${id}`);
     setChat(d.chat);
@@ -1520,26 +1645,45 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
   useEffect(() => {
     setChat(null);
     setTab("chat");
+    restored.current = false;
     load().catch(fail);
     void post(`/api/chats/${id}/seen`);
   }, [id, load]);
   useEffect(() => {
-    if (!event || event.chat.id !== id) return;
-    setChat(event.chat);
-    const last = event.last;
-    if (last) {
-      setMsgs((cur) => {
-        const end = cur[cur.length - 1];
-        if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
-        return [...cur, last];
-      });
-    }
-    if (event.chat.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
-  }, [event, id]);
+    const listen = (event: ChatEvent) => {
+      if (event.chat.id !== id) return;
+      setChat(event.chat);
+      const last = event.last;
+      if (last) {
+        setMsgs((cur) => {
+          const end = cur[cur.length - 1];
+          if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
+          return [...cur, last];
+        });
+      }
+      if (event.chat.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
+    };
+    chatListeners.add(listen);
+    return () => {
+      chatListeners.delete(listen);
+    };
+  }, [id]);
   useEffect(() => {
     const el = body.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 200) el.scrollTop = el.scrollHeight;
-  }, [msgs, chat?.asks?.length]);
+    if (!el) return;
+    if (!restored.current) {
+      restored.current = true;
+      el.scrollTop = scrolls.get(id) ?? el.scrollHeight;
+    } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [id, msgs, chat?.asks?.length]);
+  const onScroll = () => {
+    const el = body.current;
+    if (!el || tab !== "chat") return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) scrolls.delete(id);
+    else scrolls.set(id, el.scrollTop);
+  };
   const showDiff = async () => {
     setTab("changes");
     const d = await api<{ diff: string }>(`/api/chats/${id}/diff`);
@@ -1596,6 +1740,11 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
               </button>
             </>
           )}
+          {onClose && (
+            <button type="button" class="btn" title="Close this pane" onClick={onClose}>
+              ×
+            </button>
+          )}
         </div>
         <div class="sub" style={{ margin: 0, fontSize: 12 }}>
           <a href={`#/p/${chat.project}`}>{chat.project}</a> · {chat.slot} · {statusText(chat)}
@@ -1605,7 +1754,7 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
             : ""}
         </div>
       </div>
-      <div class="chat-body" ref={body}>
+      <div class="chat-body" ref={body} onScroll={onScroll}>
         <div class="chat-inner">
           {tab === "changes" ? (
             <DiffView text={diff} />
@@ -1658,7 +1807,6 @@ function ChatView({ id, event }: { id: string; event: ChatEvent | null }) {
 function App() {
   const [route, setRoute] = useState<Route>(parseRoute);
   const [state, setState] = useState<AppState | null>(null);
-  const [event, setEvent] = useState<ChatEvent | null>(null);
   const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
   const timer = useRef(0);
@@ -1675,7 +1823,8 @@ function App() {
     addEventListener("hashchange", onHash);
     const es = new EventSource("/api/events");
     es.onmessage = (e) => {
-      setEvent(JSON.parse(e.data) as ChatEvent);
+      const ev = JSON.parse(e.data) as ChatEvent;
+      for (const listen of chatListeners) listen(ev);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
         reload();
@@ -1699,26 +1848,76 @@ function App() {
       const p = state?.projects[Number(e.key) - 1];
       if (p) location.hash = `#/p/${p.slug}`;
       if (e.key === "0") location.hash = "#/";
+      if (e.key === "n" && state) {
+        // The next chat that needs you after the one showing, in sidebar order.
+        const order = sidebarOrder(state);
+        const shown = shownChats(route);
+        const at = order.findIndex((c) => c.id === shown[0]);
+        const next = [...order.slice(at + 1), ...order.slice(0, at + 1)].find(
+          (c) => c.rank >= 0 && !shown.includes(c.id),
+        );
+        if (next) location.hash = `#/c/${next.id}`;
+        else showToast("Nothing else needs you right now.");
+      }
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [state]);
+  }, [state, route]);
   useEffect(() => {
-    const n = state?.attention.length ?? 0;
+    const n = waiting(state);
     document.title = n > 0 ? `(${n}) exo` : "exo";
+  }, [state]);
+  // Notify when a chat newly needs you, or needs you more urgently, unless it's
+  // already on screen.
+  const ranks = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const before = ranks.current;
+    ranks.current = new Map(state.chats.map((c) => [c.id, c.rank]));
+    if (!before || notifyPermission() !== "granted") return;
+    const shown = document.visibilityState === "visible" ? shownChats(route) : [];
+    for (const c of state.chats) {
+      const was = before.get(c.id) ?? -1;
+      if (c.rank < 0 || (was >= 0 && c.rank >= was) || shown.includes(c.id)) continue;
+      const project = state.projects.find((p) => p.slug === c.project)?.name ?? c.project;
+      const note = new Notification(c.reason ?? "Needs you", {
+        body: `${project}: ${chatName(c)}`,
+        tag: c.id,
+      });
+      note.onclick = () => {
+        window.focus();
+        location.hash = `#/c/${c.id}`;
+      };
+    }
   }, [state]);
   return (
     <div class="shell">
       {state && <TopBar meter={state.meter} />}
       <Sidebar state={state} route={route} />
       <main>
-        {route.view === "inbox" && <Inbox state={state} />}
+        {route.view === "overview" && <Overview state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
         {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
-        {route.view === "chat" && <ChatView id={route.id} event={event} />}
+        {route.view === "chat" && (
+          <div class={`panes n${route.ids.length}`}>
+            {route.ids.map((id) => (
+              <ChatView
+                key={id}
+                id={id}
+                onClose={
+                  route.ids.length > 1
+                    ? () => {
+                        location.hash = `#/c/${route.ids.filter((x) => x !== id).join(",")}`;
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        )}
       </main>
       {toast && <div class="toast">{toast}</div>}
     </div>

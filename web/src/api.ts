@@ -59,6 +59,7 @@ export interface Ask {
 export interface Chat {
   id: string;
   title: string;
+  short?: string;
   project: string;
   slot: string;
   agent: string;
@@ -72,6 +73,7 @@ export interface Chat {
   tokens?: number;
   created: number;
   updated: number;
+  since?: number;
   asks?: Ask[];
 }
 export interface Tool {
@@ -89,10 +91,12 @@ export interface Msg {
   images?: string[];
   tools?: Tool[];
 }
-export interface AttentionItem {
+// OpenChat is an open chat in the sidebar and overview. Rank is its attention
+// rank: 0 needs an answer, 1 broke, 2 checks failed, 3 finished unseen, -1 none.
+export interface OpenChat extends Chat {
   rank: number;
-  reason: string;
-  chat: Chat;
+  reason?: string;
+  activity?: string;
 }
 export interface QuotaWindow {
   name: string;
@@ -124,7 +128,7 @@ export interface UsageReport {
 }
 export interface AppState {
   projects: Project[];
-  attention: AttentionItem[];
+  chats: OpenChat[];
   roster: Slot[];
   meter: Meter;
   boot: number;

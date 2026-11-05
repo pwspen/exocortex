@@ -349,7 +349,8 @@ func (a *App) Continue(id string) (Chat, error) {
 	}()
 	a.mu.Lock()
 	live := a.chats[id]
-	live.Status, live.Branch, live.Worktree, live.Fork = StatusIdle, branch, dir, true
+	live.Branch, live.Worktree, live.Fork = branch, dir, true
+	live.set(StatusIdle)
 	live.Slot, live.Model = slot.Name, slot.Model
 	live.Updated = nowMs()
 	snap := *live

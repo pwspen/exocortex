@@ -5,6 +5,7 @@ package main
 // so the adapters stay small and interchangeable.
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -82,8 +83,10 @@ const (
 )
 
 type Chat struct {
-	ID       string       `json:"id"`
-	Title    string       `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Short is a few-word name for the sidebar, generated after the chat starts.
+	Short    string       `json:"short,omitempty"`
 	Project  string       `json:"project"`
 	Slot     string       `json:"slot"`
 	Agent    string       `json:"agent"`
@@ -109,7 +112,9 @@ type Chat struct {
 	Limited bool  `json:"limited,omitempty"`
 	Created int64 `json:"created"`
 	Updated int64 `json:"updated"`
-	Asks    []Ask `json:"asks,omitempty"`
+	// Since is when Status last changed. Updated moves on every event.
+	Since int64 `json:"since,omitempty"`
+	Asks  []Ask `json:"asks,omitempty"`
 	// Source is the Claude Code session an imported chat came from, and Origin
 	// its git branch. Fork makes the next run a copy, leaving that session alone.
 	Source string `json:"source,omitempty"`
@@ -127,6 +132,13 @@ func (a *App) agentBusy(agent, except string) bool {
 		}
 	}
 	return false
+}
+
+// set changes the status, and Since with it.
+func (c *Chat) set(status string) {
+	if c.Status != status {
+		c.Status, c.Since = status, nowMs()
+	}
 }
 
 // open reports whether the chat still has a live worktree.
@@ -226,7 +238,8 @@ func (a *App) loadChats() {
 				continue
 			}
 			if c.Status == StatusWorking || c.Status == StatusBlocked {
-				c.Status, c.Unseen = StatusInterrupted, true
+				c.Unseen = true
+				c.set(StatusInterrupted)
 			}
 			msgs, err := readMessages(filepath.Dir(path))
 			if err != nil {
@@ -286,7 +299,7 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 	}
 	now := nowMs()
 	c := &Chat{ID: id, Title: title(text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
-		Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now}
+		Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now, Since: now}
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
@@ -302,7 +315,27 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 		defer close(setup.done)
 		setup.err = setupWorktree(filepath.Join(dir, p.Path))
 	}()
+	// Only Claude chats get a generated name. An OpenCode chat may run a local
+	// model, and its prompt shouldn't go to Anthropic just for a title.
+	if s.Agent == "claude" && strings.TrimSpace(text) != "" {
+		go a.nameChat(id, text)
+	}
 	return a.Send(id, text, images)
+}
+
+func (a *App) nameChat(id, text string) {
+	short, err := claudeTitle(text)
+	if err != nil || short == "" {
+		log.Printf("name %s: %v", id, err)
+		return
+	}
+	a.mu.Lock()
+	if c := a.chats[id]; c != nil {
+		c.Short = short
+	}
+	a.mu.Unlock()
+	a.publish(id)
+	a.persist(id, "named")
 }
 
 // Send is a message from the person.
@@ -335,7 +368,8 @@ func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
 	prior := append([]Msg(nil), a.msgs[id]...)
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
-	live.Status, live.Error, live.Unseen, live.Limited, live.Updated = StatusWorking, "", false, false, nowMs()
+	live.Error, live.Unseen, live.Limited, live.Updated = "", false, false, nowMs()
+	live.set(StatusWorking)
 	if !auto {
 		live.AutoFixes = 0
 	}
@@ -381,11 +415,12 @@ func (a *App) event(id string, e Event) {
 		}
 	case "ask":
 		c.Asks = append(c.Asks, *e.Ask)
-		c.Status, c.Unseen = StatusBlocked, true
+		c.Unseen = true
+		c.set(StatusBlocked)
 	case "ask_done":
 		c.Asks = slices.DeleteFunc(c.Asks, func(q Ask) bool { return q.ID == e.AskID })
 		if len(c.Asks) == 0 && c.Status == StatusBlocked {
-			c.Status = StatusWorking
+			c.set(StatusWorking)
 		}
 	case "end":
 		c.Asks, c.Unseen = nil, true
@@ -401,11 +436,12 @@ func (a *App) event(id string, e Event) {
 		}
 		switch {
 		case e.Err != "":
-			c.Status, c.Error = StatusFailed, e.Err
+			c.Error = e.Err
+			c.set(StatusFailed)
 		case e.Stopped:
-			c.Status = StatusInterrupted
+			c.set(StatusInterrupted)
 		default:
-			c.Status = StatusIdle
+			c.set(StatusIdle)
 		}
 	}
 	a.mu.Unlock()
@@ -649,7 +685,8 @@ func (a *App) Close(id string) error {
 func (a *App) finish(id, status, commit string) {
 	a.mu.Lock()
 	c := a.chats[id]
-	c.Status, c.Commit, c.Unseen, c.Error, c.Updated = status, commit, false, "", nowMs()
+	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
+	c.set(status)
 	c.Asks = nil
 	run := a.runners[c.Agent]
 	a.mu.Unlock()
@@ -658,33 +695,64 @@ func (a *App) finish(id, status, commit string) {
 	a.persist(id, status)
 }
 
-// AttentionItem is one entry in the cross-project queue.
-type AttentionItem struct {
-	Rank   int    `json:"rank"`
-	Reason string `json:"reason"`
-	Chat   Chat   `json:"chat"`
+// ChatView is an open chat as the sidebar and overview show it. Rank is its
+// attention rank, or -1 when it needs no one.
+type ChatView struct {
+	Chat
+	Rank     int    `json:"rank"`
+	Reason   string `json:"reason,omitempty"`
+	Activity string `json:"activity,omitempty"`
 }
 
-// Attention orders what needs a person: blocked first, then anything broken,
-// then finished work nobody has looked at. Working chats need no one.
-func (a *App) Attention() []AttentionItem {
+// OpenChats lists open chats in the order they started, so rows stay put while
+// agents report and a new chat goes last.
+func (a *App) OpenChats() []ChatView {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	items := []AttentionItem{}
+	out := []ChatView{}
 	for _, c := range a.chats {
-		if rank, why := attention(c); rank >= 0 {
-			items = append(items, AttentionItem{rank, why, *c})
+		if !c.open() {
+			continue
 		}
+		rank, why := attention(c)
+		out = append(out, ChatView{*c, rank, why, activity(c, a.msgs[c.ID])})
 	}
-	slices.SortFunc(items, func(x, y AttentionItem) int {
-		if x.Rank != y.Rank {
-			return x.Rank - y.Rank
-		}
-		return int(y.Chat.Updated - x.Chat.Updated)
+	slices.SortFunc(out, func(x, y ChatView) int {
+		return cmp.Or(cmp.Compare(x.Created, y.Created), strings.Compare(x.ID, y.ID))
 	})
-	return items
+	return out
 }
 
+// activity is one line on what a chat is doing: its latest tool while it works,
+// otherwise the end of what it last said.
+func activity(c *Chat, msgs []Msg) string {
+	if len(msgs) == 0 || msgs[len(msgs)-1].Role != "assistant" {
+		return ""
+	}
+	m := msgs[len(msgs)-1]
+	tool := ""
+	if n := len(m.Tools); n > 0 {
+		tool = strings.TrimSpace(m.Tools[n-1].Name + " " + m.Tools[n-1].Input)
+	}
+	text := ""
+	for line := range strings.Lines(m.Text) {
+		if l := strings.TrimLeft(strings.TrimSpace(line), "#*->` "); l != "" {
+			text = l
+		}
+	}
+	line := text
+	if (c.Status == StatusWorking && tool != "") || line == "" {
+		line = tool
+	}
+	line, _, _ = strings.Cut(line, "\n")
+	if r := []rune(line); len(r) > 140 {
+		line = string(r[:140]) + "…"
+	}
+	return line
+}
+
+// attention ranks what needs a person: blocked first, then anything broken,
+// then finished work nobody has looked at. Working chats need no one.
 func attention(c *Chat) (int, string) {
 	if !c.open() {
 		return -1, ""
