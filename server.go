@@ -309,17 +309,40 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Project string  `json:"project"`
-			Slot    string  `json:"slot"`
-			Text    string  `json:"text"`
-			Images  []Image `json:"images"`
+			Project string        `json:"project"`
+			Slot    string        `json:"slot"`
+			Text    string        `json:"text"`
+			Images  []Image       `json:"images"`
+			Context []ContextItem `json:"context"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images)
+		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images, b.Context)
 		reply(w, c, err)
+	})
+	mux.HandleFunc("POST /api/context/preview", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Project string        `json:"project"`
+			Chat    string        `json:"chat"`
+			Items   []ContextItem `json:"items"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		v, err := a.ContextPreview(b.Project, b.Chat, b.Items)
+		reply(w, v, err)
+	})
+	mux.HandleFunc("GET /api/context/files", func(w http.ResponseWriter, r *http.Request) {
+		top, _, err := a.contextDir(r.URL.Query().Get("project"), r.URL.Query().Get("chat"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		files, err := listFiles(top)
+		reply(w, map[string]any{"top": top, "files": files}, err)
 	})
 	mux.HandleFunc("GET /api/chats/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -369,13 +392,14 @@ func (a *App) routes() http.Handler {
 	}
 	act("send", func(id string, r *http.Request) (any, error) {
 		var b struct {
-			Text   string  `json:"text"`
-			Images []Image `json:"images"`
+			Text    string        `json:"text"`
+			Images  []Image       `json:"images"`
+			Context []ContextItem `json:"context"`
 		}
 		if err := readBody(r, &b); err != nil {
 			return nil, err
 		}
-		return a.Send(id, b.Text, b.Images)
+		return a.Send(id, b.Text, b.Images, b.Context)
 	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {

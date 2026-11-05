@@ -71,6 +71,9 @@ export interface Chat {
   cost: number;
   billing?: string;
   tokens?: number;
+  // Prompt size after the last turn, and when that turn ended. Claude chats only.
+  context?: number;
+  context_at?: number;
   created: number;
   updated: number;
   since?: number;
@@ -92,6 +95,7 @@ export interface Msg {
   auto?: boolean;
   images?: string[];
   tools?: Tool[];
+  context?: ContextItem[];
 }
 // OpenChat is an open chat in the sidebar and overview. Rank is its attention
 // rank: 0 needs an answer, 1 broke, 2 checks failed, 3 finished unseen, -1 none.
@@ -194,6 +198,15 @@ export interface ImportReport {
 export interface Attachment {
   mime: string;
   data: string;
+}
+// ContextItem is something attached from the context tray: "map" is the file
+// map, "file" a repo-relative path. The server fills in label, tokens and err.
+export interface ContextItem {
+  kind: "map" | "file";
+  path?: string;
+  label?: string;
+  tokens?: number;
+  err?: string;
 }
 export interface ChatEvent {
   chat: Chat;

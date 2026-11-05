@@ -902,3 +902,59 @@ pre {
     padding-right: 16px;
   }
 }
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+.chip button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 4px;
+}
+.chip.fixed {
+  padding-right: 9px;
+  color: var(--muted);
+}
+.chip.bad {
+  color: var(--bad);
+}
+.chip.add {
+  padding-right: 9px;
+  background: none;
+  border-style: dashed;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chip-input {
+  font-size: 12px;
+  padding: 2px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: none;
+  min-width: 220px;
+}
+.tray-total {
+  margin-left: auto;
+  color: var(--faint);
+}
+.msg .attached {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}

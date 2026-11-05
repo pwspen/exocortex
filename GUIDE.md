@@ -76,6 +76,22 @@ more of code in a folder and leaves its README alone, the attention queue warns 
 - OpenCode only reads `AGENTS.md`, so its worktrees get a link from `AGENTS.md` to each `README.md`.
   The links are ignored by git. A folder with its own `AGENTS.md` keeps it.
 
+**Context tray.** Above each composer, chips show what goes to the agent with the message and roughly
+how many tokens each costs. A new chat starts with the README stack, which can't be removed, and the
+file map: each code file's line count and top-level symbols with line numbers, so the agent can open
+the right lines instead of whole files. Add a file with "+ File", or drag one in from a diff header or
+a Read or Edit row. Replies start with an empty tray. Attachments are put in front of the message they
+go with, and the message shows what was attached.
+
+Context only ever gets added, never edited in place, so the prompt cache keeps working. The system
+prompt is fixed when a Claude chat first starts and reused on resume, so a README edited later
+reaches the agent through the hook rather than by changing the prompt.
+
+Claude Code chats leave out the claude.ai connectors and synced skills from your account, which add
+about 6k tokens to every chat. A repo's own `.mcp.json` still loads, and a repo with `.claude/skills`
+or `.claude/commands` keeps all skills. When a large chat has been idle over an hour, its prompt cache
+has expired, so the chat warns that a reply will pay to write the whole history again.
+
 **Dependencies.** Every locked version, including transitive ones, must be at least 7 days old. exo
 reads `package-lock.json`, `go.mod`, `uv.lock` and `Cargo.lock` and asks each registry for the
 publish date. `allow_deps` is the only exception, and it needs a reason. Install scripts stay off.

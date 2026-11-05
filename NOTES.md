@@ -51,6 +51,21 @@ several agents.
 It applies to Claude Code chats only, and uses `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, which needs
 Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for version 2.2.1.
 
+Subagents start with no context, so their caching is poor: in one sample they wrote about 0.6 tokens
+to cache per token read, against 0.05 for the main agent. The agent guide asks agents not to use them
+for small lookups.
+
+## Context cost
+
+- `--disable-slash-commands` drops every skill, built-in ones like code review included, so it's
+  skipped when the repo has its own skills. There is no flag to drop only account-synced ones.
+- The file map finds symbols with a regex per language: Go, TypeScript and JavaScript, Python and
+  Rust. Other code files show a line count only. Tests are left out. Line numbers are as of sending.
+- Not built yet: tray items pinned per project, choosing README sections per message, and dragging
+  in a summary of an earlier chat.
+- The expired-cache warning assumes Claude Code's 1-hour cache, and only Claude chats report their
+  prompt size.
+
 ## README stack
 
 - Claude Code's hook only sees file tools, so a folder reached through a shell command gets no

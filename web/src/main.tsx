@@ -10,6 +10,7 @@ import type {
   Chat,
   ChatEvent,
   CheckResult,
+  ContextItem,
   GithubRepo,
   ImportReport,
   LOCPoint,
@@ -26,6 +27,7 @@ import type {
   UsageRow,
 } from "./api";
 import { api, post, readImage } from "./api";
+import { addItem, ContextTray, dragPath, newChatItems, pathMime, repoPath, type TrayTarget } from "./tray";
 
 type Route =
   | { view: "sessions"; slug: string }
@@ -999,6 +1001,12 @@ function UsagePage({ state, tick, onSaved }: { state: AppState | null; tick: num
 // then, because they can overflow its quota.
 const draftImages = new Map<string, Attachment[]>();
 
+// cacheExpired is true when replying would rewrite a large history: Claude
+// Code's prompt cache lasts an hour after the last model call.
+function cacheExpired(c: Chat): boolean {
+  return (c.context ?? 0) >= 50_000 && !!c.context_at && Date.now() - c.context_at > 60 * 60_000;
+}
+
 function Composer(props: {
   draft: string;
   roster?: Slot[];
@@ -1006,10 +1014,21 @@ function Composer(props: {
   onSlot?: (s: string) => void;
   placeholder: string;
   disabled?: boolean;
-  onSend: (text: string, images: Attachment[]) => Promise<void>;
+  // tray turns on the context tray, starting from defaults.
+  tray?: TrayTarget & { defaults: ContextItem[] };
+  onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
   children?: preact.ComponentChildren;
 }) {
   const key = `exo.draft.${props.draft}`;
+  const ctxKey = `exo.ctx.${props.draft}`;
+  const defaults = props.tray?.defaults ?? [];
+  const [items, setItems] = useState<ContextItem[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(ctxKey) ?? "") as ContextItem[];
+    } catch {
+      return defaults;
+    }
+  });
   const [text, setText] = useState(() => localStorage.getItem(key) ?? "");
   const [images, setImages] = useState(() => draftImages.get(key) ?? []);
   const [drag, setDrag] = useState(false);
@@ -1020,6 +1039,16 @@ function Composer(props: {
     else localStorage.removeItem(key);
     draftImages.set(key, images);
   }, [key, text, images]);
+  useEffect(() => {
+    if (JSON.stringify(items) === JSON.stringify(defaults)) localStorage.removeItem(ctxKey);
+    else localStorage.setItem(ctxKey, JSON.stringify(items));
+  }, [ctxKey, items]);
+  const addPath = async (raw: string) => {
+    if (!props.tray) return;
+    const path = await repoPath(props.tray, raw);
+    if (path) setItems((cur) => addItem(cur, { kind: "file", path }));
+    else fail(new Error(`${raw} isn't a file in this repo`));
+  };
   const addFiles = async (files: Iterable<File>) => {
     const pics = [...files].filter((f) => f.type.startsWith("image/"));
     const read = await Promise.all(pics.map(readImage));
@@ -1029,12 +1058,14 @@ function Composer(props: {
     if (busy || props.disabled || (!text.trim() && images.length === 0)) return;
     setBusy(true);
     try {
-      await props.onSend(text, images);
+      await props.onSend(text, images, props.tray ? items : []);
       // Sending can navigate away, and an unmounted composer can't clear these through state.
       localStorage.removeItem(key);
+      localStorage.removeItem(ctxKey);
       draftImages.delete(key);
       setText("");
       setImages([]);
+      setItems(defaults);
     } catch (e) {
       fail(e);
     } finally {
@@ -1053,9 +1084,12 @@ function Composer(props: {
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        void addFiles(e.dataTransfer?.files ?? []);
+        const path = e.dataTransfer?.getData(pathMime);
+        if (path) void addPath(path).catch(fail);
+        else void addFiles(e.dataTransfer?.files ?? []);
       }}
     >
+      {props.tray && <ContextTray target={props.tray} items={items} setItems={setItems} />}
       {images.length > 0 && (
         <div class="thumbs">
           {images.map((img, i) => (
@@ -1323,8 +1357,8 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
   // A saved roster may have dropped the picked slot.
   const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
   if (!d || d.project.slug !== slug) return null;
-  const start = async (text: string, images: Attachment[]) => {
-    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images });
+  const start = async (text: string, images: Attachment[], context: ContextItem[]) => {
+    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images, context });
     location.hash = `#/c/${c.id}`;
   };
   const check = async () => {
@@ -1365,7 +1399,11 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
       .filter((s) => !s.ok)
       .map((s) => `${[s.lang, s.step].filter(Boolean).join(" ")}:\n${s.output ?? ""}`)
       .join("\n\n");
-    return start(`Fix these exo check failures. Keep behavior the same.\n\n${failures}`, []).catch(fail);
+    return start(
+      `Fix these exo check failures. Keep behavior the same.\n\n${failures}`,
+      [],
+      newChatItems,
+    ).catch(fail);
   };
   const relaunch = async () => {
     const info = d.relaunch;
@@ -1437,6 +1475,7 @@ function ProjectView({ slug, state, tick }: { slug: string; state: AppState | nu
         slot={current}
         onSlot={setSlot}
         placeholder="Start a chat in this project"
+        tray={{ project: slug, defaults: newChatItems }}
         onSend={start}
       />
       {open.length > 0 && <h2>Open chats</h2>}
@@ -1585,6 +1624,14 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
     return (
       <div class="msg user">
         {m.text}
+        {m.context && m.context.length > 0 && (
+          <div class="attached">
+            Attached:{" "}
+            {m.context
+              .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
+              .join(", ")}
+          </div>
+        )}
         {m.images?.map((name) => (
           <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
         ))}
@@ -1595,7 +1642,7 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
     <div class="msg">
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
-          <summary>
+          <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
             {t.name} {t.input}
           </summary>
           {t.output && <pre>{t.output}</pre>}
@@ -1616,11 +1663,14 @@ function DiffView({ text }: { text: string }) {
   };
   return (
     <pre class="diff">
-      {text.split("\n").map((l, i) => (
-        <div key={i} class={kind(l)}>
-          {l}
-        </div>
-      ))}
+      {text.split("\n").map((l, i) => {
+        const file = l.startsWith("+++ b/") ? l.slice(6) : null;
+        return (
+          <div key={i} class={kind(l)} {...(file ? dragPath(file) : {})}>
+            {l}
+          </div>
+        );
+      })}
     </pre>
   );
 }
@@ -1799,14 +1849,22 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
             {chat.asks?.map((a) => (
               <AskCard key={a.id} chat={id} ask={a} />
             ))}
+            {open && !live && cacheExpired(chat) && (
+              <div class="notice">
+                This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens of
+                history again at the full cache-write price. If you don't need that history, a new chat is
+                cheaper.
+              </div>
+            )}
             {open && (
               <Composer
                 key={id}
                 draft={`chat.${id}`}
                 placeholder={live ? "The agent is working" : "Reply"}
                 disabled={live}
-                onSend={async (text, images) => {
-                  await post(`/api/chats/${id}/send`, { text, images });
+                tray={{ project: chat.project, chat: id, defaults: [] }}
+                onSend={async (text, images, context) => {
+                  await post(`/api/chats/${id}/send`, { text, images, context });
                 }}
               >
                 {live && (

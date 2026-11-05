@@ -35,6 +35,8 @@ type claudeProc struct {
 	// reading only sets the starting point.
 	baseline bool
 	billing  string
+	// context is the main agent's prompt size on its latest model call.
+	context  int64
 	msg      Msg
 	ending   bool
 	stopping bool
@@ -116,9 +118,44 @@ func chatSettings(worktree string, allow []string) (string, error) {
 	return string(b), err
 }
 
-func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
+// leanArgs leaves out what a chat inherits from the person's account: claude.ai
+// connectors and synced skills add thousands of tokens to every chat and are
+// rarely about code. The repo's own MCP servers and skills still load.
+func leanArgs(dir string) []string {
+	args := []string{"--strict-mcp-config"}
+	if top, err := gitLine(dir, "rev-parse", "--show-toplevel"); err == nil {
+		dir = top
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
+		args = append(args, "--mcp-config", filepath.Join(dir, ".mcp.json"))
+	}
+	for _, d := range []string{"skills", "commands"} {
+		if _, err := os.Stat(filepath.Join(dir, ".claude", d)); err == nil {
+			return args
+		}
+	}
+	return append(args, "--disable-slash-commands")
+}
+
+// systemPrompt is fixed when a chat first starts and reused on every resume.
+// Rebuilding it would pick up edited READMEs, and any change to the system
+// prompt throws away the cached history. Later README edits reach the agent
+// through the hook instead, as new messages.
+func systemPrompt(c Chat, project Project, session string, resume bool) string {
+	file := filepath.Join(exoHome(), "cache", "prompts", c.ID+".txt")
+	if b, err := os.ReadFile(file); err == nil && resume {
+		return string(b)
+	}
 	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(project.Path), nil)
 	writeSeen(session, seen)
+	prompt := agentGuide(project) + "\n\n" + stack
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {
+		_ = os.WriteFile(file, []byte(prompt), 0o600)
+	}
+	return prompt
+}
+
+func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
 	settings, err := chatSettings(c.Worktree, cl.app.allowed())
 	if err != nil {
 		return nil, err
@@ -126,7 +163,8 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
 		"--permission-mode", cl.app.cfg.ClaudeMode, "--model", c.Model, "--settings", settings,
-		"--append-system-prompt", agentGuide(project) + "\n\n" + stack}
+		"--append-system-prompt", systemPrompt(c, project, session, resume)}
+	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path))...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -236,8 +274,14 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 				Text string `json:"text"`
 			} `json:"delta"`
 		} `json:"event"`
+		Parent  *string `json:"parent_tool_use_id"`
 		Message struct {
 			Content json.RawMessage `json:"content"`
+			Usage   struct {
+				Input      int64 `json:"input_tokens"`
+				CacheRead  int64 `json:"cache_read_input_tokens"`
+				CacheWrite int64 `json:"cache_creation_input_tokens"`
+			} `json:"usage"`
 		} `json:"message"`
 		Request struct {
 			Subtype     string          `json:"subtype"`
@@ -282,6 +326,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		_ = json.Unmarshal(m.Message.Content, &blocks)
 		p.mu.Lock()
+		// The main agent's latest prompt size is what a resume has to send again.
+		if u := m.Message.Usage; m.Parent == nil && u.Input+u.CacheRead+u.CacheWrite > 0 {
+			p.context = u.Input + u.CacheRead + u.CacheWrite
+		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
 				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input)})
@@ -359,7 +407,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			p.idle.Reset(time.Duration(cl.app.cfg.IdleMinutes) * time.Minute)
 		}
 		p.mu.Unlock()
-		e := Event{Kind: "end", Turns: turns, Totals: totals, Stopped: stopped}
+		e := Event{Kind: "end", Turns: turns, Totals: totals, Stopped: stopped, Context: p.context}
 		if m.IsError && !stopped {
 			e.Err = m.Result
 			if e.Err == "" {

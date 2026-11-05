@@ -37,6 +37,8 @@ type Msg struct {
 	Tools  []Tool   `json:"tools,omitempty"`
 	// Auto marks a message exo sent, not the person.
 	Auto bool `json:"auto,omitempty"`
+	// Context is what was attached from the tray. The agent got it before Text.
+	Context []ContextItem `json:"context,omitempty"`
 }
 
 type Image struct {
@@ -109,9 +111,14 @@ type Chat struct {
 	// running across resumes.
 	Totals map[string]Turn `json:"totals,omitempty"`
 	// Limited means the agent stopped on a subscription limit.
-	Limited bool  `json:"limited,omitempty"`
-	Created int64 `json:"created"`
-	Updated int64 `json:"updated"`
+	Limited bool `json:"limited,omitempty"`
+	// Context is the prompt size after the last turn and ContextAt when that
+	// turn ended. The prompt cache expires an hour later, so a reply after that
+	// pays to write the whole history again.
+	Context   int64 `json:"context,omitempty"`
+	ContextAt int64 `json:"context_at,omitempty"`
+	Created   int64 `json:"created"`
+	Updated   int64 `json:"updated"`
 	// Since is when Status last changed. Updated moves on every event.
 	Since int64 `json:"since,omitempty"`
 	Asks  []Ask `json:"asks,omitempty"`
@@ -165,6 +172,8 @@ type Event struct {
 	Totals  map[string]Turn
 	Err     string
 	Stopped bool
+	// Context is the prompt size at the end of the turn, when the adapter knows it.
+	Context int64
 }
 
 // Runner is the agent backend. Nothing outside the adapters knows which one a
@@ -291,7 +300,7 @@ func title(text string) string {
 	return line
 }
 
-func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, error) {
+func (a *App) NewChat(project, slotName, text string, images []Image, items []ContextItem) (Chat, error) {
 	p, ok := a.project(project)
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
@@ -328,7 +337,7 @@ func (a *App) NewChat(project, slotName, text string, images []Image) (Chat, err
 	if s.Agent == "claude" && strings.TrimSpace(text) != "" {
 		go a.nameChat(id, text)
 	}
-	return a.Send(id, text, images)
+	return a.Send(id, text, images, items)
 }
 
 func (a *App) nameChat(id, text string) {
@@ -347,11 +356,11 @@ func (a *App) nameChat(id, text string) {
 }
 
 // Send is a message from the person.
-func (a *App) Send(id, text string, images []Image) (Chat, error) {
-	return a.send(id, text, images, false)
+func (a *App) Send(id, text string, images []Image, items []ContextItem) (Chat, error) {
+	return a.send(id, text, images, items, false)
 }
 
-func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
+func (a *App) send(id, text string, images []Image, items []ContextItem, auto bool) (Chat, error) {
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -364,6 +373,10 @@ func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
 	}
 	p, _ := a.project(c.Project)
 	m := Msg{Role: "user", Text: text, Time: nowMs(), Auto: auto}
+	attached := ""
+	if len(items) > 0 {
+		attached, m.Context = renderContext(c.Worktree, p.Path, items)
+	}
 	dir := chatLogDir(p, id)
 	for _, img := range images {
 		name, err := saveImage(dir, img)
@@ -384,7 +397,7 @@ func (a *App) send(id, text string, images []Image, auto bool) (Chat, error) {
 	snap := *live
 	a.mu.Unlock()
 	a.publish(id)
-	session, err := a.runners[c.Agent].Send(snap, prior, text, images)
+	session, err := a.runners[c.Agent].Send(snap, prior, attached+text, images)
 	if err != nil {
 		a.event(id, Event{Kind: "end", Err: err.Error()})
 		return snap, err
@@ -446,6 +459,9 @@ func (a *App) event(id string, e Event) {
 		}
 		if e.Totals != nil {
 			c.Totals = e.Totals
+		}
+		if e.Context > 0 {
+			c.Context, c.ContextAt = e.Context, nowMs()
 		}
 		switch {
 		case e.Err != "":
@@ -518,7 +534,7 @@ func (a *App) autoFix(id string, result CheckResult) {
 	}
 	live.AutoFixes++
 	a.mu.Unlock()
-	if _, err := a.send(id, checkFailures(result), nil, true); err != nil {
+	if _, err := a.send(id, checkFailures(result), nil, nil, true); err != nil {
 		log.Printf("auto-fix %s: %v", id, err)
 	}
 }
@@ -826,7 +842,9 @@ func attention(c *Chat) (int, string) {
 // agentGuide is the short briefing every agent gets about how exo works.
 func agentGuide(p Project) string {
 	return "Earlier chats for this project are in " + logsDir(p.Repo) + ". Formatting, linting and type checks run automatically after each turn. " +
-		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work."
+		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work. " +
+		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
+		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have."
 }
 
 // summarize renders tool input for an approval card or a transcript row.

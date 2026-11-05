@@ -34,7 +34,7 @@ keys exported only in your shell won't reach the service.
 - LOC is tracked per commit, counting only code you wrote.
 - A LOC-per-commit chart can stay current inside your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
-- Agents get the stack of READMEs above the folder they work in.
+- Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
 - Repos can host their own pages, on a separate origin from the app.
 
 See [GUIDE.md](GUIDE.md) for how each part works.
@@ -50,7 +50,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
 | `loc.go`, `plot.go` | LOC per commit, what counts as code, the `loc.svg` chart |
-| `readme.go` | README rules, the context stack, stale warnings |
+| `readme.go`, `context.go` | README rules and stack, stale warnings, the context tray and file map |
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
 | `import.go` | import report, GitHub clone |
 | `git.go` | worktrees, merging, the pre-commit hook |
