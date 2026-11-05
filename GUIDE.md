@@ -191,8 +191,13 @@ a separate origin from the app on purpose: pages an agent wrote must not be able
 that approves its actions. The API refuses other origins and hostnames.
 
 **Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
-pause of about 0.7 s, is transcribed and put in the draft at the cursor. Nothing is sent until you send
-it. NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js` and ONNX Runtime Web, so
+pause of about 0.7 s, is transcribed and put in the draft at the cursor. Clicking the mic again stops
+without sending. In **Settings → Dictation**, record a shortcut with Ctrl, Alt / Option, or Meta /
+Command: press it once to start and again to stop, finish transcription, and send the whole draft
+with its attachments. No shortcut is enabled until recorded; Clear shortcut disables it. The shortcut
+works while the app is focused and targets the focused or last-focused composer in split view (the
+first composer if none has been focused). Failed transcription or an unavailable Send leaves the draft
+for review instead. NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js` and ONNX Runtime Web, so
 audio never leaves the machine. The model downloads from Hugging Face the first time and stays in the
 browser's IndexedDB: 1.2 GB for WebGPU with an fp16 encoder, or 650 MB for int8 on the CPU when the
 GPU can't do fp16. **Settings → Dictation** picks the backend and can download or delete the model

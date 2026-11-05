@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { AllowlistInfo, ModelInfo, Slot } from "./api";
 import { api } from "./api";
+import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
 import { type Backend, backendChoice, downloaded, forgetModel, loadEngine, setBackendChoice } from "./stt";
 import { fail, showToast } from "./util";
 
@@ -226,10 +227,31 @@ const backendLabels: Record<Backend, string> = {
 
 // DictationSettings is per browser, so it saves to localStorage, not exo.
 function DictationSettings() {
+  const [shortcut, setShortcut] = useState(dictationHotkey);
+  const [recording, setRecording] = useState(false);
   const [backend, setBackend] = useState(backendChoice);
   const [have, setHave] = useState(downloaded);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.key === "Escape") {
+        setRecording(false);
+        return;
+      }
+      const value = recordHotkey(e);
+      if (!value) return;
+      setDictationHotkey(value);
+      setShortcut(value);
+      setRecording(false);
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [recording]);
   const choose = (b: Backend) => {
     setBackendChoice(b);
     setBackend(b);
@@ -251,9 +273,34 @@ function DictationSettings() {
     <>
       <p class="sub">
         The mic button in the message box dictates hands-free: each pause turns what you said into text in the
-        draft, and nothing sends until you do. Speech is transcribed in this browser by NVIDIA Parakeet TDT
-        0.6B, so audio never leaves the machine. The model downloads from Hugging Face once and stays in the
-        browser's storage.
+        draft. Clicking the mic again stops without sending. The shortcut starts dictation; press it again to
+        stop, finish transcription, and send the whole draft with its attachments. Speech is transcribed in
+        this browser by NVIDIA Parakeet TDT 0.6B, so audio never leaves the machine. The model downloads from
+        Hugging Face once and stays in the browser's storage.
+      </p>
+      <p>
+        <strong>Dictation shortcut:</strong> {hotkeyLabel(shortcut)}
+      </p>
+      <div class="row">
+        <button type="button" class="btn" aria-pressed={recording} onClick={() => setRecording(!recording)}>
+          {recording ? "Cancel recording" : "Record shortcut"}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          disabled={!shortcut || recording}
+          onClick={() => {
+            setDictationHotkey(null);
+            setShortcut(null);
+          }}
+        >
+          Clear shortcut
+        </button>
+      </div>
+      <p class="sub" role="status">
+        {recording
+          ? "Press a key with Ctrl, Alt / Option, or Meta / Command. Escape cancels."
+          : "Saved automatically for this browser. Works while exo is focused, using the last-focused message box in split view. Avoid shortcuts reserved by your browser or operating system."}
       </p>
       {(Object.keys(backendLabels) as Backend[]).map((b) => (
         <p key={b}>

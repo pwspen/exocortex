@@ -1,7 +1,9 @@
+import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Attachment, Chat, ContextItem, Slot } from "./api";
 import { readImage } from "./api";
 import { type EffortControl, EffortSlider } from "./effort";
+import { dictationHotkey, matchesHotkey } from "./hotkey";
 import { Dictation, type MicState } from "./stt";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
 import { fail } from "./util";
@@ -9,6 +11,7 @@ import { fail } from "./util";
 // Unsent text is kept in localStorage so it survives a reload. Images only last until
 // then, because they can overflow its quota.
 const draftImages = new Map<string, Attachment[]>();
+let focusedComposer: HTMLElement | null = null;
 
 // cacheExpired is true when replying would rewrite a large history: Claude
 // Code's prompt cache lasts an hour after the last model call.
@@ -24,25 +27,70 @@ const micTitles: Record<MicState, string> = {
   transcribing: "Transcribing",
 };
 
-// MicButton toggles hands-free dictation. Text goes into the draft, never straight
-// to the agent.
-function MicButton({ onText }: { onText: (text: string) => void }) {
+// Clicking the mic keeps text in the draft. Only the shortcut's stop action
+// waits for transcription and submits, and never after unmounting.
+function MicButton(props: {
+  onText: (text: string) => void;
+  onSend: () => Promise<void>;
+  onFinishing: (value: boolean) => void;
+  composer: RefObject<HTMLElement | null>;
+}) {
   const [state, setState] = useState<MicState>("off");
   const [detail, setDetail] = useState("");
   const mic = useRef<Dictation | null>(null);
-  const deliver = useRef(onText);
-  deliver.current = onText;
-  useEffect(() => () => mic.current?.stop(), []);
+  const latest = useRef(props);
+  latest.current = props;
+  const mounted = useRef(true);
+  const finishing = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const onKey = (e: KeyboardEvent) => {
+      if (!matchesHotkey(e, dictationHotkey())) return;
+      const target =
+        document.activeElement?.closest(".composer") ??
+        (focusedComposer?.isConnected ? focusedComposer : document.querySelector(".composer"));
+      if (target !== latest.current.composer.current) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat || finishing.current) return;
+      if (mic.current) {
+        finishing.current = true;
+        latest.current.onFinishing(true);
+        void mic.current
+          .finish()
+          .then(async (ok) => {
+            if (ok && mounted.current) await latest.current.onSend();
+          })
+          .catch(fail)
+          .finally(() => {
+            finishing.current = false;
+            mic.current = null;
+            if (mounted.current) latest.current.onFinishing(false);
+          });
+      } else toggle();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => {
+      mounted.current = false;
+      removeEventListener("keydown", onKey, true);
+      mic.current?.stop();
+    };
+  }, []);
   const toggle = () => {
-    if (mic.current?.active) {
+    if (finishing.current) return;
+    if (mic.current) {
       mic.current.stop();
       return;
     }
     mic.current = new Dictation(
-      (text) => deliver.current(text),
+      (text) => {
+        if (mounted.current) latest.current.onText(text);
+      },
       (s, d) => {
+        if (!mounted.current) return;
         setState(s);
         setDetail(d ?? "");
+        if (s === "off" && !finishing.current) mic.current = null;
       },
       fail,
     );
@@ -104,20 +152,26 @@ export function Composer(props: {
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [effortBusy, setEffortBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const composer = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const draftText = useRef(text);
+  draftText.current = text;
+  const updateText = (value: string) => {
+    draftText.current = value;
+    setText(value);
+  };
   // dictate puts text at the cursor, or at the end if the box isn't focused.
   const dictate = (said: string) => {
     const el = box.current;
     const focused = !!el && document.activeElement === el;
-    setText((cur) => {
-      const at = focused && el ? el.selectionEnd : cur.length;
-      const before = cur.slice(0, at);
-      const after = cur.slice(at);
-      const ins =
-        (before && !/\s$/.test(before) ? " " : "") + said + (after && !/^\s/.test(after) ? " " : "");
-      if (focused) requestAnimationFrame(() => el?.setSelectionRange(at + ins.length, at + ins.length));
-      return before + ins + after;
-    });
+    const cur = draftText.current;
+    const at = focused && el ? el.selectionEnd : cur.length;
+    const before = cur.slice(0, at);
+    const after = cur.slice(at);
+    const ins = (before && !/\s$/.test(before) ? " " : "") + said + (after && !/^\s/.test(after) ? " " : "");
+    if (focused) requestAnimationFrame(() => el?.setSelectionRange(at + ins.length, at + ins.length));
+    updateText(before + ins + after);
   };
   useEffect(() => {
     if (text) localStorage.setItem(key, text);
@@ -139,7 +193,7 @@ export function Composer(props: {
     const read = await Promise.all(pics.map(readImage));
     setImages((cur) => [...cur, ...read]);
   };
-  const canSend = !busy && !effortBusy && !props.status && (!!text.trim() || images.length > 0);
+  const canSend = !busy && !effortBusy && !props.status && !finishing && (!!text.trim() || images.length > 0);
   const spinning = busy || props.status === "working";
   const goTitle =
     props.status === "working"
@@ -150,15 +204,15 @@ export function Composer(props: {
           ? "Sending"
           : "Send (Enter)";
   const send = async () => {
-    if (!canSend) return;
+    if (busy || effortBusy || props.status || (!draftText.current.trim() && images.length === 0)) return;
     setBusy(true);
     try {
-      await props.onSend(text, images, props.tray ? items : []);
+      await props.onSend(draftText.current, images, props.tray ? items : []);
       // Sending can navigate away, and an unmounted composer can't clear these through state.
       localStorage.removeItem(key);
       localStorage.removeItem(ctxKey);
       draftImages.delete(key);
-      setText("");
+      updateText("");
       setImages([]);
       setItems(defaults);
     } catch (e) {
@@ -169,6 +223,13 @@ export function Composer(props: {
   };
   return (
     <section
+      ref={composer}
+      onFocusIn={() => {
+        focusedComposer = composer.current;
+      }}
+      onPointerDown={() => {
+        focusedComposer = composer.current;
+      }}
       aria-label="Message"
       class={`composer ${drag ? "drag" : ""}`}
       onDragOver={(e) => {
@@ -205,10 +266,10 @@ export function Composer(props: {
         rows={2}
         value={text}
         placeholder={props.placeholder}
-        onInput={(e) => setText(e.currentTarget.value)}
+        onInput={(e) => updateText(e.currentTarget.value)}
         onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "Enter" && !e.shiftKey && !finishing) {
             e.preventDefault();
             void send();
           }
@@ -266,7 +327,7 @@ export function Composer(props: {
             </span>
           </button>
         )}
-        <MicButton onText={dictate} />
+        <MicButton onText={dictate} onSend={send} onFinishing={setFinishing} composer={composer} />
         {props.onStop && (
           <button
             type="button"

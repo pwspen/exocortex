@@ -124,6 +124,8 @@ export class Dictation {
   private pending = 0;
   private chain: Promise<void> = Promise.resolve();
   private on = false;
+  private failed = false;
+  private ready = false;
 
   get active() {
     return this.on;
@@ -152,14 +154,17 @@ export class Dictation {
       const url = URL.createObjectURL(new Blob([worklet], { type: "text/javascript" }));
       await ctx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
+      if (!this.on) return;
       const node = new AudioWorkletNode(ctx, "exo-frames");
       node.port.onmessage = (e: MessageEvent<Float32Array>) => this.frame(e.data);
       // A node only runs while connected to the output, so feed it into silence.
       const mute = ctx.createGain();
       mute.gain.value = 0;
       ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
+      this.ready = true;
       this.show();
     } catch (e) {
+      this.failed = true;
       this.stop();
       this.onError(e);
     }
@@ -176,6 +181,14 @@ export class Dictation {
     this.show();
   }
 
+  // Hotkey submission waits for every clip, including the one flushed by stop.
+  // Any failed clip keeps the partial draft from being sent automatically.
+  async finish(): Promise<boolean> {
+    this.stop();
+    await this.chain;
+    return this.ready && !this.failed;
+  }
+
   private show() {
     if (!this.on) this.onState(this.pending > 0 ? "transcribing" : "off");
     else if (this.clip) this.onState("hearing");
@@ -183,6 +196,7 @@ export class Dictation {
   }
 
   private frame(f: Float32Array) {
+    if (!this.on) return;
     const level = rms(f);
     const loud = level > Math.max(this.floor * 3, minLevel);
     if (!this.clip) {
@@ -220,6 +234,7 @@ export class Dictation {
           const text = (await (await loadEngine(() => {})).transcribe(pcm)).trim();
           if (text) this.onText(text);
         } catch (e) {
+          this.failed = true;
           this.onError(e);
         } finally {
           this.pending--;

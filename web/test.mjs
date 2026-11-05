@@ -6,19 +6,29 @@ import { build } from "esbuild";
 
 const hooks = `
   let values = [];
+  let effects = null;
+  export function captureEffects() { effects = []; }
+  export function mountEffects() {
+    const pending = effects;
+    effects = null;
+    const cleanup = pending.map(fn => fn()).filter(Boolean);
+    return () => cleanup.forEach(fn => fn());
+  }
   export function snapshot(next) { values = [...next]; }
   export function useState(initial) {
     return [values.length ? values.shift() : typeof initial === "function" ? initial() : initial, () => {}];
   }
   export const useRef = current => ({ current });
-  export const useEffect = () => {};
+  export const useEffect = fn => effects?.push(fn);
   export const useCallback = fn => fn;
 `;
 const { outputFiles } = await build({
   stdin: {
     contents: `export { Composer } from "./src/composer";
       export { EffortSlider } from "./src/effort";
-      export { snapshot } from "preact/hooks";`,
+      export * from "./src/hotkey";
+      export { Dictation as TestDictation } from "./src/stt";
+      export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
   bundle: true,
@@ -30,17 +40,29 @@ const { outputFiles } = await build({
     setup(b) {
       b.onResolve({ filter: /^preact\/hooks$/ }, () => ({ path: "hooks", namespace: "snapshot" }));
       // Dictation isn't exercised here; keep its browser-only runtime out.
-      b.onResolve({ filter: /^\.\/stt$/ }, () => ({ path: "stt", namespace: "snapshot" }));
+      b.onResolve({ filter: /^\.\/(?:src\/)?stt$/ }, () => ({ path: "stt", namespace: "snapshot" }));
       b.onLoad({ filter: /.*/, namespace: "snapshot" }, ({ path }) => ({
-        contents: path === "hooks" ? hooks : "export class Dictation {}",
+        contents: path === "hooks" ? hooks : `export class Dictation {
+          static instances = [];
+          constructor(text, state) { this.text = text; this.state = state; Dictation.instances.push(this); }
+          start() { this.active = true; this.state("listening"); }
+          stop() { this.active = false; this.state("off"); }
+          finish() { this.active = false; return new Promise(resolve => { this.complete = resolve; }); }
+        }`,
       }));
     },
   }],
 });
-const { Composer, EffortSlider, snapshot } = await import(
+const { Composer, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
+  dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
-globalThis.localStorage = { getItem: () => null };
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: key => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, value),
+  removeItem: key => storage.delete(key),
+};
 
 function nodes(node, predicate) {
   if (!node || typeof node !== "object") return [];
@@ -117,4 +139,220 @@ test("unsupported, loading, failed, and live effort controls are disabled", () =
     const tree = EffortSlider({ query: "chat=c", value: "", disabled, onBusy() {}, onChange: async () => {} });
     assert.equal(nodes(tree, n => n.type === "input")[0].props.disabled, true);
   }
+});
+
+function keyEvent(overrides = {}) {
+  return { key: "d", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false,
+    isComposing: false, repeat: false, preventDefault() {}, stopImmediatePropagation() {}, ...overrides };
+}
+
+test("dictation shortcut is opt-in, persisted, matched exactly, and clearable", () => {
+  assert.equal(dictationHotkey(), null);
+  const shortcut = recordHotkey(keyEvent());
+  setDictationHotkey(shortcut);
+  assert.deepEqual(dictationHotkey(), shortcut);
+  assert.equal(hotkeyLabel(shortcut), "Ctrl + D");
+  assert.equal(matchesHotkey(keyEvent({ key: "D" }), shortcut), true);
+  for (const overrides of [{ shiftKey: true }, { ctrlKey: false }, { isComposing: true }, { key: "x" }]) {
+    assert.equal(matchesHotkey(keyEvent(overrides), shortcut), false);
+  }
+  for (const overrides of [{ ctrlKey: false }, { key: "Control" }, { key: "Escape" }, { isComposing: true }]) {
+    assert.equal(recordHotkey(keyEvent(overrides)), null);
+  }
+  setDictationHotkey(null);
+  assert.equal(dictationHotkey(), null);
+  storage.set("exo.stt.hotkey", "broken json");
+  assert.equal(dictationHotkey(), null);
+  storage.clear();
+});
+
+function mountMic({ onSend = async () => {}, onText = () => {}, target = { isConnected: true },
+  status, text = "", images = [] } = {}) {
+  snapshot([[], text, images, false, false, false, false]);
+  const tree = Composer({ draft: "dictation-test", placeholder: "Reply", status, onSend });
+  tree.ref.current = target;
+  const micNode = nodes(tree, n => typeof n.type === "function" && n.props?.onFinishing)[0];
+  captureEffects();
+  snapshot([]);
+  const button = micNode.type({ ...micNode.props, onText: text => { micNode.props.onText(text); onText(text); } });
+  const unmount = mountEffects();
+  const cleanup = () => { target.isConnected = false; unmount(); };
+  return { button, cleanup, tree, target };
+}
+
+test("shortcut stops, waits for final text, sends once; repeats and wrong panes are ignored", async () => {
+  const listeners = new Set();
+  globalThis.addEventListener = (_, fn) => listeners.add(fn);
+  globalThis.removeEventListener = (_, fn) => listeners.delete(fn);
+  let focused;
+  globalThis.document = { activeElement: null, querySelector: () => focused };
+  setDictationHotkey(recordHotkey(keyEvent()));
+  const sent = [];
+  const a = mountMic({ onSend: async (...args) => sent.push(args) });
+  const b = mountMic();
+  focused = a.target;
+  const press = overrides => { for (const fn of listeners) fn(keyEvent(overrides)); };
+  const before = TestDictation.instances.length;
+  press({ repeat: true });
+  assert.equal(TestDictation.instances.length, before);
+  press();
+  assert.equal(TestDictation.instances.length, before + 1);
+  const mic = TestDictation.instances.at(-1);
+  press();
+  press();
+  assert.equal(sent.length, 0);
+  mic.text("last words");
+  mic.complete(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], "last words");
+  // Focus moves the shortcut to the other pane, even after focus leaves its textarea.
+  b.tree.props.onFocusIn();
+  press();
+  assert.equal(TestDictation.instances.length, before + 2);
+  a.cleanup();
+  b.cleanup();
+  assert.equal(listeners.size, 0);
+  setDictationHotkey(null);
+});
+
+test("hotkey submission includes existing text and attachments, but keeps drafts while the agent is busy", async () => {
+  const listeners = new Set();
+  globalThis.addEventListener = (_, fn) => listeners.add(fn);
+  globalThis.removeEventListener = (_, fn) => listeners.delete(fn);
+  let focused;
+  globalThis.document = { activeElement: { closest: () => focused }, querySelector: () => focused };
+  setDictationHotkey(recordHotkey(keyEvent()));
+  const image = { mime: "image/png", data: "test" };
+  for (const status of [undefined, "working", "blocked"]) {
+    const sent = [];
+    const text = [];
+    const pane = mountMic({ status, text: "typed", images: [image],
+      onText: said => text.push(said), onSend: async (...args) => sent.push(args) });
+    focused = pane.target;
+    const press = () => { for (const fn of listeners) fn(keyEvent()); };
+    press();
+    const mic = TestDictation.instances.at(-1);
+    press();
+    mic.text("spoken");
+    mic.complete(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(text, ["spoken"]);
+    assert.deepEqual(sent, status ? [] : [["typed spoken", [image], []]]);
+    pane.cleanup();
+  }
+  setDictationHotkey(null);
+});
+
+test("mic click stops without sending; transcription failure and unmount also prevent submission", async () => {
+  const listeners = new Set();
+  globalThis.addEventListener = (_, fn) => listeners.add(fn);
+  globalThis.removeEventListener = (_, fn) => listeners.delete(fn);
+  let focused;
+  globalThis.document = { activeElement: null, querySelector: () => focused };
+  setDictationHotkey(recordHotkey(keyEvent()));
+  const sent = [];
+  const press = () => { for (const fn of listeners) fn(keyEvent()); };
+  for (const action of ["click", "failure", "unmount"]) {
+    const pane = mountMic({ onSend: async text => sent.push(text) });
+    focused = pane.target;
+    press();
+    const mic = TestDictation.instances.at(-1);
+    if (action === "click") pane.button.props.onClick();
+    else {
+      press();
+      if (action === "unmount") pane.cleanup();
+      mic.text("partial text");
+      mic.complete(action !== "failure");
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    pane.cleanup();
+    assert.deepEqual(sent, []);
+  }
+  setDictationHotkey(null);
+});
+
+test("sending remains disabled while the shortcut finishes transcription", () => {
+  snapshot([[], "hello", [], false, false, false, true]);
+  const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => {} });
+  assert.equal(nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go"))[0].props.disabled, true);
+});
+
+const sttBuild = await build({
+  stdin: { contents: 'export { Dictation } from "./src/stt";', resolveDir: import.meta.dirname },
+  bundle: true, write: false, platform: "node", format: "esm",
+  plugins: [{
+    name: "speech-engine",
+    setup(b) {
+      b.onResolve({ filter: /^\.\/parakeet$/ }, () => ({ path: "engine", namespace: "speech-test" }));
+      b.onLoad({ filter: /.*/, namespace: "speech-test" }, () => ({ contents: `
+        export async function loadParakeet() {
+          return { backend: "wasm", engine: { transcribe: pcm => globalThis.transcribeClip(pcm) } };
+        }`,
+      }));
+    },
+  }],
+});
+const { Dictation } = await import(`data:text/javascript;base64,${Buffer.from(sttBuild.outputFiles[0].text).toString("base64")}`);
+
+test("real dictation flushes its last clip, waits for queued clips, and reports failures", async () => {
+  let stopped = 0;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => stopped++ }] }) },
+  } });
+  class AudioNode {
+    gain = {};
+    port = {};
+    connect() { return this; }
+  }
+  globalThis.AudioWorkletNode = AudioNode;
+  globalThis.AudioContext = class {
+    sampleRate = 16000;
+    audioWorklet = { addModule: async () => {} };
+    createGain() { return new AudioNode(); }
+    createMediaStreamSource() { return new AudioNode(); }
+    async close() {}
+  };
+  const waiting = [];
+  globalThis.transcribeClip = () => new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const speech = mic => {
+    for (let i = 0; i < 100; i++) mic.frame(new Float32Array(320).fill(0.001));
+    for (let i = 0; i < 25; i++) mic.frame(new Float32Array(320).fill(0.1));
+  };
+  const delivered = [];
+  const errors = [];
+  const mic = new Dictation(text => delivered.push(text), () => {}, e => errors.push(e));
+  await mic.start();
+  speech(mic);
+  mic.endClip();
+  speech(mic);
+  let finished = false;
+  const result = mic.finish().then(ok => { finished = true; return ok; });
+  await tick();
+  assert.equal(stopped, 1);
+  assert.equal(finished, false);
+  waiting.shift().resolve("first clip");
+  await tick();
+  assert.deepEqual(delivered, ["first clip"]);
+  assert.equal(finished, false);
+  waiting.shift().resolve("last clip");
+  assert.equal(await result, true);
+  assert.deepEqual(delivered, ["first clip", "last clip"]);
+  assert.deepEqual(errors, []);
+
+  const broken = new Dictation(() => {}, () => {}, e => errors.push(e));
+  await broken.start();
+  speech(broken);
+  const failed = broken.finish();
+  await tick();
+  waiting.shift().reject(new Error("transcription failed"));
+  assert.equal(await failed, false);
+  assert.equal(errors.length, 1);
+
+  const loading = new Dictation(() => {}, () => {}, e => errors.push(e));
+  const starting = loading.start();
+  assert.equal(await loading.finish(), false);
+  await starting;
+  assert.equal(loading.active, false);
 });

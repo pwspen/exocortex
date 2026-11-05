@@ -15,6 +15,7 @@ One file per view, so an agent only reads the part it changes:
 | `usage.tsx`    | the usage page                                                                |
 | `tray.tsx`     | the context tray                                                              |
 | `stt.ts`       | dictation: mic, voice detection, the `Engine` seam, model settings            |
+| `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels      |
 | `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk       |
 | `api.ts`       | API types and fetch helpers                                                   |
 | `app.css`      | styles                                                                        |
@@ -25,3 +26,8 @@ component plus an entry in `settingsSections`, with its own Save and endpoint.
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
 buttons. Effort changes apply between turns and must not interrupt a running agent.
+
+Dictation shortcuts are opt-in and saved per browser in Settings → Dictation. The shortcut targets the
+focused or last-focused composer (first visible composer if neither exists). Its second press waits for
+all transcription before sending; failed transcription keeps the draft. Clicking the mic only stops,
+without sending. Navigation or unmounting must never submit a dictation draft.
