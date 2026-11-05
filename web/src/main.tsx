@@ -1012,11 +1012,13 @@ function Composer(props: {
   slot?: string;
   onSlot?: (s: string) => void;
   placeholder: string;
-  disabled?: boolean;
+  // status is the agent's run state, "working" or "blocked", while a turn is live.
+  status?: string;
+  // onStop adds the stop button, enabled while status is set.
+  onStop?: () => void;
   // tray turns on the context tray, starting from defaults.
   tray?: TrayTarget & { defaults: ContextItem[] };
   onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
-  children?: preact.ComponentChildren;
 }) {
   const key = `exo.draft.${props.draft}`;
   const ctxKey = `exo.ctx.${props.draft}`;
@@ -1032,7 +1034,6 @@ function Composer(props: {
   const [images, setImages] = useState(() => draftImages.get(key) ?? []);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (text) localStorage.setItem(key, text);
     else localStorage.removeItem(key);
@@ -1053,8 +1054,18 @@ function Composer(props: {
     const read = await Promise.all(pics.map(readImage));
     setImages((cur) => [...cur, ...read]);
   };
+  const canSend = !busy && !props.status && (!!text.trim() || images.length > 0);
+  const spinning = busy || props.status === "working";
+  const goTitle =
+    props.status === "working"
+      ? "The agent is working"
+      : props.status === "blocked"
+        ? "The agent is waiting on you"
+        : busy
+          ? "Sending"
+          : "Send (Enter)";
   const send = async () => {
-    if (busy || props.disabled || (!text.trim() && images.length === 0)) return;
+    if (!canSend) return;
     setBusy(true);
     try {
       await props.onSend(text, images, props.tray ? items : []);
@@ -1134,25 +1145,36 @@ function Composer(props: {
           </div>
         )}
         <span class="spacer" />
-        {props.children}
-        <input
-          ref={file}
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          multiple
-          hidden
-          onChange={(e) => void addFiles(e.currentTarget.files ?? [])}
-        />
-        <button type="button" class="btn" onClick={() => file.current?.click()}>
-          Image
-        </button>
+        {props.onStop && (
+          <button
+            type="button"
+            class="run stop"
+            title={props.status ? "Stop the agent" : "Nothing is running"}
+            aria-label="Stop"
+            disabled={!props.status}
+            onClick={props.onStop}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="4" y="4" width="8" height="8" rx="1.5" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
-          class="btn primary"
-          disabled={busy || props.disabled || (!text.trim() && images.length === 0)}
+          class={`run go ${spinning ? "spinning" : ""} ${props.status === "blocked" ? "blocked" : ""}`}
+          title={goTitle}
+          aria-label={goTitle}
+          aria-busy={spinning}
+          disabled={!canSend}
           onClick={send}
         >
-          Send
+          {spinning ? (
+            <span class="spin" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" />
+            </svg>
+          )}
         </button>
       </div>
     </section>
@@ -1869,18 +1891,13 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
                 key={id}
                 draft={`chat.${id}`}
                 placeholder={live ? "The agent is working" : "Reply"}
-                disabled={live}
+                status={live ? chat.status : undefined}
+                onStop={() => void act("stop")}
                 tray={{ project: chat.project, chat: id, defaults: [] }}
                 onSend={async (text, images, context) => {
                   await post(`/api/chats/${id}/send`, { text, images, context });
                 }}
-              >
-                {live && (
-                  <button type="button" class="btn" onClick={() => act("stop")}>
-                    Stop
-                  </button>
-                )}
-              </Composer>
+              />
             )}
           </div>
         </div>
