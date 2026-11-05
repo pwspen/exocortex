@@ -42,9 +42,12 @@ type claudeProc struct {
 	stopping bool
 	pending  map[string]pendingAsk
 	idle     *time.Timer
+	// mode is the permission mode the process was last given.
+	mode string
 }
 
 type pendingAsk struct {
+	tool        string
 	input       json.RawMessage
 	suggestions json.RawMessage
 }
@@ -113,7 +116,7 @@ func chatSettings(worktree string, allow []string) (string, error) {
 			"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
 			"hooks": []any{map[string]any{"type": "command", "timeout": 5,
 				"command": fmt.Sprintf("%q readme-hook %q", self, worktree)}},
-		}}},
+		}}, "Stop": stopHookConfig(self, worktree)},
 	})
 	return string(b), err
 }
@@ -162,7 +165,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	}
 	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
-		"--permission-mode", cl.app.cfg.ClaudeMode, "--model", c.Model, "--settings", settings,
+		"--permission-mode", cl.app.claudeMode(c), "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", systemPrompt(c, project, session, resume)}
 	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path))...)
 	if resume {
@@ -198,7 +201,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, totals: c.Totals, baseline: resume && len(c.Totals) == 0}
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: cl.app.claudeMode(c), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	var errTail strings.Builder
 	go func() {
 		sc := bufio.NewScanner(stderr)
@@ -374,7 +377,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			ask = Ask{ID: m.RequestID, Kind: "question", Questions: claudeQuestions(m.Request.Input)}
 		}
 		p.mu.Lock()
-		p.pending[m.RequestID] = pendingAsk{m.Request.Input, m.Request.Suggestions}
+		p.pending[m.RequestID] = pendingAsk{m.Request.ToolName, m.Request.Input, m.Request.Suggestions}
 		p.mu.Unlock()
 		cl.app.event(c.ID, Event{Kind: "ask", Ask: &ask})
 	case "control_cancel_request":
@@ -504,7 +507,15 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
 	p.ending, p.stopping = false, false
+	mode, want := p.mode, cl.app.claudeMode(c)
+	p.mode = want
 	p.mu.Unlock()
+	if mode != want {
+		req := map[string]any{"subtype": "set_permission_mode", "mode": want}
+		if err := p.write(map[string]any{"type": "control_request", "request_id": newUUID(), "request": req}); err != nil {
+			return "", err
+		}
+	}
 	content := []map[string]any{}
 	if text != "" {
 		content = append(content, map[string]any{"type": "text", "text": text})
@@ -543,6 +554,15 @@ func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
 		resp = map[string]any{"behavior": "allow", "updatedInput": pa.input}
 		if a.Decision == "always" && len(pa.suggestions) > 0 {
 			resp["updatedPermissions"] = pa.suggestions
+		}
+		// An approved plan starts implementing, in exo's mode rather than the
+		// one Claude Code would pick.
+		if pa.tool == "ExitPlanMode" {
+			mode := cl.app.cfg.ClaudeMode
+			resp["updatedPermissions"] = []any{map[string]any{"type": "setMode", "mode": mode, "destination": "session"}}
+			p.mu.Lock()
+			p.mode = mode
+			p.mu.Unlock()
 		}
 	}
 	return p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}})

@@ -81,6 +81,11 @@ export interface Chat {
   asks?: Ask[];
   // Set when the approval classifier is off: every shell command runs unasked.
   auto_approve?: boolean;
+  // Unset while ideating. Task means implement mode ends once the picked task
+  // commits; stray, that an ideating turn changed files anyway.
+  mode?: "implement";
+  task?: boolean;
+  stray?: boolean;
 }
 export interface Tool {
   name: string;

@@ -153,6 +153,15 @@ Each chat has a **Run approval classifier** switch in its header, on (blue) by d
 exo approves every shell command in that chat as soon as it's asked, including any already waiting.
 Other tools and questions still stop at a card. It takes effect at once, without restarting the agent.
 
+**Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
+OpenCode uses its `plan` agent, so the agent reads and discusses but doesn't edit. The **Implement**
+switch in the header changes that from the next message until you switch it back. Approving a plan the
+agent proposes also switches to implement, but only for that task: once a turn ends with its work
+committed, the chat goes back to ideating. While implementing, a turn can't end with uncommitted work.
+A Claude Code `Stop` hook sends the agent back to commit once, and after that exo sends a follow-up
+message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
+the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.
+
 New chats get a change right away. An open Claude Code chat gets it when its agent next starts, after
 `idle_minutes` idle or an exo restart. OpenCode's server has to restart to take a change, so exo does
 that on the next OpenCode message, waiting while another OpenCode chat is mid-turn. Until then a

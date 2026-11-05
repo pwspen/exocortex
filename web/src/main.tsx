@@ -1809,6 +1809,25 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
             <>
               <button
                 type="button"
+                class={`switch${chat.mode === "implement" ? " on" : ""}`}
+                role="switch"
+                aria-checked={chat.mode === "implement"}
+                title={
+                  chat.mode === "implement"
+                    ? "On: the agent edits files and commits before each turn ends"
+                    : "Off: ideating, the agent reads and discusses but doesn't edit"
+                }
+                onClick={() =>
+                  void post(`/api/chats/${id}/mode`, { implement: chat.mode !== "implement" })
+                    .then(load)
+                    .catch(fail)
+                }
+              >
+                <span class="knob" />
+                Implement
+              </button>
+              <button
+                type="button"
                 class={`switch${chat.auto_approve ? "" : " on"}`}
                 role="switch"
                 aria-checked={!chat.auto_approve}
@@ -1866,6 +1885,11 @@ function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
         <div class="chat-foot">
           <div class="chat-inner">
             {chat.error && <div class="notice bad">{chat.error}</div>}
+            {chat.stray && (
+              <div class="notice">
+                Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
+              </div>
+            )}
             {chat.checks && !chat.checks.ok && (
               <div class="notice">
                 <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />

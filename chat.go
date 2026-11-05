@@ -130,6 +130,12 @@ type Chat struct {
 	// AutoApprove turns the approval classifier off: every shell command runs
 	// without asking, not just the allowlist.
 	AutoApprove bool `json:"auto_approve,omitempty"`
+	// Mode is empty while ideating. Task means implement mode came from a picked
+	// proposal and ends with the turn that commits it. Stray means an ideating
+	// turn changed files anyway. See mode.go.
+	Mode  string `json:"mode,omitempty"`
+	Task  bool   `json:"task,omitempty"`
+	Stray bool   `json:"stray,omitempty"`
 }
 
 // isCommand reports whether an ask is a shell command, in either harness.
@@ -202,8 +208,10 @@ type App struct {
 	checks   map[string]*CheckResult
 	reports  map[string]*CheckResult // import reports by folder
 	setups   sync.Map                // chat id -> *worktreeSetup
-	restart  restartState
-	boot     int64
+	// turnStart holds worktreeState at the start of an ideating turn.
+	turnStart sync.Map
+	restart   restartState
+	boot      int64
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.
@@ -397,6 +405,9 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	snap := *live
 	a.mu.Unlock()
 	a.publish(id)
+	if snap.ideating() && snap.Worktree != "" {
+		a.turnStart.Store(id, worktreeState(snap.Worktree))
+	}
 	session, err := a.runners[c.Agent].Send(snap, prior, attached+text, images)
 	if err != nil {
 		a.event(id, Event{Kind: "end", Err: err.Error()})
@@ -488,7 +499,17 @@ func (a *App) afterTurn(id string) {
 		return
 	}
 	a.persist(id, "turn")
+	start, ideated := a.turnStart.LoadAndDelete(id)
 	if c.Worktree == "" || !c.open() {
+		return
+	}
+	// An ideating turn has nothing to check or fix, since it can't edit.
+	if ideated {
+		a.checkIdea(id, c.Worktree, start.(string))
+		return
+	}
+	// Formatters would race the agent's commit, and the commit runs the checks.
+	if dirty(c.Worktree) && a.nudgeCommit(id) {
 		return
 	}
 	if changed(c.Worktree, p.Base) {
@@ -509,8 +530,10 @@ func (a *App) afterTurn(id string) {
 		a.persist(id, "checks")
 		if !result.OK && !p.Grace {
 			a.autoFix(id, result)
+			return
 		}
 	}
+	a.finishTask(id, c.Worktree)
 }
 
 func (a *App) waitSetup(id string) string {
@@ -606,6 +629,11 @@ func (a *App) Answer(id, ask string, ans Answer) error {
 	}
 	if err := a.runners[c.Agent].Answer(c, ask, ans); err != nil {
 		return err
+	}
+	for _, q := range c.Asks {
+		if q.ID == ask && c.ideating() && isPlanApproval(q, ans) {
+			a.startTask(id)
+		}
 	}
 	a.event(id, Event{Kind: "ask_done", AskID: ask})
 	return nil
@@ -844,6 +872,7 @@ func attention(c *Chat) (int, string) {
 // agentGuide is the short briefing every agent gets about how exo works.
 func agentGuide(p Project) string {
 	return "Earlier chats for this project are in " + logsDir(p.Repo) + ". Formatting, linting and type checks run automatically after each turn. " +
+		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have."

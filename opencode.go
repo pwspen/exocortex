@@ -289,6 +289,9 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 		session = r.Data.ID
 		text = agentGuide(p) + "\n\n" + text
 	}
+	if err := o.do("POST", "/api/session/"+session+"/agent", map[string]any{"agent": opencodeAgent(c)}, nil); err != nil {
+		return "", err
+	}
 	before := o.userTurns(session)
 	files := []map[string]string{}
 	for i, img := range images {

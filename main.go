@@ -51,6 +51,10 @@ func main() {
 		readmeHook(os.Args[2])
 		return
 	}
+	if os.Args[1] == "stop-hook" && len(os.Args) == 3 {
+		stopHook(os.Args[2])
+		return
+	}
 	a, err := newApp()
 	if err != nil {
 		log.Fatal("exo: ", err)

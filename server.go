@@ -423,6 +423,15 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetAutoApprove(id, b.On)
 	})
+	act("mode", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Implement bool `json:"implement"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.SetMode(id, b.Implement)
+	})
 	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
