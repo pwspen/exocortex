@@ -1,6 +1,31 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestServeUIHeaders(t *testing.T) {
+	a := &App{}
+	h := a.serveUI(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for path, cache := range map[string]string{
+		"/":                         "no-cache",
+		"/app.js":                   "no-cache",
+		"/chunks/parakeet-AB12.js":  "public, max-age=31536000, immutable",
+		"/ort/1.24.1/ort.jsep.wasm": "public, max-age=31536000, immutable",
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if got := w.Header().Get("Cache-Control"); got != cache {
+			t.Errorf("%s: Cache-Control = %q, want %q", path, got, cache)
+		}
+		if w.Header().Get("Cross-Origin-Embedder-Policy") != "require-corp" ||
+			w.Header().Get("Cross-Origin-Opener-Policy") != "same-origin" {
+			t.Errorf("%s: not cross-origin isolated: %v", path, w.Header())
+		}
+	}
+}
 
 func TestRestartNeeded(t *testing.T) {
 	for _, tc := range []struct {
