@@ -26,6 +26,9 @@ type Tool struct {
 	Input  string `json:"input,omitempty"`
 	Output string `json:"output,omitempty"`
 	Error  bool   `json:"error,omitempty"`
+	// Start and End are when the tool ran, in ms. Either is 0 if unknown.
+	Start int64 `json:"start,omitempty"`
+	End   int64 `json:"end,omitempty"`
 }
 
 type Msg struct {

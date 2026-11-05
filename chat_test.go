@@ -42,3 +42,18 @@ func TestSetMovesSinceOnlyOnChange(t *testing.T) {
 		t.Fatalf("got %+v", c)
 	}
 }
+
+func TestClaudeToolsAreTimed(t *testing.T) {
+	c := &Chat{ID: "c", Status: StatusWorking}
+	cl, _ := claudeApp(t, c)
+	p := &claudeProc{pending: map[string]pendingAsk{}}
+	before := nowMs()
+	cl.line(*c, p, []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}`))
+	if tool := p.msg.Tools[0]; tool.Start < before || tool.End != 0 {
+		t.Fatalf("after tool_use %+v", tool)
+	}
+	cl.line(*c, p, []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`))
+	if tool := p.msg.Tools[0]; tool.End < tool.Start {
+		t.Fatalf("after tool_result %+v", tool)
+	}
+}

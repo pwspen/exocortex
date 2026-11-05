@@ -92,6 +92,9 @@ export interface Tool {
   input?: string;
   output?: string;
   error?: boolean;
+  // start and end are when the tool ran, in ms.
+  start?: number;
+  end?: number;
 }
 export interface Msg {
   role: "user" | "assistant";

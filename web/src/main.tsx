@@ -22,6 +22,7 @@ import type {
   ProjectDetail,
   SessionInfo,
   Slot,
+  Tool,
   UsageReport,
   UsageRow,
 } from "./api";
@@ -1657,7 +1658,58 @@ function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
   );
 }
 
+function took(ms: number): string {
+  const s = ms / 1000;
+  if (s < 10) return `${s.toFixed(1)}s`;
+  if (s < 60) return `${Math.round(s)}s`;
+  return `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+}
+
+function toolKind(t: Tool): string {
+  if (t.error) return "err";
+  if (/^(read|grep|glob|ls|list|webfetch|websearch)$/i.test(t.name)) return "read";
+  if (/^(edit|write|multiedit|notebookedit|patch)$/i.test(t.name)) return "edit";
+  if (/^bash$/i.test(t.name)) return "bash";
+  return "other";
+}
+
+// Waterfall lays out a message's tool calls on one time axis, like a browser's
+// network tab. It returns null for messages without timings.
+function useWaterfall(tools: Tool[] | undefined) {
+  const timed = tools?.filter((t) => t.start) ?? [];
+  const running = timed.some((t) => !t.end);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [running]);
+  if (timed.length === 0) return null;
+  const from = Math.min(...timed.map((t) => t.start ?? 0));
+  const to = Math.max(...timed.map((t) => t.end || (running ? now : (t.start ?? 0))));
+  const span = Math.max(to - from, 1);
+  return (t: Tool) => {
+    if (!t.start) return null;
+    const end = t.end || Math.max(now, t.start);
+    const left = ((t.start - from) / span) * 100;
+    const width = ((end - t.start) / span) * 100;
+    const label = took(end - t.start);
+    return (
+      <span class="fall" title={`${t.name} ${t.input ?? ""} · +${took(t.start - from)} · took ${label}`}>
+        <span class="took">{label}</span>
+        <span class="track">
+          <span
+            class={`bar ${toolKind(t)}${t.end ? "" : " live"}`}
+            style={{ left: `${left}%`, width: `${width}%` }}
+          />
+        </span>
+      </span>
+    );
+  };
+}
+
 function Message({ chatId, m }: { chatId: string; m: Msg }) {
+  const fall = useWaterfall(m.tools);
   const html = useMemo(
     () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
     [m.role, m.text],
@@ -1693,6 +1745,7 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
+            {fall?.(t)}
             {t.name} {t.input}
           </summary>
           {t.output && <pre>{t.output}</pre>}

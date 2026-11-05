@@ -730,6 +730,7 @@ select.field option {
   overflow-wrap: anywhere;
 }
 .chat-body {
+  container-type: inline-size;
   flex: 1;
   overflow-y: auto;
   padding: 16px 24px;
@@ -780,9 +781,74 @@ pre {
   border-radius: 4px;
 }
 .tool {
+  position: relative;
   font-size: 12.5px;
   color: var(--muted);
   margin: 3px 0;
+}
+/* The tool waterfall sits in the gutter left of the column, one bar per row. */
+.fall {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 18px);
+  width: 170px;
+  height: 1.5em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fall .took {
+  width: 40px;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.fall .track {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(25% - 1px),
+    color-mix(in srgb, var(--line) 70%, transparent) calc(25% - 1px),
+    color-mix(in srgb, var(--line) 70%, transparent) 25%
+  );
+}
+.fall .bar {
+  position: absolute;
+  top: 50%;
+  height: 6px;
+  min-width: 3px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: var(--muted);
+}
+.fall .bar.read {
+  background: var(--accent);
+}
+.fall .bar.edit {
+  background: var(--good);
+}
+.fall .bar.bash {
+  background: var(--warn);
+}
+.fall .bar.err {
+  background: var(--bad);
+}
+.fall .bar.live {
+  animation: pulse 1.4s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fall .bar.live {
+    animation: none;
+  }
+}
+@container (max-width: 1220px) {
+  .fall {
+    display: none;
+  }
 }
 .tool summary {
   cursor: pointer;

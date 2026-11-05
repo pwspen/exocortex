@@ -335,7 +335,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
-				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input)})
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input), Start: nowMs()})
 			}
 		}
 		// Separate paragraphs from separate model calls within one turn.
@@ -362,6 +362,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 				if p.msg.Tools[i].ID == b.ToolUseID {
 					p.msg.Tools[i].Output = toolText(b.Content)
 					p.msg.Tools[i].Error = b.IsError
+					p.msg.Tools[i].End = nowMs()
 				}
 			}
 		}

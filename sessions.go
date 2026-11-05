@@ -128,7 +128,7 @@ func parseSession(path string) (*parsedSession, error) {
 					s.images++
 				case "tool_result":
 					if t := byTool[b.ToolUseID]; t != nil {
-						t.Output, t.Error = toolText(b.Content), b.IsError
+						t.Output, t.Error, t.End = toolText(b.Content), b.IsError, when
 					}
 				}
 			}
@@ -154,7 +154,7 @@ func parseSession(path string) (*parsedSession, error) {
 				}
 				last.Text += b.Text
 			case "tool_use":
-				last.Tools = append(last.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input)})
+				last.Tools = append(last.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input), Start: when})
 			}
 		}
 		// Results arrive in later entries, and Tools can still grow and move.

@@ -383,9 +383,13 @@ func ocTurn(turn []ocMessage, base Msg) Msg {
 					Input  json.RawMessage `json:"input"`
 					Output string          `json:"output"`
 					Error  string          `json:"error"`
+					Time   struct {
+						Start int64 `json:"start"`
+						End   int64 `json:"end"`
+					} `json:"time"`
 				}
 				_ = json.Unmarshal(c.State, &st)
-				tool := Tool{Name: c.Name, Input: summarize(st.Input), Output: tail(st.Output, 4000), Error: st.Status == "error"}
+				tool := Tool{Name: c.Name, Input: summarize(st.Input), Output: tail(st.Output, 4000), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
 				if st.Error != "" {
 					tool.Output = st.Error
 				}

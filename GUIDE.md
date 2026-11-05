@@ -24,6 +24,10 @@ Chats only start inside a project.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. If
 anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch.
 
+**Tool waterfall.** When the window is wide enough, the gutter left of a chat shows each tool call as
+a bar on its message's time axis, like a browser's network tab, with its duration. Gaps are the model
+thinking. Claude Code times are when exo saw the call and its result; OpenCode reports its own.
+
 **Roster.** 2 to 5 slots, edited under **Settings → Models** and applied as soon as you save. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
 with. The agent decides the login:
