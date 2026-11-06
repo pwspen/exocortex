@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AppState, UsageReport, UsageRow } from "./api";
 import { api } from "./api";
 import { compact, fail, Gauge, money, quotaName, showToast } from "./util";
+import "./usage.css";
 
 type Measure = "billed" | "equivalent" | "tokens";
 

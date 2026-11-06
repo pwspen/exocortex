@@ -1,6 +1,6 @@
 # src
 
-One file per view, so an agent only reads the part it changes:
+One file per view, each with a sibling stylesheet, so an agent only reads the part it changes:
 
 | file           | what                                                                          |
 | -------------- | ----------------------------------------------------------------------------- |
@@ -18,9 +18,20 @@ One file per view, so an agent only reads the part it changes:
 | `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels      |
 | `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk       |
 | `api.ts`       | API types and fetch helpers                                                   |
-| `app.css`      | styles                                                                        |
+| `base.css`     | color tokens, resets, and classes shared across views (`.row`, `.btn`, …)     |
+| `<view>.css`   | that view's styles, imported at the top of `<view>.tsx`                       |
 
-Keep colors as the tokens at the top of `app.css` so dark mode keeps working. A new settings section is a
+Styles go in the `.css` file next to the `.tsx` that renders them. A class used by two or more views
+belongs in `base.css`. CSS is global, so new selectors in a view's file are nested under that view's
+own class (`.runbar .doing`, not `.doing`). esbuild bundles every imported file into `dist/app.css`,
+in import order, with `base.css` first.
+
+Put derived state, like what the run bar shows or whether a draft can send, in an exported pure
+function (`runState`, `canSend`) and test that function directly in `test.mjs`. Tests that render a
+component pass hook state through the named helpers there (`composerState`, …), which own the hook order.
+If you add or reorder a `useState` call, update its helper.
+
+Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A new settings section is a
 component plus an entry in `settingsSections`, with its own Save and endpoint.
 
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,

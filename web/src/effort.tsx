@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
 import { fail } from "./util";
+import "./effort.css";
 
 export interface EffortControl {
   // Query identifies a chat, or a project and roster slot before starting one.

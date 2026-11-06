@@ -25,8 +25,8 @@ const hooks = `
 `;
 const { outputFiles } = await build({
   stdin: {
-     contents: `export { Composer } from "./src/composer";
-      export { ChatView } from "./src/chat";
+     contents: `export { Composer, canSend } from "./src/composer";
+      export { ChatView, runState } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -37,6 +37,7 @@ const { outputFiles } = await build({
   write: false,
   platform: "node",
   format: "esm",
+  loader: { ".css": "empty" },
   plugins: [{
     name: "component-snapshots",
     setup(b) {
@@ -55,7 +56,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, ChatView, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -66,6 +67,13 @@ globalThis.localStorage = {
   removeItem: key => storage.delete(key),
 };
 
+// Hook state by name. The mock's useState hands out snapshot values in call
+// order, so each component's order lives here and nowhere else.
+const composerState = ({ items = [], text = "", images = [], drag = false, busy = false, effortBusy = false,
+  finishing = false, plans = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing, plans];
+const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "" }) => [chat, msgs, tab, diff, busy];
+const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
+
 function nodes(node, predicate) {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
@@ -75,7 +83,7 @@ function nodes(node, predicate) {
 test("chat actions stay in the footer in both conversation and Changes views", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
   for (const tab of ["chat", "changes"]) {
-    snapshot([chat, [], tab, "", ""]);
+    snapshot(chatState({ chat, tab }));
     const tree = ChatView({ id: "c", onClose() {} });
     const header = nodes(tree, n => n.props?.class === "chat-head")[0];
     const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
@@ -120,7 +128,7 @@ test("Think / Build toggle is on while building and absent without a handler", (
 
 test("effort slider uses model levels and maps steps to the native effort", async () => {
   const changes = [];
-  snapshot([{ query: "chat=c", levels: ["low", "high"] }, "low", false]);
+  snapshot(effortState({ catalog: { query: "chat=c", levels: ["low", "high"] }, draft: "low" }));
   const tree = EffortSlider({
     query: "chat=c", value: "low", disabled: false, onBusy() {},
     onChange: async value => { changes.push(value); },
@@ -141,7 +149,7 @@ test("effort slider uses model levels and maps steps to the native effort", asyn
 // pressEnter presses Enter in a composer's box and reports whether it sent.
 async function pressEnter(state) {
   let sent = false;
-  snapshot(state);
+  snapshot(composerState(state));
   const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => { sent = true; } });
   nodes(tree, n => n.type === "textarea")[0].props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
   await Promise.resolve();
@@ -149,15 +157,33 @@ async function pressEnter(state) {
 }
 
 test("the composer has no send button, and Enter sends", async () => {
-  snapshot([[], "hello"]);
+  snapshot(composerState({ text: "hello" }));
   const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => {} });
   assert.equal(nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go")).length, 0);
-  // Composer state: context, text, images, dragging, sending, saving effort, finishing dictation.
-  assert.equal(await pressEnter([[], "hello", [], false, false, false, false]), true);
+  assert.equal(await pressEnter({ text: "hello" }), true);
 });
 
-test("sending is disabled until an effort change finishes saving", async () => {
-  assert.equal(await pressEnter([[], "hello", [], false, false, true]), false);
+test("a draft sends only with content, no live turn, and nothing saving", () => {
+  const draft = { text: "hello", images: [], picked: 0, saving: false };
+  assert.equal(canSend(draft), true);
+  assert.equal(canSend({ ...draft, text: "  " }), false);
+  assert.equal(canSend({ ...draft, text: "", images: [{ mime: "image/png", data: "x" }] }), true);
+  assert.equal(canSend({ ...draft, text: "", picked: 1 }), true);
+  assert.equal(canSend({ ...draft, status: "working" }), false);
+  assert.equal(canSend({ ...draft, saving: true }), false);
+});
+
+test("the run bar shows the live tool, Thinking, or Waiting on you, timed from the last user message", () => {
+  const chat = { id: "c", status: "working", since: 1 };
+  const user = { role: "user", text: "go", time: 100 };
+  const tool = (name, input, end) => ({ name, input, start: 110, end });
+  const reply = tools => ({ role: "assistant", text: "", tools });
+  assert.deepEqual(runState(chat, [user], 500), { doing: "Thinking", blocked: false, start: 100 });
+  const live = [user, reply([tool("Read", "a.go", 120), tool("Bash", "make\n&& test")])];
+  assert.equal(runState(chat, live, 500).doing, "Bash make");
+  assert.equal(runState(chat, [user, reply([tool("Read", "a.go", 120)])], 500).doing, "Thinking");
+  assert.deepEqual(runState({ ...chat, status: "blocked" }, live, 500), { doing: "Waiting on you", blocked: true, start: 100 });
+  assert.equal(runState(chat, [], 500).start, 1);
 });
 
 test("unsupported, loading, failed, and live effort controls are disabled", () => {
@@ -168,7 +194,7 @@ test("unsupported, loading, failed, and live effort controls are disabled", () =
     [{ query: "chat=c", levels: [], error: "offline" }, false],
     [{ query: "chat=c", levels: ["high"] }, true],
   ]) {
-    snapshot([catalog, "", false]);
+    snapshot(effortState({ catalog }));
     const tree = EffortSlider({ query: "chat=c", value: "", disabled, onBusy() {}, onChange: async () => {} });
     assert.equal(nodes(tree, n => n.type === "input")[0].props.disabled, true);
   }
@@ -201,7 +227,7 @@ test("dictation shortcut is opt-in, persisted, matched exactly, and clearable", 
 
 function mountMic({ onSend = async () => {}, onText = () => {}, target = { isConnected: true },
   status, text = "", images = [] } = {}) {
-  snapshot([[], text, images, false, false, false, false]);
+  snapshot(composerState({ text, images }));
   const tree = Composer({ draft: "dictation-test", placeholder: "Reply", status, onSend });
   tree.ref.current = target;
   const micNode = nodes(tree, n => typeof n.type === "function" && n.props?.onFinishing)[0];
@@ -306,7 +332,7 @@ test("mic click stops without sending; transcription failure and unmount also pr
 });
 
 test("sending remains disabled while the shortcut finishes transcription", async () => {
-  assert.equal(await pressEnter([[], "hello", [], false, false, false, true]), false);
+  assert.equal(await pressEnter({ text: "hello", finishing: true }), false);
 });
 
 const sttBuild = await build({

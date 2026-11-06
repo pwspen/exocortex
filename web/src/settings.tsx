@@ -4,6 +4,7 @@ import { api } from "./api";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
 import { type Backend, backendChoice, downloaded, forgetModel, loadEngine, setBackendChoice } from "./stt";
 import { fail, showToast } from "./util";
+import "./settings.css";
 
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);

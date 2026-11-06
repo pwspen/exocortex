@@ -1,0 +1,21 @@
+.effort,
+.effort label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.effort input[type="range"] {
+  width: 86px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.effort-value {
+  min-width: 48px;
+  color: var(--text);
+}
+.effort .sub {
+  margin: 0;
+  font-size: inherit;
+}

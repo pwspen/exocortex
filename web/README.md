@@ -9,7 +9,7 @@ ONNX Runtime's wasm is copied to `dist/ort/<version>/` and served by exo, never 
 is cross-origin isolated (see `serveUI` in `restart.go`), so it can't load images or scripts from other
 origins.
 
-`npm test` runs focused component-logic regressions in `test.mjs`, using esbuild and Preact vnodes
-with hook-state snapshots. These tests do not replace browser interaction or layout testing.
+`npm test` runs focused regressions in `test.mjs`: pure functions called directly, and Preact vnodes
+rendered with named hook-state snapshots. These tests do not replace browser interaction or layout testing.
 
 `.npmrc` enforces the one-week dependency rule, so new installs only pick versions at least 7 days old.

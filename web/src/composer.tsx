@@ -7,6 +7,7 @@ import { dictationHotkey, matchesHotkey } from "./hotkey";
 import { Dictation, type MicState } from "./stt";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
 import { fail } from "./util";
+import "./composer.css";
 
 // Unsent text is kept in localStorage so it survives a reload. Images only last until
 // then, because they can overflow its quota.
@@ -17,6 +18,19 @@ let focusedComposer: HTMLElement | null = null;
 // Code's prompt cache lasts an hour after the last model call.
 export function cacheExpired(c: Chat): boolean {
   return (c.context ?? 0) >= 50_000 && !!c.context_at && Date.now() - c.context_at > 60 * 60_000;
+}
+
+// canSend is true when a draft has something in it (text, images, or picked
+// proposal options), no turn is live, and nothing is still saving. Enter also
+// waits for dictation to finish transcribing.
+export function canSend(d: {
+  text: string;
+  images: Attachment[];
+  status?: string;
+  picked: number;
+  saving: boolean;
+}): boolean {
+  return !d.saving && !d.status && (!!d.text.trim() || d.images.length > 0 || d.picked > 0);
 }
 
 const micTitles: Record<MicState, string> = {
@@ -199,10 +213,9 @@ export function Composer(props: {
     setImages((cur) => [...cur, ...read]);
   };
   // There's no send button: Enter sends, and so does the dictation shortcut.
-  // Picked options are enough to send without text.
-  const hasContent = () => !!draftText.current.trim() || images.length > 0 || (props.picked ?? 0) > 0;
   const send = async () => {
-    if (busy || effortBusy || props.status || !hasContent()) return;
+    const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
+    if (!canSend({ ...draft, saving: busy || effortBusy })) return;
     setBusy(true);
     try {
       await props.onSend(draftText.current, images, props.tray ? items : [], plans);

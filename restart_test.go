@@ -34,7 +34,7 @@ func TestRestartNeeded(t *testing.T) {
 	}{
 		{[]string{"README.md", "loc.svg"}, ""},
 		{[]string{"web/src/main.tsx", "loc.svg"}, "frontend"},
-		{[]string{"web/src/app.css", "server.go"}, "backend"},
+		{[]string{"web/src/chat.css", "server.go"}, "backend"},
 		{[]string{"allowlist.json"}, "backend"},
 		{[]string{""}, ""},
 	} {

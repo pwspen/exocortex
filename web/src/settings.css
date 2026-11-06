@@ -1,0 +1,52 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs a {
+  padding: 6px 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tabs a:hover {
+  color: var(--text);
+}
+.tabs a.on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.allowlist {
+  display: block;
+  margin-bottom: 12px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.slot {
+  display: grid;
+  grid-template-columns: 130px 130px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.slot-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.slot-note:empty {
+  display: none;
+}
+@media (max-width: 720px) {
+  .slot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .slot > input[list],
+  .slot-actions {
+    grid-column: 1 / -1;
+  }
+}

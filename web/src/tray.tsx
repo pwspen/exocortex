@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ContextItem } from "./api";
 import { api, post } from "./api";
+import "./tray.css";
 
 // TrayTarget says where items are read from: a chat's worktree, or the
 // project's checkout for a chat that hasn't started.

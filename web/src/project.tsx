@@ -13,6 +13,7 @@ import { api, post } from "./api";
 import { Composer } from "./composer";
 import { newChatItems } from "./tray";
 import { ChatRow, chatDot, fail, showToast } from "./util";
+import "./project.css";
 
 function LOCChart({ points }: { points: LOCPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);

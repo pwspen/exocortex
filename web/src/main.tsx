@@ -1,3 +1,4 @@
+import "./base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
@@ -28,6 +29,7 @@ import {
   statusText,
   waiting,
 } from "./util";
+import "./main.css";
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   const n = waiting(state);

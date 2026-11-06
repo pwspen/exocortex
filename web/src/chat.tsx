@@ -7,6 +7,7 @@ import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
 import { dragPath } from "./tray";
 import { chatListeners, compact, fail, money, statusText } from "./util";
+import "./chat.css";
 
 export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
   const send = (body: object) => post(`/api/chats/${chat}/answer`, { ask: ask.id, ...body }).catch(fail);
@@ -147,14 +148,9 @@ function clock(ms: number): string {
   return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
 }
 
-// RunBar sits above the reply box while a turn is live: what the agent is doing,
-// and how long the turn has run since the last user message.
-function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
+// runState is what the run bar shows: what the agent is doing, whether it's
+// waiting on the person, and when the turn started (the last user message).
+export function runState(chat: Chat, msgs: Msg[], now: number) {
   const start = msgs.findLast((m) => m.role === "user")?.time ?? chat.since ?? now;
   const last = msgs[msgs.length - 1];
   const tool = last?.role === "assistant" ? last.tools?.findLast((t) => t.start && !t.end) : undefined;
@@ -162,8 +158,19 @@ function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
   const doing = blocked
     ? "Waiting on you"
     : tool
-      ? `${tool.name} ${tool.input ?? ""}`.split("\n")[0]?.trim()
+      ? (`${tool.name} ${tool.input ?? ""}`.split("\n")[0]?.trim() ?? "")
       : "Thinking";
+  return { doing, blocked, start };
+}
+
+// RunBar sits above the reply box while a turn is live, with the turn's run time.
+function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const { doing, blocked, start } = runState(chat, msgs, now);
   return (
     <div class={`runbar ${blocked ? "blocked" : "working"}`} role="status" aria-live="polite">
       <div class="runtime">Running {clock(now - start)}</div>
