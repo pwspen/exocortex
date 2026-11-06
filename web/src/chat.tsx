@@ -2,7 +2,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Ask, Chat, ChatEvent, Commit, Msg, Tool } from "./api";
-import { api, post } from "./api";
+import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
 import { dragPath } from "./tray";
@@ -279,22 +279,11 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
   const open = !imported && chat.status !== "merged" && chat.status !== "closed";
-  // Closing loses nothing when the chat made no commits and left no edits.
-  const hasChanges = () =>
-    api<{ diff: string }>(`/api/chats/${id}/diff`).then(
-      (d) => d.diff.trim() !== "",
-      () => true,
-    );
   const act = async (name: string) => {
-    if (
-      name === "close" &&
-      (await hasChanges()) &&
-      !confirm("Close this chat? Its branch stays, but the worktree is removed.")
-    )
-      return;
     setBusy(name);
     try {
-      await post(`/api/chats/${id}/${name}`);
+      if (name === "close") await closeChat(id);
+      else await post(`/api/chats/${id}/${name}`);
       await load();
     } catch (e) {
       fail(e);

@@ -258,6 +258,18 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 
 export const post = <T = unknown>(path: string, body: unknown = {}) => api<T>(path, "POST", body);
 
+// closeChat closes a chat, asking first only when it has commits or edits to lose.
+// It returns false when the person backs out.
+export async function closeChat(id: string): Promise<boolean> {
+  const changed = await api<{ diff: string }>(`/api/chats/${id}/diff`).then(
+    (d) => d.diff.trim() !== "",
+    () => true,
+  );
+  if (changed && !confirm("Close this chat? Its branch stays, but the worktree is removed.")) return false;
+  await post(`/api/chats/${id}/close`);
+  return true;
+}
+
 export function readImage(file: File): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

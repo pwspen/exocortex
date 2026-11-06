@@ -2,7 +2,7 @@ import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
 import type { AppState, ChatEvent, Meter, OpenChat, TokenCounts } from "./api";
-import { api } from "./api";
+import { api, closeChat } from "./api";
 import { AskCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
 import { SettingsPage } from "./settings";
@@ -54,16 +54,36 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           {state.chats
             .filter((c) => c.project === p.slug)
             .map((c) => (
-              <a
-                key={c.id}
-                class={`nav nav-chat ${shown.includes(c.id) ? "on" : ""}`}
-                href={`#/c/${c.id}`}
-                title={`${c.title}\n${c.reason ?? statusText(c)}. Shift-click to open beside.`}
-                onClick={splitClick(c.id)}
-              >
-                <span class={`dot ${chatDot(c)}`} />
-                <span class="name">{chatName(c)}</span>
-              </a>
+              <div key={c.id} class="nav-chat-row">
+                <a
+                  class={`nav nav-chat ${shown.includes(c.id) ? "on" : ""}`}
+                  href={`#/c/${c.id}`}
+                  title={`${c.title}\n${c.reason ?? statusText(c)}. Shift-click to open beside.`}
+                  onClick={splitClick(c.id)}
+                >
+                  <span class={`dot ${chatDot(c)}`} />
+                  <span class="name">{chatName(c)}</span>
+                </a>
+                <button
+                  type="button"
+                  class="nav-close"
+                  title="Close chat"
+                  aria-label="Close chat"
+                  onClick={() => closeChat(c.id).catch(fail)}
+                >
+                  ×
+                </button>
+                {c.commits?.length ? (
+                  <div class="nav-commits">
+                    {c.commits.map((m) => (
+                      <div key={m.sha} class="commit" title={`${m.sha.slice(0, 7)} ${m.title}`}>
+                        <span class="add">+{m.adds}</span> <span class="del">−{m.dels}</span>{" "}
+                        <span class="ct">{m.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             ))}
         </Fragment>
       ))}
