@@ -42,6 +42,9 @@ type Msg struct {
 	Auto bool `json:"auto,omitempty"`
 	// Context is what was attached from the tray. The agent got it before Text.
 	Context []ContextItem `json:"context,omitempty"`
+	// Picked is the options the person chose from the agent's proposal. The
+	// agent got them before Text.
+	Picked []string `json:"picked,omitempty"`
 }
 
 type Image struct {
@@ -55,24 +58,26 @@ type Option struct {
 	Description string `json:"description,omitempty"`
 }
 
-type Question struct {
-	Key     string   `json:"key"`
-	Text    string   `json:"text"`
-	Options []Option `json:"options,omitempty"`
-}
-
-// Ask is something an agent is blocked on: a tool approval or a question.
+// Ask is a tool approval an agent is blocked on. Questions don't block: see mcp.go.
 type Ask struct {
-	ID        string     `json:"id"`
-	Kind      string     `json:"kind"` // permission | question
-	Tool      string     `json:"tool,omitempty"`
-	Detail    string     `json:"detail,omitempty"`
-	Questions []Question `json:"questions,omitempty"`
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // permission
+	Tool   string `json:"tool,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type Answer struct {
-	Decision string            `json:"decision"` // allow | always | deny
-	Answers  map[string]string `json:"answers"`
+	Decision string `json:"decision"` // allow | always | deny
+}
+
+// Reply is a message from the person. Picks index the chat's Proposal, and
+// Plans asks the agent to come back with plans first.
+type Reply struct {
+	Text    string        `json:"text"`
+	Images  []Image       `json:"images"`
+	Context []ContextItem `json:"context"`
+	Picks   []int         `json:"picks"`
+	Plans   bool          `json:"plans"`
 }
 
 // Chat statuses. "idle" with Unseen set is the "finished, not looked at" state.
@@ -129,6 +134,8 @@ type Chat struct {
 	// Since is when Status last changed. Updated moves on every event.
 	Since int64 `json:"since,omitempty"`
 	Asks  []Ask `json:"asks,omitempty"`
+	// Proposal is the options the last turn ended on, until the person replies.
+	Proposal *Proposal `json:"proposal,omitempty"`
 	// Source is the Claude Code session an imported chat came from, and Origin
 	// its git branch. Fork makes the next run a copy, leaving that session alone.
 	Source string `json:"source,omitempty"`
@@ -219,8 +226,10 @@ type App struct {
 	setups   sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
-	restart   restartState
-	boot      int64
+	// proposed holds options from exo's tools until their turn ends. See mcp.go.
+	proposed proposals
+	restart  restartState
+	boot     int64
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.
@@ -317,7 +326,7 @@ func title(text string) string {
 	return line
 }
 
-func (a *App) NewChat(project, slotName, text string, images []Image, items []ContextItem, effort string) (Chat, error) {
+func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	p, ok := a.project(project)
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
@@ -335,7 +344,7 @@ func (a *App) NewChat(project, slotName, text string, images []Image, items []Co
 		return Chat{}, err
 	}
 	now := nowMs()
-	c := &Chat{ID: id, Title: title(text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	c := &Chat{ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now, Since: now}
 	a.mu.Lock()
 	a.chats[id] = c
@@ -354,10 +363,10 @@ func (a *App) NewChat(project, slotName, text string, images []Image, items []Co
 	}()
 	// Only Claude chats get a generated name. An OpenCode chat may run a local
 	// model, and its prompt shouldn't go to Anthropic just for a title.
-	if s.Agent == "claude" && strings.TrimSpace(text) != "" {
-		go a.nameChat(id, text)
+	if s.Agent == "claude" && strings.TrimSpace(r.Text) != "" {
+		go a.nameChat(id, r.Text)
 	}
-	return a.Send(id, text, images, items)
+	return a.Send(id, r)
 }
 
 func (a *App) nameChat(id, text string) {
@@ -376,11 +385,11 @@ func (a *App) nameChat(id, text string) {
 }
 
 // Send is a message from the person.
-func (a *App) Send(id, text string, images []Image, items []ContextItem) (Chat, error) {
-	return a.send(id, text, images, items, false)
+func (a *App) Send(id string, r Reply) (Chat, error) {
+	return a.send(id, r, false)
 }
 
-func (a *App) send(id, text string, images []Image, items []ContextItem, auto bool) (Chat, error) {
+func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -391,17 +400,28 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	if c.Status == StatusWorking || c.Status == StatusBlocked {
 		return c, errors.New("the agent is still working")
 	}
-	p, _ := a.project(c.Project)
-	m := Msg{Role: "user", Text: text, Time: nowMs(), Auto: auto}
-	attached := ""
-	if len(items) > 0 {
-		attached, m.Context = renderContext(c.Worktree, p.Path, items)
+	if len(r.Picks) > 0 && c.Proposal == nil {
+		return c, errors.New("there are no options to pick from")
 	}
-	if wantsDirections(c, auto) {
-		attached += directionsPrompt + "\n\n"
+	p, _ := a.project(c.Project)
+	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto}
+	attached := ""
+	if len(r.Context) > 0 {
+		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
+	}
+	if r.Plans || wantsPlans(c, auto, len(r.Picks) > 0) {
+		attached += plansPrompt + "\n\n"
+	}
+	if len(r.Picks) > 0 {
+		attached += pickedText(*c.Proposal, r.Picks)
+		for _, i := range r.Picks {
+			if i >= 0 && i < len(c.Proposal.Options) {
+				m.Picked = append(m.Picked, c.Proposal.Options[i].Label)
+			}
+		}
 	}
 	dir := chatLogDir(p, id)
-	for _, img := range images {
+	for _, img := range r.Images {
 		name, err := saveImage(dir, img)
 		if err != nil {
 			return c, err
@@ -414,6 +434,11 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	live := a.chats[id]
 	live.Error, live.Unseen, live.Limited, live.Updated = "", false, false, nowMs()
 	live.SeenAt = 0
+	// Picking a plan while ideating starts implementing it, from this turn.
+	if live.Proposal != nil && live.Proposal.Plan && len(m.Picked) > 0 && live.ideating() {
+		live.Mode, live.Task, live.Stray = ModeImplement, true, false
+	}
+	live.Proposal = nil
 	live.set(StatusWorking)
 	if !auto {
 		live.AutoFixes = 0
@@ -424,7 +449,7 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	if snap.ideating() && snap.Worktree != "" {
 		a.turnStart.Store(id, worktreeState(snap.Worktree))
 	}
-	session, err := a.runners[c.Agent].Send(snap, prior, attached+text, images)
+	session, err := a.runners[c.Agent].Send(snap, prior, attached+r.Text, r.Images)
 	if err != nil {
 		a.event(id, Event{Kind: "end", Err: err.Error()})
 		return snap, err
@@ -498,6 +523,9 @@ func (a *App) event(id string, e Event) {
 			c.set(StatusInterrupted)
 		default:
 			c.set(StatusIdle)
+			if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
+				c.Proposal = a.proposed.turnProposal(ms[len(ms)-1])
+			}
 		}
 	}
 	a.mu.Unlock()
@@ -576,7 +604,7 @@ func (a *App) autoFix(id string, result CheckResult) {
 	}
 	live.AutoFixes++
 	a.mu.Unlock()
-	if _, err := a.send(id, checkFailures(result), nil, nil, true); err != nil {
+	if _, err := a.send(id, Reply{Text: checkFailures(result)}, true); err != nil {
 		log.Printf("auto-fix %s: %v", id, err)
 	}
 }
@@ -648,11 +676,6 @@ func (a *App) Answer(id, ask string, ans Answer) error {
 	}
 	if err := a.runners[c.Agent].Answer(c, ask, ans); err != nil {
 		return err
-	}
-	for _, q := range c.Asks {
-		if q.ID == ask && c.ideating() && isPlanApproval(q, ans) {
-			a.startTask(id)
-		}
 	}
 	a.event(id, Event{Kind: "ask_done", AskID: ask})
 	return nil
@@ -848,7 +871,7 @@ func (a *App) finish(id, status, commit string) {
 	c := a.chats[id]
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
 	c.set(status)
-	c.Asks = nil
+	c.Asks, c.Proposal = nil, nil
 	run := a.runners[c.Agent]
 	a.mu.Unlock()
 	run.Forget(id)
@@ -921,6 +944,8 @@ func attention(c *Chat) (int, string) {
 	switch {
 	case c.Status == StatusBlocked:
 		return 0, "Needs an answer"
+	case c.Status == StatusIdle && c.Proposal != nil:
+		return 0, "Waiting on your pick"
 	case c.Status == StatusFailed && c.Limited:
 		return 1, "Out of quota"
 	case c.Status == StatusFailed:
@@ -945,7 +970,11 @@ func agentGuide(p Project) string {
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
-		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have."
+		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have.\n\n" +
+		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
+		"Don't use your harness's own question or plan-approval tools. Give 1-5 options, recommended first, and only as many as are really distinct. " +
+		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +
+		"End your turn right after the call. The person's picks arrive as your next message, maybe with a note; where the note and an option disagree, follow the note."
 }
 
 // summarize renders tool input for an approval card or a transcript row.

@@ -3,10 +3,10 @@ package main
 // A chat is either ideating, where the agent reads and talks but can't edit, or
 // implementing, where every turn has to end with its work committed. Chats
 // start out ideating, and only the person moves one on: with the toggle, or by
-// approving a plan the agent proposed, which lasts for that one task. With the
-// toggle there was no plan, so each request first gets a few directions to pick
-// from. Merging is
-// separate from both and ends the chat in either mode.
+// picking a plan the agent proposed with exo's propose tool, which lasts for
+// that one task. With the toggle there was no plan, so each request first gets
+// plans to pick from. Merging is separate from both and ends the chat in either
+// mode.
 
 import (
 	"encoding/json"
@@ -16,7 +16,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 const ModeImplement = "implement"
@@ -24,20 +23,21 @@ const ModeImplement = "implement"
 const commitNudge = "You're implementing, so commit your work before ending the turn. " +
 	"The commit runs exo's checks; fix anything they report rather than skipping them."
 
-// directionsPrompt goes before each message the person sends while the toggle
-// has a chat implementing. It goes in the message rather than the system prompt
-// so switching modes keeps the cached history.
-const directionsPrompt = "Before editing, call AskUserQuestion with 2-5 distinct directions for this request: " +
-	"2 when it's specific, up to 5 when it's open-ended. Then do the one picked. " +
-	"If there's truly only one reasonable reading, say so in a sentence and proceed."
+// plansPrompt goes before a message when the person asks for plans, and before
+// each message they send while the toggle has a chat implementing. It goes in
+// the message rather than the system prompt so switching modes keeps the
+// cached history.
+const plansPrompt = "Before editing anything, call exo's propose tool with 1-5 distinct plans for this request and end your turn: " +
+	"one if there's truly only one reasonable reading, up to five when it's open-ended. Read what you need first. " +
+	"Once the person picks, do the plan they picked."
 
 func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
 
-// wantsDirections reports whether a message should ask the agent to offer
-// directions first. A picked task already settled its direction when the plan
-// was approved, and exo's own messages aren't new requests.
-func wantsDirections(c Chat, auto bool) bool {
-	return !c.ideating() && !c.Task && !auto
+// wantsPlans reports whether a message should ask the agent for plans when
+// the person didn't ask. A picked task already settled its plan, a reply that
+// picks one settles it now, and exo's own messages aren't new requests.
+func wantsPlans(c Chat, auto, picked bool) bool {
+	return !c.ideating() && !c.Task && !auto && !picked
 }
 
 // claudeMode is the Claude Code permission mode for a chat's next turn.
@@ -75,19 +75,6 @@ func (a *App) SetMode(id string, implement bool) error {
 	a.publish(id)
 	go a.persist(id, "settings")
 	return nil
-}
-
-// startTask moves a chat to implement for one task the person picked from the
-// agent's proposals. The turn that picked it may already be under way.
-func (a *App) startTask(id string) {
-	a.mu.Lock()
-	if c := a.chats[id]; c != nil {
-		c.Mode, c.Task, c.Stray = ModeImplement, true, false
-	}
-	a.turnStart.Delete(id)
-	a.mu.Unlock()
-	a.publish(id)
-	go a.persist(id, "settings")
 }
 
 // finishTask goes back to ideating once a picked task's turn ends committed.
@@ -136,7 +123,7 @@ func (a *App) nudgeCommit(id string) bool {
 	}
 	live.AutoFixes++
 	a.mu.Unlock()
-	if _, err := a.send(id, commitNudge, nil, nil, true); err != nil {
+	if _, err := a.send(id, Reply{Text: commitNudge}, true); err != nil {
 		log.Printf("commit nudge %s: %v", id, err)
 		return false
 	}
@@ -202,10 +189,4 @@ func stopBlock(input []byte, worktree string) []byte {
 func stopHookConfig(self, worktree string) []any {
 	return []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": 10,
 		"command": fmt.Sprintf("%q stop-hook %q", self, filepath.Clean(worktree))}}}}
-}
-
-// isPlanApproval reports whether answering an ask approves a plan the agent
-// proposed while ideating, which starts that task.
-func isPlanApproval(q Ask, ans Answer) bool {
-	return q.Kind == "permission" && strings.EqualFold(q.Tool, "ExitPlanMode") && ans.Decision != "deny"
 }

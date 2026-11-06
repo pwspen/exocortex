@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Ask, Chat, ChatEvent, Commit, Msg, Tool } from "./api";
+import type { Ask, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "./api";
 import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
@@ -9,62 +9,83 @@ import { dragPath } from "./tray";
 import { chatListeners, compact, fail, money, statusText } from "./util";
 
 export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
-  const [picked, setPicked] = useState<Record<string, string>>({});
   const send = (body: object) => post(`/api/chats/${chat}/answer`, { ask: ask.id, ...body }).catch(fail);
-  if (ask.kind === "permission") {
-    return (
-      <div class="ask">
-        <b>Allow {ask.tool}?</b>
-        {ask.detail && <pre>{ask.detail}</pre>}
-        <div class="row">
-          <button type="button" class="btn primary" onClick={() => send({ decision: "allow" })}>
-            Allow
-          </button>
-          <button type="button" class="btn" onClick={() => send({ decision: "always" })}>
-            Always
-          </button>
-          <button type="button" class="btn danger" onClick={() => send({ decision: "deny" })}>
-            Deny
-          </button>
-        </div>
-      </div>
-    );
-  }
-  const qs = ask.questions ?? [];
-  const ready = qs.every((q) => picked[q.key]);
   return (
     <div class="ask">
-      {ask.detail && <b>{ask.detail}</b>}
-      {qs.map((q) => (
-        <div key={q.key} style={{ marginBottom: 8 }}>
-          <div>{q.text}</div>
-          <div class="pills" style={{ marginTop: 4 }}>
-            {q.options?.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                title={o.description}
-                class={`pill ${picked[q.key] === o.value ? "on" : ""}`}
-                onClick={() => setPicked({ ...picked, [q.key]: o.value })}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <input
-            class="field"
-            style={{ marginTop: 6 }}
-            placeholder="Or type an answer"
-            value={q.options?.some((o) => o.value === picked[q.key]) ? "" : (picked[q.key] ?? "")}
-            onInput={(e) => setPicked({ ...picked, [q.key]: e.currentTarget.value })}
-          />
-        </div>
-      ))}
-      <button type="button" class="btn primary" disabled={!ready} onClick={() => send({ answers: picked })}>
-        Answer
-      </button>
+      <b>Allow {ask.tool}?</b>
+      {ask.detail && <pre>{ask.detail}</pre>}
+      <div class="row">
+        <button type="button" class="btn primary" onClick={() => send({ decision: "allow" })}>
+          Allow
+        </button>
+        <button type="button" class="btn" onClick={() => send({ decision: "always" })}>
+          Always
+        </button>
+        <button type="button" class="btn danger" onClick={() => send({ decision: "deny" })}>
+          Deny
+        </button>
+      </div>
     </div>
   );
+}
+
+const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }));
+
+// ProposalCard shows the options a turn ended on. Picks are sent from the
+// composer, along with anything typed there.
+function ProposalCard({
+  proposal,
+  picks,
+  setPicks,
+}: {
+  proposal: Proposal;
+  picks: number[];
+  setPicks: (p: number[]) => void;
+}) {
+  const toggle = (i: number) => {
+    if (picks.includes(i)) setPicks(picks.filter((p) => p !== i));
+    else setPicks(proposal.multi ? [...picks, i].sort((x, y) => x - y) : [i]);
+  };
+  return (
+    <div class="ask proposal">
+      <b>{proposal.question || (proposal.plan ? "Pick a plan" : "Pick an option")}</b>
+      <div class="hint">
+        {proposal.plan ? "Picking a plan switches to Build for it. " : ""}
+        {proposal.multi ? "Pick any number" : "Pick one"}, add a note below if you like, and send.
+      </div>
+      {proposal.options.map((o, i) => (
+        <button
+          key={o.value}
+          type="button"
+          class={`option ${picks.includes(i) ? "on" : ""}`}
+          aria-pressed={picks.includes(i)}
+          onClick={() => toggle(i)}
+        >
+          <b>{o.label}</b>
+          {o.description && <div class="md" dangerouslySetInnerHTML={{ __html: md(o.description) }} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// exoToolLabel names a call to exo's own tools in the transcript, which keeps
+// their full JSON input.
+function exoToolLabel(t: Tool): string | undefined {
+  const m = /^(?:mcp__exo__|exo_)(propose|ask)$/.exec(t.name);
+  if (!m) return undefined;
+  try {
+    const input = JSON.parse(t.input ?? "") as {
+      question?: string;
+      plans?: { title?: string }[];
+      options?: { label?: string }[];
+    };
+    const list: { title?: string; label?: string }[] = input.plans ?? input.options ?? [];
+    const names = list.map((o) => o.title ?? o.label);
+    return `${m[1] === "propose" ? "Proposed" : "Asked"}: ${input.question ? `${input.question} ` : ""}${names.join(" · ")}`;
+  } catch {
+    return m[1];
+  }
 }
 
 function took(ms: number): string {
@@ -177,10 +198,7 @@ function CommitList({ commits }: { commits?: Commit[] }) {
 
 function Message({ chatId, m }: { chatId: string; m: Msg }) {
   const fall = useWaterfall(m.tools);
-  const html = useMemo(
-    () => (m.role === "assistant" ? DOMPurify.sanitize(marked.parse(m.text, { async: false })) : ""),
-    [m.role, m.text],
-  );
+  const html = useMemo(() => (m.role === "assistant" ? md(m.text) : ""), [m.role, m.text]);
   if (m.auto) {
     return (
       <div class="msg">
@@ -194,6 +212,7 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
   if (m.role === "user") {
     return (
       <div class="msg user">
+        {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
         {m.text}
         {m.context && m.context.length > 0 && (
           <div class="attached">
@@ -215,7 +234,7 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
             {fall?.(t)}
-            {t.name} {t.input}
+            {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
           </summary>
           {t.output && <pre>{t.output}</pre>}
         </details>
@@ -257,6 +276,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   const [tab, setTab] = useState<"chat" | "changes">("chat");
   const [diff, setDiff] = useState("");
   const [busy, setBusy] = useState("");
+  const [picks, setPicks] = useState<number[]>([]);
   const body = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const load = useCallback(async () => {
@@ -264,6 +284,8 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
     setChat(d.chat);
     setMsgs(d.messages);
   }, [id]);
+  const proposalKey = JSON.stringify(chat?.proposal ?? null);
+  useEffect(() => setPicks([]), [id, proposalKey]);
   useEffect(() => {
     setChat(null);
     setTab("chat");
@@ -432,6 +454,9 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
               {chat.asks?.map((a) => (
                 <AskCard key={a.id} chat={id} ask={a} />
               ))}
+              {open && !live && chat.proposal && (
+                <ProposalCard proposal={chat.proposal} picks={picks} setPicks={setPicks} />
+              )}
               {open && !live && cacheExpired(chat) && (
                 <div class="notice">
                   This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens
@@ -444,7 +469,9 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                 <Composer
                   key={id}
                   draft={`chat.${id}`}
-                  placeholder={live ? "The agent is working" : "Reply"}
+                  placeholder={
+                    live ? "The agent is working" : picks.length > 0 ? "Add a note (optional)" : "Reply"
+                  }
                   status={live ? chat.status : undefined}
                   onStop={() => void act("stop")}
                   mode={chat.mode}
@@ -460,8 +487,17 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                     },
                   }}
                   tray={{ project: chat.project, chat: id, defaults: [] }}
-                  onSend={async (text, images, context) => {
-                    await post(`/api/chats/${id}/send`, { text, images, context });
+                  picked={chat.proposal ? picks.length : 0}
+                  plansToggle
+                  onSend={async (text, images, context, plans) => {
+                    await post(`/api/chats/${id}/send`, {
+                      text,
+                      images,
+                      context,
+                      plans,
+                      picks: chat.proposal ? picks : [],
+                    });
+                    setPicks([]);
                   }}
                 />
               )}

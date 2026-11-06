@@ -92,7 +92,7 @@ func TestOpenCodeEfforts(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed())}
+	o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen)}
 	got, err := o.Efforts("openai/gpt#high", directory)
 	if err != nil || !reflect.DeepEqual(got, []string{"low", "high", "xhigh"}) {
 		t.Fatalf("got %v, %v", got, err)
@@ -133,7 +133,7 @@ func TestOpenCodeSendsEffortBeforePrompt(t *testing.T) {
 					_, _ = w.Write([]byte(`{"data":[],"cursor":{}}`))
 				}
 			}))
-			o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed())}
+			o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen)}
 			_, err := o.Send(c, nil, "hello", nil)
 			srv.Close()
 			if err == nil || !strings.Contains(err.Error(), "test prompt") {
@@ -266,7 +266,7 @@ func TestInvalidNewChatEffortHasNoSideEffects(t *testing.T) {
 	repo := t.TempDir()
 	a := &App{projects: []Project{{Slug: "p", Repo: repo}}, cfg: Config{Roster: []Slot{{Name: "s", Agent: "fake", Model: "m"}}},
 		runners: map[string]Runner{"fake": effortStub{levels: []string{"low"}}}}
-	if _, err := a.NewChat("p", "s", "hi", nil, nil, "max"); err == nil || !strings.Contains(err.Error(), "not supported") {
+	if _, err := a.NewChat("p", "s", "max", Reply{Text: "hi"}); err == nil || !strings.Contains(err.Error(), "not supported") {
 		t.Fatalf("want effort error before any worktree creation, got %v", err)
 	}
 	entries, err := os.ReadDir(repo)

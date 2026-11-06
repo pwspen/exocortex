@@ -1,36 +1,78 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestPlanApprovalStartsTask(t *testing.T) {
-	run := answerRunner{answered: make(chan string, 4)}
-	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking}
+// sendRunner records what the agent was sent.
+type sendRunner struct {
+	Runner
+	sent chan string
+}
+
+func (r sendRunner) Send(_ Chat, _ []Msg, text string, _ []Image) (string, error) {
+	r.sent <- text
+	return "", nil
+}
+
+// endTurn ends a turn that called one of exo's tools, the way a harness reports it.
+func endTurn(a *App, tool string, input string) {
+	res, _ := a.proposed.call("tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+input+`}`))
+	out := res.(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	a.event("c", Event{Kind: "update", Msg: &Msg{Role: "assistant", Tools: []Tool{{Name: "execute", Output: out}}}})
+	a.event("c", Event{Kind: "end"})
+}
+
+func TestPickedPlanStartsTask(t *testing.T) {
+	run := sendRunner{sent: make(chan string, 4)}
+	c := &Chat{ID: "c", Agent: "fake", Status: StatusIdle}
 	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
 		hub: &Hub{subs: map[chan []byte]bool{}}}
 	if !c.ideating() {
 		t.Fatal("a new chat should start out ideating")
 	}
-
-	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "1", Kind: "permission", Tool: "ExitPlanMode"}})
-	if err := a.Answer("c", "1", Answer{Decision: "deny"}); err != nil {
-		t.Fatal(err)
-	}
-	<-run.answered
-	if !c.ideating() {
-		t.Fatal("a rejected plan should leave the chat ideating")
+	if _, err := a.Send("c", Reply{Picks: []int{0}}); err == nil {
+		t.Fatal("picking with nothing proposed should fail")
 	}
 
-	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "2", Kind: "permission", Tool: "ExitPlanMode"}})
-	if err := a.Answer("c", "2", Answer{Decision: "allow"}); err != nil {
+	endTurn(a, "ask", `{"question":"Which?","options":[{"label":"A","detail":"a"},{"label":"B","detail":"b"}]}`)
+	if c.Proposal == nil || c.Proposal.Plan || len(c.Proposal.Options) != 2 {
+		t.Fatalf("the turn should end on the question, got %+v", c.Proposal)
+	}
+	if _, err := a.Send("c", Reply{Text: "go on", Picks: []int{1}}); err != nil {
 		t.Fatal(err)
 	}
-	<-run.answered
+	if got := <-run.sent; !strings.HasPrefix(got, "Picked: B\nb\n\n") || !strings.HasSuffix(got, "go on") {
+		t.Fatalf("got %q", got)
+	}
+	if !c.ideating() || c.Proposal != nil {
+		t.Fatal("answering a question should leave the chat ideating and clear it")
+	}
+
+	endTurn(a, "propose", `{"plans":[{"title":"Do it","detail":"Three paragraphs."}]}`)
+	if c.Proposal == nil || !c.Proposal.Plan {
+		t.Fatal("a single plan should be offered")
+	}
+	if _, err := a.Send("c", Reply{Picks: []int{0}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.sent; strings.Contains(got, plansPrompt) {
+		t.Fatal("a picked plan shouldn't ask for plans again")
+	}
 	if c.ideating() || !c.Task {
-		t.Fatal("an approved plan should start implementing that one task")
+		t.Fatal("a picked plan should start implementing that one task")
+	}
+
+	c.Status = StatusIdle
+	if _, err := a.Send("c", Reply{Text: "more", Plans: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.sent; !strings.HasPrefix(got, plansPrompt) {
+		t.Fatalf("asking for plans should add the prompt, got %q", got)
 	}
 
 	if err := a.SetMode("c", false); err != nil {
@@ -73,19 +115,21 @@ func TestStopBlock(t *testing.T) {
 	}
 }
 
-func TestWantsDirections(t *testing.T) {
+func TestWantsPlans(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		c    Chat
-		auto bool
-		want bool
+		name   string
+		c      Chat
+		auto   bool
+		picked bool
+		want   bool
 	}{
-		{"ideating", Chat{}, false, false},
-		{"toggled", Chat{Mode: ModeImplement}, false, true},
-		{"picked task", Chat{Mode: ModeImplement, Task: true}, false, false},
-		{"exo's nudge", Chat{Mode: ModeImplement}, true, false},
+		{"ideating", Chat{}, false, false, false},
+		{"toggled", Chat{Mode: ModeImplement}, false, false, true},
+		{"picked task", Chat{Mode: ModeImplement, Task: true}, false, false, false},
+		{"picking now", Chat{Mode: ModeImplement}, false, true, false},
+		{"exo's nudge", Chat{Mode: ModeImplement}, true, false, false},
 	} {
-		if got := wantsDirections(tc.c, tc.auto); got != tc.want {
+		if got := wantsPlans(tc.c, tc.auto, tc.picked); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}

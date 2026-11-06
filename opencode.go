@@ -36,7 +36,6 @@ type OpenCode struct {
 	pass    string
 	config  string // what the server at url started with
 	watched map[string]chan struct{}
-	asks    map[string]string // ask id -> "form" or "permission"
 
 	models   []string
 	modelsAt time.Time
@@ -57,7 +56,7 @@ func (o *OpenCode) connPath() string { return filepath.Join(exoHome(), "opencode
 // it, since that would cut the turn off; a later send picks up the change. The
 // saved connection holds a password, so the file is private.
 func (o *OpenCode) ensure(chat string) error {
-	want := opencodeConfig(o.app.allowed())
+	want := opencodeConfig(o.app.allowed(), o.app.cfg.Listen)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	up := o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil
@@ -434,14 +433,25 @@ func ocTurn(turn []ocMessage, base Msg) Msg {
 					Status string          `json:"status"`
 					Input  json.RawMessage `json:"input"`
 					Output string          `json:"output"`
-					Error  string          `json:"error"`
-					Time   struct {
+					// OpenCode 2 reports results as content parts instead of output.
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+					Error string `json:"error"`
+					Time  struct {
 						Start int64 `json:"start"`
 						End   int64 `json:"end"`
 					} `json:"time"`
 				}
 				_ = json.Unmarshal(c.State, &st)
-				tool := Tool{Name: c.Name, Input: summarize(st.Input), Output: tail(st.Output, 4000), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
+				if st.Output == "" {
+					var parts []string
+					for _, p := range st.Content {
+						parts = append(parts, p.Text)
+					}
+					st.Output = strings.Join(parts, "\n")
+				}
+				tool := Tool{Name: c.Name, Input: toolInput(c.Name, st.Input), Output: tail(st.Output, 4000), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
 				if st.Error != "" {
 					tool.Output = st.Error
 				}
@@ -454,21 +464,6 @@ func ocTurn(turn []ocMessage, base Msg) Msg {
 }
 
 func (o *OpenCode) pendingAsks(session string) []Ask {
-	var forms struct {
-		Data []struct {
-			ID     string `json:"id"`
-			Title  string `json:"title"`
-			Fields []struct {
-				Key     string `json:"key"`
-				Title   string `json:"title"`
-				Options []struct {
-					Label       string `json:"label"`
-					Value       string `json:"value"`
-					Description string `json:"description"`
-				} `json:"options"`
-			} `json:"fields"`
-		}
-	}
 	var perms struct {
 		Data []struct {
 			ID        string   `json:"id"`
@@ -477,43 +472,20 @@ func (o *OpenCode) pendingAsks(session string) []Ask {
 			Resources []string `json:"resources"`
 		}
 	}
-	_ = o.do("GET", "/api/session/"+session+"/form", nil, &forms)
 	_ = o.do("GET", "/api/session/"+session+"/permission", nil, &perms)
 	var out []Ask
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	for _, f := range forms.Data {
-		a := Ask{ID: f.ID, Kind: "question", Detail: f.Title}
-		for _, fd := range f.Fields {
-			q := Question{Key: fd.Key, Text: fd.Title}
-			for _, op := range fd.Options {
-				q.Options = append(q.Options, Option(op))
-			}
-			a.Questions = append(a.Questions, q)
-		}
-		o.asks[f.ID] = "form"
-		out = append(out, a)
-	}
 	for _, p := range perms.Data {
 		detail := strings.Join(p.Resources, "\n")
 		if detail == "" {
 			detail = p.Message
 		}
-		o.asks[p.ID] = "permission"
 		out = append(out, Ask{ID: p.ID, Kind: "permission", Tool: p.Action, Detail: detail})
 	}
 	return out
 }
 
 func (o *OpenCode) Answer(c Chat, ask string, a Answer) error {
-	o.mu.Lock()
-	kind := o.asks[ask]
-	delete(o.asks, ask)
-	o.mu.Unlock()
 	path := "/api/session/" + c.Session
-	if kind == "form" {
-		return o.do("POST", path+"/form/"+ask+"/reply", map[string]any{"answer": a.Answers}, nil)
-	}
 	decision := map[string]string{"allow": "once", "always": "always", "deny": "reject"}[a.Decision]
 	if decision == "" {
 		return fmt.Errorf("unknown decision %q", a.Decision)

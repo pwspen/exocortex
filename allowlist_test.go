@@ -51,11 +51,17 @@ func TestClaudeAllow(t *testing.T) {
 }
 
 func TestOpenCodeConfig(t *testing.T) {
-	raw := opencodeConfig([]string{"go"})
+	raw := opencodeConfig([]string{"go"}, "127.0.0.1:7777")
 	var cfg struct {
 		Permission struct {
-			Bash map[string]string `json:"bash"`
+			Bash     map[string]string `json:"bash"`
+			Question string            `json:"question"`
 		} `json:"permission"`
+		MCP struct {
+			Servers map[string]struct {
+				URL string `json:"url"`
+			} `json:"servers"`
+		} `json:"mcp"`
 	}
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		t.Fatal(err)
@@ -64,8 +70,11 @@ func TestOpenCodeConfig(t *testing.T) {
 	if b["*"] != "ask" || b["go"] != "allow" || b["go *"] != "allow" {
 		t.Fatalf("got %v", b)
 	}
+	if cfg.Permission.Question != "deny" || cfg.MCP.Servers["exo"].URL != "http://127.0.0.1:7777/mcp" {
+		t.Fatalf("exo's tools should replace OpenCode's question tool: %s", raw)
+	}
 	// The last matching rule wins, so the catch-all has to come first.
-	if !strings.HasPrefix(raw, `{"permission":{"bash":{"*":"ask",`) {
+	if !strings.Contains(raw, `"bash":{"*":"ask",`) {
 		t.Fatalf("catch-all is not first: %s", raw)
 	}
 }
@@ -170,7 +179,7 @@ func TestAutoApprove(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "3", Kind: "permission", Tool: "Write"}})
-	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "4", Kind: "question"}})
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "4", Kind: "permission", Tool: "WebFetch"}})
 	a.mu.RLock()
 	n := len(c.Asks)
 	a.mu.RUnlock()

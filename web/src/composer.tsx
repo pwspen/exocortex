@@ -135,7 +135,11 @@ export function Composer(props: {
   effortControl?: EffortControl;
   // tray turns on the context tray, starting from defaults.
   tray?: TrayTarget & { defaults: ContextItem[] };
-  onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
+  // picked is how many proposed options are selected. Any lets Send go without text.
+  picked?: number;
+  // plansToggle adds a switch that asks the agent for plans, for the next message only.
+  plansToggle?: boolean;
+  onSend: (text: string, images: Attachment[], context: ContextItem[], plans: boolean) => Promise<void>;
 }) {
   const key = `exo.draft.${props.draft}`;
   const ctxKey = `exo.ctx.${props.draft}`;
@@ -153,6 +157,7 @@ export function Composer(props: {
   const [busy, setBusy] = useState(false);
   const [effortBusy, setEffortBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [plans, setPlans] = useState(false);
   const composer = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const draftText = useRef(text);
@@ -194,11 +199,13 @@ export function Composer(props: {
     setImages((cur) => [...cur, ...read]);
   };
   // There's no send button: Enter sends, and so does the dictation shortcut.
+  // Picked options are enough to send without text.
+  const hasContent = () => !!draftText.current.trim() || images.length > 0 || (props.picked ?? 0) > 0;
   const send = async () => {
-    if (busy || effortBusy || props.status || (!draftText.current.trim() && images.length === 0)) return;
+    if (busy || effortBusy || props.status || !hasContent()) return;
     setBusy(true);
     try {
-      await props.onSend(draftText.current, images, props.tray ? items : []);
+      await props.onSend(draftText.current, images, props.tray ? items : [], plans);
       // Sending can navigate away, and an unmounted composer can't clear these through state.
       localStorage.removeItem(key);
       localStorage.removeItem(ctxKey);
@@ -206,6 +213,7 @@ export function Composer(props: {
       updateText("");
       setImages([]);
       setItems(defaults);
+      setPlans(false);
     } catch (e) {
       fail(e);
     } finally {
@@ -291,6 +299,17 @@ export function Composer(props: {
           />
         )}
         <span class="spacer" />
+        {props.plansToggle && (
+          <button
+            type="button"
+            class={`pill ${plans ? "on" : ""}`}
+            aria-pressed={plans}
+            title="Have the agent come back with 1-5 plans to pick from, for this message"
+            onClick={() => setPlans(!plans)}
+          >
+            Plans
+          </button>
+        )}
         {props.onMode && (
           <button
             type="button"

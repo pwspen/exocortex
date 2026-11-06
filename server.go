@@ -173,6 +173,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
+	mux.HandleFunc("/mcp", a.proposed.serveMCP)
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
 	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -344,18 +345,16 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Project string        `json:"project"`
-			Slot    string        `json:"slot"`
-			Effort  string        `json:"effort"`
-			Text    string        `json:"text"`
-			Images  []Image       `json:"images"`
-			Context []ContextItem `json:"context"`
+			Project string `json:"project"`
+			Slot    string `json:"slot"`
+			Effort  string `json:"effort"`
+			Reply
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		c, err := a.NewChat(b.Project, b.Slot, b.Text, b.Images, b.Context, b.Effort)
+		c, err := a.NewChat(b.Project, b.Slot, b.Effort, b.Reply)
 		reply(w, c, err)
 	})
 	mux.HandleFunc("POST /api/context/preview", func(w http.ResponseWriter, r *http.Request) {
@@ -427,15 +426,11 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	act("send", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			Text    string        `json:"text"`
-			Images  []Image       `json:"images"`
-			Context []ContextItem `json:"context"`
-		}
+		var b Reply
 		if err := readBody(r, &b); err != nil {
 			return nil, err
 		}
-		return a.Send(id, b.Text, b.Images, b.Context)
+		return a.Send(id, b)
 	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {

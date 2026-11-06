@@ -223,8 +223,16 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
   const effortTarget = effortQuery;
   const effort = effortChoice.target === effortTarget ? effortChoice.value : "";
   if (!d || d.project.slug !== slug) return null;
-  const start = async (text: string, images: Attachment[], context: ContextItem[]) => {
-    const c = await post<Chat>("/api/chats", { project: slug, slot: current, text, images, context, effort });
+  const start = async (text: string, images: Attachment[], context: ContextItem[], plans = false) => {
+    const c = await post<Chat>("/api/chats", {
+      project: slug,
+      slot: current,
+      text,
+      images,
+      context,
+      effort,
+      plans,
+    });
     location.hash = `#/c/${c.id}`;
   };
   const check = async () => {
@@ -356,6 +364,7 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
         }}
         placeholder="Start a chat in this project"
         tray={{ project: slug, defaults: newChatItems }}
+        plansToggle
         onSend={start}
       />
       {open.length > 0 && <h2>Open chats</h2>}

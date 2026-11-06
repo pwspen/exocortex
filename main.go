@@ -24,7 +24,7 @@ func newApp() (*App, error) {
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.runners = map[string]Runner{
 		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
-		"opencode": &OpenCode{app: a, asks: map[string]string{}},
+		"opencode": &OpenCode{app: a},
 	}
 	return a, nil
 }

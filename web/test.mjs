@@ -271,7 +271,7 @@ test("hotkey submission includes existing text and attachments, but keeps drafts
     mic.complete(true);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(text, ["spoken"]);
-    assert.deepEqual(sent, status ? [] : [["typed spoken", [image], []]]);
+    assert.deepEqual(sent, status ? [] : [["typed spoken", [image], [], false]]);
     pane.cleanup();
   }
   setDictationHotkey(null);

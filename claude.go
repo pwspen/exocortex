@@ -50,7 +50,6 @@ type claudeProc struct {
 }
 
 type pendingAsk struct {
-	tool        string
 	input       json.RawMessage
 	suggestions json.RawMessage
 }
@@ -114,7 +113,7 @@ func chatSettings(worktree string, allow []string) (string, error) {
 		return "", err
 	}
 	b, err := json.Marshal(map[string]any{
-		"permissions": map[string]any{"allow": claudeAllow(allow)},
+		"permissions": map[string]any{"allow": append(claudeAllow(allow), "mcp__"+mcpServer)},
 		"hooks": map[string]any{"PreToolUse": []any{map[string]any{
 			"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
 			"hooks": []any{map[string]any{"type": "command", "timeout": 5,
@@ -126,15 +125,19 @@ func chatSettings(worktree string, allow []string) (string, error) {
 
 // leanArgs leaves out what a chat inherits from the person's account: claude.ai
 // connectors and synced skills add thousands of tokens to every chat and are
-// rarely about code. The repo's own MCP servers and skills still load.
-func leanArgs(dir string) []string {
-	args := []string{"--strict-mcp-config"}
+// rarely about code. The repo's own MCP servers and skills still load, and so
+// does exo's, in place of Claude Code's own question and plan tools.
+func leanArgs(dir, listen string) []string {
+	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{mcpServer: map[string]any{"type": "http", "url": mcpURL(listen)}}})
+	configs := []string{string(exo)}
 	if top, err := gitLine(dir, "rev-parse", "--show-toplevel"); err == nil {
 		dir = top
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
-		args = append(args, "--mcp-config", filepath.Join(dir, ".mcp.json"))
+		configs = append(configs, filepath.Join(dir, ".mcp.json"))
 	}
+	args := []string{"--strict-mcp-config", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
+	args = append(args, configs...)
 	for _, d := range []string{"skills", "commands"} {
 		if _, err := os.Stat(filepath.Join(dir, ".claude", d)); err == nil {
 			return args
@@ -224,7 +227,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
 		"--permission-mode", cl.app.claudeMode(c), "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", systemPrompt(c, project, session, resume)}
-	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path))...)
+	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), cl.app.cfg.Listen)...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -395,7 +398,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
-				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input), Start: nowMs()})
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: toolInput(b.Name, b.Input), Start: nowMs()})
 			}
 		}
 		// Separate paragraphs from separate model calls within one turn.
@@ -434,11 +437,8 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			return
 		}
 		ask := Ask{ID: m.RequestID, Kind: "permission", Tool: m.Request.ToolName, Detail: summarize(m.Request.Input)}
-		if m.Request.ToolName == "AskUserQuestion" {
-			ask = Ask{ID: m.RequestID, Kind: "question", Questions: claudeQuestions(m.Request.Input)}
-		}
 		p.mu.Lock()
-		p.pending[m.RequestID] = pendingAsk{m.Request.ToolName, m.Request.Input, m.Request.Suggestions}
+		p.pending[m.RequestID] = pendingAsk{m.Request.Input, m.Request.Suggestions}
 		p.mu.Unlock()
 		cl.app.event(c.ID, Event{Kind: "ask", Ask: &ask})
 	case "control_cancel_request":
@@ -496,28 +496,6 @@ func toolText(raw json.RawMessage) string {
 		b.WriteString(p.Text)
 	}
 	return tail(b.String(), 4000)
-}
-
-func claudeQuestions(input json.RawMessage) []Question {
-	var in struct {
-		Questions []struct {
-			Question string `json:"question"`
-			Options  []struct {
-				Label       string `json:"label"`
-				Description string `json:"description"`
-			} `json:"options"`
-		} `json:"questions"`
-	}
-	_ = json.Unmarshal(input, &in)
-	var out []Question
-	for _, q := range in.Questions {
-		nq := Question{Key: q.Question, Text: q.Question}
-		for _, o := range q.Options {
-			nq.Options = append(nq.Options, Option{o.Label, o.Label, o.Description})
-		}
-		out = append(out, nq)
-	}
-	return out
 }
 
 func (p *claudeProc) write(v any) error {
@@ -613,28 +591,11 @@ func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
 	if !ok {
 		return errors.New("that request is no longer open")
 	}
-	var resp map[string]any
-	switch {
-	case a.Answers != nil:
-		input := map[string]any{}
-		_ = json.Unmarshal(pa.input, &input)
-		input["answers"] = a.Answers
-		resp = map[string]any{"behavior": "allow", "updatedInput": input}
-	case a.Decision == "deny":
-		resp = map[string]any{"behavior": "deny", "message": "The user denied this."}
-	default:
+	resp := map[string]any{"behavior": "deny", "message": "The user denied this."}
+	if a.Decision != "deny" {
 		resp = map[string]any{"behavior": "allow", "updatedInput": pa.input}
 		if a.Decision == "always" && len(pa.suggestions) > 0 {
 			resp["updatedPermissions"] = pa.suggestions
-		}
-		// An approved plan starts implementing, in exo's mode rather than the
-		// one Claude Code would pick.
-		if pa.tool == "ExitPlanMode" {
-			mode := cl.app.cfg.ClaudeMode
-			resp["updatedPermissions"] = []any{map[string]any{"type": "setMode", "mode": mode, "destination": "session"}}
-			p.mu.Lock()
-			p.mode = mode
-			p.mu.Unlock()
 		}
 	}
 	return p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}})

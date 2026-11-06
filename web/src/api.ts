@@ -45,17 +45,20 @@ export interface Option {
   value: string;
   description?: string;
 }
-export interface Question {
-  key: string;
-  text: string;
-  options?: Option[];
+// Proposal is the options a turn ended on, from exo's propose or ask tool.
+// Picking a plan starts implementing it.
+export interface Proposal {
+  plan?: boolean;
+  question?: string;
+  multi?: boolean;
+  options: Option[];
 }
+// Ask is a tool approval the agent is blocked on.
 export interface Ask {
   id: string;
-  kind: "permission" | "question";
+  kind: "permission";
   tool?: string;
   detail?: string;
-  questions?: Question[];
 }
 export interface Chat {
   id: string;
@@ -81,6 +84,7 @@ export interface Chat {
   updated: number;
   since?: number;
   asks?: Ask[];
+  proposal?: Proposal;
   // Set when the approval classifier is off: every shell command runs unasked.
   auto_approve?: boolean;
   // Unset while ideating. Task means implement mode ends once the picked task
@@ -116,6 +120,8 @@ export interface Msg {
   images?: string[];
   tools?: Tool[];
   context?: ContextItem[];
+  // The options the person picked from the agent's proposal.
+  picked?: string[];
 }
 // OpenChat is an open chat in the sidebar and overview. Rank is its attention
 // rank: 0 needs an answer, 1 broke, 2 checks failed, 3 finished unseen, -1 none.
