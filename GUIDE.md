@@ -175,15 +175,20 @@ approval card. Entries are command prefixes, so list subcommands where the bare 
 
 Each chat has a **Run approval classifier** switch in its header, on (blue) by default. Off (grey),
 exo approves every shell command in that chat as soon as it's asked, including any already waiting.
-Other tools and questions still stop at a card. It takes effect at once, without restarting the agent.
+Other tools still stop at a card. It takes effect at once, without restarting the agent.
 
 **Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
 OpenCode uses its `plan` agent, so the agent reads and discusses but doesn't edit. The **Implement**
 switch in the header changes that from the next message until you switch it back. With the switch on,
-each message you send asks the agent to first offer 2–5 directions to pick from, more the vaguer the
-request, unless only one reading makes sense. Approving a plan the agent proposes also switches to
-implement, but only for that task and without the directions, since the plan already chose one: once a
-turn ends with its work committed, the chat goes back to ideating. While implementing, a turn can't end with uncommitted work.
+each message you send asks the agent to first offer 1–5 plans to pick from, more the vaguer the
+request. **Plans** next to the switch asks for them on any one message, including a new chat's first.
+
+Both agents offer choices through exo's own MCP tools, served at `/mcp`: `propose` for plans and `ask`
+for clarifying questions, with 1–5 options each. Their own question and plan-approval tools are turned
+off. The options show above the reply box. Pick one or more, add a note if you like, and send from the
+box as usual, with images and tray items too. Picking a plan switches to implement, but only for that
+task and without asking for plans again: once a turn ends with its work committed, the chat goes back
+to ideating. While implementing, a turn can't end with uncommitted work.
 A Claude Code `Stop` hook sends the agent back to commit once, and after that exo sends a follow-up
 message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.

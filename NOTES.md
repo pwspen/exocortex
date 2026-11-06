@@ -33,9 +33,18 @@ own session store and the live UI still have them until the chat reloads.
 
 ## Claude Code control protocol
 
-Approvals and questions use the stdio control protocol from the Agent SDK. It works on 2.1.302
+Approvals use the stdio control protocol from the Agent SDK. It works on 2.1.302
 but isn't a documented public format, so test it after upgrades. The fallback is
 `--permission-prompt-tool` with a small MCP server.
+
+## exo's MCP tools
+
+`propose` and `ask` don't block. They return at once with a proposal id, and exo claims the options
+from the tool output when the turn ends. Waiting inside the call would hit each harness's MCP timeout,
+lose the question on an exo restart, and mean switching modes mid-turn. The cost is one extra turn per
+answer, on a warm cache. OpenCode 2 calls MCP tools from inside its `execute` tool and reads remote
+servers from `mcp.servers`, so check both after OpenCode upgrades. A proposal nobody claims within a
+day, from a stopped turn for example, is dropped.
 
 ## Login rules
 
