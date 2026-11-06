@@ -28,6 +28,7 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/composer";
       export { ChatView, runState } from "./src/chat";
       export { EffortSlider } from "./src/effort";
+      export { laneRows } from "./src/project";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -56,7 +57,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, EffortSlider, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -171,6 +172,13 @@ test("a draft sends only with content, no live turn, and nothing saving", () => 
   assert.equal(canSend({ ...draft, text: "", picked: 1 }), true);
   assert.equal(canSend({ ...draft, status: "working" }), false);
   assert.equal(canSend({ ...draft, saving: true }), false);
+});
+
+test("branch lanes stack only when they overlap, and open lanes run to the end", () => {
+  const lane = (from, to) => ({ name: "", status: "merged", from, to, count: 1, start: 0 });
+  assert.deepEqual(laneRows([lane(0, 3), lane(1, 2), lane(4, 6), lane(3, -1)], 8), [0, 1, 0, 1]);
+  assert.deepEqual(laneRows([lane(2, -1), lane(5, 6)], 8), [0, 1]);
+  assert.deepEqual(laneRows([], 8), []);
 });
 
 test("the run bar shows the live tool, Thinking, or Waiting on you, timed from the last user message", () => {

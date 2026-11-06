@@ -299,12 +299,14 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		// A LOC failure shouldn't take the rest of the project page with it.
-		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p), "branches": localBranches(p.Repo)}
+		chats := a.chatsFor(p.Slug)
+		out := map[string]any{"project": p, "chats": chats, "site": a.siteURL(r, p), "branches": localBranches(p.Repo)}
 		loc, err := a.loc.Series(p)
 		if err != nil {
 			loc = []LOCPoint{}
 			out["loc_error"] = err.Error()
 		}
+		out["lanes"] = lanes(p, loc, chats)
 		a.mu.RLock()
 		out["loc"], out["checks"] = loc, a.checks[p.Slug]
 		a.mu.RUnlock()

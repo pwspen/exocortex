@@ -44,3 +44,51 @@
   stroke: var(--bg);
   stroke-width: 2;
 }
+.chart.lanes {
+  margin-top: 2px;
+}
+.chart.lanes .trunk {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.chart.lanes .dot {
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.chart.lanes .dot.base {
+  stroke: var(--accent);
+}
+.chart.lanes .lane {
+  --lane: var(--good);
+}
+.chart.lanes .lane.open {
+  --lane: var(--warn);
+}
+.chart.lanes .lane.working {
+  --lane: var(--working);
+}
+.chart.lanes .lane.closed {
+  --lane: var(--faint);
+}
+.chart.lanes .lane.link {
+  cursor: pointer;
+}
+.chart.lanes .bar {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2;
+}
+.chart.lanes .lane.closed .bar {
+  stroke-dasharray: 4 3;
+}
+.chart.lanes .lane.over .bar {
+  stroke-width: 3;
+}
+.chart.lanes .lane .dot {
+  stroke: var(--lane);
+}
+.chart.lanes .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+}

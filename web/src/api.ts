@@ -200,10 +200,23 @@ export interface LOCPoint {
   total: number;
   by_lang: Record<string, number>;
 }
+export interface Lane {
+  chat?: string;
+  name: string;
+  status: string;
+  from: number;
+  // to is the series index the lane landed at, or -1 while it is still open.
+  to: number;
+  commits?: number[];
+  count: number;
+  start: number;
+  end?: number;
+}
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
   loc: LOCPoint[];
+  lanes: Lane[];
   checks?: CheckResult;
   site?: string;
   branches: string[];

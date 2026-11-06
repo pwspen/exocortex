@@ -9,7 +9,7 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 | `chat.tsx`     | a chat pane: messages, asks, diff                                             |
 | `composer.tsx` | the message box, its drafts and attachments                                   |
 | `effort.tsx`   | shared model-aware effort slider; levels come from the adapter, never guessed |
-| `project.tsx`  | a project's page, checks, LOC chart, session import                           |
+| `project.tsx`  | a project's page, checks, LOC chart and branch lanes, session import          |
 | `add.tsx`      | adding a project and its import report                                        |
 | `settings.tsx` | the settings page and its sections                                            |
 | `usage.tsx`    | the usage page                                                                |

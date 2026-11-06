@@ -49,7 +49,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `usage.go` | tokens, cost and quota per turn, and their totals |
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
-| `loc.go`, `plot.go` | LOC per commit, what counts as code, the `loc.svg` chart |
+| `loc.go`, `plot.go`, `graph.go` | LOC per commit, what counts as code, the `loc.svg` chart, branch lanes |
 | `readme.go`, `context.go` | README rules and stack, stale warnings, the context tray and file map |
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
 | `import.go` | import report, GitHub clone |

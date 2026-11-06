@@ -162,6 +162,12 @@ commits, and a merge amends it into the commit being landed. Run `exo plot` to d
 monorepo each project gets its own, counting only commits that changed its total. The file adapts to
 light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs.
 
+**Branch lanes.** Under the LOC chart on a project's page, on the same commit axis, each chat with
+commits gets a lane: it forks from the base where the chat started and rejoins at the commit it landed
+in, with a dot per landed commit. Open chats run to the right edge, closed ones are dashed, and merge
+commits no chat made get lanes too. exo rebases chats, so a landed chat's fork point is estimated from
+when the chat started. Click a lane to open its chat.
+
 **Logs.** Chats live on a separate `exo/logs` branch, checked out at `.exo/logs`, so they never touch
 your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`, and `raw/` with the
 agent's own transcript for resuming. Everything except images passes through secret redaction before

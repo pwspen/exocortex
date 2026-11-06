@@ -5,6 +5,7 @@ import type {
   Chat,
   CheckResult,
   ContextItem,
+  Lane,
   LOCPoint,
   ProjectDetail,
   SessionInfo,
@@ -15,22 +16,160 @@ import { newChatItems } from "./tray";
 import { ChatRow, chatDot, fail, showToast } from "./util";
 import "./project.css";
 
-function LOCChart({ points }: { points: LOCPoint[] }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const W = 800;
+// The LOC chart and the branch lanes share one x axis: a column per commit.
+const W = 800;
+const L = 44;
+const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
+
+function LOCChart({ points, hover }: { points: LOCPoint[]; hover: number | null }) {
   const H = 170;
-  const L = 44;
   const B = 22;
   const last = points[points.length - 1];
   if (!last) return null;
   const maxY = Math.max(...points.map((p) => p.total), 1);
   const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
-  const x = (i: number) => L + (i / Math.max(points.length - 1, 1)) * (W - L - 10);
+  const x = (i: number) => colX(i, points.length);
   const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
   const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.total).toFixed(1)}`).join("");
   const shown = hover === null ? null : (points[hover] ?? null);
   const shownX = hover === null ? 0 : x(hover);
+  return (
+    <div class="chart">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Lines of code per commit"
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line class="grid" x1={L} x2={W - 10} y1={y(t)} y2={y(t)} vector-effect="non-scaling-stroke" />
+            <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
+              {t.toLocaleString()}
+            </text>
+          </g>
+        ))}
+        <path class="line" d={path} vector-effect="non-scaling-stroke" />
+        {shown && (
+          <>
+            <line class="cross" x1={shownX} x2={shownX} y1={10} y2={H} vector-effect="non-scaling-stroke" />
+            <circle class="mark" cx={shownX} cy={y(shown.total)} r={4} />
+          </>
+        )}
+      </svg>
+      {shown && (
+        <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 170px))` }}>
+          {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
+          {new Date(shown.time).toLocaleDateString()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// laneRows stacks lanes that overlap in time onto separate rows, filling the
+// first row that is free by the time each lane forks. Open lanes run to n.
+export function laneRows(lanes: Lane[], n: number): number[] {
+  const rows = new Array<number>(lanes.length).fill(0);
+  const ends: number[] = [];
+  const order = lanes.map((_, i) => i).sort((a, b) => (lanes[a]?.from ?? 0) - (lanes[b]?.from ?? 0));
+  for (const i of order) {
+    const l = lanes[i];
+    if (!l) continue;
+    const end = l.to < 0 ? n : Math.max(l.to, l.from + 1);
+    let r = ends.findIndex((e) => e < l.from);
+    if (r < 0) r = ends.length;
+    ends[r] = end;
+    rows[i] = r;
+  }
+  return rows;
+}
+
+const laneClass = (l: Lane) =>
+  l.status === "merged"
+    ? "merged"
+    : l.status === "closed"
+      ? "closed"
+      : l.status === "working"
+        ? "working"
+        : "open";
+
+function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane[]; hover: number | null }) {
+  const [over, setOver] = useState<number | null>(null);
+  const n = points.length;
+  if (n < 2) return null;
+  const rows = laneRows(lanes, n);
+  const T = 8;
+  const R = 16;
+  const H = T + (Math.max(-1, ...rows) + 1) * R + 6;
+  const x = (i: number) => colX(i, n);
+  const now = W - 4;
+  const dot = (cx: number, cy: number, cls: string, key: string | number) => (
+    <line key={key} class={`dot ${cls}`} x1={cx} x2={cx} y1={cy} y2={cy} vector-effect="non-scaling-stroke" />
+  );
+  const lane = lanes[over ?? -1];
+  const laneX = lane ? x(lane.from) : 0;
+  return (
+    <div class="chart lanes">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        style={{ height: `${H}px` }}
+        role="img"
+        aria-label="Chats and branches beside the base"
+      >
+        <line class="trunk" x1={x(0)} x2={x(n - 1)} y1={T} y2={T} vector-effect="non-scaling-stroke" />
+        {n <= 200 && points.map((p, i) => dot(x(i), T, "base", p.commit))}
+        {lanes.map((l, i) => {
+          const y = T + ((rows[i] ?? 0) + 1) * R;
+          const a = x(l.from);
+          const b = l.to < 0 ? now : Math.max(x(l.to), a + 12);
+          const d = Math.min(10, (b - a) / 3);
+          const back = l.to < 0 ? "" : ` C${b - d / 2} ${y} ${b} ${y} ${b} ${T}`;
+          const path = `M${a} ${T} C${a} ${y} ${a + d / 2} ${y} ${a + d} ${y} L${l.to < 0 ? b : b - d} ${y}${back}`;
+          const cls = laneClass(l);
+          const click = l.chat
+            ? () => {
+                location.hash = `#/c/${l.chat}`;
+              }
+            : undefined;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: a shortcut; the same chats are listed below
+            <g
+              key={l.chat ?? `${l.name}-${l.to}`}
+              class={`lane ${cls} ${over === i ? "over" : ""} ${click ? "link" : ""}`}
+              onMouseEnter={() => setOver(i)}
+              onMouseLeave={() => setOver(null)}
+              onClick={click}
+            >
+              <path class="hit" d={path} vector-effect="non-scaling-stroke" />
+              <path class="bar" d={path} vector-effect="non-scaling-stroke" />
+              {(l.commits ?? []).map((c) => dot(x(c), y, cls, c))}
+              {l.to < 0 && dot(now, y, cls, "now")}
+            </g>
+          );
+        })}
+        {hover !== null && (
+          <line class="cross" x1={x(hover)} x2={x(hover)} y1={0} y2={H} vector-effect="non-scaling-stroke" />
+        )}
+      </svg>
+      {lane && (
+        <div class="tip" style={{ left: `min(${(laneX / W) * 100}%, calc(100% - 260px))` }}>
+          {lane.name} · {lane.count} {lane.count === 1 ? "commit" : "commits"} · {lane.status} ·{" "}
+          {new Date(lane.start).toLocaleDateString()}
+          {lane.end ? ` – ${new Date(lane.end).toLocaleDateString()}` : ""}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// History is the LOC chart with the branch lanes under it, one crosshair across both.
+function History({ points, lanes }: { points: LOCPoint[]; lanes: Lane[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const last = points[points.length - 1];
+  if (!last) return null;
   const move = (e: MouseEvent) => {
     const r = box.current?.getBoundingClientRect();
     if (!r) return;
@@ -50,49 +189,9 @@ function LOCChart({ points }: { points: LOCPoint[] }) {
       </div>
       {points.length > 1 && (
         // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
-        <div ref={box} class="chart" onMouseMove={move} onMouseLeave={() => setHover(null)}>
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="Lines of code per commit"
-          >
-            {ticks.map((t) => (
-              <g key={t}>
-                <line
-                  class="grid"
-                  x1={L}
-                  x2={W - 10}
-                  y1={y(t)}
-                  y2={y(t)}
-                  vector-effect="non-scaling-stroke"
-                />
-                <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
-                  {t.toLocaleString()}
-                </text>
-              </g>
-            ))}
-            <path class="line" d={path} vector-effect="non-scaling-stroke" />
-            {shown && (
-              <>
-                <line
-                  class="cross"
-                  x1={shownX}
-                  x2={shownX}
-                  y1={10}
-                  y2={H - B}
-                  vector-effect="non-scaling-stroke"
-                />
-                <circle class="mark" cx={shownX} cy={y(shown.total)} r={4} />
-              </>
-            )}
-          </svg>
-          {shown && (
-            <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 170px))` }}>
-              {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
-              {new Date(shown.time).toLocaleDateString()}
-            </div>
-          )}
+        <div ref={box} onMouseMove={move} onMouseLeave={() => setHover(null)}>
+          <LOCChart points={points} hover={hover} />
+          <BranchLanes points={points} lanes={lanes} hover={hover} />
         </div>
       )}
     </div>
@@ -375,7 +474,7 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
       })}
       <h2>Code</h2>
       {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-      <LOCChart points={d.loc} />
+      <History points={d.loc} lanes={d.lanes ?? []} />
       <h2 class="row">
         Checks
         <span class="spacer" />
