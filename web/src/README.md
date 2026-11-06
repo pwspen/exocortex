@@ -41,6 +41,8 @@ There is no send button: Enter sends. While a turn is live, a pulsing run bar ab
 shows what the agent is doing, with the turn's run time at its top right.
 Chat actions live in a wrapping bar above the reply box, outside the scrolling messages. Keep the bar
 available in the Changes view too, so the Chat button stays in the same place.
+An open proposal gets its own scrolling column right of the messages at any width, never the
+footer, and the commit rail stays visible beside it.
 
 Dictation shortcuts are opt-in and saved per browser in Settings → Dictation. The shortcut targets the
 focused or last-focused composer (first visible composer if neither exists). Its second press waits for

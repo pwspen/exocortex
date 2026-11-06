@@ -199,6 +199,33 @@
     display: none;
   }
 }
+/* An open proposal gets its own column on the right, scrolling apart from the
+   messages so a long plan and a long reply can be read side by side. The commit
+   rail becomes a column between them and stays visible at any width. */
+.chat-main.proposing {
+  display: flex;
+}
+.chat-main.proposing .chat-body {
+  flex: 1;
+  min-width: 0;
+}
+.chat-main.proposing .commits {
+  display: block;
+  position: static;
+  flex: 0 0 220px;
+  max-height: none;
+  padding: 16px 12px 16px 0;
+}
+.chat-main.proposing .fall {
+  display: none;
+}
+.chat-main .plans {
+  flex: 0 0 clamp(300px, 40%, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+}
 .tool summary {
   cursor: pointer;
   overflow: hidden;

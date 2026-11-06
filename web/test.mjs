@@ -72,7 +72,8 @@ globalThis.localStorage = {
 // order, so each component's order lives here and nowhere else.
 const composerState = ({ items = [], text = "", images = [], drag = false, busy = false, effortBusy = false,
   finishing = false, plans = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing, plans];
-const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "" }) => [chat, msgs, tab, diff, busy];
+const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [] }) =>
+  [chat, msgs, tab, diff, busy, picks];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 
 function nodes(node, predicate) {
@@ -95,6 +96,25 @@ test("chat actions stay in the footer in both conversation and Changes views", (
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
     assert.deepEqual(labels, [tab === "chat" ? "Changes" : "Chat", "Run approval classifier", "Merge", "Close"]);
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
+  }
+});
+
+test("an open proposal sits in its own column beside the messages, never in the footer", () => {
+  const proposal = { plan: true, options: [{ label: "A", value: "a", description: "long plan" }] };
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0, proposal,
+    commits: [{ sha: "abc1234", title: "x", adds: 1, dels: 0 }] };
+  const card = n => n.props?.proposal === proposal;
+  snapshot(chatState({ chat, picks: [0] }));
+  let tree = ChatView({ id: "c" });
+  const main = nodes(tree, n => n.props?.class === "chat-main proposing")[0];
+  const column = nodes(main, n => n.props?.class === "plans")[0];
+  assert.deepEqual(nodes(column, card)[0].props.picks, [0]);
+  assert.equal(nodes(nodes(tree, n => n.props?.class === "chat-foot")[0], card).length, 0);
+  for (const state of [{ chat: { ...chat, status: "working" } }, { chat, tab: "changes" }]) {
+    snapshot(chatState(state));
+    tree = ChatView({ id: "c" });
+    assert.equal(nodes(tree, card).length, 0);
+    assert.equal(nodes(tree, n => n.props?.class === "chat-main").length, 1);
   }
 });
 

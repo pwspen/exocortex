@@ -344,6 +344,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
   const open = !imported && chat.status !== "merged" && chat.status !== "closed";
+  const proposal = tab === "chat" && open && !live ? chat.proposal : undefined;
   const act = async (name: string) => {
     setBusy(name);
     try {
@@ -377,7 +378,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
             : ""}
         </div>
       </div>
-      <div class="chat-main">
+      <div class={`chat-main${proposal ? " proposing" : ""}`}>
         <div class="chat-body" ref={body} onScroll={onScroll}>
           <div class="chat-inner">
             {tab === "changes" ? (
@@ -388,6 +389,11 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
           </div>
         </div>
         <CommitList commits={chat.commits} />
+        {proposal && (
+          <div class="plans">
+            <ProposalCard proposal={proposal} picks={picks} setPicks={setPicks} />
+          </div>
+        )}
       </div>
       <div class="chat-foot">
         <div class="chat-inner">
@@ -461,9 +467,6 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
               {chat.asks?.map((a) => (
                 <AskCard key={a.id} chat={id} ask={a} />
               ))}
-              {open && !live && chat.proposal && (
-                <ProposalCard proposal={chat.proposal} picks={picks} setPicks={setPicks} />
-              )}
               {open && !live && cacheExpired(chat) && (
                 <div class="notice">
                   This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens
