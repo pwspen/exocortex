@@ -25,8 +25,10 @@ way. Add a whole repo, a folder inside one, or use `--monorepo` to add each top-
 Chats only start inside a project.
 
 **Chats.** Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
-**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. If
-anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch,
+**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
+that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
+instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
+the base branch doesn't move. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
 (60 by default, 0 for never), set under Settings, Chats.
