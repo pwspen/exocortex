@@ -25,7 +25,7 @@ keys exported only in your shell won't reach the service.
 
 ## What it does
 
-- Import local or GitHub repos, with a report first and a grace period for the rules.
+- Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
 - Each chat runs in its own worktree, lands through a checked merge, and closes once read and idle.
 - One attention queue covers every project.
 - Every language gets a formatter, linter and type checker, enforced automatically.

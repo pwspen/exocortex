@@ -115,6 +115,50 @@ function ImportDetails({
   );
 }
 
+function NewProject({ onAdded }: { onAdded: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    setBusy(true);
+    try {
+      const added = await post<Project[]>("/api/projects/new", { name });
+      onAdded();
+      const first = added[0];
+      if (first) location.hash = `#/p/${first.slug}`;
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h2>New project</h2>
+      <p class="sub">
+        Starts an empty repo with a README in your first scan folder. Checks are enforced from the start.
+      </p>
+      <form
+        class="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
+        <input
+          class="field"
+          style={{ flex: 1 }}
+          placeholder="my-project"
+          value={name}
+          onInput={(e) => setName(e.currentTarget.value)}
+        />
+        <button class="btn primary" disabled={busy || !name.trim()} type="submit">
+          {busy ? "Creating" : "Create"}
+        </button>
+      </form>
+    </>
+  );
+}
+
 export function AddProject({ onAdded }: { onAdded: () => void }) {
   const [source, setSource] = useState("");
   const [found, setFound] = useState<string[]>([]);
@@ -150,6 +194,8 @@ export function AddProject({ onAdded }: { onAdded: () => void }) {
   return (
     <div class="page">
       <h1>Add project</h1>
+      <NewProject onAdded={onAdded} />
+      <h2>Existing repo</h2>
       <p class="sub">
         Paste a local path, a folder inside a repo, or a GitHub repo. Nothing changes until you confirm.
       </p>

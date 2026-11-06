@@ -244,6 +244,17 @@ func (a *App) routes() http.Handler {
 		ps, err := a.AddProject(b.Path, b.AddOptions)
 		reply(w, ps, err)
 	})
+	mux.HandleFunc("POST /api/projects/new", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name string `json:"name"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		ps, err := a.CreateProject(b.Name)
+		reply(w, ps, err)
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Base        string `json:"base"`

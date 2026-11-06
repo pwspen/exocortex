@@ -6,7 +6,11 @@ missing tools, an existing pre-commit hook and what fails today. Inspecting runs
 formatting, so tracked files stay as they are, though tools may leave ignored caches like
 `.ruff_cache`. The base defaults to the repo's default branch, not whatever is checked out.
 
-New projects start in a grace period: failed checks warn but don't block commits or merges. It ends
+**New projects.** The same page (or `exo new <name>`) starts an empty repo in your first `scan_dirs`
+folder, with a README on `main` as its first commit, and adds it. Nothing can fail yet, so it skips
+the grace period.
+
+Imported projects start in a grace period: failed checks warn but don't block commits or merges. It ends
 when the project first passes, on a manual check or a merge, and you can change it on the project
 page along with the base branch. **Fix these** starts a chat with the current failures as its prompt.
 

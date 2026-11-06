@@ -37,6 +37,7 @@ type ImportReport struct {
 var (
 	githubURLRe   = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
 	githubNameRe  = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
+	newNameRe     = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*$`)
 	manifests     = []string{"go.mod", "package.json", "pyproject.toml", "Cargo.toml"}
 	languageTools = map[string][]string{
 		"Go": {"go", "gofmt"}, "Python": {"uvx"}, "TypeScript": {"node", "npm"}, "Rust": {"cargo"},
@@ -55,14 +56,22 @@ func githubRepo(source string) (string, bool) {
 	return "", false
 }
 
-func (a *App) clone(name string) (string, error) {
+// newRepoDir is where cloned and new repos go: the first scan folder.
+func (a *App) newRepoDir() (string, error) {
 	a.mu.RLock()
-	dirs := slices.Clone(a.cfg.ScanDirs)
-	a.mu.RUnlock()
-	if len(dirs) == 0 {
-		return "", errors.New("set scan_dirs in config.json so exo knows where to clone")
+	defer a.mu.RUnlock()
+	if len(a.cfg.ScanDirs) == 0 {
+		return "", errors.New("set scan_dirs in config.json so exo knows where to put new repos")
 	}
-	dest := filepath.Join(dirs[0], filepath.Base(name))
+	return a.cfg.ScanDirs[0], nil
+}
+
+func (a *App) clone(name string) (string, error) {
+	parent, err := a.newRepoDir()
+	if err != nil {
+		return "", err
+	}
+	dest := filepath.Join(parent, filepath.Base(name))
 	if _, err := os.Stat(dest); err == nil {
 		// A second inspect of the same repo shouldn't fail or clone twice.
 		if origin, _ := gitLine(dest, "remote", "get-url", "origin"); strings.Contains(origin, name) {
@@ -70,7 +79,7 @@ func (a *App) clone(name string) (string, error) {
 		}
 		return "", fmt.Errorf("%s already exists and isn't a clone of %s", dest, name)
 	}
-	if err := os.MkdirAll(dirs[0], 0o755); err != nil {
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -81,6 +90,40 @@ func (a *App) clone(name string) (string, error) {
 		return "", fmt.Errorf("clone %s: %w: %s", name, err, tail(string(out), 400))
 	}
 	return dest, nil
+}
+
+// CreateProject starts an empty repo with one commit and adds it. There's
+// nothing to fail yet, so checks are enforced from the start.
+func (a *App) CreateProject(name string) ([]Project, error) {
+	name = strings.TrimSpace(name)
+	if !newNameRe.MatchString(name) {
+		return nil, errors.New("use letters, digits, dots, dashes and underscores, starting with a letter or digit")
+	}
+	parent, err := a.newRepoDir()
+	if err != nil {
+		return nil, err
+	}
+	dest := filepath.Join(parent, name)
+	if _, err := os.Stat(dest); err == nil {
+		return nil, fmt.Errorf("%s already exists; add it instead", dest)
+	}
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return nil, err
+	}
+	readme := fmt.Sprintf("# %s\n\nA new project. Say here what it is and the rules that apply.\n", name)
+	if err := os.WriteFile(filepath.Join(dest, "README.md"), []byte(readme), 0o644); err == nil {
+		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "README.md"}, {"commit", "-qm", "Start " + name}} {
+			if _, err = git(dest, args...); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		// Leave nothing behind, so a retry with the same name works.
+		_ = os.RemoveAll(dest)
+		return nil, err
+	}
+	return a.AddProject(dest, AddOptions{})
 }
 
 // Inspect reports on a local repo or GitHub repo. Checks run without formatting,

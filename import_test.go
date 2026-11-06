@@ -110,3 +110,39 @@ func TestLooksLikeMonorepo(t *testing.T) {
 		t.Error("one manifest shouldn't count")
 	}
 }
+
+func TestCreateProject(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "t")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@t")
+	}
+	if _, err := (&App{}).CreateProject("foo"); err == nil {
+		t.Fatal("created without a scan folder")
+	}
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{cfg: Config{ScanDirs: []string{parent}}, reports: map[string]*CheckResult{}, checks: map[string]*CheckResult{}}
+	ps, err := a.CreateProject("foo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 1 || ps[0].Repo != filepath.Join(parent, "foo") || ps[0].Path != "." || ps[0].Grace {
+		t.Fatalf("got %+v", ps)
+	}
+	if n, _ := gitLine(ps[0].Repo, "rev-list", "--count", "HEAD"); n != "1" {
+		t.Errorf("commits: %q", n)
+	}
+	if _, err := os.Stat(filepath.Join(ps[0].Repo, "README.md")); err != nil {
+		t.Error(err)
+	}
+	for _, name := range []string{"foo", "../x", ".hidden", "", "a/b"} {
+		if _, err := a.CreateProject(name); err == nil {
+			t.Errorf("%q: no error", name)
+		}
+	}
+}

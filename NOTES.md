@@ -9,6 +9,11 @@ loopback address. When it comes back, look at Herdr's model first: connect over 
 server per machine, show unreachable machines dimmed. Resume across machines needs the worktree
 recreated from a pushed `exo/chat/*` branch as well as the restored transcript.
 
+## New projects
+
+New projects are local only. Creating the GitHub repo too (`gh repo create`) and starting from a
+template are left out until there's a need; exo never pushes anything.
+
 ## Log sharing
 
 All repos stay private for now, and exo never pushes anything. Long term, add a per-project
