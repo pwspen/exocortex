@@ -138,12 +138,26 @@ test("effort slider uses model levels and maps steps to the native effort", asyn
   assert.deepEqual(changes, ["high", ""]);
 });
 
-test("sending is disabled until an effort change finishes saving", () => {
-  // Composer state: context, text, images, dragging, sending, saving effort.
-  snapshot([[], "hello", [], false, false, true]);
+// pressEnter presses Enter in a composer's box and reports whether it sent.
+async function pressEnter(state) {
+  let sent = false;
+  snapshot(state);
+  const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => { sent = true; } });
+  nodes(tree, n => n.type === "textarea")[0].props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
+  await Promise.resolve();
+  return sent;
+}
+
+test("the composer has no send button, and Enter sends", async () => {
+  snapshot([[], "hello"]);
   const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => {} });
-  const send = nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go"))[0];
-  assert.equal(send.props.disabled, true);
+  assert.equal(nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go")).length, 0);
+  // Composer state: context, text, images, dragging, sending, saving effort, finishing dictation.
+  assert.equal(await pressEnter([[], "hello", [], false, false, false, false]), true);
+});
+
+test("sending is disabled until an effort change finishes saving", async () => {
+  assert.equal(await pressEnter([[], "hello", [], false, false, true]), false);
 });
 
 test("unsupported, loading, failed, and live effort controls are disabled", () => {
@@ -291,10 +305,8 @@ test("mic click stops without sending; transcription failure and unmount also pr
   setDictationHotkey(null);
 });
 
-test("sending remains disabled while the shortcut finishes transcription", () => {
-  snapshot([[], "hello", [], false, false, false, true]);
-  const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => {} });
-  assert.equal(nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go"))[0].props.disabled, true);
+test("sending remains disabled while the shortcut finishes transcription", async () => {
+  assert.equal(await pressEnter([[], "hello", [], false, false, false, true]), false);
 });
 
 const sttBuild = await build({

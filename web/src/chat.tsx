@@ -117,6 +117,42 @@ function useWaterfall(tools: Tool[] | undefined) {
   };
 }
 
+// clock is a run time in whole seconds: 42s, 3m 07s, 1h 02m.
+function clock(ms: number): string {
+  const s = Math.max(Math.floor(ms / 1000), 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
+  return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
+}
+
+// RunBar sits above the reply box while a turn is live: what the agent is doing,
+// and how long the turn has run since the last user message.
+function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const start = msgs.findLast((m) => m.role === "user")?.time ?? chat.since ?? now;
+  const last = msgs[msgs.length - 1];
+  const tool = last?.role === "assistant" ? last.tools?.findLast((t) => t.start && !t.end) : undefined;
+  const blocked = chat.status === "blocked";
+  const doing = blocked
+    ? "Waiting on you"
+    : tool
+      ? `${tool.name} ${tool.input ?? ""}`.split("\n")[0]?.trim()
+      : "Thinking";
+  return (
+    <div class={`runbar ${blocked ? "blocked" : "working"}`} role="status" aria-live="polite">
+      <div class="runtime">Running {clock(now - start)}</div>
+      <div class="doing" title={doing}>
+        {doing}
+      </div>
+    </div>
+  );
+}
+
 // CommitList is pinned in the gutter right of the column for the whole chat,
 // newest at the bottom, so commits stay readable however far the messages scroll.
 function CommitList({ commits }: { commits?: Commit[] }) {
@@ -403,6 +439,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                   is cheaper.
                 </div>
               )}
+              {open && live && <RunBar chat={chat} msgs={msgs} />}
               {open && (
                 <Composer
                   key={id}

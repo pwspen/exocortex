@@ -698,9 +698,6 @@ select.field option {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.run.go {
-  background: var(--accent);
-}
 .run.stop {
   background: var(--bad);
 }
@@ -708,12 +705,47 @@ select.field option {
   opacity: 0.35;
   cursor: default;
 }
-.run.go.spinning,
-.run.go.blocked {
-  opacity: 1;
+/* The run bar sits above the reply box while a turn is live: what the agent
+   is doing, and how long the turn has run, top right. */
+.runbar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
 }
-.run.go.blocked {
-  background: var(--warn);
+.runbar .runtime {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.runbar .doing {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border-left: 4px solid var(--working);
+  background: color-mix(in srgb, var(--working) 30%, var(--bg));
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: runpulse 1.4s infinite;
+}
+/* Only the tint pulses, so the text stays readable. */
+@keyframes runpulse {
+  50% {
+    background: color-mix(in srgb, var(--working) 10%, var(--bg));
+  }
+}
+.runbar.blocked .doing {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 22%, var(--bg));
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .runbar .doing {
+    animation: none;
+  }
 }
 .run.mic {
   background: transparent;

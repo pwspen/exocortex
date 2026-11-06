@@ -193,16 +193,7 @@ export function Composer(props: {
     const read = await Promise.all(pics.map(readImage));
     setImages((cur) => [...cur, ...read]);
   };
-  const canSend = !busy && !effortBusy && !props.status && !finishing && (!!text.trim() || images.length > 0);
-  const spinning = busy || props.status === "working";
-  const goTitle =
-    props.status === "working"
-      ? "The agent is working"
-      : props.status === "blocked"
-        ? "The agent is waiting on you"
-        : busy
-          ? "Sending"
-          : "Send (Enter)";
+  // There's no send button: Enter sends, and so does the dictation shortcut.
   const send = async () => {
     if (busy || effortBusy || props.status || (!draftText.current.trim() && images.length === 0)) return;
     setBusy(true);
@@ -342,23 +333,6 @@ export function Composer(props: {
             </svg>
           </button>
         )}
-        <button
-          type="button"
-          class={`run go ${spinning ? "spinning" : ""} ${props.status === "blocked" ? "blocked" : ""}`}
-          title={goTitle}
-          aria-label={goTitle}
-          aria-busy={spinning}
-          disabled={!canSend}
-          onClick={send}
-        >
-          {spinning ? (
-            <span class="spin" aria-hidden="true" />
-          ) : (
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" />
-            </svg>
-          )}
-        </button>
       </div>
     </section>
   );
