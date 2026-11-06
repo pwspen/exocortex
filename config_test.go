@@ -54,3 +54,16 @@ func TestSaveModelsKeepsOtherSettings(t *testing.T) {
 		t.Error("accepted a flag as the subagent model")
 	}
 }
+
+func TestSaveLifetime(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	if err := saveLifetime(30); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := loadConfig(); err != nil || got.ChatLifetimeMinutes != 30 {
+		t.Fatalf("%d %v", got.ChatLifetimeMinutes, err)
+	}
+	if saveLifetime(-1) == nil {
+		t.Error("accepted a negative lifetime")
+	}
+}

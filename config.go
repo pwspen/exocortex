@@ -40,6 +40,9 @@ type Config struct {
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
 	// before asking a person. 0 turns it off.
 	AutoFixRounds int `json:"auto_fix_rounds"`
+	// ChatLifetimeMinutes closes a chat this long after the person read its last
+	// reply without answering. 0 turns it off.
+	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
 	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
 	SubagentModel string `json:"subagent_model,omitempty"`
 	Budget        Budget `json:"budget"`
@@ -106,12 +109,13 @@ func defaultConfig() Config {
 			{"strong", "claude", "sonnet"},
 			{"best", "claude", "opus"},
 		},
-		ScanDirs:      []string{filepath.Join(home, "projects")},
-		OpenCodePort:  4097,
-		ClaudeMode:    "acceptEdits",
-		IdleMinutes:   15,
-		AutoFixRounds: 2,
-		Budget:        Budget{20, "day"},
+		ScanDirs:            []string{filepath.Join(home, "projects")},
+		OpenCodePort:        4097,
+		ClaudeMode:          "acceptEdits",
+		IdleMinutes:         15,
+		AutoFixRounds:       2,
+		ChatLifetimeMinutes: 60,
+		Budget:              Budget{20, "day"},
 	}
 }
 
@@ -229,6 +233,13 @@ func saveBudget(b Budget) error {
 		return fmt.Errorf("unknown period %q", b.Period)
 	}
 	return updateConfig(func(c *Config) { c.Budget = b })
+}
+
+func saveLifetime(minutes int) error {
+	if minutes < 0 {
+		return errors.New("the lifetime can't be negative")
+	}
+	return updateConfig(func(c *Config) { c.ChatLifetimeMinutes = minutes })
 }
 
 func loadProjects() ([]Project, error) {

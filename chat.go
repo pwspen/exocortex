@@ -91,19 +91,22 @@ type Chat struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	// Short is a few-word name for the sidebar, generated after the chat starts.
-	Short    string       `json:"short,omitempty"`
-	Project  string       `json:"project"`
-	Slot     string       `json:"slot"`
-	Agent    string       `json:"agent"`
-	Model    string       `json:"model"`
-	Effort   string       `json:"effort,omitempty"`
-	Session  string       `json:"session"`
-	Branch   string       `json:"branch"`
-	Worktree string       `json:"worktree"`
-	Status   string       `json:"status"`
-	Unseen   bool         `json:"unseen"`
-	Error    string       `json:"error,omitempty"`
-	Checks   *CheckResult `json:"checks,omitempty"`
+	Short    string `json:"short,omitempty"`
+	Project  string `json:"project"`
+	Slot     string `json:"slot"`
+	Agent    string `json:"agent"`
+	Model    string `json:"model"`
+	Effort   string `json:"effort,omitempty"`
+	Session  string `json:"session"`
+	Branch   string `json:"branch"`
+	Worktree string `json:"worktree"`
+	Status   string `json:"status"`
+	Unseen   bool   `json:"unseen"`
+	// SeenAt is when the person read the agent's latest reply, and 0 until then.
+	// The chat closes a lifetime after it if no one answers. See expireChats.
+	SeenAt int64        `json:"seen_at,omitempty"`
+	Error  string       `json:"error,omitempty"`
+	Checks *CheckResult `json:"checks,omitempty"`
 	// AutoFixes counts failed-check rounds since the person last wrote.
 	AutoFixes int     `json:"auto_fixes,omitempty"`
 	Commit    string  `json:"commit,omitempty"`
@@ -410,6 +413,7 @@ func (a *App) send(id, text string, images []Image, items []ContextItem, auto bo
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
 	live.Error, live.Unseen, live.Limited, live.Updated = "", false, false, nowMs()
+	live.SeenAt = 0
 	live.set(StatusWorking)
 	if !auto {
 		live.AutoFixes = 0
@@ -464,7 +468,7 @@ func (a *App) event(id string, e Event) {
 		}
 	case "ask":
 		c.Asks = append(c.Asks, *e.Ask)
-		c.Unseen = true
+		c.Unseen, c.SeenAt = true, 0
 		c.set(StatusBlocked)
 	case "ask_done":
 		c.Asks = slices.DeleteFunc(c.Asks, func(q Ask) bool { return q.ID == e.AskID })
@@ -472,7 +476,7 @@ func (a *App) event(id string, e Event) {
 			c.set(StatusWorking)
 		}
 	case "end":
-		c.Asks, c.Unseen = nil, true
+		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
 			t.Time = c.Updated
 			a.turns[id] = append(a.turns[id], t)
@@ -699,12 +703,49 @@ func (a *App) MarkSeen(id string) {
 	c, ok := a.chats[id]
 	changed := ok && c.Unseen
 	if changed {
-		c.Unseen = false
+		c.Unseen, c.SeenAt = false, nowMs()
 	}
 	a.mu.Unlock()
 	if changed {
 		a.publish(id)
+		go a.persist(id, "seen")
 	}
+}
+
+// startExpiry closes read, unanswered chats once a minute. See expireChats.
+func (a *App) startExpiry() {
+	go func() {
+		for range time.Tick(time.Minute) {
+			a.expireChats(nowMs())
+		}
+	}()
+}
+
+// expireChats closes chats whose last reply the person read over a lifetime
+// ago without answering. Close keeps the branch, so nothing is lost.
+func (a *App) expireChats(now int64) {
+	for _, id := range a.staleChats(now) {
+		if err := a.Close(id); err != nil {
+			log.Printf("expire %s: %v", id, err)
+		}
+	}
+}
+
+func (a *App) staleChats(now int64) []string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	lifetime := int64(a.cfg.ChatLifetimeMinutes) * time.Minute.Milliseconds()
+	if lifetime <= 0 {
+		return nil
+	}
+	var stale []string
+	for id, c := range a.chats {
+		waiting := c.Status == StatusIdle || c.Status == StatusInterrupted
+		if c.open() && waiting && !c.Unseen && len(c.Asks) == 0 && c.SeenAt > 0 && now-c.SeenAt > lifetime {
+			stale = append(stale, id)
+		}
+	}
+	return stale
 }
 
 // Merge lands a chat on its project's base branch: format, snapshot, rebase,

@@ -279,8 +279,18 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
   const open = !imported && chat.status !== "merged" && chat.status !== "closed";
+  // Closing loses nothing when the chat made no commits and left no edits.
+  const hasChanges = () =>
+    api<{ diff: string }>(`/api/chats/${id}/diff`).then(
+      (d) => d.diff.trim() !== "",
+      () => true,
+    );
   const act = async (name: string) => {
-    if (name === "close" && !confirm("Close this chat? Its branch stays, but the worktree is removed."))
+    if (
+      name === "close" &&
+      (await hasChanges()) &&
+      !confirm("Close this chat? Its branch stays, but the worktree is removed.")
+    )
       return;
     setBusy(name);
     try {

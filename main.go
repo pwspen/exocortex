@@ -69,6 +69,7 @@ func main() {
 		}
 		a.loadChats()
 		a.startRestarts()
+		a.startExpiry()
 		err = a.serve()
 	case "add":
 		if len(args) == 0 {

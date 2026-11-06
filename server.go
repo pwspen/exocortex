@@ -202,6 +202,22 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetBudget(b))
 	})
+	mux.HandleFunc("GET /api/lifetime", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		minutes := a.cfg.ChatLifetimeMinutes
+		a.mu.RUnlock()
+		reply(w, map[string]int{"minutes": minutes}, nil)
+	})
+	mux.HandleFunc("PUT /api/lifetime", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Minutes int `json:"minutes"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetLifetime(b.Minutes))
+	})
 	mux.HandleFunc("GET /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]any{"bash": a.allowed(), "defaults": defaultAllowlist}, nil)
 	})
@@ -615,6 +631,18 @@ func (a *App) SetAllowlist(list []string) error {
 	}
 	a.mu.Lock()
 	a.cfg.Allowlist = list
+	a.mu.Unlock()
+	return nil
+}
+
+// SetLifetime saves how long a read, unanswered chat stays open, and applies it
+// at once.
+func (a *App) SetLifetime(minutes int) error {
+	if err := saveLifetime(minutes); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.ChatLifetimeMinutes = minutes
 	a.mu.Unlock()
 	return nil
 }

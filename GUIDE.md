@@ -22,7 +22,10 @@ Chats only start inside a project.
 
 **Chats.** Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. If
-anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch.
+anything fails, the base branch doesn't move. **Close** removes the worktree and keeps the branch,
+committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
+A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
+(60 by default, 0 for never), set under Settings, Chats.
 
 **Tool waterfall.** When the window is wide enough, the gutter left of a chat shows each tool call as
 a bar on its message's time axis, like a browser's network tab, with its duration. Gaps are the model

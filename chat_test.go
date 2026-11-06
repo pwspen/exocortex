@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -19,6 +20,39 @@ func TestOpenChatsKeepStartOrder(t *testing.T) {
 	}
 	if got[0].Rank != 3 || got[1].Rank != -1 || got[2].Rank != 0 {
 		t.Fatalf("ranks %d %d %d", got[0].Rank, got[1].Rank, got[2].Rank)
+	}
+}
+
+func TestStaleChatsAreReadAndUnanswered(t *testing.T) {
+	hour := int64(60 * 60 * 1000)
+	now := 10 * hour
+	old := now - hour - 1
+	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, chats: map[string]*Chat{
+		"stale":   {Status: StatusIdle, SeenAt: old},
+		"stopped": {Status: StatusInterrupted, SeenAt: old},
+		"fresh":   {Status: StatusIdle, SeenAt: now - hour + 1},
+		"unread":  {Status: StatusIdle, Unseen: true, SeenAt: old},
+		"never":   {Status: StatusIdle},
+		"working": {Status: StatusWorking, SeenAt: old},
+		"asking":  {Status: StatusIdle, SeenAt: old, Asks: []Ask{{ID: "q"}}},
+		"merged":  {Status: StatusMerged, SeenAt: old},
+	}}
+	got := a.staleChats(now)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"stale", "stopped"}) {
+		t.Fatalf("got %v", got)
+	}
+	a.cfg.ChatLifetimeMinutes = 0
+	if got := a.staleChats(now); got != nil {
+		t.Fatalf("off: %v", got)
+	}
+}
+
+func TestMarkSeenStartsTheClock(t *testing.T) {
+	a := &App{chats: map[string]*Chat{"a": {ID: "a", Status: StatusIdle, Unseen: true}}, hub: &Hub{}}
+	a.MarkSeen("a")
+	if c := a.chats["a"]; c.Unseen || c.SeenAt == 0 {
+		t.Fatalf("got %+v", c)
 	}
 }
 

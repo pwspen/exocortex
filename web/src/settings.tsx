@@ -219,6 +219,64 @@ function ApprovalSettings() {
   );
 }
 
+function ChatSettings() {
+  const [saved, setSaved] = useState<number | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const l = await api<{ minutes: number }>("/api/lifetime");
+    setSaved(l.minutes);
+    setText(String(l.minutes));
+  }, []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (saved === null) return <p class="sub">Loading chat settings</p>;
+  const minutes = Number(text);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/lifetime", "PUT", { minutes });
+      await load();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        A chat closes this long after you read the agent's reply without answering. Its branch stays, with any
+        uncommitted work committed to it. 0 keeps chats open until you close them.
+      </p>
+      <div class="row">
+        <label class="row">
+          Lifetime in minutes
+          <input
+            class="field"
+            style={{ width: 90 }}
+            type="number"
+            min="0"
+            step="1"
+            value={text}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+        </label>
+        <button
+          type="button"
+          class="btn primary"
+          disabled={busy || !Number.isInteger(minutes) || minutes < 0 || minutes === saved}
+          onClick={save}
+        >
+          {busy ? "Saving" : "Save"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 const backendLabels: Record<Backend, string> = {
   auto: "Auto: WebGPU if the GPU does fp16, else wasm",
   webgpu: "WebGPU, fp16 encoder (1.2 GB download)",
@@ -338,6 +396,7 @@ const firstSection = { id: "models", label: "Models", View: ModelsSettings };
 const settingsSections = [
   firstSection,
   { id: "approval", label: "Command approval", View: ApprovalSettings },
+  { id: "chats", label: "Chats", View: ChatSettings },
   { id: "dictation", label: "Dictation", View: DictationSettings },
 ];
 
