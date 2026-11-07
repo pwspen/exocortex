@@ -157,10 +157,7 @@ func pastTurns(c *Chat) []Turn {
 		return nil
 	}
 	if c.Billing == "" {
-		c.Billing = BillingSubscription
-		if c.Agent == "opencode" {
-			c.Billing = BillingAPI
-		}
+		c.Billing = cmp.Or(agentKinds[c.Agent].Billing, BillingSubscription)
 	}
 	return []Turn{{Time: c.Updated, Model: c.Model, Billing: c.Billing, Cost: c.Cost}}
 }

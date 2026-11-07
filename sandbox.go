@@ -83,9 +83,10 @@ func newSandboxes() map[string]Sandbox {
 	return map[string]Sandbox{SandboxHost: hostSandbox{}, SandboxPodman: newOCI("podman")}
 }
 
-// sandbox is the chat's. OpenCode chats share one server, so they stay here.
+// sandbox is the chat's. Agents that can't be sandboxed, such as OpenCode
+// with its one shared server, stay here.
 func (a *App) sandbox(c Chat) Sandbox {
-	if sb, ok := a.sandboxes[c.Sandbox]; ok && c.Agent == "claude" {
+	if sb, ok := a.sandboxes[c.Sandbox]; ok && agentKinds[c.Agent].Sandboxed {
 		return sb
 	}
 	return hostSandbox{}
@@ -99,7 +100,7 @@ func (a *App) newChatSandbox(agent string) string {
 }
 
 func (a *App) newChatSandboxLocked(agent string) string {
-	if agent != "claude" || a.cfg.Sandbox == "" {
+	if !agentKinds[agent].Sandboxed || a.cfg.Sandbox == "" {
 		return SandboxHost
 	}
 	return a.cfg.Sandbox

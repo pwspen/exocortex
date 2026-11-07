@@ -153,6 +153,11 @@ func systemPrompt(c Chat, project Project, session string, resume bool) string {
 	return prompt
 }
 
+// claudeModels are aliases, so they keep working as new versions ship.
+var claudeModels = []string{"haiku", "sonnet", "opus", "fable"}
+
+func (cl *Claude) Models() ([]string, error) { return claudeModels, nil }
+
 // Efforts follows Claude Code's documented model support. Unknown deployments
 // stay at Default rather than advertising controls that the CLI would ignore.
 func (cl *Claude) Efforts(model, _ string) ([]string, error) {

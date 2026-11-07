@@ -778,21 +778,21 @@ func (a *App) scan() []string {
 	return out
 }
 
-// claudeModels are aliases, so they keep working as new versions ship.
-var claudeModels = []string{"haiku", "sonnet", "opus", "fable"}
-
+// models has each agent's suggestions under its name, and why listing them
+// failed under name_error.
 func (a *App) models() map[string]any {
 	a.mu.RLock()
-	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "subagent_model": a.cfg.SubagentModel, "claude": claudeModels}
-	oc := a.runners["opencode"].(*OpenCode)
+	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "subagent_model": a.cfg.SubagentModel}
 	a.mu.RUnlock()
-	list, err := oc.Models()
-	if list == nil {
-		list = []string{}
-	}
-	out["opencode"] = list
-	if err != nil {
-		out["opencode_error"] = err.Error()
+	for name, run := range a.runners {
+		list, err := run.Models()
+		if list == nil {
+			list = []string{}
+		}
+		out[name] = list
+		if err != nil {
+			out[name+"_error"] = err.Error()
+		}
 	}
 	return out
 }

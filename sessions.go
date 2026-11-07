@@ -328,9 +328,9 @@ func (a *App) Continue(id string) (Chat, error) {
 		return c, errors.New("no such project")
 	}
 	a.mu.RLock()
-	slot := Slot{Name: "imported", Agent: "claude", Model: c.Model}
+	slot := Slot{Name: "imported", Agent: c.Agent, Model: c.Model}
 	for _, s := range a.cfg.Roster {
-		if s.Agent == "claude" {
+		if s.Agent == c.Agent {
 			slot = s
 			break
 		}
@@ -347,7 +347,7 @@ func (a *App) Continue(id string) (Chat, error) {
 	a.mu.Lock()
 	live := a.chats[id]
 	live.Branch, live.Worktree, live.Fork = branch, dir, true
-	live.Sandbox = a.newChatSandboxLocked("claude")
+	live.Sandbox = a.newChatSandboxLocked(live.Agent)
 	live.set(StatusIdle)
 	live.Slot, live.Model = slot.Name, slot.Model
 	live.Updated = nowMs()

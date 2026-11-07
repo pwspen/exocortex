@@ -216,6 +216,34 @@ type Runner interface {
 	Stop(c Chat) error
 	Forget(chatID string)
 	Raw(c Chat) (name string, data []byte, err error)
+	// Models lists what the settings page suggests for a roster slot.
+	Models() ([]string, error)
+}
+
+// Kind is what the core knows about an agent without naming it.
+type Kind struct {
+	// CheckModel rejects a model name the agent can't run. Every name has
+	// already passed validateModel.
+	CheckModel func(model string) error
+	// Sandboxed means chats can run in a sandbox other than this machine.
+	Sandboxed bool
+	// NamesChats means a chat's first message may go to Claude for a short name.
+	// An agent that may run a local model keeps its prompts on the machine.
+	NamesChats bool
+	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
+	AgentsFile bool
+	// Billing is how a chat logged before billing was recorded paid.
+	Billing string
+}
+
+var agentKinds = map[string]Kind{
+	"claude": {CheckModel: func(string) error { return nil }, Sandboxed: true, NamesChats: true, Billing: BillingSubscription},
+	"opencode": {CheckModel: func(m string) error {
+		if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
+			return fmt.Errorf("OpenCode models are written provider/model, got %q", m)
+		}
+		return nil
+	}, AgentsFile: true, Billing: BillingAPI},
 }
 
 type App struct {
@@ -381,16 +409,15 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
-	if s.Agent == "opencode" {
+	kind := agentKinds[s.Agent]
+	if kind.AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
 		}
 	}
 	// Worktrees start without node_modules or a venv.
 	a.startSetup(id, p, filepath.Join(dir, p.Path))
-	// Only Claude chats get a generated name. An OpenCode chat may run a local
-	// model, and its prompt shouldn't go to Anthropic just for a title.
-	if s.Agent == "claude" && strings.TrimSpace(r.Text) != "" {
+	if kind.NamesChats && strings.TrimSpace(r.Text) != "" {
 		go a.nameChat(id, r.Text)
 	}
 	return a.Send(id, r)
@@ -1017,7 +1044,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if err != nil {
 		return c, err
 	}
-	if c.Agent == "opencode" {
+	if agentKinds[c.Agent].AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
 		}

@@ -269,14 +269,15 @@ func validateRoster(roster []Slot) error {
 			return fmt.Errorf("two slots are named %q", s.Name)
 		}
 		seen[name] = true
-		if s.Agent != "claude" && s.Agent != "opencode" {
+		kind, ok := agentKinds[s.Agent]
+		if !ok {
 			return fmt.Errorf("unknown agent %q in roster", s.Agent)
 		}
 		if err := validateModel(s.Model); err != nil {
 			return err
 		}
-		if provider, id, _ := strings.Cut(s.Model, "/"); s.Agent == "opencode" && (provider == "" || id == "") {
-			return fmt.Errorf("OpenCode models are written provider/model, got %q", s.Model)
+		if err := kind.CheckModel(s.Model); err != nil {
+			return err
 		}
 	}
 	return nil
