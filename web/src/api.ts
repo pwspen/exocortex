@@ -286,6 +286,10 @@ export interface RestartStatus {
   log?: string;
   ui: number;
 }
+export interface SearchConfig {
+  agent_results: number;
+  max_results: number;
+}
 export interface SearchHit {
   chat: string;
   project: string;

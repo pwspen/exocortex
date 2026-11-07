@@ -449,6 +449,20 @@ func (a *App) routes() http.Handler {
 		files, err := listFiles(top)
 		reply(w, map[string]any{"top": top, "files": files}, err)
 	})
+	mux.HandleFunc("GET /api/search/settings", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		s := a.cfg.Search
+		a.mu.RUnlock()
+		reply(w, s, nil)
+	})
+	mux.HandleFunc("PUT /api/search/settings", func(w http.ResponseWriter, r *http.Request) {
+		var s SearchConfig
+		if err := readBody(r, &s); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetSearchConfig(s))
+	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		hits, err := a.Search(q.Get("q"), q.Get("project"), 0)

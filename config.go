@@ -53,7 +53,16 @@ type Config struct {
 	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
 	RunPod       RunPodConfig      `json:"runpod"`
 	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
-	Flows map[string]FlowConfig `json:"flows,omitempty"`
+	Flows  map[string]FlowConfig `json:"flows,omitempty"`
+	Search SearchConfig          `json:"search"`
+}
+
+// SearchConfig is how many chats a search returns. See search.go.
+type SearchConfig struct {
+	// AgentResults is what exo's search tool returns when the agent gives no limit.
+	AgentResults int `json:"agent_results"`
+	// MaxResults caps every search, the page's and the agent's.
+	MaxResults int `json:"max_results"`
 }
 
 // RunPodConfig limits what agents can rent. Its API key is in secrets.json.
@@ -134,6 +143,7 @@ func defaultConfig() Config {
 		AutoFixRounds:       2,
 		ChatLifetimeMinutes: 60,
 		Budget:              Budget{20, "day"},
+		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		RunPod:              RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"},
 	}
 }
@@ -269,6 +279,16 @@ func saveLifetime(minutes int) error {
 		return errors.New("the lifetime can't be negative")
 	}
 	return updateConfig(func(c *Config) { c.ChatLifetimeMinutes = minutes })
+}
+
+func saveSearch(s SearchConfig) error {
+	if s.AgentResults < 1 || s.MaxResults < 1 {
+		return errors.New("searches need to return at least 1 chat")
+	}
+	if s.AgentResults > s.MaxResults {
+		return errors.New("agents can't get more chats than the maximum")
+	}
+	return updateConfig(func(c *Config) { c.Search = s })
 }
 
 func loadProjects() ([]Project, error) {

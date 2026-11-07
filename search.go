@@ -25,7 +25,8 @@ import (
 const (
 	chunkWords   = 150
 	snippetBytes = 220
-	searchLimit  = 30
+	// snippetSlack is how far a snippet's start moves on to reach a word.
+	snippetSlack = 20
 	bm25K1       = 1.2
 	bm25B        = 0.75
 	// titleBoost favours a match in the title over one in the body.
@@ -281,16 +282,17 @@ func (x *searchIndex) queryTerms(q string) [][]string {
 }
 
 // Search ranks ended chats for a query, in one project or, with project
-// empty, in all of them. Each chat shows once, at its best chunk.
+// empty, in all of them. Each chat shows once, at its best chunk. A limit of 0
+// or over the configured maximum means the maximum.
 func (a *App) Search(q, project string, limit int) ([]SearchHit, error) {
 	if strings.TrimSpace(q) == "" {
 		return nil, errors.New("search for something")
 	}
-	if limit <= 0 || limit > searchLimit {
-		limit = searchLimit
-	}
 	a.syncSearch()
 	a.mu.RLock()
+	if most := a.cfg.Search.MaxResults; limit <= 0 || limit > most {
+		limit = most
+	}
 	inProject := map[string]bool{}
 	for id, c := range a.chats {
 		if project == "" || c.Project == project {
@@ -381,7 +383,7 @@ func snippet(text string, match map[string]bool) []SearchPart {
 	for start > 0 && !utf8.RuneStart(text[start]) {
 		start--
 	}
-	if i := strings.IndexAny(text[start:], " \n"); start > 0 && i >= 0 && i < 20 {
+	if i := strings.IndexAny(text[start:], " \n"); start > 0 && i >= 0 && i < snippetSlack {
 		start += i + 1
 	}
 	end := min(len(text), start+snippetBytes)
@@ -437,6 +439,17 @@ func spaced(s string) string {
 
 const toolSearch = "search"
 
+// SetSearchConfig saves how many chats searches return, and applies it at once.
+func (a *App) SetSearchConfig(s SearchConfig) error {
+	if err := saveSearch(s); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.Search = s
+	a.mu.Unlock()
+	return nil
+}
+
 var searchTool = map[string]any{
 	"name": toolSearch,
 	"description": "Search this project's past exo chats by keyword, to find earlier decisions, fixes and discussions. " +
@@ -448,7 +461,7 @@ var searchTool = map[string]any{
 			"dir":   map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
 			"query": map[string]any{"type": "string", "description": "Keywords. Every chat matching any of them ranks, best first."},
 			"all":   map[string]any{"type": "boolean", "description": "Search every project's chats, not just this one's."},
-			"limit": map[string]any{"type": "integer", "description": "At most this many chats. Defaults to 10."},
+			"limit": map[string]any{"type": "integer", "description": "At most this many chats. Defaults to the number set in exo's settings."},
 		},
 	},
 	"annotations": map[string]any{"readOnlyHint": true},
@@ -472,7 +485,10 @@ func (a *App) searchCall(args json.RawMessage) (string, error) {
 	if in.All {
 		project = ""
 	}
-	hits, err := a.Search(in.Query, project, cmp.Or(in.Limit, 10))
+	a.mu.RLock()
+	limit := cmp.Or(in.Limit, a.cfg.Search.AgentResults)
+	a.mu.RUnlock()
+	hits, err := a.Search(in.Query, project, limit)
 	if err != nil {
 		return "", err
 	}

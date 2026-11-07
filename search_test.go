@@ -7,6 +7,7 @@ import (
 
 func searchApp() *App {
 	return &App{
+		cfg: Config{Search: SearchConfig{AgentResults: 5, MaxResults: 30}},
 		chats: map[string]*Chat{
 			"a": {ID: "a", Project: "p", Title: "Fix the flaky merge", Status: StatusMerged, Updated: 1},
 			"b": {ID: "b", Project: "p", Title: "Dictation hotkey", Status: StatusClosed, Updated: 2},
@@ -111,5 +112,45 @@ func TestSnippet(t *testing.T) {
 	}
 	if len(s) > snippetBytes+10 {
 		t.Errorf("snippet is %d bytes", len(s))
+	}
+}
+
+func TestSearchCounts(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	if got := defaultConfig().Search; got != (SearchConfig{AgentResults: 5, MaxResults: 30}) {
+		t.Errorf("defaults = %+v", got)
+	}
+	a := searchApp()
+	a.projects = []Project{{Slug: "p", Repo: t.TempDir()}}
+	a.chats["w"] = &Chat{ID: "w", Project: "p", Status: StatusIdle, Worktree: "/wt"}
+	for _, id := range []string{"e", "f", "g"} {
+		a.chats[id] = &Chat{ID: id, Project: "p", Title: "merge " + id, Status: StatusMerged}
+	}
+	agent := func(args string) int {
+		out, err := a.searchCall([]byte(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(out, "messages.jsonl")
+	}
+	if err := a.SetSearchConfig(SearchConfig{AgentResults: 2, MaxResults: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if n := agent(`{"dir":"/wt","query":"merge"}`); n != 2 {
+		t.Errorf("agent default gave %d chats, want 2", n)
+	}
+	if n := agent(`{"dir":"/wt","query":"merge","limit":9}`); n != 3 {
+		t.Errorf("agent limit over the max gave %d chats, want 3", n)
+	}
+	if hits, _ := a.Search("merge", "", 0); len(hits) != 3 {
+		t.Errorf("page search gave %d chats, want 3", len(hits))
+	}
+	if got, err := loadConfig(); err != nil || got.Search != (SearchConfig{AgentResults: 2, MaxResults: 3}) {
+		t.Errorf("saved %+v %v", got.Search, err)
+	}
+	for _, bad := range []SearchConfig{{0, 3}, {2, 0}, {4, 3}} {
+		if a.SetSearchConfig(bad) == nil {
+			t.Errorf("accepted %+v", bad)
+		}
 	}
 }

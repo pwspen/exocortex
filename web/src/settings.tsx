@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { AllowlistInfo, ModelInfo, Policy, RunPodSettings as RunPodSettingsInfo, Slot } from "./api";
+import type {
+  AllowlistInfo,
+  ModelInfo,
+  Policy,
+  RunPodSettings as RunPodSettingsInfo,
+  SearchConfig,
+  Slot,
+} from "./api";
 import { api } from "./api";
 import { DecideTry, FlowPage, SpeechTry, TextTry } from "./flows";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
@@ -279,6 +286,79 @@ function ChatSettings() {
           disabled={busy || !Number.isInteger(minutes) || minutes < 0 || minutes === saved}
           onClick={save}
         >
+          {busy ? "Saving" : "Save"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function SearchSettings() {
+  const [saved, setSaved] = useState<SearchConfig | null>(null);
+  const [agent, setAgent] = useState("");
+  const [most, setMost] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const s = await api<SearchConfig>("/api/search/settings");
+    setSaved(s);
+    setAgent(String(s.agent_results));
+    setMost(String(s.max_results));
+  }, []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!saved) return <p class="sub">Loading search settings</p>;
+  const next = { agent_results: Number(agent), max_results: Number(most) };
+  const valid =
+    Number.isInteger(next.agent_results) &&
+    Number.isInteger(next.max_results) &&
+    next.agent_results >= 1 &&
+    next.agent_results <= next.max_results;
+  const changed = next.agent_results !== saved.agent_results || next.max_results !== saved.max_results;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/search/settings", "PUT", next);
+      await load();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        How many chats a search returns. Agents get their number unless they ask for more, and nothing goes
+        over the maximum, on the Search page or for agents.
+      </p>
+      <div class="row">
+        <label class="row">
+          For agents
+          <input
+            class="field"
+            style={{ width: 70 }}
+            type="number"
+            min="1"
+            step="1"
+            value={agent}
+            onInput={(e) => setAgent(e.currentTarget.value)}
+          />
+        </label>
+        <label class="row">
+          Maximum
+          <input
+            class="field"
+            style={{ width: 70 }}
+            type="number"
+            min="1"
+            step="1"
+            value={most}
+            onInput={(e) => setMost(e.currentTarget.value)}
+          />
+        </label>
+        <button type="button" class="btn primary" disabled={busy || !valid || !changed} onClick={save}>
           {busy ? "Saving" : "Save"}
         </button>
       </div>
@@ -624,6 +704,7 @@ const settingsSections = [
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
   { id: "chats", group: "Rules", label: "Chats", View: ChatSettings },
+  { id: "search", group: "Rules", label: "Search", View: SearchSettings },
   { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];
