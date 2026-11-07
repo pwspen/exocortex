@@ -700,10 +700,18 @@ func (a *App) mergeFix(id, text string) {
 	}
 }
 
-func conflictFix(base string) string {
-	return fmt.Sprintf("Merging this chat into %[1]s failed: your branch conflicts with %[1]s. "+
-		"Run `git merge %[1]s` in your worktree, resolve the conflicts keeping what both sides meant, and commit the merge. "+
+func conflictFix(base string, files []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Merging this chat into %[1]s failed: your branch conflicts with %[1]s", base)
+	if len(files) > 0 {
+		fmt.Fprintf(&b, " in %s", strings.Join(files, ", "))
+	}
+	fmt.Fprintf(&b, ". Run `git rebase %[1]s` in your worktree. At each stop, resolve the conflicts keeping what both sides meant, "+
+		"`git add` the files and run `GIT_EDITOR=true git rebase --continue`. "+
+		"If it stops on commit after commit, run `git rebase --abort`, squash your commits into one with "+
+		"`git reset --soft $(git merge-base %[1]s HEAD)` and a commit, then rebase that. "+
 		"exo merges again when your turn ends.", base)
+	return b.String()
 }
 
 func checkFailures(header string, result CheckResult) string {
@@ -934,8 +942,8 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return fail(err)
 	}
 	sha, err := land(p.Repo, p.Base, c.Worktree, c.Branch)
-	if errors.Is(err, errConflict) {
-		return failFix(err, conflictFix(p.Base))
+	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
+		return failFix(err, conflictFix(p.Base, conflict.files))
 	}
 	if err != nil {
 		return fail(err)

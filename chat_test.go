@@ -233,7 +233,7 @@ func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
 	if _, err := a.Merge("c"); err == nil {
 		t.Fatal("a conflict should fail the merge")
 	}
-	if got := <-run.sent; !strings.Contains(got, "git merge main") {
+	if got := <-run.sent; !strings.Contains(got, "git rebase main") || !strings.Contains(got, "f.txt") {
 		t.Fatalf("got %q", got)
 	}
 	got, _ := a.chat("c")
@@ -242,11 +242,16 @@ func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
 	}
 
 	// The agent resolves the conflict and ends its turn.
-	if _, err := git(c.Worktree, "merge", "-q", "main"); err == nil {
+	if _, err := git(c.Worktree, "rebase", "main"); err == nil {
 		t.Fatal("expected a conflict")
 	}
 	write(t, c.Worktree, "f.txt", "both\n")
-	commitAll(t, c.Worktree, "merge main")
+	if _, err := git(c.Worktree, "add", "f.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitEnv(c.Worktree, []string{"GIT_EDITOR=true"}, "rebase", "--continue"); err != nil {
+		t.Fatal(err)
+	}
 	a.event("c", Event{Kind: "end"})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -261,6 +266,9 @@ func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "both\n" {
 		t.Fatalf("main has %q", b)
+	}
+	if merges, _ := gitLine(repo, "rev-list", "--merges", "main"); merges != "" {
+		t.Fatal("main should stay linear")
 	}
 }
 

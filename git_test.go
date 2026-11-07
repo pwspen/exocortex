@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -69,5 +71,74 @@ func TestLandKeepsResolvedMerge(t *testing.T) {
 	}
 	if dirty(wt) {
 		t.Fatal("a failed land should leave the worktree clean")
+	}
+}
+
+// TestLandRebasesConflicts covers a chat with no merge of its own: a conflict
+// goes back to the agent naming the file, without exo merging the base in, and
+// once the agent resolves it by rebasing, rerere replays that resolution when
+// the base moves on and the chat rebases again.
+func TestLandRebasesConflicts(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	write := func(dir, name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".git", "rr-cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(repo, "f.txt", "base\n")
+	commitAll(t, repo, "start")
+	wt := filepath.Join(t.TempDir(), "wt")
+	run(repo, "worktree", "add", "-q", "-b", "chat", wt, "main")
+	write(repo, "f.txt", "main\n")
+	commitAll(t, repo, "main conflict")
+	write(wt, "f.txt", "chat\n")
+	commitAll(t, wt, "chat conflict")
+	before, _ := gitLine(wt, "rev-parse", "HEAD")
+
+	_, err := land(repo, "main", wt, "chat")
+	var conflict *conflictError
+	if !errors.As(err, &conflict) || !errors.Is(err, errConflict) || !slices.Equal(conflict.files, []string{"f.txt"}) {
+		t.Fatalf("got %v, want a conflict in f.txt", err)
+	}
+	if after, _ := gitLine(wt, "rev-parse", "HEAD"); after != before || dirty(wt) {
+		t.Fatal("a failed land should leave the branch as it was")
+	}
+
+	// The agent rebases and resolves, as conflictFix tells it to.
+	if _, err := git(wt, "rebase", "main"); err == nil {
+		t.Fatal("expected the agent's rebase to stop")
+	}
+	write(wt, "f.txt", "resolved\n")
+	run(wt, "add", "f.txt")
+	if _, err := gitEnv(wt, []string{"GIT_EDITOR=true"}, "rebase", "--continue"); err != nil {
+		t.Fatal(err)
+	}
+	resolved, _ := gitLine(wt, "rev-parse", "HEAD")
+
+	// Undo the agent's rebase and move the base on: landing replays the
+	// original commit, and rerere resolves it the way the agent did.
+	run(wt, "reset", "-q", "--hard", before)
+	write(repo, "g.txt", "other\n")
+	commitAll(t, repo, "main other")
+	sha, err := land(repo, "main", wt, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if merges, _ := gitLine(wt, "rev-list", "--merges", "main.."+sha); merges != "" {
+		t.Fatal("landing should rebase, not merge")
+	}
+	if got, _ := git(wt, "show", sha+":f.txt"); got != "resolved\n" {
+		t.Fatalf("landed %q, want the resolution rerere recorded from %s", got, resolved)
 	}
 }

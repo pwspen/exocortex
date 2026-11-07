@@ -36,10 +36,14 @@ next to each project in the sidebar, or **⌥1–9** from anywhere (even mid-dra
 project's new-chat box with the cursor in it.
 
 Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
-**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
-that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
-instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
-the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
+**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards, so the
+base's history stays a line. A chat that already contains the base lands as it is. A rebase that
+conflicts goes back to the agent with the conflicting files, told to rebase and resolve each stop,
+or to squash its commits and rebase once if that gets long. exo turns rerere on for each repo by
+creating its `rr-cache` folder, so a resolution is recorded and later rebases that hit the same
+conflict finish without asking. Only a chat that merged the base by hand gets the base merged
+instead, since rebasing would replay its commits alone and lose what that merge resolved. If anything
+fails, the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
 as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
 clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
