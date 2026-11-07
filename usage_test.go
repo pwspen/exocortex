@@ -96,7 +96,7 @@ func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	if len(m.Quota) != 1 || m.Quota[0].Name != "five_hour" {
 		t.Fatalf("a window past its reset should be dropped: %+v", m.Quota)
 	}
-	want := map[string]Turn{"opencode": {Input: 10, Output: 5, CacheRead: 1000}, "claude": {Output: 7}}
+	want := map[string]Counts{"opencode": {Input: 10, Output: 5, CacheRead: 1000}, "claude": {Output: 7}}
 	if !reflect.DeepEqual(m.Tokens, want) {
 		t.Fatalf("tokens %+v", m.Tokens)
 	}
@@ -108,7 +108,7 @@ func TestUsageReportKeepsDollarKindsApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Total.Billed != 2 || r.Total.Equivalent != 8 || r.Total.Tokens != 22 || r.Total.Cached != 1000 || r.Total.Turns != 2 {
+	if r.Total.Billed != 2 || r.Total.Equivalent != 8 || r.Total.Tokens != 22 || r.Total.CacheRead != 1000 || r.Total.Turns != 2 {
 		t.Fatalf("got %+v", r.Total)
 	}
 	if len(r.Chats) != 2 || r.Chats[0].Key != "b" || r.Chats[0].Label != "Second" {

@@ -1,4 +1,4 @@
-import type { AppState, Chat, ChatEvent, OpenChat, Project, RunPodMeter } from "./api";
+import type { AppState, Chat, ChatEvent, OpenChat, Project, RunPodMeter, TokenCounts } from "./api";
 
 export type Route =
   | { view: "sessions"; slug: string }
@@ -78,6 +78,18 @@ export function compact(n: number): string {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
   return String(n);
+}
+
+// tokenSplit reads out the four token kinds, or "" when there are none.
+export function tokenSplit(t?: TokenCounts): string {
+  if (!t || t.input + t.output + t.cache_read + t.cache_write === 0) return "";
+  const parts: [string, number][] = [
+    ["in", t.input],
+    ["out", t.output],
+    ["cache read", t.cache_read],
+    ["cache write", t.cache_write],
+  ];
+  return parts.map(([label, n]) => `${label} ${compact(n)}`).join(" · ");
 }
 
 export function statusText(c: Chat): string {

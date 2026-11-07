@@ -6,7 +6,7 @@ import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
 import { dragPath } from "./tray";
-import { chatListeners, compact, fail, money, statusText } from "./util";
+import { chatListeners, compact, fail, money, statusText, tokenSplit } from "./util";
 import "./chat.css";
 
 export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
@@ -478,7 +478,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
             <a href={`#/p/${chat.project}`}>{chat.project}</a>
             <span>{chat.slot}</span>
             <span>{statusText(chat)}</span>
-            {chat.tokens ? <span>{compact(chat.tokens)} tokens</span> : null}
+            {chat.tokens ? <span title={tokenSplit(chat.counts)}>{compact(chat.tokens)} tokens</span> : null}
             {chat.cost > 0 && (
               <span>
                 {money(chat.cost)}

@@ -85,8 +85,10 @@ function UsageTable({ title, rows, link }: { title: string; rows: UsageRow[]; li
             <th />
             <th>Billed</th>
             <th>API equivalent</th>
-            <th>Tokens</th>
-            <th>Cached</th>
+            <th>In</th>
+            <th>Out</th>
+            <th>Cache read</th>
+            <th>Cache write</th>
           </tr>
         </thead>
         <tbody>
@@ -95,8 +97,10 @@ function UsageTable({ title, rows, link }: { title: string; rows: UsageRow[]; li
               <td>{link ? <a href={`#/c/${r.key}`}>{r.label}</a> : r.label}</td>
               <td>{money(r.billed)}</td>
               <td>{money(r.equivalent)}</td>
-              <td>{compact(r.tokens)}</td>
-              <td>{compact(r.cached)}</td>
+              <td>{compact(r.input)}</td>
+              <td>{compact(r.output)}</td>
+              <td>{compact(r.cache_read)}</td>
+              <td>{compact(r.cache_write)}</td>
             </tr>
           ))}
         </tbody>
@@ -175,7 +179,7 @@ export function UsagePage({
               <div class="sub">Tokens</div>
             </div>
             <div>
-              <div class="stat">{compact(report.total.cached)}</div>
+              <div class="stat">{compact(report.total.cache_read)}</div>
               <div class="sub">Cached tokens read</div>
             </div>
           </div>

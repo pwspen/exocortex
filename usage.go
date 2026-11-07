@@ -36,6 +36,22 @@ type Turn struct {
 	CacheWrite int64   `json:"cache_write"`
 }
 
+// Counts is a running total of the four token kinds, for a chat or a row of
+// the Usage page.
+type Counts struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
+}
+
+func (c *Counts) add(t Turn) {
+	c.Input += t.Input
+	c.Output += t.Output
+	c.CacheRead += t.CacheRead
+	c.CacheWrite += t.CacheWrite
+}
+
 // tokens leaves out cache reads, which can outnumber everything else a hundred
 // to one while costing a tenth as much.
 func (t Turn) tokens() int64 { return t.Input + t.Output + t.CacheWrite }
@@ -180,13 +196,13 @@ type Meter struct {
 	Period string        `json:"period"`
 	Quota  []QuotaWindow `json:"quota"`
 	// Tokens sums each agent's token counts over the period, whatever the billing.
-	Tokens map[string]Turn `json:"tokens"`
+	Tokens map[string]Counts `json:"tokens"`
 }
 
 func (a *App) meter(now time.Time) Meter {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	m := Meter{Limit: a.cfg.Budget.Limit, Period: a.cfg.Budget.Period, Quota: []QuotaWindow{}, Tokens: map[string]Turn{}}
+	m := Meter{Limit: a.cfg.Budget.Limit, Period: a.cfg.Budget.Period, Quota: []QuotaWindow{}, Tokens: map[string]Counts{}}
 	since := now.Add(-periods[m.Period]).UnixMilli()
 	for id, turns := range a.turns {
 		c := a.chats[id]
@@ -201,10 +217,7 @@ func (a *App) meter(now time.Time) Meter {
 				continue
 			}
 			sum := m.Tokens[c.Agent]
-			sum.Input += t.Input
-			sum.Output += t.Output
-			sum.CacheRead += t.CacheRead
-			sum.CacheWrite += t.CacheWrite
+			sum.add(t)
 			m.Tokens[c.Agent] = sum
 		}
 	}
@@ -237,8 +250,8 @@ type UsageRow struct {
 	Billed     float64 `json:"billed"`
 	Equivalent float64 `json:"equivalent"`
 	Tokens     int64   `json:"tokens"`
-	Cached     int64   `json:"cached"`
-	Turns      int     `json:"turns"`
+	Counts
+	Turns int `json:"turns"`
 }
 
 func (r *UsageRow) add(t Turn) {
@@ -248,7 +261,7 @@ func (r *UsageRow) add(t Turn) {
 		r.Equivalent += t.Cost
 	}
 	r.Tokens += t.tokens()
-	r.Cached += t.CacheRead
+	r.Counts.add(t)
 	r.Turns++
 }
 

@@ -2,7 +2,7 @@ import "./base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
-import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter, TokenCounts } from "./api";
+import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "./api";
 import { api, closeChat } from "./api";
 import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
@@ -12,7 +12,6 @@ import {
   chatDot,
   chatListeners,
   chatName,
-  compact,
   elapsed,
   fail,
   Gauge,
@@ -28,6 +27,7 @@ import {
   sidebarOrder,
   splitClick,
   statusText,
+  tokenSplit,
   waiting,
 } from "./util";
 import "./main.css";
@@ -108,26 +108,13 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   );
 }
 
-// tokenLine is the hover text for one agent's token totals; the Usage page
-// has the full breakdown.
-function tokenLine(name: string, tokens?: TokenCounts) {
-  if (!tokens || tokens.input + tokens.output + tokens.cache_read + tokens.cache_write === 0) return "";
-  const parts: [string, number][] = [
-    ["in", tokens.input],
-    ["out", tokens.output],
-    ["cache read", tokens.cache_read],
-    ["cache write", tokens.cache_write],
-  ];
-  return `${name}: ${parts.map(([label, n]) => `${label} ${compact(n)}`).join(" · ")}`;
-}
-
 // SidebarMeter shows the Claude quotas, the OpenCode budget and RunPod's spend
 // today as one gauge per line at the foot of the sidebar, and links to the Usage page.
 function SidebarMeter({ meter, runpod, on }: { meter: Meter; runpod?: RunPodMeter; on: boolean }) {
   const bar = runpod && runpodBar(runpod);
   const title = [
-    tokenLine("Claude Code", meter.tokens.claude),
-    tokenLine("OpenCode", meter.tokens.opencode),
+    tokenSplit(meter.tokens.claude) && `Claude Code: ${tokenSplit(meter.tokens.claude)}`,
+    tokenSplit(meter.tokens.opencode) && `OpenCode: ${tokenSplit(meter.tokens.opencode)}`,
     `OpenCode budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
     bar ? `RunPod: ${bar.spent} today, ${bar.pods}` : "",
   ]

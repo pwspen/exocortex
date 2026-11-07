@@ -122,6 +122,8 @@ type Chat struct {
 	// Billing says whether Cost is real money. See usage.go.
 	Billing string `json:"billing,omitempty"`
 	Tokens  int64  `json:"tokens,omitempty"`
+	// Counts splits the chat's tokens by kind, cache reads included.
+	Counts Counts `json:"counts"`
 	// Totals is the last reading of Claude Code's per-model counters, which keep
 	// running across resumes.
 	Totals map[string]Turn `json:"totals,omitempty"`
@@ -307,6 +309,10 @@ func (a *App) loadChats() {
 				log.Print(err)
 			}
 			a.turns[c.ID] = turns
+			c.Counts = Counts{}
+			for _, t := range turns {
+				c.Counts.add(t)
+			}
 		}
 	}
 }
@@ -518,6 +524,7 @@ func (a *App) event(id string, e Event) {
 			a.turns[id] = append(a.turns[id], t)
 			c.Cost += t.Cost
 			c.Tokens += t.tokens()
+			c.Counts.add(t)
 			c.Billing = t.Billing
 		}
 		if e.Totals != nil {

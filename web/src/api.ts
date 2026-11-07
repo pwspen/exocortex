@@ -85,6 +85,7 @@ export interface Chat {
   cost: number;
   billing?: string;
   tokens?: number;
+  counts?: TokenCounts;
   // Prompt size after the last turn, and when that turn ended. Claude chats only.
   context?: number;
   context_at?: number;
@@ -163,7 +164,10 @@ export interface UsageRow {
   billed: number;
   equivalent: number;
   tokens: number;
-  cached: number;
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
   turns: number;
 }
 export interface UsageReport {
