@@ -13,7 +13,9 @@ func mcpPost(t *testing.T, body string) (int, map[string]any) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	t.Setenv("EXO_HOME", t.TempDir())
-	(&App{}).serveMCP(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(body)))
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+mcpToken(""))
+	(&App{}).serveMCP(w, r)
 	var out map[string]any
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {

@@ -23,7 +23,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -103,14 +102,14 @@ func mcpError(err error) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}
 }
 
-func (a *App) look(args json.RawMessage) map[string]any {
+func (a *App) look(chat string, args json.RawMessage) map[string]any {
 	var in lookInput
 	if err := json.Unmarshal(args, &in); err != nil {
 		return mcpError(fmt.Errorf("invalid arguments: %w", err))
 	}
 	c, p, ok := a.chatAt(in.Dir)
-	if !ok {
-		return mcpError(errors.New("dir isn't an open chat's worktree; pass your working directory"))
+	if !ok || (chat != "" && c.ID != chat) {
+		return mcpError(errors.New("dir isn't your chat's worktree; pass your working directory"))
 	}
 	target, err := a.lookTarget(c, p, in)
 	if err != nil {
@@ -186,7 +185,7 @@ func (a *App) lookTarget(c Chat, p Project, in lookInput) (string, error) {
 		}
 		return in.URL, nil
 	}
-	port, err := a.previews.ensure(c, p)
+	port, err := a.previews.ensure(a.sandbox(c), c, p)
 	if err != nil {
 		return "", err
 	}
@@ -199,12 +198,10 @@ func (a *App) lookTarget(c Chat, p Project, in lookInput) (string, error) {
 
 // preview is one chat's running preview command.
 type preview struct {
-	port  int
-	cmd   *exec.Cmd
+	*served
 	home  string
 	state string // worktreeState when it started
 	used  time.Time
-	exit  chan struct{}
 }
 
 type previews struct {
@@ -214,7 +211,7 @@ type previews struct {
 
 // ensure returns the port of the chat's preview, starting it or restarting it
 // if the worktree changed since it started.
-func (ps *previews) ensure(c Chat, p Project) (int, error) {
+func (ps *previews) ensure(sb Sandbox, c Chat, p Project) (int, error) {
 	dir := filepath.Join(c.Worktree, p.Path)
 	command := loadRepoConfig(dir).Preview
 	if command == "" {
@@ -235,7 +232,7 @@ func (ps *previews) ensure(c Chat, p Project) (int, error) {
 		v.stop()
 		delete(ps.m, c.ID)
 	}
-	v, err := startPreview(dir, command, state)
+	v, err := startPreview(sb, c, dir, command, state)
 	if err != nil {
 		return 0, err
 	}
@@ -246,13 +243,9 @@ func (ps *previews) ensure(c Chat, p Project) (int, error) {
 	return v.port, nil
 }
 
-func startPreview(dir, command, state string) (*preview, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
+// startPreview runs the command where the chat's agent runs, so a contained
+// chat's preview never runs on this machine.
+func startPreview(sb Sandbox, c Chat, dir, command, state string) (*preview, error) {
 	home, err := os.MkdirTemp("", "exo-preview-")
 	if err != nil {
 		return nil, err
@@ -263,17 +256,18 @@ func startPreview(dir, command, state string) (*preview, error) {
 		return nil, err
 	}
 	defer logf.Close()
-	cmd := exec.Command("sh", "-c", command)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, logf, logf
-	cmd.Env = append(toolEnv(dir), "PORT="+strconv.Itoa(port), "EXO_HOME="+filepath.Join(home, "exo"))
-	// Its own process group, so stopping it also stops what the command started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	// Contained, the throwaway EXO_HOME lives inside instead.
+	exoHome := filepath.Join(home, "exo")
+	if sb.Contained() {
+		exoHome = "/tmp/exo-preview-home"
+	}
+	// A preview of exo has no projects, so it needs no sign-in. See auth.go.
+	s, err := sb.Serve(c, dir, command, []string{"EXO_HOME=" + exoHome, "EXO_NO_AUTH=1"}, logf)
+	if err != nil {
 		_ = os.RemoveAll(home)
 		return nil, err
 	}
-	v := &preview{port: port, cmd: cmd, home: home, state: state, used: time.Now(), exit: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(v.exit) }()
+	v := &preview{served: s, home: home, state: state, used: time.Now()}
 	client := http.Client{Timeout: previewProbe}
 	for deadline := time.Now().Add(previewBoot); time.Now().Before(deadline); {
 		select {
@@ -283,7 +277,7 @@ func startPreview(dir, command, state string) (*preview, error) {
 			return nil, fmt.Errorf("the preview command exited before serving:\n%s", tail(string(out), outputTail))
 		case <-time.After(previewPoll):
 		}
-		if resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", port)); err == nil {
+		if resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", v.port)); err == nil {
 			_ = resp.Body.Close()
 			return v, nil
 		}
@@ -294,13 +288,7 @@ func startPreview(dir, command, state string) (*preview, error) {
 }
 
 func (v *preview) stop() {
-	_ = syscall.Kill(-v.cmd.Process.Pid, syscall.SIGTERM)
-	select {
-	case <-v.exit:
-	case <-time.After(stopGrace):
-		_ = syscall.Kill(-v.cmd.Process.Pid, syscall.SIGKILL)
-		<-v.exit
-	}
+	v.served.stop()
 	_ = os.RemoveAll(v.home)
 }
 

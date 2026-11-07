@@ -97,7 +97,7 @@ func saveSecret(name, value string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(exoHome(), 0o755); err != nil {
+	if err := os.MkdirAll(exoHome(), 0o700); err != nil {
 		return err
 	}
 	tmp := secretsPath() + ".tmp"
@@ -157,7 +157,7 @@ func (a *App) harnessAllowed() map[string]bool {
 	return out
 }
 
-func (a *App) callGateway(name string, args json.RawMessage) (string, error) {
+func (a *App) callGateway(chat, name string, args json.RawMessage) (string, error) {
 	tools := a.gatewayTools()
 	i := slices.IndexFunc(tools, func(t gatewayTool) bool { return t.Name == name })
 	if i < 0 {
@@ -179,7 +179,7 @@ func (a *App) callGateway(name string, args json.RawMessage) (string, error) {
 		a.held.put(call.ID, call, a.pendingKeep())
 		return fmt.Sprintf("%s (exo call %s)", callHeld, call.ID), nil
 	}
-	return t.Run(a, "", args)
+	return t.Run(a, chat, args)
 }
 
 // Decide records the person's choice on a held call. Once every call the turn

@@ -78,6 +78,24 @@
   flex: 1;
   min-width: 0;
 }
+.sub.warn {
+  color: var(--warn);
+  white-space: pre-wrap;
+}
+.choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0;
+}
+.choice input {
+  margin-top: 3px;
+}
+.choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .limits {
   display: grid;
   gap: 6px;

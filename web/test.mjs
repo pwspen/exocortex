@@ -27,10 +27,10 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, runState, screenshots, atBottom, heldOnUpdate } from "./src/chat";
+      export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
-      export { runpodBar, parseRoute } from "./src/util";
+      export { runpodBar, untilShort, parseRoute } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, parseRoute, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, runpodBar, untilShort, parseRoute, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -108,6 +108,18 @@ test("the RunPod bar shows spending, burn, and what most needs a look", () => {
   assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "Can't reach RunPod");
 });
 
+test("untilShort rounds to one whole m, h or d", () => {
+  const m = 60_000, h = 60 * m, d = 24 * h;
+  assert.equal(untilShort(30_000), "1m");
+  assert.equal(untilShort(-5_000), "1m");
+  assert.equal(untilShort(42 * m), "42m");
+  assert.equal(untilShort(59.6 * m), "1h");
+  assert.equal(untilShort(2 * h + 29 * m), "2h");
+  assert.equal(untilShort(2 * h + 31 * m), "3h");
+  assert.equal(untilShort(23.6 * h), "1d");
+  assert.equal(untilShort(6.4 * d), "6d");
+});
+
 test("scrolled-up chats hold what's on screen until the person returns to the bottom", () => {
   assert.equal(atBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 }), true);
   assert.equal(atBottom({ scrollHeight: 1000, scrollTop: 590, clientHeight: 400 }), false);
@@ -123,6 +135,12 @@ test("scrolled-up chats hold what's on screen until the person returns to the bo
   const tree = ChatView({ id: "c" });
   assert.equal(nodes(tree, n => n.props?.m).length, 1);
   assert.equal(nodes(tree, n => n.props?.class === "btn new-output").length, 1);
+});
+
+test("a message's time shows the date only when it isn't today", () => {
+  const sent = new Date(2026, 10, 7, 14, 32).getTime();
+  assert.doesNotMatch(sentAt(sent, new Date(2026, 10, 7, 20, 0).getTime()), /Nov/);
+  assert.match(sentAt(sent, new Date(2026, 10, 9, 9, 0).getTime()), /Nov/);
 });
 
 test("look's screenshots are found by the reference in its output", () => {

@@ -66,6 +66,16 @@ export function elapsed(ms: number): string {
   return `${Math.floor(s / 86400)}d`;
 }
 
+// untilShort is a duration rounded to the nearest whole m, h or d, never mixed:
+// 2h31m is 3h, 2h29m is 2h.
+export function untilShort(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 60) return `${Math.max(m, 1)}m`;
+  const h = Math.round(ms / 3_600_000);
+  if (h < 24) return `${h}h`;
+  return `${Math.round(ms / 86_400_000)}d`;
+}
+
 export const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 
 // runpodBar is RunPod's column of the top bar: today's spending against the

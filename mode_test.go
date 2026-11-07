@@ -21,7 +21,7 @@ func (r sendRunner) Send(_ Chat, _ []Msg, text string, _ []Image) (string, error
 
 // endTurn ends a turn that called one of exo's tools, the way a harness reports it.
 func endTurn(a *App, tool string, input string) {
-	res, _ := a.mcpCall("tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+input+`}`))
+	res, _ := a.mcpCall("", "tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+input+`}`))
 	out := res.(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
 	a.event("c", Event{Kind: "update", Msg: &Msg{Role: "assistant", Tools: []Tool{{Name: "execute", Output: out}}}})
 	a.event("c", Event{Kind: "end"})

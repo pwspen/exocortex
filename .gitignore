@@ -3,3 +3,4 @@
 !/web/dist/.gitkeep
 /web/node_modules
 /exocortex
+/exo-linux-*

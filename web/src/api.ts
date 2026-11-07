@@ -227,6 +227,20 @@ export interface Limits {
   pending_hours: number;
   usage_top_chats: number;
 }
+export interface SandboxInfo {
+  id: string;
+  name: string;
+  detail: string;
+}
+
+export interface SandboxSettings {
+  use: string;
+  catalog: SandboxInfo[];
+  status: string;
+  ready: boolean;
+  token_set: boolean;
+}
+
 export interface RunPodSettings {
   key_hint?: string;
   config: RunPodConfig;
@@ -380,6 +394,9 @@ export interface ChatEvent {
   last?: Msg;
 }
 
+// signedOutEvent fires when the API refuses this browser for want of exo's token.
+export const signedOutEvent = "exo-signed-out";
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const init: RequestInit = { method };
   if (body !== undefined) {
@@ -387,7 +404,8 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     init.body = JSON.stringify(body);
   }
   const res = await fetch(path, init);
-  const data = (await res.json()) as T & { error?: string };
+  const data = (await res.json()) as T & { error?: string; signed_out?: boolean };
+  if (data.signed_out) dispatchEvent(new Event(signedOutEvent));
   if (!res.ok) {
     throw new Error(data.error ?? `${res.status} ${path}`);
   }

@@ -71,7 +71,7 @@ func runpodApp(t *testing.T) (*App, *fakeRunPod, sendRunner) {
 
 func callTool(t *testing.T, a *App, tool, args string) (string, bool) {
 	t.Helper()
-	res, _ := a.mcpCall("tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+args+`}`))
+	res, _ := a.mcpCall("", "tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+args+`}`))
 	m := res.(map[string]any)
 	return m["content"].([]any)[0].(map[string]any)["text"].(string), m["isError"].(bool)
 }

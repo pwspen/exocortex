@@ -148,6 +148,7 @@ aside {
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
 }
 .nav-meter .meter-name {
   flex: 0 0 76px;
@@ -159,6 +160,15 @@ aside {
 .nav-meter .meter-value {
   flex: 0 0 44px;
   text-align: right;
+}
+/* The sidebar is too narrow for a fourth column, so the reset gets its own line under the gauge. */
+.nav-meter .meter-reset {
+  flex: 0 0 100%;
+  margin-top: -4px;
+  padding-left: 82px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--faint);
 }
 .nav-meter .meter-over {
   font-size: 12px;
@@ -284,8 +294,16 @@ main {
   .nav-meter .gauge {
     flex: 0 0 40px;
   }
+  .nav-meter .meter-row {
+    flex-wrap: nowrap;
+  }
   .nav-meter .meter-value {
     flex: none;
+  }
+  .nav-meter .meter-reset {
+    flex: none;
+    margin-top: 0;
+    padding-left: 0;
   }
   aside {
     flex-direction: row;

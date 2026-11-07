@@ -77,7 +77,8 @@ func opencodeConfig(list []string, listen string, tools map[string]bool) string 
 	}
 	b, err := json.Marshal(map[string]any{
 		"permission": permission,
-		"mcp":        map[string]any{"servers": map[string]any{mcpServer: map[string]any{"type": "remote", "url": mcpURL(listen)}}},
+		"mcp": map[string]any{"servers": map[string]any{mcpServer: map[string]any{"type": "remote", "url": mcpURL(listen),
+			"headers": map[string]string{"Authorization": "Bearer " + mcpToken("")}}}},
 	})
 	if err != nil {
 		panic(err)

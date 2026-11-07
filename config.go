@@ -62,6 +62,8 @@ type Config struct {
 	// ToolPolicies overrides the policy of gateway tools by name. See gateway.go.
 	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
 	RunPod       RunPodConfig      `json:"runpod"`
+	// Sandbox is where new Claude Code chats run. See sandbox.go.
+	Sandbox string `json:"sandbox,omitempty"`
 	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
 	Search SearchConfig          `json:"search"`
@@ -198,16 +200,17 @@ func readJSON(path string, v any) error {
 }
 
 // writeJSON replaces the file atomically so a crash never leaves half of it.
+// Only the person's own account can read it.
 func writeJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

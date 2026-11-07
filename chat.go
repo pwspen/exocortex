@@ -106,8 +106,10 @@ type Chat struct {
 	Session  string `json:"session"`
 	Branch   string `json:"branch"`
 	Worktree string `json:"worktree"`
-	Status   string `json:"status"`
-	Unseen   bool   `json:"unseen"`
+	// Sandbox is where the chat runs, fixed when it starts. See sandbox.go.
+	Sandbox string `json:"sandbox,omitempty"`
+	Status  string `json:"status"`
+	Unseen  bool   `json:"unseen"`
 	// SeenAt is when the person read the agent's latest reply, and 0 until then.
 	// The chat closes a lifetime after it if no one answers. See expireChats.
 	SeenAt int64        `json:"seen_at,omitempty"`
@@ -225,13 +227,15 @@ type App struct {
 	turns    map[string][]Turn
 	quota    Quota
 	runners  map[string]Runner
-	hub      *Hub
-	loc      *LOCIndex
-	deps     *DepIndex
-	checking map[string]bool
-	checks   map[string]*CheckResult
-	reports  map[string]*CheckResult // import reports by folder
-	setups   sync.Map                // chat id -> *worktreeSetup
+	// sandboxes are where chats run, by catalog id. See sandbox.go.
+	sandboxes map[string]Sandbox
+	hub       *Hub
+	loc       *LOCIndex
+	deps      *DepIndex
+	checking  map[string]bool
+	checks    map[string]*CheckResult
+	reports   map[string]*CheckResult // import reports by folder
+	setups    sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends, and held
@@ -372,7 +376,8 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	}
 	now := nowMs()
 	c := &Chat{ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
-		Effort: effort, Branch: branch, Worktree: dir, Status: StatusIdle, Created: now, Updated: now, Since: now}
+		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
+		Created: now, Updated: now, Since: now}
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
@@ -382,12 +387,7 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 		}
 	}
 	// Worktrees start without node_modules or a venv.
-	setup := &worktreeSetup{done: make(chan struct{})}
-	a.setups.Store(id, setup)
-	go func() {
-		defer close(setup.done)
-		setup.err = setupWorktree(filepath.Join(dir, p.Path))
-	}()
+	a.startSetup(id, p, filepath.Join(dir, p.Path))
 	// Only Claude chats get a generated name. An OpenCode chat may run a local
 	// model, and its prompt shouldn't go to Anthropic just for a title.
 	if s.Agent == "claude" && strings.TrimSpace(r.Text) != "" {
@@ -610,7 +610,7 @@ func (a *App) afterTurn(id string) {
 	if changed(c.Worktree, p.Base) {
 		dir := filepath.Join(c.Worktree, p.Path)
 		setupErr := a.waitSetup(id)
-		result := a.runChecks(p, dir, true)
+		result := a.chatChecks(c, p, dir, true)
 		if setupErr != "" {
 			result.OK = false
 			result.Steps = append(result.Steps, CheckStep{"", "setup", false, setupErr})
@@ -929,7 +929,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	}
 	fail := func(err error) (Chat, error) { return failFix(err, "") }
 	a.waitSetup(id)
-	a.runChecks(p, dir, true)
+	a.chatChecks(c, p, dir, true)
 	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
 		return fail(err)
 	}
@@ -940,7 +940,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	if err != nil {
 		return fail(err)
 	}
-	result := a.runChecks(p, dir, false)
+	result := a.chatChecks(c, p, dir, false)
 	a.mu.Lock()
 	a.chats[id].Checks = &result
 	a.mu.Unlock()
@@ -1014,12 +1014,6 @@ func (a *App) Reopen(id string) (Chat, error) {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
 		}
 	}
-	setup := &worktreeSetup{done: make(chan struct{})}
-	a.setups.Store(id, setup)
-	go func() {
-		defer close(setup.done)
-		setup.err = setupWorktree(filepath.Join(dir, p.Path))
-	}()
 	a.mu.Lock()
 	live := a.chats[id]
 	live.Worktree = dir
@@ -1028,6 +1022,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	live.SeenAt, live.Updated = 0, nowMs()
 	snap := *live
 	a.mu.Unlock()
+	a.startSetup(id, p, filepath.Join(dir, p.Path))
 	a.publish(id)
 	a.persist(id, "reopened")
 	return snap, nil
@@ -1051,10 +1046,11 @@ func (a *App) finish(id, status, commit string) {
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
 	c.set(status)
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
-	run := a.runners[c.Agent]
+	run, sb := a.runners[c.Agent], a.sandbox(*c)
 	a.mu.Unlock()
 	run.Forget(id)
 	a.previews.stop(id)
+	sb.Remove(id)
 	a.publish(id)
 	a.persist(id, status)
 }

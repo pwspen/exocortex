@@ -467,7 +467,9 @@ var searchTool = map[string]any{
 	"annotations": map[string]any{"readOnlyHint": true},
 }
 
-func (a *App) searchCall(args json.RawMessage) (string, error) {
+// searchCall answers the agent in chat, or OpenCode's shared server when chat
+// is "", which dir alone places.
+func (a *App) searchCall(chat string, args json.RawMessage) (string, error) {
 	var in struct {
 		Dir   string `json:"dir"`
 		Query string `json:"query"`
@@ -478,8 +480,8 @@ func (a *App) searchCall(args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("invalid arguments: %w", err)
 	}
 	c, p, ok := a.chatAt(in.Dir)
-	if !ok {
-		return "", errors.New("dir isn't inside an open exo chat's worktree")
+	if !ok || (chat != "" && c.ID != chat) {
+		return "", errors.New("dir isn't your chat's worktree; pass your working directory")
 	}
 	project := c.Project
 	if in.All {

@@ -127,7 +127,7 @@ func TestSearchCounts(t *testing.T) {
 		a.chats[id] = &Chat{ID: id, Project: "p", Title: "merge " + id, Status: StatusMerged}
 	}
 	agent := func(args string) int {
-		out, err := a.searchCall([]byte(args))
+		out, err := a.searchCall("", []byte(args))
 		if err != nil {
 			t.Fatal(err)
 		}

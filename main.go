@@ -22,6 +22,7 @@ func newApp() (*App, error) {
 	}
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
+	a.sandboxes = newSandboxes()
 	a.runners = map[string]Runner{
 		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
 		"opencode": &OpenCode{app: a},
@@ -33,6 +34,7 @@ func newApp() (*App, error) {
 const usage = `exo: run coding agents across your repos from a local website
 
   exo serve                     start the app
+  exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
                 [--enforce]     block on failed checks from the start
   exo new <name>                start an empty repo in the first scan folder and add it
@@ -69,6 +71,14 @@ func main() {
 	args := os.Args[2:]
 	switch os.Args[1] {
 	case "serve":
+		// Secrets, tokens and transcripts live here, so only this account may look.
+		if err := os.Chmod(exoHome(), 0o700); err != nil {
+			log.Printf("exo: %v", err)
+		}
+		if _, err := apiToken(); err != nil {
+			log.Fatal("exo: ", err)
+		}
+		log.Print("exo: run exo open to sign a browser in")
 		for _, p := range a.projects {
 			if err := prepareRepo(p.Repo); err != nil {
 				log.Printf("exo: %s: %v", p.Name, err)
@@ -77,6 +87,7 @@ func main() {
 		a.loadChats()
 		// Built now so the first search doesn't wait for it.
 		go a.syncSearch()
+		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()
 		a.startRunPod()
@@ -99,9 +110,18 @@ func main() {
 		for _, p := range ps {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
+	case "open":
+		err = openCommand(a.cfg.Listen)
 	case "projects":
 		for _, p := range a.projects {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	// Run by exo inside a chat's container. See sandbox.go.
+	case "sandbox-check":
+		err = a.sandboxCheckCommand(args)
+	case "sandbox-setup":
+		if len(args) == 1 {
+			fmt.Print(setupWorktree(args[0]))
 		}
 	case "check":
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))
