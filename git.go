@@ -214,6 +214,8 @@ func snapshot(dir, msg string) error {
 	return err
 }
 
+var errConflict = errors.New("conflict")
+
 // land puts the chat branch on top of the base and returns the commit the base
 // fast-forwards to. A branch that already contains the base lands as it is. If
 // rebasing conflicts, it merges the base instead: rebasing replays each commit
@@ -227,7 +229,7 @@ func land(repo, base, dir, branch string) (string, error) {
 		merge := []string{"-c", "user.name=exo", "-c", "user.email=exo@localhost", "merge", "-q", "--no-edit", "--no-verify", base}
 		if _, merr := git(dir, merge...); merr != nil {
 			_, _ = git(dir, "merge", "--abort")
-			return "", fmt.Errorf("conflict with %s: %w", base, err)
+			return "", fmt.Errorf("%w with %s: %v", errConflict, base, err)
 		}
 	}
 	return gitLine(dir, "rev-parse", "HEAD")

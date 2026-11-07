@@ -113,9 +113,12 @@ type Chat struct {
 	Error  string       `json:"error,omitempty"`
 	Checks *CheckResult `json:"checks,omitempty"`
 	// AutoFixes counts failed-check rounds since the person last wrote.
-	AutoFixes int     `json:"auto_fixes,omitempty"`
-	Commit    string  `json:"commit,omitempty"`
-	Cost      float64 `json:"cost"`
+	AutoFixes int `json:"auto_fixes,omitempty"`
+	// MergeRetry means a merge failed and the agent is fixing it, so the merge
+	// runs again once its turn ends clean. See mergeFix.
+	MergeRetry bool    `json:"merge_retry,omitempty"`
+	Commit     string  `json:"commit,omitempty"`
+	Cost       float64 `json:"cost"`
 	// Billing says whether Cost is real money. See usage.go.
 	Billing string `json:"billing,omitempty"`
 	Tokens  int64  `json:"tokens,omitempty"`
@@ -441,7 +444,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	live.Proposal = nil
 	live.set(StatusWorking)
 	if !auto {
-		live.AutoFixes = 0
+		live.AutoFixes, live.MergeRetry = 0, false
 	}
 	snap := *live
 	a.mu.Unlock()
@@ -581,6 +584,28 @@ func (a *App) afterTurn(id string) {
 		}
 	}
 	a.finishTask(id, c.Worktree)
+	a.retryMerge(id)
+}
+
+// retryMerge merges again after a turn that fixed a failed merge, once that
+// turn left nothing for the person: no question, no uncommitted work.
+func (a *App) retryMerge(id string) {
+	c, ok := a.chat(id)
+	if !ok || !c.MergeRetry || dirty(c.Worktree) {
+		return
+	}
+	a.mu.Lock()
+	live := a.chats[id]
+	retry := live != nil && live.MergeRetry && live.Status == StatusIdle && live.Proposal == nil && len(live.Asks) == 0
+	if retry {
+		live.MergeRetry = false
+	}
+	a.mu.Unlock()
+	if retry {
+		if _, err := a.merge(id, true); err != nil {
+			log.Printf("merge retry %s: %v", id, err)
+		}
+	}
 }
 
 func (a *App) waitSetup(id string) string {
@@ -604,14 +629,41 @@ func (a *App) autoFix(id string, result CheckResult) {
 	}
 	live.AutoFixes++
 	a.mu.Unlock()
-	if _, err := a.send(id, Reply{Text: checkFailures(result)}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: checkFailures("exo's checks failed after your last turn.", result)}, true); err != nil {
 		log.Printf("auto-fix %s: %v", id, err)
 	}
 }
 
-func checkFailures(result CheckResult) string {
+// mergeFix hands a failed merge to the agent, under auto-fix's limit, and
+// marks the chat to merge again when the fix is done. An ideating chat
+// implements just this fix, then goes back to ideating.
+func (a *App) mergeFix(id, text string) {
+	a.mu.Lock()
+	live := a.chats[id]
+	if live == nil || !live.open() || live.Status != StatusIdle || live.AutoFixes >= a.cfg.AutoFixRounds {
+		a.mu.Unlock()
+		return
+	}
+	live.AutoFixes++
+	live.MergeRetry = true
+	if live.ideating() {
+		live.Mode, live.Task, live.Stray = ModeImplement, true, false
+	}
+	a.mu.Unlock()
+	if _, err := a.send(id, Reply{Text: text}, true); err != nil {
+		log.Printf("merge fix %s: %v", id, err)
+	}
+}
+
+func conflictFix(base string) string {
+	return fmt.Sprintf("Merging this chat into %[1]s failed: your branch conflicts with %[1]s. "+
+		"Run `git merge %[1]s` in your worktree, resolve the conflicts keeping what both sides meant, and commit the merge. "+
+		"exo merges again when your turn ends.", base)
+}
+
+func checkFailures(header string, result CheckResult) string {
 	var b strings.Builder
-	b.WriteString("exo's checks failed after your last turn. Fix these, keeping behavior the same.\n")
+	b.WriteString(header + " Fix these, keeping behavior the same.\n")
 	for _, s := range result.Steps {
 		if !s.OK {
 			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, 3000))
@@ -718,6 +770,12 @@ func (a *App) Stop(id string) error {
 	if !ok {
 		return errors.New("no such chat")
 	}
+	// Stopping a fix means the person took over, so the merge waits for them.
+	a.mu.Lock()
+	if live := a.chats[id]; live != nil {
+		live.MergeRetry = false
+	}
+	a.mu.Unlock()
 	return a.runners[c.Agent].Stop(c)
 }
 
@@ -773,8 +831,22 @@ func (a *App) staleChats(now int64) []string {
 }
 
 // Merge lands a chat on its project's base branch: format, snapshot, rebase,
-// check, fast-forward. If anything fails, the base is never touched.
+// check, fast-forward. If anything fails, the base is never touched, and a
+// conflict or failed checks go to the agent to fix. See mergeFix.
 func (a *App) Merge(id string) (Chat, error) {
+	return a.merge(id, false)
+}
+
+// merge is Merge, or exo retrying it after a fix when auto is set. Only the
+// person's own click restarts the auto-fix count.
+func (a *App) merge(id string, auto bool) (Chat, error) {
+	if !auto {
+		a.mu.Lock()
+		if live := a.chats[id]; live != nil {
+			live.AutoFixes, live.MergeRetry = 0, false
+		}
+		a.mu.Unlock()
+	}
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -790,7 +862,8 @@ func (a *App) Merge(id string) (Chat, error) {
 	l.Lock()
 	defer l.Unlock()
 	dir := filepath.Join(c.Worktree, p.Path)
-	fail := func(err error) (Chat, error) {
+	// fix, when set, is what the agent gets told to do about the failure.
+	failFix := func(err error, fix string) (Chat, error) {
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
 			live.Error, live.Updated = err.Error(), nowMs()
@@ -798,14 +871,22 @@ func (a *App) Merge(id string) (Chat, error) {
 		a.mu.Unlock()
 		a.publish(id)
 		a.persist(id, "merge failed")
+		if fix != "" {
+			go a.mergeFix(id, fix)
+		}
+		c, _ = a.chat(id)
 		return c, err
 	}
+	fail := func(err error) (Chat, error) { return failFix(err, "") }
 	a.waitSetup(id)
 	a.runChecks(p, dir, true)
 	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
 		return fail(err)
 	}
 	sha, err := land(p.Repo, p.Base, c.Worktree, c.Branch)
+	if errors.Is(err, errConflict) {
+		return failFix(err, conflictFix(p.Base))
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -814,7 +895,9 @@ func (a *App) Merge(id string) (Chat, error) {
 	a.chats[id].Checks = &result
 	a.mu.Unlock()
 	if !result.OK && !p.Grace {
-		return fail(errors.New("checks failed after rebasing, so nothing was merged"))
+		return failFix(errors.New("checks failed after rebasing, so nothing was merged"),
+			checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
+				". exo merges again when your turn ends.", result))
 	}
 	if result.OK {
 		a.endGrace(p.Slug)

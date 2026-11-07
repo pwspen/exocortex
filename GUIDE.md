@@ -28,7 +28,10 @@ Chats only start inside a project.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
 that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
 instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
-the base branch doesn't move. **Close** removes the worktree and keeps the branch,
+the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
+as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
+clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
+failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
 **Reopen** on a closed chat puts the worktree back on that branch and resumes the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
