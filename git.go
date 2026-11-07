@@ -180,6 +180,14 @@ func createWorktree(p Project, chatID, start string) (branch, dir string, err er
 	return branch, dir, err
 }
 
+// reopenWorktree checks a closed chat's branch out again at the path it had,
+// so the agent's session, which is keyed by folder, resumes.
+func reopenWorktree(p Project, chatID, branch string) (dir string, err error) {
+	dir = filepath.Join(p.Repo, ".exo", "wt", chatID)
+	_, err = git(p.Repo, "worktree", "add", "-q", dir, branch)
+	return dir, err
+}
+
 func removeWorktree(repo, dir, branch string) {
 	if _, err := git(repo, "worktree", "remove", "--force", dir); err != nil {
 		_ = os.RemoveAll(dir)

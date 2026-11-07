@@ -410,6 +410,11 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                 {busy === "continue" ? "Continuing" : "Continue"}
               </button>
             )}
+            {chat.status === "closed" && (
+              <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("reopen")}>
+                {busy === "reopen" ? "Reopening" : "Reopen"}
+              </button>
+            )}
             {open && (
               <>
                 <button

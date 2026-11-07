@@ -30,6 +30,7 @@ that already merged the base lands as it is, and if the rebase conflicts, Merge 
 instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
 the base branch doesn't move. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
+**Reopen** on a closed chat puts the worktree back on that branch and resumes the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
 (60 by default, 0 for never), set under Settings, Chats.
 

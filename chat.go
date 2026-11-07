@@ -745,7 +745,8 @@ func (a *App) startExpiry() {
 }
 
 // expireChats closes chats whose last reply the person read over a lifetime
-// ago without answering. Close keeps the branch, so nothing is lost.
+// ago without answering. Close keeps the branch, so nothing is lost, and the
+// chat can be reopened.
 func (a *App) expireChats(now int64) {
 	for _, id := range a.staleChats(now) {
 		if err := a.Close(id); err != nil {
@@ -832,7 +833,7 @@ func (a *App) Merge(id string) (Chat, error) {
 }
 
 // Close ends a chat without merging. The branch stays, so the work is
-// recoverable; only the worktree goes.
+// recoverable and Reopen can bring it back; only the worktree goes.
 func (a *App) Close(id string) error {
 	c, ok := a.chat(id)
 	if !ok {
@@ -852,6 +853,51 @@ func (a *App) Close(id string) error {
 		return err
 	}
 	return nil
+}
+
+// Reopen brings a closed chat back on the branch Close kept. The worktree
+// returns to the same path, so the agent resumes its session there.
+func (a *App) Reopen(id string) (Chat, error) {
+	c, ok := a.chat(id)
+	if !ok {
+		return c, errors.New("no such chat")
+	}
+	if c.Status != StatusClosed {
+		return c, errors.New("only closed chats can be reopened")
+	}
+	p, ok := a.project(c.Project)
+	if !ok {
+		return c, errors.New("no such project")
+	}
+	if !branchExists(p.Repo, c.Branch) {
+		return c, fmt.Errorf("branch %s is gone, so this chat can only be read", c.Branch)
+	}
+	dir, err := reopenWorktree(p, id, c.Branch)
+	if err != nil {
+		return c, err
+	}
+	if c.Agent == "opencode" {
+		if err := linkAgentsFiles(p.Repo, dir); err != nil {
+			log.Printf("link AGENTS.md for %s: %v", id, err)
+		}
+	}
+	setup := &worktreeSetup{done: make(chan struct{})}
+	a.setups.Store(id, setup)
+	go func() {
+		defer close(setup.done)
+		setup.err = setupWorktree(filepath.Join(dir, p.Path))
+	}()
+	a.mu.Lock()
+	live := a.chats[id]
+	live.Worktree = dir
+	live.set(StatusIdle)
+	// A stale SeenAt would let expiry close it again within the minute.
+	live.SeenAt, live.Updated = 0, nowMs()
+	snap := *live
+	a.mu.Unlock()
+	a.publish(id)
+	a.persist(id, "reopened")
+	return snap, nil
 }
 
 // noteCommits records the branch's commits on the chat. finish and persist

@@ -131,3 +131,57 @@ func TestChatCommits(t *testing.T) {
 		t.Errorf("second = %+v", got[1])
 	}
 }
+
+// quietRunner is an agent with nothing running.
+type quietRunner struct{ Runner }
+
+func (quietRunner) Stop(Chat) error                  { return nil }
+func (quietRunner) Forget(string)                    {}
+func (quietRunner) Raw(Chat) (string, []byte, error) { return "", nil, nil }
+
+func TestReopenRestoresClosedChat(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "init")
+	p := Project{Slug: "p", Repo: repo, Base: "main"}
+	branch, dir, err := createWorktree(p, "c", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
+	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
+		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
+		hub: &Hub{subs: map[chan []byte]bool{}}}
+	if _, err := a.Reopen("c"); err == nil {
+		t.Fatal("an open chat shouldn't reopen")
+	}
+	if err := a.Close("c"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("close should remove the worktree")
+	}
+	got, err := a.Reopen("c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.waitSetup("c")
+	if got.Status != StatusIdle || got.Worktree != dir {
+		t.Fatalf("got %+v", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "b.txt")); err != nil || string(b) != "b\n" {
+		t.Fatalf("uncommitted work should come back from the close snapshot: %q %v", b, err)
+	}
+	if head, _ := gitLine(dir, "branch", "--show-current"); head != branch {
+		t.Fatalf("on %q", head)
+	}
+	if stale := a.staleChats(nowMs()); len(stale) != 0 {
+		t.Fatalf("a reopened chat shouldn't expire right away: %v", stale)
+	}
+}

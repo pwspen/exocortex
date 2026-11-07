@@ -472,6 +472,7 @@ func (a *App) routes() http.Handler {
 		return nil, a.SetEffort(id, b.Effort)
 	})
 	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
+	act("reopen", func(id string, _ *http.Request) (any, error) { return a.Reopen(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
 	act("close", func(id string, _ *http.Request) (any, error) { return nil, a.Close(id) })
