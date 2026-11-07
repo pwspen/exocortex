@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Ask, Call, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "./api";
 import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
@@ -318,6 +318,18 @@ function DiffView({ text }: { text: string }) {
 // A chat that isn't here was at the bottom.
 const scrolls = new Map<string, number>();
 
+// atBottom is whether a scroller sits at its end, so new output should follow.
+export function atBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+}
+
+// heldOnUpdate is what the pane keeps showing when an update arrives: nothing
+// held while it follows the bottom, otherwise the messages already on screen,
+// so scrolled-up text never moves or re-renders under the reader.
+export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]): Msg[] | null {
+  return pinned ? null : (held ?? shown);
+}
+
 export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -325,8 +337,16 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   const [diff, setDiff] = useState("");
   const [busy, setBusy] = useState("");
   const [picks, setPicks] = useState<number[]>([]);
+  const [held, setHeld] = useState<Msg[] | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
+  const pinned = useRef(true);
+  const shown = held ?? msgs;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const following = useRef(false);
+  following.current = tab === "chat";
   const load = useCallback(async () => {
     const d = await api<{ chat: Chat; messages: Msg[] }>(`/api/chats/${id}`);
     setChat(d.chat);
@@ -337,6 +357,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
   useEffect(() => {
     setChat(null);
     setTab("chat");
+    setHeld(null);
     restored.current = false;
     load().catch(fail);
     void post(`/api/chats/${id}/seen`);
@@ -347,6 +368,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
       setChat(event.chat);
       const last = event.last;
       if (last) {
+        setHeld((h) => heldOnUpdate(pinned.current, h, shownRef.current));
         setMsgs((cur) => {
           const end = cur[cur.length - 1];
           if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
@@ -360,21 +382,44 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
       chatListeners.delete(listen);
     };
   }, [id]);
-  useEffect(() => {
+  // Following the bottom happens before paint, so new output never shows a
+  // frame at the old position, and only while the person is at the bottom.
+  useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
     if (!restored.current) {
       restored.current = true;
-      el.scrollTop = scrolls.get(id) ?? el.scrollHeight;
-    } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      const at = scrolls.get(id);
+      pinned.current = at === undefined;
+      el.scrollTop = at ?? el.scrollHeight;
+    } else if (pinned.current && following.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [id, msgs, chat?.asks?.length]);
+  }, [id, shown, chat?.asks?.length]);
+  // Images loading and the footer growing change sizes without a render.
+  const ready = !!chat;
+  useEffect(() => {
+    const el = body.current;
+    if (!el || !inner.current) return;
+    const stick = new ResizeObserver(() => {
+      if (pinned.current && following.current) el.scrollTop = el.scrollHeight;
+    });
+    stick.observe(el);
+    stick.observe(inner.current);
+    return () => stick.disconnect();
+  }, [ready]);
+  const toBottom = () => {
+    pinned.current = true;
+    setHeld(null);
+  };
   const onScroll = () => {
     const el = body.current;
     if (!el || tab !== "chat") return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) scrolls.delete(id);
-    else scrolls.set(id, el.scrollTop);
+    pinned.current = atBottom(el);
+    if (pinned.current) {
+      scrolls.delete(id);
+      if (held) setHeld(null);
+    } else scrolls.set(id, el.scrollTop);
   };
   const showDiff = async () => {
     setTab("changes");
@@ -499,14 +544,19 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
         </div>
         <div class={`chat-main${proposal ? " proposing" : ""}`}>
           <div class="chat-body" ref={body} onScroll={onScroll}>
-            <div class="chat-inner">
+            <div class="chat-inner" ref={inner}>
               {tab === "changes" ? (
                 <DiffView text={diff} />
               ) : (
-                msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+                shown.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
               )}
             </div>
           </div>
+          {tab === "chat" && held && (
+            <button type="button" class="btn new-output" onClick={toBottom}>
+              New output ↓
+            </button>
+          )}
           {proposal && (
             <div class="plans">
               <ProposalCard proposal={proposal} picks={picks} setPicks={setPicks} />
@@ -558,6 +608,7 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                   picked={chat.proposal ? picks.length : 0}
                   plansToggle
                   onSend={async (text, images, context, plans) => {
+                    toBottom();
                     await post(`/api/chats/${id}/send`, {
                       text,
                       images,
