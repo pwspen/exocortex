@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,11 +122,11 @@ func (h host) Busy(name, except string) bool { return h.a.agentBusy(name, except
 
 func (h host) ClaudeHomes() []string { return claudeHomes() }
 
-func (h host) Settings() agent.Settings {
+func (h host) Settings(name string) agent.Settings {
 	h.a.mu.RLock()
 	defer h.a.mu.RUnlock()
-	return agent.Settings{Home: exoHome(), IdleMinutes: h.a.cfg.IdleMinutes, SubagentModel: h.a.cfg.SubagentModel,
-		ClaudeMode: h.a.cfg.ClaudeMode, OpenCodePort: h.a.cfg.OpenCodePort}
+	return agent.Settings{Home: exoHome(), IdleMinutes: h.a.cfg.IdleMinutes, ClaudeMode: h.a.cfg.ClaudeMode,
+		OpenCodePort: h.a.cfg.OpenCodePort, Values: maps.Clone(h.a.cfg.Agents[name])}
 }
 
 // boundSandbox is a chat's sandbox with the chat filled in.

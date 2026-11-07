@@ -40,18 +40,32 @@ func TestSaveModelsKeepsOtherSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	roster := []Slot{{"a", "claude", "haiku"}, {"b", "claude", "opus"}}
-	if err := saveModels(roster, "haiku"); err != nil {
+	if err := saveModels(roster); err != nil {
 		t.Fatal(err)
 	}
 	got, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.IdleMinutes != 99 || got.SubagentModel != "haiku" || len(got.Roster) != 2 {
+	if got.IdleMinutes != 99 || len(got.Roster) != 2 {
 		t.Errorf("%+v", got)
 	}
-	if saveModels(roster, "-x") == nil {
-		t.Error("accepted a flag as the subagent model")
+}
+
+func TestOldSubagentModelMoves(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("EXO_HOME", home)
+	c := defaultConfig()
+	c.SubagentModel = "haiku"
+	if err := writeJSON(filepath.Join(home, "config.json"), c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SubagentModel != "" || got.Agents["claude"]["subagent_model"] != "haiku" {
+		t.Fatalf("%+v", got.Agents)
 	}
 }
 

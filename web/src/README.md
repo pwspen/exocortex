@@ -12,6 +12,7 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 | `project.tsx`  | a project's page, checks, LOC chart and branch lanes, session import          |
 | `add.tsx`      | adding a project and its import report                                        |
 | `settings.tsx` | the settings page and its sections                                            |
+| `fields.tsx`   | `FieldsSection`, a settings form drawn from the server's field descriptors    |
 | `flows.tsx`    | settings pages of the model flows: providers, keys, and side-by-side Try it   |
 | `usage.tsx`    | the usage page                                                                |
 | `search.tsx`   | keyword search over ended chats; results link to the matching message         |
@@ -33,8 +34,9 @@ function (`runState`, `canSend`) and test that function directly in `test.mjs`. 
 component pass hook state through the named helpers there (`composerState`, …), which own the hook order.
 If you add or reorder a `useState` call, update its helper.
 
-Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A new settings section is a
-component plus an entry in `settingsSections` under a group, with its own Save and endpoint.
+Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A flat settings section is
+descriptors in `settings.go` (see `fields/`) and a `FieldsSection` entry in `settingsSections`, not
+a new component. Only a section that needs its own interaction gets a component and endpoint.
 
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run

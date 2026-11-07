@@ -217,14 +217,13 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("PUT /api/models", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Roster        []Slot `json:"roster"`
-			SubagentModel string `json:"subagent_model"`
+			Roster []Slot `json:"roster"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.SetModels(b.Roster, b.SubagentModel))
+		reply(w, nil, a.SetModels(b.Roster))
 	})
 	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
 		report, err := a.usageReport(r.URL.Query().Get("period"), time.Now())
@@ -238,21 +237,17 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetBudget(b))
 	})
-	mux.HandleFunc("GET /api/lifetime", func(w http.ResponseWriter, r *http.Request) {
-		a.mu.RLock()
-		minutes := a.cfg.ChatLifetimeMinutes
-		a.mu.RUnlock()
-		reply(w, map[string]int{"minutes": minutes}, nil)
+	mux.HandleFunc("GET /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
+		view, err := a.Settings(r.PathValue("id"))
+		reply(w, view, err)
 	})
-	mux.HandleFunc("PUT /api/lifetime", func(w http.ResponseWriter, r *http.Request) {
-		var b struct {
-			Minutes int `json:"minutes"`
-		}
-		if err := readBody(r, &b); err != nil {
+	mux.HandleFunc("PUT /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var values map[string]any
+		if err := readBody(r, &values); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.SetLifetime(b.Minutes))
+		reply(w, nil, a.SaveSettings(r.PathValue("id"), values))
 	})
 	mux.HandleFunc("GET /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]any{"bash": a.allowed(), "defaults": defaultAllowlist}, nil)
@@ -503,29 +498,6 @@ func (a *App) routes() http.Handler {
 		}
 		files, err := listFiles(top)
 		reply(w, map[string]any{"top": top, "files": files}, err)
-	})
-	mux.HandleFunc("GET /api/limits", func(w http.ResponseWriter, r *http.Request) { reply(w, a.limits(), nil) })
-	mux.HandleFunc("PUT /api/limits", func(w http.ResponseWriter, r *http.Request) {
-		var l Limits
-		if err := readBody(r, &l); err != nil {
-			reply(w, nil, err)
-			return
-		}
-		reply(w, nil, a.SetLimits(l))
-	})
-	mux.HandleFunc("GET /api/search/settings", func(w http.ResponseWriter, r *http.Request) {
-		a.mu.RLock()
-		s := a.cfg.Search
-		a.mu.RUnlock()
-		reply(w, s, nil)
-	})
-	mux.HandleFunc("PUT /api/search/settings", func(w http.ResponseWriter, r *http.Request) {
-		var s SearchConfig
-		if err := readBody(r, &s); err != nil {
-			reply(w, nil, err)
-			return
-		}
-		reply(w, nil, a.SetSearchConfig(s))
 	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -783,19 +755,21 @@ func (a *App) scan() []string {
 // AgentView is one agent for the UI. Models and Error are only on the
 // settings page: suggestions for a roster slot, or why listing them failed.
 type AgentView struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Hint   string   `json:"hint"`
-	Help   string   `json:"help"`
-	Models []string `json:"models,omitempty"`
-	Error  string   `json:"error,omitempty"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Hint string `json:"hint"`
+	Help string `json:"help"`
+	// Settings means the agent has fields of its own, at agent-<id>.
+	Settings bool     `json:"settings"`
+	Models   []string `json:"models,omitempty"`
+	Error    string   `json:"error,omitempty"`
 }
 
 // agentViews are sorted by name, so the page doesn't reshuffle.
 func agentViews() []AgentView {
 	var out []AgentView
 	for id, k := range agent.Kinds {
-		out = append(out, AgentView{ID: id, Name: k.Name, Hint: k.ModelHint, Help: k.ModelHelp})
+		out = append(out, AgentView{ID: id, Name: k.Name, Hint: k.ModelHint, Help: k.ModelHelp, Settings: len(k.Fields) > 0})
 	}
 	slices.SortFunc(out, func(x, y AgentView) int { return strings.Compare(x.Name, y.Name) })
 	return out
@@ -803,7 +777,7 @@ func agentViews() []AgentView {
 
 func (a *App) models() map[string]any {
 	a.mu.RLock()
-	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "subagent_model": a.cfg.SubagentModel}
+	out := map[string]any{"roster": slices.Clone(a.cfg.Roster)}
 	a.mu.RUnlock()
 	agents := agentViews()
 	for i, v := range agents {
@@ -819,17 +793,16 @@ func (a *App) models() map[string]any {
 
 // SetModels saves the roster and applies it at once. Chats keep the agent and
 // model they started with, so removing a slot can't break one.
-func (a *App) SetModels(roster []Slot, subagent string) error {
+func (a *App) SetModels(roster []Slot) error {
 	for i := range roster {
 		roster[i].Name = strings.TrimSpace(roster[i].Name)
 		roster[i].Model = strings.TrimSpace(roster[i].Model)
 	}
-	subagent = strings.TrimSpace(subagent)
-	if err := saveModels(roster, subagent); err != nil {
+	if err := saveModels(roster); err != nil {
 		return err
 	}
 	a.mu.Lock()
-	a.cfg.Roster, a.cfg.SubagentModel = roster, subagent
+	a.cfg.Roster = roster
 	a.mu.Unlock()
 	return nil
 }

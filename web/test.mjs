@@ -31,6 +31,7 @@ const { outputFiles } = await build({
       export { EffortSlider } from "./src/effort";
       export { laneRows, langLines, langCount } from "./src/project";
       export { runpodBar, untilShort, parseRoute, agentTokens } from "./src/util";
+      export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -59,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, parseRoute, agentTokens, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -117,6 +118,23 @@ test("the meter names each agent that used tokens, whatever agents there are", (
     { id: "codex", name: "Codex", hint: "", help: "" },
   ];
   assert.deepEqual(agentTokens(meter, agents), ["Codex: in 1.0K · out 20 · cache read 0 · cache write 0"]);
+});
+
+test("a settings section saves typed values, and only valid changes", () => {
+  const fields = [
+    { key: "n", label: "N", kind: "number", min: 1, max: 5 },
+    { key: "t", label: "T", kind: "text", min: 0 },
+    { key: "b", label: "B", kind: "bool", min: 0 },
+  ];
+  const saved = { n: 2, t: "x", b: false };
+  const draft = fieldDraft(fields, saved);
+  assert.deepEqual(draft, { n: "2", t: "x", b: false });
+  assert.deepEqual(draftValues(fields, saved, draft), { values: saved, valid: true, changed: false });
+  const next = draftValues(fields, saved, { ...draft, n: "4", t: " y " });
+  assert.deepEqual(next, { values: { n: 4, t: "y", b: false }, valid: true, changed: true });
+  assert.equal(draftValues(fields, saved, { ...draft, n: "6" }).valid, false);
+  assert.equal(draftValues(fields, saved, { ...draft, n: "1.5" }).valid, false);
+  assert.equal(draftValues(fields, saved, { ...draft, b: true }).changed, true);
 });
 
 test("untilShort rounds to one whole m, h or d", () => {

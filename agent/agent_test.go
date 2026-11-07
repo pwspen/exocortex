@@ -42,7 +42,7 @@ func (h *fakeHost) Busy(string, string) bool { return false }
 
 func (h *fakeHost) ClaudeHomes() []string { return nil }
 
-func (h *fakeHost) Settings() Settings { return h.settings }
+func (h *fakeHost) Settings(string) Settings { return h.settings }
 
 // turns are every turn the ended turns reported.
 func (h *fakeHost) turns() []Turn {

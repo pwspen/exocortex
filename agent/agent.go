@@ -13,13 +13,19 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"exocortex/fields"
 )
 
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"claude": {
 		Name: "Claude Code", ModelHint: "haiku",
-		ModelHelp:  "Aliases follow the newest version. Any model ID Claude Code takes works too.",
+		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
+		Fields: []fields.Field{{Key: "subagent_model", Label: "Subagent model", Kind: fields.Text, Placeholder: "Default",
+			Suggest: claudeModels, CheckText: ValidModel,
+			Help: "Every subagent in Claude Code chats uses this, including Explore and Plan. Leave it empty to use each " +
+				"subagent's own default. Running agents pick it up when they next start."}},
 		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
 		CheckModel: func(string) error { return nil },
 		Sandboxed:  true, NamesChats: true, Billing: BillingSubscription,
@@ -46,7 +52,10 @@ type Kind struct {
 	// says where the suggestions come from.
 	ModelHint string
 	ModelHelp string
-	New       func(Host) Runner
+	// Fields are the agent's own settings, drawn on the Agents page. Their
+	// values reach the adapter in Settings.Values.
+	Fields []fields.Field
+	New    func(Host) Runner
 	// CheckModel rejects a model name the agent can't run. Every name has
 	// already passed ValidModel.
 	CheckModel func(model string) error
@@ -129,7 +138,8 @@ type Host interface {
 	Busy(agent, except string) bool
 	// ClaudeHomes are every folder that may hold Claude Code sessions.
 	ClaudeHomes() []string
-	Settings() Settings
+	// Settings are for the named agent.
+	Settings(agent string) Settings
 }
 
 // Settings are the parts of exo's config adapters read.
@@ -137,11 +147,18 @@ type Settings struct {
 	// Home is exo's own folder, for state that outlives a restart.
 	Home string
 	// IdleMinutes is how long an agent process waits for a follow-up.
-	IdleMinutes   int
-	SubagentModel string
+	IdleMinutes int
 	// ClaudeMode is Claude Code's permission mode while implementing.
 	ClaudeMode   string
 	OpenCodePort int
+	// Values are the agent's own settings, by the keys of its Kind's Fields.
+	Values map[string]any
+}
+
+// text is a text setting, or "" when it's unset.
+func (s Settings) text(key string) string {
+	v, _ := s.Values[key].(string)
+	return v
 }
 
 // Sandbox is where one chat's commands run. Paths inside are the same as on

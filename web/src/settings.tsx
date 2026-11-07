@@ -2,16 +2,15 @@ import { Fragment } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
   AllowlistInfo,
-  Limits,
   ModelInfo,
   Policy,
   RunPodConfig,
   RunPodSettings as RunPodSettingsInfo,
   SandboxSettings as SandboxSettingsInfo,
-  SearchConfig,
   Slot,
 } from "./api";
 import { api } from "./api";
+import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, SpeechTry, TextTry } from "./flows";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
 import {
@@ -28,17 +27,15 @@ import "./settings.css";
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [roster, setRoster] = useState<Slot[]>([]);
-  const [subagent, setSubagent] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
-  const snapshot = JSON.stringify([roster, subagent]);
+  const snapshot = JSON.stringify(roster);
   useEffect(() => {
     api<ModelInfo>("/api/models")
       .then((m) => {
         setInfo(m);
         setRoster(m.roster);
-        setSubagent(m.subagent_model ?? "");
-        setSaved(JSON.stringify([m.roster, m.subagent_model ?? ""]));
+        setSaved(JSON.stringify(m.roster));
       })
       .catch(fail);
   }, []);
@@ -54,7 +51,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const save = async () => {
     setBusy(true);
     try {
-      await api("/api/models", "PUT", { roster, subagent_model: subagent });
+      await api("/api/models", "PUT", { roster });
       setSaved(snapshot);
       onSaved();
       showToast("Saved");
@@ -143,37 +140,26 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
           </div>
         </div>
       ))}
-      <button
-        type="button"
-        class="btn"
-        disabled={roster.length >= 5}
-        onClick={() => setRoster([...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "" }])}
-      >
-        Add slot
-      </button>
-      <h2>Subagent model</h2>
-      <p class="sub">
-        Every subagent in Claude Code chats uses this, including Explore and Plan. Leave it empty to use each
-        subagent's own default. Running agents pick it up when they next start.
-      </p>
-      <input
-        class="field"
-        style={{ maxWidth: 320 }}
-        aria-label="Subagent model"
-        list="models-claude"
-        placeholder="Default"
-        value={subagent}
-        onInput={(e) => setSubagent(e.currentTarget.value)}
-      />
+      <div class="row">
+        <button
+          type="button"
+          class="btn"
+          disabled={roster.length >= 5}
+          onClick={() => setRoster([...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "" }])}
+        >
+          Add slot
+        </button>
+        <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
+          {busy ? "Saving" : "Save"}
+        </button>
+      </div>
       {info.agents.map((a) => (
         <Fragment key={a.id}>
           <h2>{a.name}</h2>
           <p class="sub">{a.error ?? `${a.models?.length ?? 0} models suggested. ${a.help}`}</p>
+          {a.settings && <FieldsSection id={`agent-${a.id}`} />}
         </Fragment>
       ))}
-      <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
-        {busy ? "Saving" : "Save"}
-      </button>
     </>
   );
 }
@@ -333,203 +319,6 @@ function SandboxSettings() {
           </div>
         </>
       )}
-    </>
-  );
-}
-
-function ChatSettings() {
-  const [saved, setSaved] = useState<number | null>(null);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const l = await api<{ minutes: number }>("/api/lifetime");
-    setSaved(l.minutes);
-    setText(String(l.minutes));
-  }, []);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  if (saved === null) return <p class="sub">Loading chat settings</p>;
-  const minutes = Number(text);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api("/api/lifetime", "PUT", { minutes });
-      await load();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <p class="sub">
-        A chat closes this long after you read the agent's reply without answering. Its branch stays, with any
-        uncommitted work committed to it. 0 keeps chats open until you close them.
-      </p>
-      <div class="row">
-        <label class="row">
-          Lifetime in minutes
-          <input
-            class="field"
-            style={{ width: 90 }}
-            type="number"
-            min="0"
-            step="1"
-            value={text}
-            onInput={(e) => setText(e.currentTarget.value)}
-          />
-        </label>
-        <button
-          type="button"
-          class="btn primary"
-          disabled={busy || !Number.isInteger(minutes) || minutes < 0 || minutes === saved}
-          onClick={save}
-        >
-          {busy ? "Saving" : "Save"}
-        </button>
-      </div>
-    </>
-  );
-}
-
-function SearchSettings() {
-  const [saved, setSaved] = useState<SearchConfig | null>(null);
-  const [agent, setAgent] = useState("");
-  const [most, setMost] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const s = await api<SearchConfig>("/api/search/settings");
-    setSaved(s);
-    setAgent(String(s.agent_results));
-    setMost(String(s.max_results));
-  }, []);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  if (!saved) return <p class="sub">Loading search settings</p>;
-  const next = { agent_results: Number(agent), max_results: Number(most) };
-  const valid =
-    Number.isInteger(next.agent_results) &&
-    Number.isInteger(next.max_results) &&
-    next.agent_results >= 1 &&
-    next.agent_results <= next.max_results;
-  const changed = next.agent_results !== saved.agent_results || next.max_results !== saved.max_results;
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api("/api/search/settings", "PUT", next);
-      await load();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <p class="sub">
-        How many chats a search returns. Agents get their number unless they ask for more, and nothing goes
-        over the maximum, on the Search page or for agents.
-      </p>
-      <div class="row">
-        <label class="row">
-          For agents
-          <input
-            class="field"
-            style={{ width: 70 }}
-            type="number"
-            min="1"
-            step="1"
-            value={agent}
-            onInput={(e) => setAgent(e.currentTarget.value)}
-          />
-        </label>
-        <label class="row">
-          Maximum
-          <input
-            class="field"
-            style={{ width: 70 }}
-            type="number"
-            min="1"
-            step="1"
-            value={most}
-            onInput={(e) => setMost(e.currentTarget.value)}
-          />
-        </label>
-        <button type="button" class="btn primary" disabled={busy || !valid || !changed} onClick={save}>
-          {busy ? "Saving" : "Save"}
-        </button>
-      </div>
-    </>
-  );
-}
-
-const limitFields: { key: keyof Limits; label: string }[] = [
-  { key: "check_step_minutes", label: "One check step, minutes" },
-  { key: "look_seconds", label: "One look, seconds" },
-  { key: "look_steps", label: "Steps in one look" },
-  { key: "clone_minutes", label: "Cloning a GitHub repo, minutes" },
-  { key: "pending_hours", label: "Unclaimed proposals and calls, hours" },
-  { key: "usage_top_chats", label: "Chats on the Usage page" },
-];
-
-function LimitSettings() {
-  const [saved, setSaved] = useState<Limits | null>(null);
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const l = await api<Limits>("/api/limits");
-    setSaved(l);
-    setDraft(Object.fromEntries(limitFields.map((f) => [f.key, String(l[f.key])])));
-  }, []);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  if (!saved) return <p class="sub">Loading limits</p>;
-  const next = Object.fromEntries(limitFields.map((f) => [f.key, Number(draft[f.key])])) as unknown as Limits;
-  const valid = limitFields.every((f) => Number.isInteger(next[f.key]) && next[f.key] >= 1);
-  const changed = limitFields.some((f) => next[f.key] !== saved[f.key]);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api("/api/limits", "PUT", next);
-      await load();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <p class="sub">
-        How long exo's own work may take before it gives up, and how much it keeps or shows. A check step that
-        runs out fails the checks. Proposals and approval requests from turns that never ended are dropped
-        after their hours.
-      </p>
-      <div class="limits">
-        {limitFields.map((f) => (
-          <label key={f.key} class="row">
-            <span class="limit-name">{f.label}</span>
-            <input
-              class="field"
-              type="number"
-              min="1"
-              step="1"
-              value={draft[f.key]}
-              onInput={(e) => setDraft({ ...draft, [f.key]: e.currentTarget.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <button type="button" class="btn primary" disabled={busy || !valid || !changed} onClick={save}>
-        {busy ? "Saving" : "Save"}
-      </button>
     </>
   );
 }
@@ -932,9 +721,9 @@ const settingsSections = [
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
-  { id: "chats", group: "Rules", label: "Chats", View: ChatSettings },
-  { id: "search", group: "Rules", label: "Search", View: SearchSettings },
-  { id: "limits", group: "Rules", label: "Limits", View: LimitSettings },
+  { id: "chats", group: "Rules", label: "Chats", View: () => <FieldsSection id="chats" /> },
+  { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
+  { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
   { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
 ];

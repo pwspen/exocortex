@@ -9,12 +9,13 @@ export interface AgentInfo {
   name: string;
   hint: string;
   help: string;
+  // settings means the agent has fields of its own, at /api/settings/agent-<id>.
+  settings: boolean;
   models?: string[];
   error?: string;
 }
 export interface ModelInfo {
   roster: Slot[];
-  subagent_model?: string;
   agents: AgentInfo[];
 }
 export interface AllowlistInfo {
@@ -226,13 +227,22 @@ export interface RunPodConfig {
   max_disk_gb: number;
   ready_minutes: number;
 }
-export interface Limits {
-  check_step_minutes: number;
-  look_seconds: number;
-  look_steps: number;
-  clone_minutes: number;
-  pending_hours: number;
-  usage_top_chats: number;
+// Field describes one flat setting. See fields/ in the Go code.
+export interface Field {
+  key: string;
+  label: string;
+  help?: string;
+  kind: "number" | "text" | "choice" | "bool";
+  min: number;
+  max?: number;
+  choices?: { value: string; label: string }[];
+  placeholder?: string;
+  suggest?: string[];
+}
+export interface SettingsView {
+  help?: string;
+  fields: Field[];
+  values: Record<string, unknown>;
 }
 export interface SandboxInfo {
   id: string;
@@ -318,10 +328,6 @@ export interface RestartStatus {
   failed: boolean;
   log?: string;
   ui: number;
-}
-export interface SearchConfig {
-  agent_results: number;
-  max_results: number;
 }
 export interface SearchHit {
   chat: string;

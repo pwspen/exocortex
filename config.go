@@ -55,9 +55,12 @@ type Config struct {
 	// ChatLifetimeMinutes closes a chat this long after the person read its last
 	// reply without answering. 0 turns it off.
 	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
-	// SubagentModel, when set, is the model for every subagent in Claude Code chats.
+	// SubagentModel is only read from older configs, which readConfig moves
+	// into Agents.
 	SubagentModel string `json:"subagent_model,omitempty"`
-	Budget        Budget `json:"budget"`
+	// Agents are each agent's own settings, by agent and its Kind's field keys.
+	Agents map[string]map[string]any `json:"agents,omitempty"`
+	Budget Budget                    `json:"budget"`
 	// Allowlist replaces allowlist.json once someone edits it. Unset, the list
 	// follows the defaults as they change; empty means ask about everything.
 	Allowlist []string `json:"allowlist,omitzero"`
@@ -241,6 +244,15 @@ func readConfig() (Config, error) {
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
+	if c.SubagentModel != "" {
+		if c.Agents == nil {
+			c.Agents = map[string]map[string]any{}
+		}
+		if c.Agents["claude"] == nil {
+			c.Agents["claude"] = map[string]any{"subagent_model": c.SubagentModel}
+		}
+		c.SubagentModel = ""
+	}
 	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
@@ -286,16 +298,11 @@ func updateConfig(change func(*Config)) error {
 	return writeJSON(filepath.Join(exoHome(), "config.json"), c)
 }
 
-func saveModels(roster []Slot, subagent string) error {
+func saveModels(roster []Slot) error {
 	if err := validateRoster(roster); err != nil {
 		return err
 	}
-	if subagent != "" {
-		if err := agent.ValidModel(subagent); err != nil {
-			return err
-		}
-	}
-	return updateConfig(func(c *Config) { c.Roster, c.SubagentModel = roster, subagent })
+	return updateConfig(func(c *Config) { c.Roster = roster })
 }
 
 func saveBudget(b Budget) error {

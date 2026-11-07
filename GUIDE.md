@@ -69,8 +69,9 @@ with. The agent decides the login:
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
 Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
-server, and they appear in the model list. The same page sets one subagent model for all
-Claude Code chats, passed per process so your global Claude settings stay untouched.
+server, and they appear in the model list. Under the roster, each agent has a block of its own
+settings: Claude Code's sets one subagent model for all its chats, passed per process so your global
+Claude settings stay untouched. They're kept under `agents` in `config.json`.
 
 **Effort.** The composer has a stepped reasoning-effort slider for both Claude Code and OpenCode,
 before starting a chat and between turns. Its levels depend on the selected model: Claude Code's
@@ -86,6 +87,10 @@ is not integrated yet.
 `Runner` interface and its `Kind`: whether chats can be sandboxed, get a generated name, read
 `AGENTS.md`, and how old chats were billed. Adapters call back through `Host` and get a narrow view of
 the chat. So a new agent is one file and one `Kinds` entry; see `agent/README.md`.
+
+**Settings forms.** Flat settings sections (Chats, Search, Limits, and each agent's own block) are
+drawn from field descriptors the server sends: label, help, kind and bounds. Saving checks the values
+against the same descriptors, so the page and the server can't disagree. See `fields/README.md`.
 
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
 finished work you haven't seen. Press `1`–`9` to jump to a project page, `0` for the queue, `n` for the next chat that

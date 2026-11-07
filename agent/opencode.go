@@ -59,7 +59,9 @@ type ocConn struct {
 	Config string `json:"config"`
 }
 
-func (o *OpenCode) connPath() string { return filepath.Join(o.host.Settings().Home, "opencode.json") }
+func (o *OpenCode) connPath() string {
+	return filepath.Join(o.host.Settings("opencode").Home, "opencode.json")
+}
 
 // ensure connects to the running server or starts one, for a turn in the given
 // chat. A server with old config is replaced unless another chat is mid-turn on
@@ -69,7 +71,7 @@ func (o *OpenCode) ensure(chat string) error {
 	allow, tools := o.host.Allowed()
 	mcp, token := o.host.MCP("")
 	want := opencodeConfig(allow, mcp, token, tools)
-	settings := o.host.Settings()
+	settings := o.host.Settings("opencode")
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	up := o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil

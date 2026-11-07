@@ -205,7 +205,7 @@ func (cl *Claude) mode(c Chat) string {
 	if c.Ideating {
 		return "plan"
 	}
-	return cl.host.Settings().ClaudeMode
+	return cl.host.Settings("claude").ClaudeMode
 }
 
 func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error) {
@@ -249,7 +249,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		args = append(args, "--session-id", session)
 	}
 	env = claudeEffortEnv(env, c.Effort)
-	if subagent := cl.host.Settings().SubagentModel; subagent != "" {
+	if subagent := cl.host.Settings("claude").text("subagent_model"); subagent != "" {
 		// FORCE also covers the built-in Explore and Plan subagents, which the
 		// plain setting leaves alone. Needs Claude Code 2.1.257 or later.
 		env = append(env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
@@ -494,7 +494,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 }
 
 func (cl *Claude) idle() time.Duration {
-	return time.Duration(cl.host.Settings().IdleMinutes) * time.Minute
+	return time.Duration(cl.host.Settings("claude").IdleMinutes) * time.Minute
 }
 
 func (p *claudeProc) write(v any) error {

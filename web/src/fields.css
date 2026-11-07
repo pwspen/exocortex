@@ -1,0 +1,18 @@
+.fields {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  justify-items: start;
+}
+.fields .fields-name {
+  width: 260px;
+}
+.fields input.number {
+  width: 90px;
+}
+.fields input.text {
+  width: 320px;
+}
+.fields .fields-field .sub {
+  margin: 2px 0 6px;
+}

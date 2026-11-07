@@ -52,8 +52,8 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `loc.go`, `plot.go`, `graph.go` | LOC per commit, what counts as code, the `loc.svg` chart, branch lanes |
 | `readme.go`, `context.go` | README rules and stack, stale warnings, the context tray and file map |
 | `logs.go`, `redact.go`, `search.go` | logs branch, transcripts, secret redaction; keyword search over ended chats |
-| `import.go` | import report, GitHub clone |
-| `git.go` | worktrees, merging, the pre-commit hook |
+| `import.go`, `git.go` | import report, GitHub clone; worktrees, merging, the pre-commit hook |
+| `settings.go`, `fields/` | flat settings sections, drawn from field descriptors and checked against them |
 | `server.go`, `auth.go`, `sandbox.go`, `podman.go` | HTTP API, hosted pages, sign-in and MCP tokens; chats on the host or in a Podman container each |
 | `web/src/` | the UI: Preact and TypeScript, embedded in the binary |
 
