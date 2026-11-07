@@ -24,7 +24,13 @@ files it left uncommitted back then aren't included. Subagent transcripts aren't
 way. Add a whole repo, a folder inside one, or use `--monorepo` to add each top-level folder.
 Chats only start inside a project.
 
-**Chats.** Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
+**Chats.** Keep chats short, one per commit or small change. Each turn re-sends the whole history,
+and once the prompt cache expires a reply pays to write all of it again. Unrelated context also makes
+the agent worse. That's why starting, closing, reopening and auto-closing are all one step. The **+**
+next to each project in the sidebar, or **⌥1–9** from anywhere (even mid-draft), opens that
+project's new-chat box with the cursor in it.
+
+Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
 that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
 instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
@@ -68,7 +74,8 @@ the next turn. Provider or organization limits can still cap the effective effor
 is not integrated yet.
 
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
-finished work you haven't seen. Press `1`–`9` to jump to a project and `0` for the queue.
+finished work you haven't seen. Press `1`–`9` to jump to a project page, `0` for the queue, `n` for the next chat that
+needs you, and `⌥1`–`⌥9` to start a chat in that project.
 
 **Languages.** Every language needs a formatter, a linter and a type checker. exo picks them:
 

@@ -6,13 +6,14 @@ export type Route =
   | { view: "add" }
   | { view: "usage" }
   | { view: "settings"; section: string }
-  | { view: "project"; slug: string }
+  // fresh means the page was opened to start a chat, so its composer takes focus.
+  | { view: "project"; slug: string; fresh?: boolean }
   | { view: "chat"; ids: string[] };
 
 export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
-  if (kind === "p" && id) return { view: "project", slug: id };
+  if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
   if (kind === "c" && id) return { view: "chat", ids: id.split(",").filter(Boolean) };
   if (kind === "add") return { view: "add" };
   if (kind === "usage") return { view: "usage" };

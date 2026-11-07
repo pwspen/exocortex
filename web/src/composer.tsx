@@ -153,6 +153,8 @@ export function Composer(props: {
   picked?: number;
   // plansToggle adds a switch that asks the agent for plans, for the next message only.
   plansToggle?: boolean;
+  // focus moves the cursor into the box each time it changes to a new truthy value.
+  focus?: unknown;
   onSend: (text: string, images: Attachment[], context: ContextItem[], plans: boolean) => Promise<void>;
 }) {
   const key = `exo.draft.${props.draft}`;
@@ -201,6 +203,9 @@ export function Composer(props: {
     if (JSON.stringify(items) === JSON.stringify(defaults)) localStorage.removeItem(ctxKey);
     else localStorage.setItem(ctxKey, JSON.stringify(items));
   }, [ctxKey, items]);
+  useEffect(() => {
+    if (props.focus) box.current?.focus();
+  }, [props.focus]);
   const addPath = async (raw: string) => {
     if (!props.tray) return;
     const path = await repoPath(props.tray, raw);

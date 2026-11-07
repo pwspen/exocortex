@@ -67,6 +67,33 @@ aside {
 .nav.nav-chat.on {
   color: var(--text);
 }
+/* The new-chat button sits right of the project's line, always showing. */
+.nav-project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nav-project-row .nav {
+  flex: 1;
+  min-width: 0;
+}
+.nav-new {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--faint);
+  font-size: 18px;
+  line-height: 1;
+  text-decoration: none;
+}
+.nav-new:hover,
+.nav-new:focus-visible {
+  color: var(--text);
+  background: color-mix(in srgb, var(--line) 80%, transparent);
+}
 .nav-chat-row {
   position: relative;
 }
@@ -275,6 +302,9 @@ main {
   .nav-chat-row,
   .nav kbd {
     display: none;
+  }
+  .nav-project-row {
+    flex: none;
   }
   .nav {
     width: auto;

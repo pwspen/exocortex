@@ -1,7 +1,9 @@
 # exo
 
-A local website for running coding agents across your repos. Add repos, start chats inside them,
-and see what needs you in one queue.
+A local website for running coding agents across your repos, with one queue for what needs you.
+
+Keep chats short, one per commit: long unrelated context and cache writes make agents worse and
+costlier, so starting (**+** per project, or **⌥1–9**), closing and reopening chats are all one step.
 
 ```bash
 make                  # builds the UI and the Go binary
@@ -9,9 +11,8 @@ make                  # builds the UI and the Go binary
 ./exo serve           # http://127.0.0.1:7777
 ```
 
-You need Go and Node to build. To run agents you need [Claude Code](https://code.claude.com),
-[OpenCode](https://opencode.ai), or both. The checks use `uv` for Python and `rustup` tools for Rust
-when a repo has those languages.
+You need Go and Node to build, and [Claude Code](https://code.claude.com) or
+[OpenCode](https://opencode.ai) to run agents. Checks use `uv` for Python and `rustup` for Rust.
 
 To run it at login and restart it after a crash on macOS:
 
@@ -20,8 +21,7 @@ To run it at login and restart it after a crash on macOS:
 ./setup-service.sh --uninstall
 ```
 
-Run that from a normal terminal, because it records where your agent tools are from your PATH. API
-keys exported only in your shell won't reach the service.
+Run that from a normal terminal: it records your PATH. Keys exported only in your shell won't reach it.
 
 ## What it does
 

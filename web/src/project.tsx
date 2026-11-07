@@ -300,7 +300,18 @@ export function ImportSessions({ slug }: { slug: string }) {
   );
 }
 
-export function ProjectView({ slug, state, tick }: { slug: string; state: AppState | null; tick: number }) {
+// focus, when set, puts the cursor in the new-chat composer. Each new value focuses it again.
+export function ProjectView({
+  slug,
+  state,
+  tick,
+  focus,
+}: {
+  slug: string;
+  state: AppState | null;
+  tick: number;
+  focus?: unknown;
+}) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [slot, setSlot] = useState("");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
@@ -308,6 +319,10 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
   useEffect(() => {
     api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
   }, [slug, tick]);
+  // Drop /new from the address without a hashchange, so the next + click is one.
+  useEffect(() => {
+    if (focus) history.replaceState(null, "", `#/p/${slug}`);
+  }, [focus, slug]);
   const roster = state?.roster ?? [];
   // A saved roster may have dropped the picked slot.
   const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
@@ -465,6 +480,7 @@ export function ProjectView({ slug, state, tick }: { slug: string; state: AppSta
         placeholder="Start a chat in this project"
         tray={{ project: slug, defaults: newChatItems }}
         plansToggle
+        focus={focus}
         onSend={start}
       />
       {open.length > 0 && <h2>Open chats</h2>}

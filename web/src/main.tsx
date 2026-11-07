@@ -45,15 +45,25 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <div class="section">Projects</div>
       {state?.projects.map((p, i) => (
         <Fragment key={p.slug}>
-          <a
-            class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
-            href={`#/p/${p.slug}`}
-            title={p.repo}
-          >
-            <span class={`dot ${projectDot(p)}`} />
-            <span class="name">{p.name}</span>
-            {i < 9 && <kbd>{i + 1}</kbd>}
-          </a>
+          <div class="nav-project-row">
+            <a
+              class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
+              href={`#/p/${p.slug}`}
+              title={i < 9 ? `${p.repo}\nPress ${i + 1} to open.` : p.repo}
+            >
+              <span class={`dot ${projectDot(p)}`} />
+              <span class="name">{p.name}</span>
+              {i < 9 && <kbd>{i + 1}</kbd>}
+            </a>
+            <a
+              class="nav-new"
+              href={`#/p/${p.slug}/new`}
+              title={i < 9 ? `New chat in ${p.name} (⌥${i + 1})` : `New chat in ${p.name}`}
+              aria-label={`New chat in ${p.name}`}
+            >
+              +
+            </a>
+          </div>
           {state.chats
             .filter((c) => c.project === p.slug)
             .map((c) => (
@@ -280,6 +290,17 @@ function App() {
   }, [reload]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Option+digit starts a chat from anywhere, even mid-draft. Match the
+      // physical key, since Option turns the digit into a symbol on a Mac.
+      const digit = /^Digit([1-9])$/.exec(e.code);
+      if (e.altKey && digit && !e.metaKey && !e.ctrlKey) {
+        const p = state?.projects[Number(digit[1]) - 1];
+        if (p) {
+          e.preventDefault();
+          location.hash = `#/p/${p.slug}/new`;
+        }
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
       const p = state?.projects[Number(e.key) - 1];
       if (p) location.hash = `#/p/${p.slug}`;
@@ -348,7 +369,9 @@ function App() {
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
-        {route.view === "project" && <ProjectView slug={route.slug} state={state} tick={tick} />}
+        {route.view === "project" && (
+          <ProjectView slug={route.slug} state={state} tick={tick} focus={route.fresh ? route : undefined} />
+        )}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "chat" && (
           <div class={`panes n${route.ids.length}`}>
