@@ -66,6 +66,7 @@ with. The agent decides the login:
 | agent | login |
 |---|---|
 | `claude` | Your Claude Code sign-in (subscription or API key). exo runs the unmodified binary and never touches credentials. |
+| `codex` | Your existing `codex login`, subscription or API. Requires CLI 0.167+; one host app-server per active chat. |
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
 Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
@@ -73,15 +74,15 @@ server, and they appear in the model list. Under the roster, each agent has a bl
 settings: Claude Code's sets one subagent model for all its chats, passed per process so your global
 Claude settings stay untouched. They're kept under `agents` in `config.json`.
 
-**Effort.** The composer has a stepped reasoning-effort slider for both Claude Code and OpenCode,
+**Effort.** The composer has a stepped reasoning-effort slider for every adapter,
 before starting a chat and between turns. Its levels depend on the selected model: Claude Code's
 documented effort levels, or the effort variants in OpenCode's project-scoped catalog. Unsupported
 models show a disabled control. **Default** leaves the agent's settings (and any model variant pinned
 in the roster) alone. Explicit choices are saved per chat, not to your account. Higher effort may take
 longer and cost more; the same level isn't equivalent across models. Claude Code resumes the same
 session in a new process when effort changes; OpenCode updates the existing session's variant before
-the next turn. Provider or organization limits can still cap the effective effort. Standalone Codex
-is not integrated yet.
+the next turn. Provider or organization limits can still cap the effective effort. Codex discovers models, efforts and the explicit Default effort through `model/list`; clearing an
+override resets it before the next turn.
 
 **Agents.** Each harness is an adapter in `agent/`, and the rest of exo reaches it only through the
 `Runner` interface and its `Kind`: whether chats can be sandboxed, get a generated name, read
@@ -129,6 +130,7 @@ more of code in a folder and leaves its README alone, the attention queue warns 
 
 - Claude Code gets the stack in its system prompt, and a per-chat hook adds deeper READMEs the first
   time it touches a folder with a file tool. Shell commands don't trigger the hook.
+- Codex receives a stable briefing, native README links, and current folder guidance before tools.
 - OpenCode only reads `AGENTS.md`, so its worktrees get a link from `AGENTS.md` to each `README.md`.
   The links are ignored by git. A folder with its own `AGENTS.md` keeps it.
 
@@ -159,14 +161,15 @@ own when you add a repo.
 
 **Usage.** Each turn records its tokens and cost by model in the chat's `usage.jsonl`. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
-cost. **API equivalent** is Claude subscription use priced at API rates, for comparison only. exo tells
+cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
 them apart from what Claude Code reports about its login, and counts everything through OpenCode as
-API. Cache reads are shown apart from tokens, since they can outnumber everything else.
+API. Codex reports its account type; unknown model prices are labelled unknown, never free.
+Cache reads are shown apart from tokens, since they can outnumber everything else.
 
-The usage meter at the foot of the sidebar has a gauge each for Claude Code's 5-hour and 7-day quota, as
-of the last Claude turn. Below them, an OpenCode gauge shows billed dollars over a rolling hour, day, week or
+The usage meter keeps Claude and Codex limits independent, with one labelled gauge per reported
+window. Existing Claude readings migrate automatically. Below them, an API gauge shows billed dollars over a rolling hour, day, week or
 month against a limit you set on the **Usage** page, or as `budget` in `config.json`. That one covers
-OpenCode and any Claude Code API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
+OpenCode and any Claude Code or Codex API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
 
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
@@ -236,7 +239,7 @@ switch in the header changes that from the next message until you switch it back
 each message you send asks the agent to first offer 1–5 plans to pick from, more the vaguer the
 request. **Plans** next to the switch asks for them on any one message, including a new chat's first.
 
-Both agents offer choices through exo's own MCP tools, served at `/mcp`: `propose` for plans and `ask`
+All agents offer choices through exo's own MCP tools, served at `/mcp`: `propose` for plans and `ask`
 for clarifying questions, with 1–5 options each. Their own question and plan-approval tools are turned
 off. The options show above the reply box. Pick one or more, add a note if you like, and send from the
 box as usual, with images and tray items too. Picking a plan switches to implement, but only for that
@@ -250,7 +253,9 @@ New chats get a change right away. An open Claude Code chat gets it when its age
 `idle_minutes` idle or an exo restart. OpenCode's server has to restart to take a change, so exo does
 that on the next OpenCode message, waiting while another OpenCode chat is mid-turn. Until then a
 removed command stays allowed there. **Always** on a card isn't shared: Claude Code saves that exact
-rule to `.claude/settings.local.json`, and OpenCode keeps it for the session.
+rule to `.claude/settings.local.json`, and OpenCode keeps it for the session. Codex keeps exact
+command approvals only in the current chat process; native sandbox grants apply once (permission
+profiles last one turn), without modifying personal rules.
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see
@@ -301,7 +306,8 @@ reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandb
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
 its container goes when the chat merges or closes. Previews inside must listen on `$HOST` (0.0.0.0).
-OpenCode chats run on this machine whatever the setting, since they share one server.
+OpenCode and Codex chats run on this machine whatever the setting. Codex Podman support needs
+separate binary, native state and login wiring; it never receives Claude credentials.
 
 **Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
 Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`
@@ -344,3 +350,24 @@ GPU can't do fp16. The Dictation page picks the backend and can download or dele
 ahead of time. Those settings belong to the browser, not exo. Threaded wasm needs a cross-origin
 isolated page, so the app is served with COOP and COEP and can't load images or scripts from other
 origins.
+
+## Codex lifecycle and recovery
+
+Codex uses bidirectional app-server JSONL over stdio, with one process per active chat, idle shutdown,
+interrupt, native thread resume and explicit forks. Close/reopen retains the thread ID. Personal
+Codex configuration is unchanged; MCP authentication use child environment variables.
+Ideation uses read-only permissions on every turn and rejects write escalation; implementation uses
+workspace-write. exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
+
+Codex currently uses native sandbox approvals, not exo's command-prefix allowlist. In-sandbox
+commands can run without a card, and this limitation is shown on every Codex chat. Native command,
+file and network requests use the attention queue. Always remembers an exact command or permission
+request only in the current process; file-change approvals remain single-use. Ideation rejects
+sandbox/write escalation even when auto-approve is enabled. The core still enforces bounded commit
+nudges, checks and checked merges. Current README guidance is supplied before every turn.
+
+Raw thread exports pass through the existing redactor, with inline images stored separately. If native
+history disappears, exo starts a new thread from saved conversation text and displays a recovery
+notice: tool state, reasoning and image fidelity can be lost. Usage saves cumulative baselines and
+subtracts turn deltas, excluding cached input and reasoning subsets from double counting. Prices are
+recorded only for exact model IDs with verified public rates; other costs remain explicitly unknown.

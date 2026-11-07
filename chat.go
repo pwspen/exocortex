@@ -76,9 +76,12 @@ type Chat struct {
 	AutoFixes int `json:"auto_fixes,omitempty"`
 	// MergeRetry means a merge failed and the agent is fixing it, so the merge
 	// runs again once its turn ends clean. See mergeFix.
-	MergeRetry bool    `json:"merge_retry,omitempty"`
-	Commit     string  `json:"commit,omitempty"`
-	Cost       float64 `json:"cost"`
+	MergeRetry  bool    `json:"merge_retry,omitempty"`
+	Commit      string  `json:"commit,omitempty"`
+	Cost        float64 `json:"cost"`
+	CostUnknown bool    `json:"cost_unknown,omitempty"`
+	Recovery    string  `json:"recovery,omitempty"`
+	Notice      string  `json:"notice,omitempty"`
 	// Billing says whether Cost is real money. See usage.go.
 	Billing string `json:"billing,omitempty"`
 	Tokens  int64  `json:"tokens,omitempty"`
@@ -210,7 +213,9 @@ func (a *App) chat(id string) (Chat, bool) {
 	if !ok {
 		return Chat{}, false
 	}
-	return *c, true
+	snap := *c
+	snap.Notice = agent.Kinds[c.Agent].Notice
+	return snap, true
 }
 
 // loadChats rebuilds the chat list from the logs branch, which makes a logs
@@ -302,7 +307,7 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 		return Chat{}, err
 	}
 	now := nowMs()
-	c := &Chat{ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	c := &Chat{Notice: agent.Kinds[s.Agent].Notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	a.mu.Lock()
@@ -454,6 +459,8 @@ func (a *App) event(id string, e Event) {
 		return
 	}
 	switch e.Kind {
+	case "recovery":
+		c.Recovery = e.Notice
 	case "session":
 		c.Session, c.Fork = e.Session, false
 	case "update":
@@ -478,6 +485,7 @@ func (a *App) event(id string, e Event) {
 			t.Time = c.Updated
 			a.turns[id] = append(a.turns[id], t)
 			c.Cost += t.Cost
+			c.CostUnknown = c.CostUnknown || t.CostUnknown
 			c.Tokens += t.Tokens()
 			c.Counts.add(t)
 			c.Billing = t.Billing

@@ -65,7 +65,17 @@ func TestCodexProcess(t *testing.T) {
 			result = map[string]any{"turn": map[string]string{"id": fmt.Sprint(turn)}}
 		}
 		_ = enc.Encode(map[string]any{"id": m.ID, "result": result})
+		if m.Method == "turn/interrupt" {
+			_ = enc.Encode(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": session, "turn": map[string]string{"id": fmt.Sprint(turn), "status": "interrupted"}}})
+		}
 		if m.Method == "turn/start" {
+			content, _ := json.Marshal(params["input"])
+			if strings.Contains(string(content), "CRASH") {
+				os.Exit(7)
+			}
+			if strings.Contains(string(content), "HOLD") {
+				continue
+			}
 			emit := func(method string, params any) { _ = enc.Encode(map[string]any{"method": method, "params": params}) }
 			if turn == 1 && params["effort"] != "high" || turn > 1 && params["effort"] != "medium" {
 				os.Exit(10)
@@ -177,4 +187,55 @@ func TestCodexReconcileAndUsage(t *testing.T) {
 	if d.Input != 80 || d.Output != 10 || d.CacheRead != 20 {
 		t.Fatalf("resume baseline: %+v", d)
 	}
+}
+
+func TestCodexConcurrentCancellationAndCrash(t *testing.T) {
+	cx := fakeCodex(t)
+	h := cx.host.(*fakeHost)
+	c := Chat{ID: "one", Dir: t.TempDir(), Model: "fake-model", Effort: "high", Ideating: true}
+	if _, err := cx.Send(c, nil, "HOLD", nil); err != nil {
+		t.Fatal(err)
+	}
+	other := c
+	other.ID = "two"
+	if _, err := cx.Send(other, nil, "HOLD", nil); err != nil {
+		t.Fatal(err)
+	}
+	if cx.get(c.ID) == cx.get(other.ID) {
+		t.Fatal("chats shared a process")
+	}
+	if err := cx.Stop(c); err != nil {
+		t.Fatal(err)
+	}
+	awaitCodex(t, h, 1)
+	p := cx.get(other.ID)
+	p.mu.Lock()
+	active := p.active
+	p.mu.Unlock()
+	if !active {
+		t.Fatal("interrupt crossed chats")
+	}
+	if err := cx.Stop(other); err != nil {
+		t.Fatal(err)
+	}
+	awaitCodex(t, h, 2)
+	cx.Forget(c.ID)
+	cx.Forget(other.ID)
+	c.ID = "crash"
+	_, _ = cx.Send(c, nil, "CRASH", nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		h.mu.Lock()
+		failed := false
+		for _, e := range h.events {
+			failed = failed || e.Kind == "end" && e.Err != ""
+		}
+		h.mu.Unlock()
+		if failed {
+			cx.Forget(c.ID)
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("crash did not end turn")
 }

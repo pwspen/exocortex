@@ -69,7 +69,9 @@ func TestPickedPlanStartsTask(t *testing.T) {
 		t.Fatal("a picked plan should start implementing that one task")
 	}
 
+	a.mu.Lock()
 	c.Status = StatusIdle
+	a.mu.Unlock()
 	if _, err := a.Send("c", Reply{Text: "more", Plans: true}); err != nil {
 		t.Fatal(err)
 	}

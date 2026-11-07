@@ -390,6 +390,13 @@ func (cx *Codex) Stop(c Chat) error {
 }
 func (cx *Codex) Raw(c Chat) (string, []byte, error) {
 	p := cx.get(c.ID)
+	if p != nil {
+		select {
+		case <-p.done:
+			p = nil
+		default:
+		}
+	}
 	temporary := false
 	if p == nil {
 		var err error
@@ -463,7 +470,7 @@ func (cx *Codex) Answer(c Chat, id string, a Answer) error {
 	if decision == "" {
 		return errors.New("invalid approval decision")
 	}
-	if a.Decision == "always" && q.method != "item/fileChange/requestApproval" {
+	if a.Decision == "always" && q.key != "" && q.method != "item/fileChange/requestApproval" {
 		p.approved[q.key] = true
 	}
 	var result any = map[string]string{"decision": decision}
@@ -693,11 +700,16 @@ func (p *codexProc) request(m codexRPC, command, reason string) {
 	key := m.Method + "\x00" + command + "\x00" + string(permissions.Permissions)
 	// Native approval IDs/timestamps change; only the requested action is scoped.
 	var location struct {
-		Cwd       string `json:"cwd"`
-		GrantRoot string `json:"grantRoot"`
+		Cwd       string          `json:"cwd"`
+		GrantRoot string          `json:"grantRoot"`
+		Kind      string          `json:"kind"`
+		Network   json.RawMessage `json:"networkApprovalContext"`
 	}
 	_ = json.Unmarshal(m.Params, &location)
-	key += "\x00" + location.Cwd + "\x00" + location.GrantRoot
+	key += "\x00" + location.Cwd + "\x00" + location.GrantRoot + "\x00" + location.Kind + "\x00" + string(location.Network)
+	if tool == "Bash" && command == "" {
+		key = ""
+	}
 	if p.approved[key] {
 		var result any = map[string]string{"decision": "accept"}
 		if tool == "Permissions" {

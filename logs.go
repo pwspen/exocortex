@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const logsBranch = "exo/logs"
@@ -171,7 +172,30 @@ func walkRaw(v any, dir string, r *Redactor) any {
 			t[i] = walkRaw(t[i], dir, r)
 		}
 		return t
+
 	case map[string]any:
+		// Codex uses image/input_image URLs; MCP results use inline data.
+		for _, key := range []string{"url", "image_url", "imageUrl"} {
+			if value, ok := t[key].(string); ok && strings.HasPrefix(value, "data:image/") {
+				parts := strings.SplitN(strings.TrimPrefix(value, "data:"), ";base64,", 2)
+				if len(parts) == 2 {
+					if name, err := saveImage(dir, Image{Mime: parts[0], Data: parts[1]}); err == nil {
+						t[key] = "[image: images/" + name + "]"
+					} else {
+						t[key] = "[image omitted]"
+					}
+				}
+			}
+		}
+		if t["type"] == "image" {
+			if data, ok := t["data"].(string); ok {
+				mime, _ := t["mimeType"].(string)
+				if name, err := saveImage(dir, Image{Mime: mime, Data: data}); err == nil {
+					return map[string]any{"type": "text", "text": "[image: images/" + name + "]"}
+				}
+				return map[string]any{"type": "text", "text": "[image omitted]"}
+			}
+		}
 		if t["type"] == "image" {
 			if src, ok := t["source"].(map[string]any); ok {
 				data, _ := src["data"].(string)
