@@ -28,7 +28,10 @@ Chats only start inside a project.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
 that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
 instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
-the base branch doesn't move. **Close** removes the worktree and keeps the branch,
+the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
+as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
+clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
+failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
 **Reopen** on a closed chat puts the worktree back on that branch and resumes the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
@@ -134,10 +137,10 @@ cost. **API equivalent** is Claude subscription use priced at API rates, for com
 them apart from what Claude Code reports about its login, and counts everything through OpenCode as
 API. Cache reads are shown apart from tokens, since they can outnumber everything else.
 
-The bar across the top has Claude Code on the left: a bar each for the 5-hour and 7-day quota, as of the
-last Claude turn. Past a separator, a third bar shows billed dollars over a rolling hour, day, week or
+The usage meter at the foot of the sidebar has a gauge each for Claude Code's 5-hour and 7-day quota, as
+of the last Claude turn. Below them, an OpenCode gauge shows billed dollars over a rolling hour, day, week or
 month against a limit you set on the **Usage** page, or as `budget` in `config.json`. That one covers
-OpenCode and any Claude Code API login. It's a gauge and doesn't stop anything. A chat that stops on a limit shows
+OpenCode and any Claude Code API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
 
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to

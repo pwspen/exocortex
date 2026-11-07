@@ -93,9 +93,13 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <span class="name">Add project</span>
       </a>
       <span class="spacer" />
-      <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
-        <span class="name">Usage</span>
-      </a>
+      {state ? (
+        <SidebarMeter meter={state.meter} on={route.view === "usage"} />
+      ) : (
+        <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
+          <span class="name">Usage</span>
+        </a>
+      )}
       <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
         <span class="name">Settings</span>
       </a>
@@ -103,58 +107,45 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   );
 }
 
-function TokenLine({ tokens }: { tokens?: TokenCounts }) {
-  if (!tokens || tokens.input + tokens.output + tokens.cache_read + tokens.cache_write === 0) return null;
+// tokenLine is the hover text for one agent's token totals; the Usage page
+// has the full breakdown.
+function tokenLine(name: string, tokens?: TokenCounts) {
+  if (!tokens || tokens.input + tokens.output + tokens.cache_read + tokens.cache_write === 0) return "";
   const parts: [string, number][] = [
     ["in", tokens.input],
     ["out", tokens.output],
     ["cache read", tokens.cache_read],
     ["cache write", tokens.cache_write],
   ];
-  return (
-    <span class="topbar-meter topbar-tokens">
-      {parts.map(([name, n], i) => (
-        <span key={name}>
-          {i > 0 && " · "}
-          <span class="topbar-wide">{name} </span>
-          {compact(n)}
-        </span>
-      ))}
-    </span>
-  );
+  return `${name}: ${parts.map(([label, n]) => `${label} ${compact(n)}`).join(" · ")}`;
 }
 
-function TopBar({ meter }: { meter: Meter }) {
-  const claude = meter.tokens.claude;
+// SidebarMeter shows the Claude quotas and the OpenCode budget as one gauge per
+// line at the foot of the sidebar, and links to the Usage page.
+function SidebarMeter({ meter, on }: { meter: Meter; on: boolean }) {
+  const title = [
+    tokenLine("Claude Code", meter.tokens.claude),
+    tokenLine("OpenCode", meter.tokens.opencode),
+    `OpenCode budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   return (
-    <a class="topbar" href="#/usage">
-      <div class="topbar-col">
-        {(meter.quota.length > 0 || claude) && (
-          <>
-            <span class="topbar-wide">Claude Code</span>
-            {meter.quota.map((q) => (
-              <span key={q.name} class="topbar-meter">
-                {quotaName(q.name)}
-                <Gauge used={q.used} />
-                {Math.round(q.used * 100)}%
-              </span>
-            ))}
-            <TokenLine tokens={claude} />
-          </>
-        )}
-      </div>
-      <div class="topbar-col">
-        <span class="topbar-wide">OpenCode</span>
-        <span class="topbar-meter">
-          <span>
-            {money(meter.spent)} of {money(meter.limit)}
-            <span class="topbar-wide"> in the last {meter.period}</span>
-          </span>
-          <Gauge used={meter.spent / meter.limit} />
+    <a class={`nav nav-meter ${on ? "on" : ""}`} href="#/usage" title={title}>
+      <span class="name">Usage</span>
+      {meter.quota.map((q) => (
+        <span key={q.name} class="meter-row">
+          <span class="meter-name">Claude {quotaName(q.name)}</span>
+          <Gauge used={q.used} />
+          <span class="meter-value">{Math.round(q.used * 100)}%</span>
         </span>
-        <TokenLine tokens={meter.tokens.opencode} />
-        {meter.spent >= meter.limit && <b class="topbar-wide">Over budget</b>}
-      </div>
+      ))}
+      <span class="meter-row">
+        <span class="meter-name">OpenCode</span>
+        <Gauge used={meter.spent / meter.limit} />
+        <span class="meter-value">{money(meter.spent)}</span>
+      </span>
+      {meter.spent >= meter.limit && <b class="meter-over">Over budget</b>}
     </a>
   );
 }
@@ -349,7 +340,6 @@ function App() {
   }, [state]);
   return (
     <div class="shell">
-      {state && <TopBar meter={state.meter} />}
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}

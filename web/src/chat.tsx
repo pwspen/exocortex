@@ -189,8 +189,8 @@ function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
   );
 }
 
-// CommitList is pinned in the gutter right of the column for the whole chat,
-// newest at the bottom, so commits stay readable however far the messages scroll.
+// CommitList sits in the chat's side column, newest at the bottom, so commits
+// stay readable however far the messages scroll.
 function CommitList({ commits }: { commits?: Commit[] }) {
   const rail = useRef<HTMLDivElement>(null);
   const count = commits?.length ?? 0;
@@ -370,47 +370,50 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
       setBusy("");
     }
   };
+  const notices = tab === "chat" && (
+    <>
+      {chat.stray && (
+        <div class="notice">
+          Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
+        </div>
+      )}
+      {chat.checks && !chat.checks.ok && (
+        <div class="notice">
+          <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
+        </div>
+      )}
+      {chat.checks?.warnings?.map((w) => (
+        <div key={w} class="notice">
+          {w}
+        </div>
+      ))}
+    </>
+  );
   return (
     <div class="chat">
-      <div class="chat-head">
-        <div class="row">
-          <div class="t" style={{ flex: 1, minWidth: 0 }}>
-            {chat.title}
-          </div>
-          {onClose && (
-            <button type="button" class="btn" title="Close this pane" onClick={onClose}>
-              ×
-            </button>
-          )}
-        </div>
-        <div class="sub" style={{ margin: 0, fontSize: 12 }}>
-          <a href={`#/p/${chat.project}`}>{chat.project}</a> · {chat.slot} · {statusText(chat)}
-          {chat.tokens ? ` · ${compact(chat.tokens)} tokens` : ""}
-          {chat.cost > 0
-            ? ` · ${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}`
-            : ""}
-        </div>
-      </div>
-      <div class={`chat-main${proposal ? " proposing" : ""}`}>
-        <div class="chat-body" ref={body} onScroll={onScroll}>
-          <div class="chat-inner">
-            {tab === "changes" ? (
-              <DiffView text={diff} />
-            ) : (
-              msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+      <div class="chat-grid">
+        <div class="chat-side">
+          <div class="row chat-title">
+            <div class="t">{chat.title}</div>
+            {onClose && (
+              <button type="button" class="btn" title="Close this pane" onClick={onClose}>
+                ×
+              </button>
             )}
           </div>
-        </div>
-        <CommitList commits={chat.commits} />
-        {proposal && (
-          <div class="plans">
-            <ProposalCard proposal={proposal} picks={picks} setPicks={setPicks} />
+          <div class="chat-facts">
+            <a href={`#/p/${chat.project}`}>{chat.project}</a>
+            <span>{chat.slot}</span>
+            <span>{statusText(chat)}</span>
+            {chat.tokens ? <span>{compact(chat.tokens)} tokens</span> : null}
+            {chat.cost > 0 && (
+              <span>
+                {money(chat.cost)}
+                {chat.billing === "subscription" ? " API equivalent" : ""}
+              </span>
+            )}
           </div>
-        )}
-      </div>
-      <div class="chat-foot">
-        <div class="chat-inner">
-          <div class="row chat-actions" role="toolbar" aria-label="Chat actions">
+          <div class="chat-actions" role="toolbar" aria-label="Chat actions">
             <button
               type="button"
               class="btn"
@@ -463,25 +466,29 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
               </>
             )}
           </div>
-          {tab === "chat" && (
-            <>
+          {notices}
+          <CommitList commits={chat.commits} />
+        </div>
+        <div class={`chat-main${proposal ? " proposing" : ""}`}>
+          <div class="chat-body" ref={body} onScroll={onScroll}>
+            <div class="chat-inner">
+              {tab === "changes" ? (
+                <DiffView text={diff} />
+              ) : (
+                msgs.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+              )}
+            </div>
+          </div>
+          {proposal && (
+            <div class="plans">
+              <ProposalCard proposal={proposal} picks={picks} setPicks={setPicks} />
+            </div>
+          )}
+        </div>
+        {tab === "chat" && (
+          <div class="chat-foot">
+            <div class="chat-inner">
               {chat.error && <div class="notice bad">{chat.error}</div>}
-              {chat.stray && (
-                <div class="notice">
-                  Files changed while ideating. Switch to implement to keep them, or ask the agent to undo
-                  them.
-                </div>
-              )}
-              {chat.checks && !chat.checks.ok && (
-                <div class="notice">
-                  <Checks result={{ ...chat.checks, steps: chat.checks.steps.filter((s) => !s.ok) }} />
-                </div>
-              )}
-              {chat.checks?.warnings?.map((w) => (
-                <div key={w} class="notice">
-                  {w}
-                </div>
-              ))}
               {chat.asks?.map((a) => (
                 <AskCard key={a.id} chat={id} ask={a} />
               ))}
@@ -529,9 +536,9 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
                   }}
                 />
               )}
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

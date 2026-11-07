@@ -30,7 +30,7 @@ keys exported only in your shell won't reach the service.
 - One attention queue covers every project.
 - Every language gets a formatter, linter and type checker, enforced automatically.
 - Locked dependencies must be at least a week old.
-- Tokens, API cost and Claude quota are tracked per chat, with a budget bar across the top.
+- Tokens, API cost and Claude quota are tracked per chat, with quota and budget gauges in the sidebar.
 - LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.

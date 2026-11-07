@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestOpenChatsKeepStartOrder(t *testing.T) {
@@ -183,5 +185,110 @@ func TestReopenRestoresClosedChat(t *testing.T) {
 	}
 	if stale := a.staleChats(nowMs()); len(stale) != 0 {
 		t.Fatalf("a reopened chat shouldn't expire right away: %v", stale)
+	}
+}
+
+// mergeSetup is a project with a chat whose branch changed f.txt, and an App
+// whose agent records what it's sent.
+func mergeSetup(t *testing.T) (*App, *Chat, sendRunner, string) {
+	t.Helper()
+	// Not t.TempDir: transcripts are still being written in the background
+	// when a test ends, and that cleanup fails on a changing directory.
+	repo, err := os.MkdirTemp("", "merge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(repo) })
+	gitInit(t, repo)
+	write(t, repo, ".gitignore", ".exo/\n")
+	write(t, repo, "README.md", "# t\n")
+	write(t, repo, "f.txt", "base\n")
+	commitAll(t, repo, "init")
+	p := Project{Slug: "p", Repo: repo, Base: "main"}
+	branch, dir, err := createWorktree(p, "c", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "f.txt", "chat\n")
+	commitAll(t, dir, "chat change")
+	run := sendRunner{quietRunner{}, make(chan string, 4)}
+	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle}
+	a := &App{cfg: Config{AutoFixRounds: 2}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
+		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": run},
+		hub: &Hub{subs: map[chan []byte]bool{}}}
+	return a, c, run, repo
+}
+
+func write(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
+	a, c, run, repo := mergeSetup(t)
+	write(t, repo, "f.txt", "main\n")
+	commitAll(t, repo, "main change")
+	if _, err := a.Merge("c"); err == nil {
+		t.Fatal("a conflict should fail the merge")
+	}
+	if got := <-run.sent; !strings.Contains(got, "git merge main") {
+		t.Fatalf("got %q", got)
+	}
+	got, _ := a.chat("c")
+	if got.ideating() || !got.Task || !got.MergeRetry || got.AutoFixes != 1 {
+		t.Fatalf("the fix should run as a task and retry: %+v", got)
+	}
+
+	// The agent resolves the conflict and ends its turn.
+	if _, err := git(c.Worktree, "merge", "-q", "main"); err == nil {
+		t.Fatal("expected a conflict")
+	}
+	write(t, c.Worktree, "f.txt", "both\n")
+	commitAll(t, c.Worktree, "merge main")
+	a.event("c", Event{Kind: "end"})
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if got, _ := a.chat("c"); got.Status == StatusMerged {
+			break
+		}
+		if time.Now().After(deadline) {
+			got, _ := a.chat("c")
+			t.Fatalf("the fixed chat should merge: %+v", got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "both\n" {
+		t.Fatalf("main has %q", b)
+	}
+}
+
+func TestMergeCheckFailureGoesToAgent(t *testing.T) {
+	a, _, run, repo := mergeSetup(t)
+	write(t, repo, "x.zzz", "no toolchain\n")
+	commitAll(t, repo, "unchecked file")
+	if _, err := a.Merge("c"); err == nil {
+		t.Fatal("failing checks should fail the merge")
+	}
+	if got := <-run.sent; !strings.HasPrefix(got, "Merging this chat failed: exo's checks failed") || !strings.Contains(got, "x.zzz") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestMergeFailureOutsideTheChatStaysWithPerson(t *testing.T) {
+	a, _, run, repo := mergeSetup(t)
+	// Local edits in the main checkout block the fast-forward.
+	write(t, repo, "f.txt", "local\n")
+	if _, err := a.Merge("c"); err == nil || !strings.Contains(err.Error(), "local changes") {
+		t.Fatalf("got %v", err)
+	}
+	select {
+	case got := <-run.sent:
+		t.Fatalf("the agent shouldn't be sent %q", got)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if got, _ := a.chat("c"); got.MergeRetry || got.AutoFixes != 0 {
+		t.Fatalf("got %+v", got)
 	}
 }

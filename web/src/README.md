@@ -4,7 +4,7 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 
 | file           | what                                                                          |
 | -------------- | ----------------------------------------------------------------------------- |
-| `main.tsx`     | routes, sidebar, top bar, overview, and `App`                                 |
+| `main.tsx`     | routes, sidebar and its usage meter, overview, and `App`                      |
 | `util.tsx`     | route parsing, the toast, formatting helpers, shared `Gauge` and `ChatRow`    |
 | `chat.tsx`     | a chat pane: messages, asks, diff                                             |
 | `composer.tsx` | the message box, its drafts and attachments                                   |
@@ -39,10 +39,11 @@ not when `mode` exists; Think is ideating and Build is `implement`. Its track ma
 buttons. Effort changes apply between turns and must not interrupt a running agent.
 There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
 shows what the agent is doing, with the turn's run time at its top right.
-Chat actions live in a wrapping bar above the reply box, outside the scrolling messages. Keep the bar
-available in the Changes view too, so the Chat button stays in the same place.
-An open proposal gets its own scrolling column right of the messages at any width, never the
-footer, and the commit rail stays visible beside it.
+The messages get the pane's full height. A chat's title, facts, actions, notices and commits live in a
+side column on the right, and a pane under 760px folds that column into a strip across the top. Keep
+the actions there in the Changes view too, so the Chat button stays in the same place. The usage
+gauges live at the foot of the sidebar, not in a bar across the top. An open proposal gets its own
+scrolling column right of the messages at any width, never the footer.
 
 Dictation shortcuts are opt-in and saved per browser in Settings → Dictation. The shortcut targets the
 focused or last-focused composer (first visible composer if neither exists). Its second press waits for
