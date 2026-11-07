@@ -212,6 +212,18 @@ rule to `.claude/settings.local.json`, and OpenCode keeps it for the session.
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
 that approves its actions. The API refuses other origins and hostnames.
 
+**Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
+Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`
+in the chat's worktree, with `$PORT` set and a throwaway `EXO_HOME`. Then it loads a path in headless
+Chromium, runs up to 20 steps (click, fill, press, hover, wait, read) and returns a screenshot with
+console errors and failed requests. exo's own command is `make && EXO_LISTEN=127.0.0.1:$PORT exec ./exo
+serve`, which gives an empty exo. The preview restarts when the worktree changes, stops after 15 idle
+minutes, and stops when its chat ends. An agent can pass a loopback `url` it started itself instead,
+but never exo's own port, so a step can't click through your real chats. Both the preview and Chromium
+run from exo's process, outside the agent's sandbox. The first look installs `playwright-core` into
+`~/.exo/tools` under the dependency age rule, along with the headless Chromium that version pins.
+Screenshots are saved with the chat's images and shown under the tool call.
+
 **Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
 pause of about 0.7 s, is transcribed and put in the draft at the cursor. Clicking the mic again stops
 without sending. In **Settings → Dictation**, record a shortcut with Ctrl, Alt / Option, or Meta /

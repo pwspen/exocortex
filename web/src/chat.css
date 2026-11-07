@@ -102,6 +102,10 @@
   display: block;
   margin-top: 6px;
 }
+.msg img.shot {
+  max-width: min(100%, 640px);
+  border: 1px solid var(--line);
+}
 .msg .md > :first-child {
   margin-top: 0;
 }

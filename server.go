@@ -173,7 +173,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
-	mux.HandleFunc("/mcp", a.proposed.serveMCP)
+	mux.HandleFunc("/mcp", serveMCP(a.mcpCall))
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
 	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

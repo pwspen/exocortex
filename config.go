@@ -80,6 +80,9 @@ type RepoConfig struct {
 	Exempt    []string   `json:"exempt"`
 	AllowDeps []AllowDep `json:"allow_deps"`
 	Site      string     `json:"site"`
+	// Preview is a shell command that serves the worktree on $PORT for the look
+	// tool. It gets a throwaway EXO_HOME. See look.go.
+	Preview string `json:"preview"`
 	// ReadmeMaxLines overrides the limit for repos with a long public README.
 	ReadmeMaxLines int `json:"readme_max_lines"`
 }
@@ -146,7 +149,17 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
+// loadConfig reads config.json. EXO_LISTEN overrides the address without
+// saving it, so a preview of exo can serve on the port look gave it.
 func loadConfig() (Config, error) {
+	c, err := readConfig()
+	if l := os.Getenv("EXO_LISTEN"); l != "" {
+		c.Listen = l
+	}
+	return c, err
+}
+
+func readConfig() (Config, error) {
 	c := defaultConfig()
 	path := filepath.Join(exoHome(), "config.json")
 	err := readJSON(path, &c)

@@ -228,6 +228,8 @@ type App struct {
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends. See mcp.go.
 	proposed proposals
+	// previews are the chats' running preview servers. See look.go.
+	previews previews
 	restart  restartState
 	boot     int64
 }
@@ -740,6 +742,7 @@ func (a *App) startExpiry() {
 	go func() {
 		for range time.Tick(time.Minute) {
 			a.expireChats(nowMs())
+			a.previews.stopIdle(time.Now())
 		}
 	}()
 }
@@ -921,6 +924,7 @@ func (a *App) finish(id, status, commit string) {
 	run := a.runners[c.Agent]
 	a.mu.Unlock()
 	run.Forget(id)
+	a.previews.stop(id)
 	a.publish(id)
 	a.persist(id, status)
 }
@@ -1016,7 +1020,8 @@ func agentGuide(p Project) string {
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
-		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have.\n\n" +
+		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
+		"To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser.\n\n" +
 		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
 		"Don't use your harness's own question or plan-approval tools. Give 1-5 options, recommended first, and only as many as are really distinct. " +
 		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +

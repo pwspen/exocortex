@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -208,34 +209,36 @@ func mcpURL(listen string) string { return "http://" + listen + "/mcp" }
 
 // serveMCP is a minimal streamable-HTTP MCP server. Every reply is a single
 // JSON response, which the spec allows in place of a stream.
-func (ps *proposals) serveMCP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		http.Error(w, "MCP takes POST", http.StatusMethodNotAllowed)
-		return
+func serveMCP(call func(method string, params json.RawMessage) (any, map[string]any)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "MCP takes POST", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			http.Error(w, "bad JSON-RPC request", http.StatusBadRequest)
+			return
+		}
+		if req.ID == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		result, rpcErr := call(req.Method, req.Params)
+		out := map[string]any{"jsonrpc": "2.0", "id": req.ID}
+		if rpcErr != nil {
+			out["error"] = rpcErr
+		} else {
+			out["result"] = result
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
 	}
-	var req struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		http.Error(w, "bad JSON-RPC request", http.StatusBadRequest)
-		return
-	}
-	if req.ID == nil {
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	result, rpcErr := ps.call(req.Method, req.Params)
-	out := map[string]any{"jsonrpc": "2.0", "id": req.ID}
-	if rpcErr != nil {
-		out["error"] = rpcErr
-	} else {
-		out["result"] = result
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
 }
 
 func (ps *proposals) call(method string, params json.RawMessage) (any, map[string]any) {
@@ -253,7 +256,7 @@ func (ps *proposals) call(method string, params json.RawMessage) (any, map[strin
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": mcpTools}, nil
+		return map[string]any{"tools": append(slices.Clip(mcpTools), lookTool)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`

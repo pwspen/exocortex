@@ -1,0 +1,3 @@
+{
+  "preview": "make && EXO_LISTEN=127.0.0.1:$PORT exec ./exo serve"
+}

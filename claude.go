@@ -136,7 +136,8 @@ func leanArgs(dir, listen string) []string {
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
 		configs = append(configs, filepath.Join(dir, ".mcp.json"))
 	}
-	args := []string{"--strict-mcp-config", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
+	// Claude in Chrome drives the person's own browser; exo's look tool replaces it.
+	args := []string{"--strict-mcp-config", "--no-chrome", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
 	args = append(args, configs...)
 	for _, d := range []string{"skills", "commands"} {
 		if _, err := os.Stat(filepath.Join(dir, ".claude", d)); err == nil {

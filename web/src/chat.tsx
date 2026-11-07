@@ -73,6 +73,8 @@ function ProposalCard({
 // exoToolLabel names a call to exo's own tools in the transcript, which keeps
 // their full JSON input.
 function exoToolLabel(t: Tool): string | undefined {
+  if (/^(?:mcp__exo__|exo_)look$/.test(t.name))
+    return `Looked at ${t.output?.split("\n")[0] || "the preview"}`;
   const m = /^(?:mcp__exo__|exo_)(propose|ask)$/.exec(t.name);
   if (!m) return undefined;
   try {
@@ -87,6 +89,12 @@ function exoToolLabel(t: Tool): string | undefined {
   } catch {
     return m[1];
   }
+}
+
+// screenshots are the images exo's look tool saved, which it names in its
+// output. See look.go.
+export function screenshots(output: string | undefined): string[] {
+  return [...(output ?? "").matchAll(/\(exo screenshot ([0-9a-f]{16}\.png)\)/g)].map((m) => m[1] ?? "");
 }
 
 function took(ms: number): string {
@@ -246,6 +254,11 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
           {t.output && <pre>{t.output}</pre>}
         </details>
       ))}
+      {m.tools
+        ?.flatMap((t) => screenshots(t.output))
+        .map((name) => (
+          <img key={name} class="shot" src={`/api/chats/${chatId}/images/${name}`} alt="What the agent saw" />
+        ))}
       <div class="md" dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   );

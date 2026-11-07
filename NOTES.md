@@ -46,6 +46,12 @@ answer, on a warm cache. OpenCode 2 calls MCP tools from inside its `execute` to
 servers from `mcp.servers`, so check both after OpenCode upgrades. A proposal nobody claims within a
 day, from a stopped turn for example, is dropped.
 
+`look` names its chat by the `dir` argument, because OpenCode shares one server, and so one MCP URL,
+across chats. Its screenshot is found by a reference in the tool output, like a proposal, since the
+adapters replace the streaming message wholesale. Previews run in their own process group but aren't
+tied to exo's life, so a crashed exo leaves them running until something kills them. A preview of exo
+starts empty: copying real projects into it would let steps merge or start agents on real repos.
+
 ## Login rules
 
 exo runs the unmodified `claude` binary and never reads its credentials. Keep it that way. If

@@ -12,7 +12,7 @@ func mcpPost(t *testing.T, body string) (int, map[string]any) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	var ps proposals
-	ps.serveMCP(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(body)))
+	serveMCP(ps.call)(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(body)))
 	var out map[string]any
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
@@ -31,7 +31,7 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("a notification gets 202, got %d", code)
 	}
 	_, out = mcpPost(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
-	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 2 {
+	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 3 {
 		t.Fatalf("got %v", tools)
 	}
 	call := func(args string) map[string]any {

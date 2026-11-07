@@ -26,7 +26,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, runState } from "./src/chat";
+      export { ChatView, runState, screenshots } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
       export * from "./src/hotkey";
@@ -57,7 +57,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -81,6 +81,13 @@ function nodes(node, predicate) {
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
+
+test("look's screenshots are found by the reference in its output", () => {
+  const out = "http://127.0.0.1:5000/\nexo\n\n(exo screenshot 0123456789abcdef.png)";
+  assert.deepEqual(screenshots(out), ["0123456789abcdef.png"]);
+  assert.deepEqual(screenshots("(exo screenshot ../../etc.png)"), []);
+  assert.deepEqual(screenshots(undefined), []);
+});
 
 test("chat actions stay in the footer in both conversation and Changes views", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
