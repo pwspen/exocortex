@@ -6,7 +6,7 @@ import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
 import { dragPath } from "./tray";
-import { chatListeners, compact, EditDots, fail, money, statusText, tokenSplit } from "./util";
+import { chatListeners, compact, EditBars, fail, money, statusText, tokenSplit } from "./util";
 import "./chat.css";
 
 export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
@@ -241,7 +241,7 @@ function CommitList({ commits }: { commits?: Commit[] }) {
     <div class="commits" ref={rail}>
       {commits.map((c) => (
         <div key={c.sha} class="commit" title={`${c.sha.slice(0, 7)} ${c.title}`}>
-          <EditDots adds={c.adds} dels={c.dels} /> <span class="ct">{c.title}</span>
+          <EditBars adds={c.adds} dels={c.dels} /> <span class="ct">{c.title}</span>
         </div>
       ))}
     </div>

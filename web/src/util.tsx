@@ -181,25 +181,20 @@ export function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason
   );
 }
 
-export function editDiameter(count: number): number {
-  return count > 0 ? Math.min(16, 4 + 2 * Math.log10(count)) : 0;
+export function editWidth(count: number): number {
+  return count > 0 ? Math.max(2, 64 * Math.sqrt(Math.min(count, 1000) / 1000)) : 0;
 }
 
-export function EditDots({ adds, dels }: { adds: number; dels: number }) {
+export function EditBars({ adds, dels }: { adds: number; dels: number }) {
   const label = `${adds} additions, ${dels} deletions`;
   return (
-    <span class="edit-dots" role="img" aria-label={label} title={label}>
-      {[adds, dels].map(
-        (count, i) =>
-          count > 0 && (
-            <span
-              key={i}
-              class={i === 0 ? "edit-add" : "edit-del"}
-              aria-hidden="true"
-              style={{ width: `${editDiameter(count)}px`, height: `${editDiameter(count)}px` }}
-            />
-          ),
-      )}
+    <span class="edit-bars" role="img" aria-label={label} title={label}>
+      {[adds, dels].map((count, i) => (
+        <span key={i} class="edit-track" aria-hidden="true">
+          <span class={i === 0 ? "edit-add" : "edit-del"} style={{ width: `${editWidth(count)}px` }} />
+          {count > 1000 && <small>1k+</small>}
+        </span>
+      ))}
     </span>
   );
 }

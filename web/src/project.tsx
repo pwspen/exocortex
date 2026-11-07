@@ -14,7 +14,7 @@ import type {
 import { api, post } from "./api";
 import { Composer } from "./composer";
 import { newChatItems } from "./tray";
-import { ChatRow, chatDot, EditDots, fail, showToast } from "./util";
+import { ChatRow, chatDot, EditBars, fail, showToast } from "./util";
 import "./project.css";
 
 // The LOC chart and the branch lanes share one x axis: a column per commit.
@@ -381,7 +381,7 @@ export function CommitRow({ commit: c }: { commit: Commit }) {
   return (
     <details class="history-commit">
       <summary title={c.title}>
-        <EditDots adds={c.adds} dels={c.dels} />
+        <EditBars adds={c.adds} dels={c.dels} />
         <span class="history-title">{c.title}</span>
       </summary>
       <div class="history-description">

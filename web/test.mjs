@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { CommitRow, laneRows, langLines, langCount } from "./src/project";
-      export { EditDots, editDiameter, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
+      export { EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { EditDots, editDiameter, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -585,16 +585,16 @@ test("commit rows expose a native expandable full message", () => {
  assert.match(JSON.stringify(row),/12345678/);
 });
 
-test("edit dots grow logarithmically and stay bounded", () => {
-  assert.equal(editDiameter(0), 0);
-  assert.equal(editDiameter(1), 4);
-  assert.equal(editDiameter(10), 6);
-  assert.equal(editDiameter(100), 8);
-  assert.equal(editDiameter(1e9), 16);
+test("edit bars distinguish counts and cap at 1000", () => {
+ assert.equal(editWidth(0), 0);
+ assert.equal(editWidth(1), 64 * Math.sqrt(0.001));
+ assert.ok(editWidth(100) > editWidth(10) * 3);
+ assert.equal(editWidth(1000), 64);
+ assert.equal(editWidth(10000), 64);
+ const bars = EditBars({adds:10,dels:1001});
+ const fills = nodes(bars, n => n.props?.class === "edit-add" || n.props?.class === "edit-del");
+ assert.equal(fills[0].props.style.width, `${editWidth(10)}px`);
+ assert.equal(fills[1].props.style.width, "64px");
+ assert.equal(nodes(bars, n => n.type === "small").length, 1);
+ assert.equal(bars.props["aria-label"], "10 additions, 1001 deletions");
 });
-
- test("edit dots use explicit CSS units", () => {
- const dots = EditDots({adds:10,dels:100});
- const circles = nodes(dots, n => n.props?.class === "edit-add" || n.props?.class === "edit-del");
- assert.deepEqual(circles.map(n => n.props.style), [{width:"6px",height:"6px"},{width:"8px",height:"8px"}]);
- });
