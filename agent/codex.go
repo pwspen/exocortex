@@ -59,6 +59,7 @@ type codexProc struct {
 	done                   chan struct{}
 	once                   sync.Once
 	session, turn, billing string
+	approvalPrefix         string
 	active                 bool
 	idle                   *time.Timer
 	msg                    Msg
@@ -113,7 +114,7 @@ func (cx *Codex) launch(c Chat) (*codexProc, error) {
 	if _, err := exec.LookPath("codex"); err != nil {
 		return nil, errors.New("Codex binary not found: install Codex CLI and ensure codex is on exo's PATH, then run codex login")
 	}
-	p := &codexProc{owner: cx, id: c.ID, chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, approved: map[string]bool{}}
+	p := &codexProc{owner: cx, id: c.ID, approvalPrefix: newUUID(), chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, approved: map[string]bool{}}
 	args, env, cleanup, err := cx.processConfig(p)
 	if err != nil {
 		return nil, err
@@ -549,7 +550,7 @@ func (p *codexProc) handle(m codexRPC) {
 			RequestID json.RawMessage `json:"requestId"`
 		}
 		_ = json.Unmarshal(m.Params, &r)
-		id := string(r.RequestID)
+		id := p.askID(r.RequestID)
 		delete(p.pending, id)
 		p.owner.host.Event(p.id, Event{Kind: "ask_done", AskID: id})
 	case "turn/completed":
@@ -692,7 +693,7 @@ func (p *codexProc) request(m codexRPC, command, reason string) {
 		_ = p.write(map[string]any{"id": m.ID, "result": map[string]string{"decision": "decline"}})
 		return
 	}
-	id := string(m.ID)
+	id := p.askID(m.ID)
 	var permissions struct {
 		Permissions json.RawMessage `json:"permissions"`
 	}
@@ -786,4 +787,13 @@ func codexMissingThread(err error) bool {
 	}
 	s := strings.ToLower(err.Error())
 	return strings.Contains(s, "not found") || strings.Contains(s, "no rollout found") || strings.Contains(s, "does not exist")
+}
+
+// UI approval IDs are process-scoped: app-server request numbers restart at
+// zero, so a delayed answer from an earlier process must not approve a new one.
+func (p *codexProc) askID(raw json.RawMessage) string {
+	if p.approvalPrefix == "" {
+		return string(raw)
+	}
+	return p.approvalPrefix + ":" + string(raw)
 }

@@ -130,7 +130,7 @@ more of code in a folder and leaves its README alone, the attention queue warns 
 
 - Claude Code gets the stack in its system prompt, and a per-chat hook adds deeper READMEs the first
   time it touches a folder with a file tool. Shell commands don't trigger the hook.
-- Codex receives a stable briefing, native README links, and current folder guidance before tools.
+- Codex receives a stable briefing, native README links, and current folder guidance before every turn.
 - OpenCode only reads `AGENTS.md`, so its worktrees get a link from `AGENTS.md` to each `README.md`.
   The links are ignored by git. A folder with its own `AGENTS.md` keeps it.
 
@@ -355,7 +355,7 @@ origins.
 
 Codex uses bidirectional app-server JSONL over stdio, with one process per active chat, idle shutdown,
 interrupt, native thread resume and explicit forks. Close/reopen retains the thread ID. Personal
-Codex configuration is unchanged; MCP authentication use child environment variables.
+Codex configuration is unchanged; MCP authentication uses child environment variables.
 Ideation uses read-only permissions on every turn and rejects write escalation; implementation uses
 workspace-write. exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
 
@@ -371,3 +371,10 @@ history disappears, exo starts a new thread from saved conversation text and dis
 notice: tool state, reasoning and image fidelity can be lost. Usage saves cumulative baselines and
 subtracts turn deltas, excluding cached input and reasoning subsets from double counting. Prices are
 recorded only for exact model IDs with verified public rates; other costs remain explicitly unknown.
+
+Verification on 2026-11-07 used Codex CLI 0.167.0 and a disposable repository: ideation → exo proposal
+→ selected implementation → approval denial/allow → commit and checks → checked merge. The same
+native thread survived an exo restart and close/reopen; an attached red image was identified correctly.
+The Usage UI was inspected through exo look with separate agent quota fixtures. Automated tests use
+fake processes only and cover ordering, effort reset, forks, missing threads, concurrent chats,
+interruption, crashes, token baselines, redaction and legacy quota migration.

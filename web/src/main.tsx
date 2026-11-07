@@ -159,8 +159,10 @@ function SidebarMeter({
     <a class={`nav nav-meter ${on ? "on" : ""}`} href="#/usage" title={title}>
       <span class="name">Usage</span>
       {meter.quota.map((q) => (
-        <span key={q.name} class="meter-row">
-          <span class="meter-name">Claude {quotaName(q.name)}</span>
+        <span key={`${q.agent}/${q.name}`} class="meter-row">
+          <span class="meter-name">
+            {agents.find((a) => a.id === q.agent)?.name ?? q.agent ?? "Claude"} {quotaName(q.name)}
+          </span>
           <Gauge used={q.used} />
           <span class="meter-value">{Math.round(q.used * 100)}%</span>
           <span class="meter-reset">reset in {untilShort(q.resets - Date.now())}</span>
@@ -169,7 +171,10 @@ function SidebarMeter({
       <span class="meter-row">
         <span class="meter-name">API</span>
         <Gauge used={meter.spent / meter.limit} />
-        <span class="meter-value">{money(meter.spent)}</span>
+        <span class="meter-value">
+          {money(meter.spent)}
+          {meter.unknown_cost ? " + unknown" : ""}
+        </span>
       </span>
       {meter.spent >= meter.limit && <b class="meter-over">Over budget</b>}
       {runpod && bar && (

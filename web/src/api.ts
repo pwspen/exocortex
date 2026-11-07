@@ -91,6 +91,9 @@ export interface Chat {
   error?: string;
   checks?: CheckResult;
   cost: number;
+  cost_unknown?: boolean;
+  recovery?: string;
+  notice?: string;
   billing?: string;
   tokens?: number;
   counts?: TokenCounts;
@@ -149,11 +152,13 @@ export interface OpenChat extends Chat {
   activity?: string;
 }
 export interface QuotaWindow {
+  agent?: string;
   name: string;
   used: number;
   resets: number;
 }
 export interface Meter {
+  unknown_cost?: number;
   spent: number;
   limit: number;
   period: string;
@@ -171,6 +176,9 @@ export interface UsageRow {
   label?: string;
   billed: number;
   equivalent: number;
+  unknown_cost?: number;
+  unknown_billed?: number;
+  unknown_equivalent?: number;
   tokens: number;
   input: number;
   output: number;

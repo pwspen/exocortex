@@ -95,8 +95,14 @@ function UsageTable({ title, rows, link }: { title: string; rows: UsageRow[]; li
           {rows.map((r) => (
             <tr key={r.key}>
               <td>{link ? <a href={`#/c/${r.key}`}>{r.label}</a> : r.label}</td>
-              <td>{money(r.billed)}</td>
-              <td>{money(r.equivalent)}</td>
+              <td>
+                {money(r.billed)}
+                {r.unknown_billed ? " + unknown" : ""}
+              </td>
+              <td>
+                {money(r.equivalent)}
+                {r.unknown_equivalent ? " + unknown" : ""}
+              </td>
               <td>{compact(r.input)}</td>
               <td>{compact(r.output)}</td>
               <td>{compact(r.cache_read)}</td>
@@ -167,11 +173,17 @@ export function UsagePage({
         <>
           <div class="tiles">
             <div>
-              <div class="stat">{money(report.total.billed)}</div>
+              <div class="stat">
+                {money(report.total.billed)}
+                {report.total.unknown_billed ? " + unknown" : ""}
+              </div>
               <div class="sub">Billed</div>
             </div>
             <div>
-              <div class="stat">{money(report.total.equivalent)}</div>
+              <div class="stat">
+                {money(report.total.equivalent)}
+                {report.total.unknown_equivalent ? " + unknown" : ""}
+              </div>
               <div class="sub">API equivalent</div>
             </div>
             <div>
@@ -185,10 +197,13 @@ export function UsagePage({
           </div>
           {meter && meter.quota.length > 0 && (
             <>
-              <h2>Claude subscription</h2>
+              <h2>Subscription limits</h2>
               {meter.quota.map((q) => (
-                <div key={q.name} class="quota">
-                  <span>{quotaName(q.name)}</span>
+                <div key={`${q.agent}/${q.name}`} class="quota">
+                  <span>
+                    {state?.agents.find((a) => a.id === q.agent)?.name ?? q.agent ?? "Claude"}{" "}
+                    {quotaName(q.name)}
+                  </span>
                   <Gauge used={q.used} />
                   <span>
                     {Math.round(q.used * 100)}% · resets{" "}

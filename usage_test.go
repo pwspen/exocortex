@@ -146,3 +146,28 @@ func TestSetQuota(t *testing.T) {
 		t.Fatalf("a reading without windows should keep the last ones: %+v, limited %v", a.quota, c.Limited)
 	}
 }
+
+func TestAgentScopedQuotaMigration(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	now := time.Now()
+	legacy := Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "five_hour", Used: .25, Resets: now.Add(time.Hour).UnixMilli()}}}
+	if err := writeJSON(quotaPath(), legacy); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{quota: loadQuota(), chats: map[string]*Chat{"codex": {Agent: "codex"}}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	a.setQuota("codex", Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "300m", Used: .75, Resets: now.Add(time.Hour).UnixMilli()}}})
+	if len(loadQuota().ByAgent) != 2 {
+		t.Fatal("legacy reading lost")
+	}
+	m := a.meter(now)
+	if len(m.Quota) != 2 || m.Quota[0].Agent != "claude" || m.Quota[1].Agent != "codex" {
+		t.Fatalf("%+v", m.Quota)
+	}
+}
+func TestUnknownCostIsNotFree(t *testing.T) {
+	var r UsageRow
+	r.add(Turn{CostUnknown: true, Input: 10})
+	if r.UnknownCost != 1 || r.Tokens != 10 {
+		t.Fatalf("%+v", r)
+	}
+}

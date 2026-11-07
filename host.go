@@ -147,7 +147,7 @@ func (b boundSandbox) Exo() (string, error)         { return b.sb.Exo() }
 func (b boundSandbox) ClaudeEnv() ([]string, error) { return b.sb.ClaudeEnv() }
 func (b boundSandbox) ClaudeHome() string           { return b.sb.ClaudeHome(b.c) }
 
-// Rules refreshes tracked folder guidance before Codex tools, including edits
+// Rules refreshes tracked folder guidance before each turn, including edits
 // since the stable briefing. Native AGENTS links also deliver deeper folders.
 func (h host) Rules(id string) (string, error) {
 	c, _, err := h.chat(id)

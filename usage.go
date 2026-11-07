@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,26 +107,49 @@ func quotaPath() string { return filepath.Join(exoHome(), "quota.json") }
 // queue can say why it stopped.
 func (a *App) setQuota(id string, q Quota) {
 	a.mu.Lock()
-	if len(q.Windows) == 0 {
-		q.Windows = a.quota.Windows
+
+	name := "claude"
+	if c := a.chats[id]; c != nil && c.Agent != "" {
+		name = c.Agent
 	}
-	a.quota = q
+	if a.quota.ByAgent == nil {
+		a.quota.ByAgent = map[string]Quota{}
+		if len(a.quota.Windows) > 0 {
+			a.quota.ByAgent["claude"] = Quota{Status: a.quota.Status, Windows: a.quota.Windows}
+		}
+	}
+	previous := a.quota.ByAgent[name]
+	if name == "claude" && len(previous.Windows) == 0 {
+		previous.Windows = a.quota.Windows
+	}
+	if len(q.Windows) == 0 {
+		q.Windows = previous.Windows
+	}
+	a.quota.ByAgent[name] = q
+	if name == "claude" {
+		a.quota.Status = q.Status
+		a.quota.Windows = q.Windows
+	}
 	if c := a.chats[id]; c != nil && q.Status == "rejected" {
 		c.Limited = true
 	}
+	// Snapshot under the lock so concurrent readings cannot race JSON encoding.
+	err := writeJSON(quotaPath(), a.quota)
 	a.mu.Unlock()
-	if err := writeJSON(quotaPath(), q); err != nil {
+	if err != nil {
 		log.Print(err)
 	}
+
 	a.publish(id)
 }
 
 // Meter is what the bar at the top of the app shows.
 type Meter struct {
-	Spent  float64       `json:"spent"`
-	Limit  float64       `json:"limit"`
-	Period string        `json:"period"`
-	Quota  []QuotaWindow `json:"quota"`
+	UnknownCost int           `json:"unknown_cost"`
+	Spent       float64       `json:"spent"`
+	Limit       float64       `json:"limit"`
+	Period      string        `json:"period"`
+	Quota       []QuotaWindow `json:"quota"`
 	// Tokens sums each agent's token counts over the period, whatever the billing.
 	Tokens map[string]Counts `json:"tokens"`
 }
@@ -143,6 +167,9 @@ func (a *App) meter(now time.Time) Meter {
 			}
 			if t.Billing == BillingAPI {
 				m.Spent += t.Cost
+				if t.CostUnknown {
+					m.UnknownCost++
+				}
 			}
 			if c == nil {
 				continue
@@ -153,11 +180,20 @@ func (a *App) meter(now time.Time) Meter {
 		}
 	}
 	// A reading from before the reset says nothing about the new window.
-	for _, w := range a.quota.Windows {
-		if w.Resets > now.UnixMilli() {
-			m.Quota = append(m.Quota, w)
+
+	readings := a.quota.ByAgent
+	if readings == nil {
+		readings = map[string]Quota{"claude": {Windows: a.quota.Windows}}
+	}
+	for _, name := range slices.Sorted(maps.Keys(readings)) {
+		for _, w := range readings[name].Windows {
+			if w.Resets > now.UnixMilli() {
+				w.Agent = name
+				m.Quota = append(m.Quota, w)
+			}
 		}
 	}
+
 	return m
 }
 
@@ -182,10 +218,21 @@ type UsageRow struct {
 	Equivalent float64 `json:"equivalent"`
 	Tokens     int64   `json:"tokens"`
 	Counts
-	Turns int `json:"turns"`
+	Turns             int `json:"turns"`
+	UnknownCost       int `json:"unknown_cost"`
+	UnknownBilled     int `json:"unknown_billed"`
+	UnknownEquivalent int `json:"unknown_equivalent"`
 }
 
 func (r *UsageRow) add(t Turn) {
+	if t.CostUnknown {
+		r.UnknownCost++
+		if t.Billing == BillingAPI {
+			r.UnknownBilled++
+		} else {
+			r.UnknownEquivalent++
+		}
+	}
 	if t.Billing == BillingAPI {
 		r.Billed += t.Cost
 	} else {

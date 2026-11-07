@@ -467,6 +467,8 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
   };
   const notices = tab === "chat" && (
     <>
+      {chat.notice && <div class="notice">{chat.notice}</div>}
+      {chat.recovery && <div class="notice">{chat.recovery}</div>}
       {chat.stray && (
         <div class="notice">
           Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
@@ -501,9 +503,9 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             <span>{chat.slot}</span>
             <span>{statusText(chat)}</span>
             {chat.tokens ? <span title={tokenSplit(chat.counts)}>{compact(chat.tokens)} tokens</span> : null}
-            {chat.cost > 0 && (
+            {(chat.cost > 0 || chat.cost_unknown) && (
               <span>
-                {money(chat.cost)}
+                {chat.cost_unknown ? "Unknown cost" : money(chat.cost)}
                 {chat.billing === "subscription" ? " API equivalent" : ""}
               </span>
             )}

@@ -8,7 +8,7 @@
 }
 .quota {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 190px;
+  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 190px);
   align-items: center;
   gap: 10px;
   margin-bottom: 6px;

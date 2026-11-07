@@ -36,3 +36,17 @@ func TestCodexNativeApprovals(t *testing.T) {
 		t.Fatal("ideating escalated")
 	}
 }
+
+func TestCodexApprovalIDsCannotCrossRestarts(t *testing.T) {
+	h := &fakeHost{}
+	cx := &Codex{host: h}
+	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "new-process", stdin: &codexBuffer{}, pending: map[string]codexApproval{}, approved: map[string]bool{}}
+	cx.procs = map[string]*codexProc{"chat": p}
+	p.request(codexRPC{ID: json.RawMessage(`0`), Method: "item/commandExecution/requestApproval"}, "write", "approval")
+	if err := cx.Answer(Chat{ID: "chat"}, "old-process:0", Answer{Decision: "allow"}); err == nil {
+		t.Fatal("old process approval accepted")
+	}
+	if err := cx.Answer(Chat{ID: "chat"}, "new-process:0", Answer{Decision: "allow"}); err != nil {
+		t.Fatal(err)
+	}
+}

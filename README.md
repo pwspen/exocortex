@@ -12,7 +12,7 @@ make                  # builds the UI and the Go binary
 ```
 
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
-[OpenCode](https://opencode.ai) to run agents. Checks use `uv` for Python and `rustup` for Rust.
+[OpenCode](https://opencode.ai), or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
 
 To run it at login and restart it after a crash on macOS:
 
@@ -29,7 +29,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Each chat runs in its own worktree, lands through a checked merge, and closes once read and idle.
 - One attention queue covers every project, including approvals for anything that costs money.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
-- Tokens, API cost and Claude quota are tracked per chat, with quota and budget gauges in the sidebar.
+- Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
 - LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
@@ -44,7 +44,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | file | what |
 |---|---|
 | `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
-| `agent/`, `host.go` | agent adapters (Claude Code, OpenCode) behind `Runner`, and the `Host` they call back into |
+| `agent/`, `host.go` | agent adapters (Claude Code, OpenCode, Codex) behind `Runner`, and the `Host` they call back into |
 | `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
 | `usage.go`, `flows.go`, `adapters.go` | tokens, cost and quota per turn; dictation, decisions and small tasks, by provider and protocol |
