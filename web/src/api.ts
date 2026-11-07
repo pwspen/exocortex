@@ -158,6 +158,7 @@ export interface QuotaWindow {
   resets: number;
 }
 export interface Meter {
+  resets?: number;
   unknown_cost?: number;
   spent: number;
   limit: number;

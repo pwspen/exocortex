@@ -133,7 +133,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   );
 }
 
-// SidebarMeter shows the Claude quotas, the budget for API-billed turns and
+// SidebarMeter shows the subscription quotas, the budget for API-billed turns and
 // RunPod's spend today as one gauge per line at the foot of the sidebar, and
 // links to the Usage page.
 function SidebarMeter({
@@ -175,6 +175,11 @@ function SidebarMeter({
           {money(meter.spent)}
           {meter.unknown_cost ? " + unknown" : ""}
         </span>
+        {meter.resets ? (
+          <span class="meter-reset" title="When the oldest API usage leaves the rolling budget window">
+            reset in {untilShort(meter.resets - Date.now())}
+          </span>
+        ) : null}
       </span>
       {meter.spent >= meter.limit && <b class="meter-over">Over budget</b>}
       {runpod && bar && (

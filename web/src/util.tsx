@@ -150,7 +150,15 @@ export const sidebarOrder = (state: AppState) =>
 export const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;
 
 const quotaNames: Record<string, string> = { five_hour: "5h", seven_day: "7d" };
-export const quotaName = (name: string) => quotaNames[name] ?? name.replaceAll("_", " ");
+export function quotaName(name: string): string {
+  const minutes = /^(\d+)m$/.exec(name);
+  if (minutes && Number(minutes[1]) > 0) {
+    const n = Number(minutes[1]);
+    if (n % 1440 === 0) return `${n / 1440}d`;
+    if (n % 60 === 0) return `${n / 60}h`;
+  }
+  return quotaNames[name] ?? name.replaceAll("_", " ");
+}
 
 export function Gauge({ used }: { used: number }) {
   const level = used >= 1 ? "bad" : used >= 0.8 ? "warn" : "";

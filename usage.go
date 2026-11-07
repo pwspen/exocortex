@@ -143,8 +143,10 @@ func (a *App) setQuota(id string, q Quota) {
 	a.publish(id)
 }
 
-// Meter is what the bar at the top of the app shows.
+// Meter supplies the sidebar usage bars.
 type Meter struct {
+	// Resets is when the next counted API charge leaves the rolling budget window.
+	Resets      int64         `json:"resets,omitempty"`
 	UnknownCost int           `json:"unknown_cost"`
 	Spent       float64       `json:"spent"`
 	Limit       float64       `json:"limit"`
@@ -162,11 +164,17 @@ func (a *App) meter(now time.Time) Meter {
 	for id, turns := range a.turns {
 		c := a.chats[id]
 		for _, t := range turns {
-			if t.Time < since {
+			if t.Time <= since {
 				continue
 			}
 			if t.Billing == BillingAPI {
 				m.Spent += t.Cost
+				if t.Cost > 0 || t.CostUnknown {
+					resets := t.Time + periods[m.Period].Milliseconds()
+					if m.Resets == 0 || resets < m.Resets {
+						m.Resets = resets
+					}
+				}
 				if t.CostUnknown {
 					m.UnknownCost++
 				}

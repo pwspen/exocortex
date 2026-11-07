@@ -51,6 +51,25 @@ func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	}
 }
 
+func TestMeterNextAPIExpiry(t *testing.T) {
+	now := time.Now()
+	a := usageApp(now)
+	a.turns["extra"] = []Turn{
+		{Time: now.Add(-24 * time.Hour).UnixMilli(), Billing: BillingAPI, Cost: 5},
+		{Time: now.Add(-23 * time.Hour).UnixMilli(), Billing: BillingAPI},
+		{Time: now.Add(-3 * time.Hour).UnixMilli(), Billing: BillingAPI, CostUnknown: true},
+		{Time: now.Add(-2 * time.Hour).UnixMilli(), Billing: BillingAPI, Cost: 1},
+	}
+	m := a.meter(now)
+	if m.Resets != now.Add(21*time.Hour).UnixMilli() || m.Spent != 3 {
+		t.Fatalf("got %+v", m)
+	}
+	a.turns = nil
+	if m := a.meter(now); m.Resets != 0 {
+		t.Fatalf("empty usage has a reset: %+v", m)
+	}
+}
+
 func TestUsageReportKeepsDollarKindsApart(t *testing.T) {
 	now := time.Now()
 	r, err := usageApp(now).usageReport("day", now)

@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows, langLines, langCount } from "./src/project";
-      export { runpodBar, untilShort, parseRoute, agentTokens } from "./src/util";
+      export { runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -549,4 +549,10 @@ test("real dictation flushes its last clip, waits for queued clips, and reports 
   assert.equal(await loading.finish(), false);
   await starting;
   assert.equal(loading.active, false);
+});
+
+test("quota durations match across agents", () => {
+  for (const [name, expected] of [["300m", "5h"], ["10080m", "7d"], ["five_hour", "5h"], ["seven_day", "7d"], ["90m", "90m"], ["120m", "2h"], ["other_limit", "other limit"]]) {
+    assert.equal(quotaName(name), expected);
+  }
 });

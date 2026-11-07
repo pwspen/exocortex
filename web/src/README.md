@@ -24,9 +24,9 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 | `base.css`     | color tokens, resets, and classes shared across views (`.row`, `.btn`, …)     |
 | `<view>.css`   | that view's styles, imported at the top of `<view>.tsx`                       |
 
-Quota windows carry agent IDs; show separate limits, unknown prices, and recovery notices.
-Styles go in the `.css` file next to the `.tsx` that renders them. A class used by two or more views
-belongs in `base.css`. CSS is global, so new selectors in a view's file are nested under that view's
+Quota windows carry agent IDs; show separate limits, unknown prices, recovery notices and consistent
+durations (5h, 7d). Below the API bar, show its next rolling-window expiry when counted usage exists.
+Styles go beside their `.tsx`; shared classes belong in `base.css`. Nest view selectors under their
 own class (`.runbar .doing`, not `.doing`). esbuild bundles every imported file into `dist/app.css`,
 in import order, with `base.css` first.
 
