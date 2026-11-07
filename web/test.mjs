@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, runState, screenshots, atBottom, heldOnUpdate } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
-      export { runpodBar } from "./src/util";
+      export { runpodBar, untilShort } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, untilShort, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -91,6 +91,18 @@ test("the RunPod bar shows spending, burn, and what most needs a look", () => {
   assert.equal(runpodBar({ ...meter, orphans: 1 }).warn, "1 from ended chats");
   assert.equal(runpodBar({ ...meter, today: 25 }).warn, "Over the daily cap");
   assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "Can't reach RunPod");
+});
+
+test("untilShort rounds to one whole m, h or d", () => {
+  const m = 60_000, h = 60 * m, d = 24 * h;
+  assert.equal(untilShort(30_000), "1m");
+  assert.equal(untilShort(-5_000), "1m");
+  assert.equal(untilShort(42 * m), "42m");
+  assert.equal(untilShort(59.6 * m), "1h");
+  assert.equal(untilShort(2 * h + 29 * m), "2h");
+  assert.equal(untilShort(2 * h + 31 * m), "3h");
+  assert.equal(untilShort(23.6 * h), "1d");
+  assert.equal(untilShort(6.4 * d), "6d");
 });
 
 test("scrolled-up chats hold what's on screen until the person returns to the bottom", () => {

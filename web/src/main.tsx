@@ -28,6 +28,7 @@ import {
   splitClick,
   statusText,
   tokenSplit,
+  untilShort,
   waiting,
 } from "./util";
 import "./main.css";
@@ -138,6 +139,7 @@ function SidebarMeter({ meter, runpod, on }: { meter: Meter; runpod?: RunPodMete
           <span class="meter-name">Claude {quotaName(q.name)}</span>
           <Gauge used={q.used} />
           <span class="meter-value">{Math.round(q.used * 100)}%</span>
+          <span class="meter-reset">reset in {untilShort(q.resets - Date.now())}</span>
         </span>
       ))}
       <span class="meter-row">
