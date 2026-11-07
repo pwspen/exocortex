@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,9 @@ import (
 func git(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	if pin := pinWorktree(dir); pin != nil {
+		cmd.Env = append(os.Environ(), pin...)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -29,12 +33,31 @@ func git(dir string, args ...string) (string, error) {
 // gitEnv is git with extra environment, for the hook's own index file.
 func gitEnv(dir string, env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
-	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	cmd.Dir, cmd.Env = dir, append(append(os.Environ(), pinWorktree(dir)...), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), 400))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+var chatWorktreeRe = regexp.MustCompile(`^(.*/\.exo/wt/[0-9]{10}-[0-9a-f]{8})(/|$)`)
+
+// pinWorktree names a chat worktree's git folder outright. Otherwise git finds
+// it from the worktree's .git file, or from a .git an agent made in a subfolder,
+// and either could point exo's own git at config that runs a command here.
+func pinWorktree(dir string) []string {
+	m := chatWorktreeRe.FindStringSubmatch(filepath.ToSlash(filepath.Clean(dir)))
+	if m == nil {
+		return nil
+	}
+	root := filepath.FromSlash(m[1])
+	id := filepath.Base(root)
+	common := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(root))), ".git")
+	if st, err := os.Stat(common); err != nil || !st.IsDir() {
+		return nil
+	}
+	return []string{"GIT_DIR=" + filepath.Join(common, "worktrees", id), "GIT_WORK_TREE=" + root}
 }
 
 func gitLine(dir string, args ...string) (string, error) {

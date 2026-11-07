@@ -163,7 +163,7 @@ func rustSteps(root string, files []string, format bool) []command {
 var defaultExempt = []string{
 	"*.md", "*.mdx", "*.txt", "*.rst", "*.json", "*.jsonc", "*.yaml", "*.yml", "*.toml", "*.lock", "*.ini", "*.cfg", "*.conf",
 	"*.csv", "*.tsv", "*.xml", "*.html", "*.css", "*.scss", "*.svg", "*.sql", "*.sh", "*.bash", "*.zsh", "*.env*", "*.example",
-	"*.tmpl", "*.ipynb", "go.mod", "go.sum", "Dockerfile*", "Makefile", "Justfile", "LICENSE*", "NOTICE*", "CODEOWNERS",
+	"*.tmpl", "*.ipynb", "go.mod", "go.sum", "Dockerfile*", "Containerfile*", "Makefile", "Justfile", "LICENSE*", "NOTICE*", "CODEOWNERS",
 	".gitignore", ".gitattributes", ".gitkeep", ".dockerignore", ".npmrc", ".nvmrc", ".python-version", ".editorconfig", ".prettierignore",
 }
 

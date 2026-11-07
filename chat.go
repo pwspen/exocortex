@@ -106,8 +106,10 @@ type Chat struct {
 	Session  string `json:"session"`
 	Branch   string `json:"branch"`
 	Worktree string `json:"worktree"`
-	Status   string `json:"status"`
-	Unseen   bool   `json:"unseen"`
+	// Sandbox is where the chat runs, fixed when it starts. See sandbox.go.
+	Sandbox string `json:"sandbox,omitempty"`
+	Status  string `json:"status"`
+	Unseen  bool   `json:"unseen"`
 	// SeenAt is when the person read the agent's latest reply, and 0 until then.
 	// The chat closes a lifetime after it if no one answers. See expireChats.
 	SeenAt int64        `json:"seen_at,omitempty"`
@@ -225,13 +227,15 @@ type App struct {
 	turns    map[string][]Turn
 	quota    Quota
 	runners  map[string]Runner
-	hub      *Hub
-	loc      *LOCIndex
-	deps     *DepIndex
-	checking map[string]bool
-	checks   map[string]*CheckResult
-	reports  map[string]*CheckResult // import reports by folder
-	setups   sync.Map                // chat id -> *worktreeSetup
+	// sandboxes are where chats run, by catalog id. See sandbox.go.
+	sandboxes map[string]Sandbox
+	hub       *Hub
+	loc       *LOCIndex
+	deps      *DepIndex
+	checking  map[string]bool
+	checks    map[string]*CheckResult
+	reports   map[string]*CheckResult // import reports by folder
+	setups    sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends, and held
