@@ -75,6 +75,8 @@ func main() {
 			}
 		}
 		a.loadChats()
+		// Built now so the first search doesn't wait for it.
+		go a.syncSearch()
 		a.startRestarts()
 		a.startExpiry()
 		a.startRunPod()

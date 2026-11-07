@@ -6,6 +6,7 @@ import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "./api";
 import { api, closeChat } from "./api";
 import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
+import { SearchPage } from "./search";
 import { SettingsPage } from "./settings";
 import { UsagePage } from "./usage";
 import {
@@ -41,6 +42,14 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
         <span class="name">Overview</span>
         {n > 0 && <span class="count hot">{n}</span>}
+      </a>
+      <a
+        class={`nav ${route.view === "search" ? "on" : ""}`}
+        href="#/search"
+        title="Search ended chats. Press / to open."
+      >
+        <span class="name">Search</span>
+        <kbd>/</kbd>
       </a>
       <div class="section">Projects</div>
       {state?.projects.map((p, i) => (
@@ -305,6 +314,12 @@ function App() {
       const p = state?.projects[Number(e.key) - 1];
       if (p) location.hash = `#/p/${p.slug}`;
       if (e.key === "0") location.hash = "#/";
+      if (e.key === "/") {
+        // Search the project on screen, or every project.
+        e.preventDefault();
+        const slug = route.view === "project" || route.view === "search" ? route.slug : undefined;
+        location.hash = slug ? `#/search/${slug}` : "#/search";
+      }
       if (e.key === "n" && state) {
         // The next chat that needs you after the one showing, in sidebar order.
         const order = sidebarOrder(state);
@@ -376,12 +391,14 @@ function App() {
           <ProjectView slug={route.slug} state={state} tick={tick} focus={route.fresh ? route : undefined} />
         )}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
+        {route.view === "search" && <SearchPage state={state} slug={route.slug} />}
         {route.view === "chat" && (
           <div class={`panes n${route.ids.length}`}>
             {route.ids.map((id) => (
               <ChatView
-                key={id}
+                key={`${id}@${route.at ?? ""}`}
                 id={id}
+                at={route.ids.length === 1 ? route.at : undefined}
                 onClose={
                   route.ids.length > 1
                     ? () => {

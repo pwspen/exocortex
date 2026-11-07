@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, runState, screenshots, atBottom, heldOnUpdate } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
-      export { runpodBar } from "./src/util";
+      export { runpodBar, parseRoute } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, parseRoute, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -83,6 +83,21 @@ function nodes(node, predicate) {
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
+
+test("search routes keep the project, and a result opens its chat at the message", () => {
+  const at = (hash) => {
+    globalThis.location = { hash };
+    return parseRoute();
+  };
+  try {
+    assert.deepEqual(at("#/search"), { view: "search", slug: undefined });
+    assert.deepEqual(at("#/search/exo"), { view: "search", slug: "exo" });
+    assert.deepEqual(at("#/c/abc/1794025234243"), { view: "chat", ids: ["abc"], at: 1794025234243 });
+    assert.deepEqual(at("#/c/abc,def"), { view: "chat", ids: ["abc", "def"], at: undefined });
+  } finally {
+    delete globalThis.location;
+  }
+});
 
 test("the RunPod bar shows spending, burn, and what most needs a look", () => {
   const meter = { today: 3.5, cap: 20, burn: 0.69, pods: 1, orphans: 0 };

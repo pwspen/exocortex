@@ -449,6 +449,11 @@ func (a *App) routes() http.Handler {
 		files, err := listFiles(top)
 		reply(w, map[string]any{"top": top, "files": files}, err)
 	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		hits, err := a.Search(q.Get("q"), q.Get("project"), 0)
+		reply(w, hits, err)
+	})
 	mux.HandleFunc("GET /api/chats/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		c, ok := a.chat(id)

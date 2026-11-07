@@ -273,7 +273,7 @@ func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]an
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": append(append(slices.Clone(mcpTools), lookTool), a.gatewayList()...)}, nil
+		return map[string]any{"tools": append(append(slices.Clone(mcpTools), lookTool, searchTool), a.gatewayList()...)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -283,6 +283,8 @@ func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]an
 		switch p.Name {
 		case toolLook:
 			return a.look(p.Arguments), nil
+		case toolSearch:
+			return toolResult(a.searchCall(p.Arguments)), nil
 		case toolPropose, toolAsk:
 		default:
 			return toolResult(a.callGateway(p.Name, p.Arguments)), nil

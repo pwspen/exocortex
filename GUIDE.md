@@ -189,6 +189,13 @@ your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`,
 agent's own transcript for resuming. Everything except images passes through secret redaction before
 it's written. exo never pushes this branch.
 
+**Search.** **Search** in the sidebar (or **/**) ranks merged, closed and imported chats by keyword
+(BM25), in one project or all of them, as you type. The last word matches as a prefix until you type a
+space. A result opens the chat at the matching message. The index is built in memory from the chats
+exo already holds, catches up on each search and keeps no files. Agents get the same search as exo's
+`search` tool, with the path of each result's transcript. Tool output isn't indexed. Embeddings
+would also match paraphrases, but they're left out until there's a plan for where their index lives.
+
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
 Command approval**. It's built into the binary from `allowlist.json` until you change it, then kept
 as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates

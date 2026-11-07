@@ -31,7 +31,7 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("a notification gets 202, got %d", code)
 	}
 	_, out = mcpPost(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
-	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 3 {
+	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 4 {
 		t.Fatalf("got %v", tools)
 	}
 	call := func(args string) map[string]any {

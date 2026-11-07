@@ -188,6 +188,10 @@
   padding: 8px 12px;
   white-space: pre-wrap;
 }
+/* The message a search result opened at. */
+.msg.found {
+  box-shadow: -10px 0 0 -7px var(--accent);
+}
 .msg img {
   max-width: 260px;
   border-radius: 6px;

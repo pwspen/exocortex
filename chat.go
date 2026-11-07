@@ -242,7 +242,9 @@ type App struct {
 	// previews are the chats' running preview servers. See look.go.
 	previews previews
 	restart  restartState
-	boot     int64
+	// search is the keyword index over ended chats. See search.go.
+	search searchIndex
+	boot   int64
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.

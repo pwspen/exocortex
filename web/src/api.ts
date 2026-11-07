@@ -286,6 +286,18 @@ export interface RestartStatus {
   log?: string;
   ui: number;
 }
+export interface SearchHit {
+  chat: string;
+  project: string;
+  title: string;
+  status: string;
+  updated: number;
+  // msg is the matching message's time, absent when the title matched.
+  msg?: number;
+  role?: string;
+  parts: { text: string; hit?: boolean }[];
+  score: number;
+}
 export interface LOCPoint {
   commit: string;
   time: number;
