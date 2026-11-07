@@ -104,10 +104,11 @@ type projectView struct {
 }
 
 func (a *App) siteURL(r *http.Request, p Project) string {
-	dir := filepath.Join(p.Dir(), loadRepoConfig(p.Dir()).Site)
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+	root, err := openSite(p)
+	if err != nil {
 		return ""
 	}
+	_ = root.Close()
 	_, port, _ := net.SplitHostPort(r.Host)
 	return fmt.Sprintf("http://%s.localhost:%s/", p.Slug, port)
 }
@@ -172,6 +173,24 @@ func (a *App) chatsFor(slug string) []Chat {
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
+	// The token comes from ~/.exo/token or `exo open`; see auth.go.
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Token string `json:"token"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		tok, err := apiToken()
+		if err == nil && !sameToken(strings.TrimSpace(b.Token), tok) {
+			err = errors.New("that isn't exo's token")
+		}
+		if err == nil {
+			setTokenCookie(w, tok)
+		}
+		reply(w, nil, err)
+	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("/mcp", a.serveMCP)
@@ -575,15 +594,24 @@ func (a *App) guard(app http.Handler) http.Handler {
 		if err != nil {
 			host = r.Host
 		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if slug, ok := strings.CutSuffix(host, ".localhost"); ok {
 			a.serveSite(w, r, slug)
 			return
 		}
-		// Refusing other hostnames stops DNS rebinding from reaching the API.
-		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		// Agents in containers reach exo by their gateway's name, and only for MCP.
+		if containerHosts[host] && r.URL.Path != "/mcp" {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
+		// Refusing other hostnames stops DNS rebinding from reaching the API.
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" && !containerHosts[host] {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		// No other page may frame the app, which would let it trick a click on Approve.
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("X-Frame-Options", "DENY")
 		// Agents' MCP clients send no Origin and browsers always do, so no web
 		// page can call the gateway, whose tools spend money.
 		if r.URL.Path == "/mcp" && r.Header.Get("Origin") != "" {
@@ -594,26 +622,47 @@ func (a *App) guard(app http.Handler) http.Handler {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && !signedIn(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"signed out","signed_out":true}` + "\n"))
+			return
+		}
+		if !strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/mcp" && signIn(w, r) {
+			return
+		}
 		app.ServeHTTP(w, r)
 	})
 }
 
+// containerHosts are the names containers use for the machine they run on.
+var containerHosts = map[string]bool{"host.containers.internal": true, "host.docker.internal": true}
+
 // serveSite hosts a project's static pages. os.Root stops symlinks and ..
-// escaping the folder, so an agent can't publish a file from outside it.
+// escaping the project, then the site folder, so neither exo.json nor a link
+// in the folder can publish a file from outside it.
 func (a *App) serveSite(w http.ResponseWriter, r *http.Request, slug string) {
 	p, ok := a.project(slug)
 	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		http.NotFound(w, r)
 		return
 	}
-	root, err := os.OpenRoot(filepath.Join(p.Dir(), loadRepoConfig(p.Dir()).Site))
+	root, err := openSite(p)
 	if err != nil {
 		http.Error(w, "This project has no site folder yet.", http.StatusNotFound)
 		return
 	}
 	defer root.Close()
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.FileServerFS(root.FS()).ServeHTTP(w, r)
+}
+
+func openSite(p Project) (*os.Root, error) {
+	proj, err := os.OpenRoot(p.Dir())
+	if err != nil {
+		return nil, err
+	}
+	defer proj.Close()
+	return proj.OpenRoot(cmp.Or(filepath.Clean(loadRepoConfig(p.Dir()).Site), "."))
 }
 
 func (a *App) events(w http.ResponseWriter, r *http.Request) {

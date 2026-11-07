@@ -55,7 +55,7 @@ func TestLookTargetKeepsToLoopback(t *testing.T) {
 	if _, err := a.lookTarget(c, p, lookInput{}); err == nil || !strings.Contains(err.Error(), "exo.json") {
 		t.Errorf("without a preview command the error says where to add one: %v", err)
 	}
-	if res := a.look(json.RawMessage(`{"dir":"/nowhere"}`)); res["isError"] != true {
+	if res := a.look("", json.RawMessage(`{"dir":"/nowhere"}`)); res["isError"] != true {
 		t.Error("a dir outside every chat is an error")
 	}
 }

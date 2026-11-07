@@ -231,7 +231,8 @@ called. exo holds the call, the agent ends its turn, and a card in the chat and 
 would do. Your harness's own auto-approval can't reach that card. Once you've approved or declined
 every call the turn held, the approved ones run and the agent hears how each went. Replying without
 deciding declines them. Browsers always send an Origin, so `/mcp` refuses any request that has one,
-and no web page can call it.
+and no web page can call it. Each agent's MCP config carries a token for its chat, derived from exo's
+API token, so `/mcp` refuses other programs too, and a gateway call or `look` knows which chat made it.
 
 **RunPod.** Save an API key under **Settings → RunPod** and agents get `runpod_gpus`, `runpod_rent`,
 `runpod_pods` and `runpod_stop`. A rental is approved in exo by default. Its card shows the GPU, the
@@ -251,7 +252,14 @@ ssh commands go through command approval like any other.
 
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
-that approves its actions. The API refuses other origins and hostnames.
+that approves its actions. The API refuses other origins and hostnames. The site folder must be inside
+the project, and links out of it are refused, so `exo.json` can't publish your home folder.
+
+**Signing in.** The API needs the token in `~/.exo/token`, made on first start. `exo open` opens a link
+that sets it as a cookie in your browser, once per browser, or you can paste it on the sign-in page.
+Programs and agents on the same machine are on loopback too, so this, not the address, is what keeps
+them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
+`~/.exo` is readable only by your account.
 
 **Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
 Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`

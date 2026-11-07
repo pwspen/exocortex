@@ -33,6 +33,7 @@ func newApp() (*App, error) {
 const usage = `exo: run coding agents across your repos from a local website
 
   exo serve                     start the app
+  exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
                 [--enforce]     block on failed checks from the start
   exo new <name>                start an empty repo in the first scan folder and add it
@@ -69,6 +70,14 @@ func main() {
 	args := os.Args[2:]
 	switch os.Args[1] {
 	case "serve":
+		// Secrets, tokens and transcripts live here, so only this account may look.
+		if err := os.Chmod(exoHome(), 0o700); err != nil {
+			log.Printf("exo: %v", err)
+		}
+		if _, err := apiToken(); err != nil {
+			log.Fatal("exo: ", err)
+		}
+		log.Print("exo: run exo open to sign a browser in")
 		for _, p := range a.projects {
 			if err := prepareRepo(p.Repo); err != nil {
 				log.Printf("exo: %s: %v", p.Name, err)
@@ -97,6 +106,8 @@ func main() {
 		for _, p := range ps {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
+	case "open":
+		err = openCommand(a.cfg.Listen)
 	case "projects":
 		for _, p := range a.projects {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())

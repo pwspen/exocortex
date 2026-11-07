@@ -93,14 +93,14 @@ func mcpError(err error) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}
 }
 
-func (a *App) look(args json.RawMessage) map[string]any {
+func (a *App) look(chat string, args json.RawMessage) map[string]any {
 	var in lookInput
 	if err := json.Unmarshal(args, &in); err != nil {
 		return mcpError(fmt.Errorf("invalid arguments: %w", err))
 	}
 	c, p, ok := a.chatAt(in.Dir)
-	if !ok {
-		return mcpError(errors.New("dir isn't an open chat's worktree; pass your working directory"))
+	if !ok || (chat != "" && c.ID != chat) {
+		return mcpError(errors.New("dir isn't your chat's worktree; pass your working directory"))
 	}
 	target, err := a.lookTarget(c, p, in)
 	if err != nil {
@@ -255,7 +255,8 @@ func startPreview(dir, command, state string) (*preview, error) {
 	defer logf.Close()
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, logf, logf
-	cmd.Env = append(toolEnv(dir), "PORT="+strconv.Itoa(port), "EXO_HOME="+filepath.Join(home, "exo"))
+	// A preview of exo has no projects, so it needs no sign-in. See auth.go.
+	cmd.Env = append(toolEnv(dir), "PORT="+strconv.Itoa(port), "EXO_HOME="+filepath.Join(home, "exo"), "EXO_NO_AUTH=1")
 	// Its own process group, so stopping it also stops what the command started.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {

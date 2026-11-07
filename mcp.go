@@ -234,6 +234,11 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "MCP takes POST", http.StatusMethodNotAllowed)
 		return
 	}
+	chat, ok := mcpChat(r)
+	if !ok {
+		http.Error(w, "exo's MCP server needs the token exo gave this agent", http.StatusUnauthorized)
+		return
+	}
 	var req struct {
 		ID     json.RawMessage `json:"id"`
 		Method string          `json:"method"`
@@ -247,7 +252,7 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	result, rpcErr := a.mcpCall(req.Method, req.Params)
+	result, rpcErr := a.mcpCall(chat, req.Method, req.Params)
 	out := map[string]any{"jsonrpc": "2.0", "id": req.ID}
 	if rpcErr != nil {
 		out["error"] = rpcErr
@@ -258,7 +263,9 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]any) {
+// mcpCall answers one request from the agent in chat, or from OpenCode's shared
+// server when chat is "".
+func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[string]any) {
 	switch method {
 	case "initialize":
 		var p struct {
@@ -282,10 +289,10 @@ func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]an
 		_ = json.Unmarshal(params, &p)
 		switch p.Name {
 		case toolLook:
-			return a.look(p.Arguments), nil
+			return a.look(chat, p.Arguments), nil
 		case toolPropose, toolAsk:
 		default:
-			return toolResult(a.callGateway(p.Name, p.Arguments)), nil
+			return toolResult(a.callGateway(chat, p.Name, p.Arguments)), nil
 		}
 		prop, err := parseProposal(p.Name, p.Arguments)
 		if err != nil {

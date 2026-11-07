@@ -110,8 +110,9 @@ func chatSettings(worktree string, allow []string, tools map[string]bool) (strin
 // connectors and synced skills add thousands of tokens to every chat and are
 // rarely about code. The repo's own MCP servers and skills still load, and so
 // does exo's, in place of Claude Code's own question and plan tools.
-func leanArgs(dir, listen string) []string {
-	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{mcpServer: map[string]any{"type": "http", "url": mcpURL(listen)}}})
+func leanArgs(dir, mcp, token string) []string {
+	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{mcpServer: map[string]any{"type": "http", "url": mcp,
+		"headers": map[string]string{"Authorization": "Bearer " + token}}}})
 	configs := []string{string(exo)}
 	if top, err := gitLine(dir, "rev-parse", "--show-toplevel"); err == nil {
 		dir = top
@@ -211,7 +212,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
 		"--permission-mode", cl.app.claudeMode(c), "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", systemPrompt(c, project, session, resume)}
-	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), cl.app.cfg.Listen)...)
+	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), mcpURL(cl.app.cfg.Listen), mcpToken(c.ID))...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {

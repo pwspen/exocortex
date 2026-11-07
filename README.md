@@ -8,7 +8,7 @@ costlier, so starting (**+** per project, or **⌥1–9**), closing and reopenin
 ```bash
 make                  # builds the UI and the Go binary
 ./exo add ~/projects/my-repo
-./exo serve           # http://127.0.0.1:7777
+./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
 ```
 
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
@@ -54,7 +54,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
 | `import.go` | import report, GitHub clone |
 | `git.go` | worktrees, merging, the pre-commit hook |
-| `server.go` | HTTP API, origin boundary, hosted pages |
+| `server.go`, `auth.go` | HTTP API, origin boundary, hosted pages; the API sign-in and MCP tokens |
 | `web/src/` | the UI: Preact and TypeScript, embedded in the binary |
 
 See [NOTES.md](NOTES.md) for what's deferred and why.

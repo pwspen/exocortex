@@ -770,7 +770,11 @@ func podProxy(id string) {
 	}
 	for {
 		status := "not answering"
-		if resp, err := http.Get(where); err == nil {
+		req, _ := http.NewRequest("GET", where, nil)
+		if tok, err := apiToken(); err == nil {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		if resp, err := http.DefaultClient.Do(req); err == nil {
 			err = json.NewDecoder(resp.Body).Decode(&ep)
 			resp.Body.Close()
 			if ep.Error != "" {

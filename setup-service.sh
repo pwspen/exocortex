@@ -113,7 +113,7 @@ if [[ -f "$exo_home/config.json" ]]; then
 fi
 is_up() {
   for _ in $(seq 1 50); do
-    curl -fs -o /dev/null "http://$listen/api/state" && return 0
+    curl -fs -o /dev/null "http://$listen/" && return 0
     sleep 0.2
   done
   return 1
@@ -121,6 +121,7 @@ is_up() {
 
 if is_up; then
   echo "exo is running at http://$listen"
+  echo "Run $bin_dir/exo open to sign your browser in, once per browser."
   echo "Logs are in $exo_home/exo.log. Run this script again after rebuilding or changing Node versions."
   exit 0
 fi

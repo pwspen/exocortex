@@ -3,7 +3,7 @@ import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
 import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "./api";
-import { api, closeChat } from "./api";
+import { api, closeChat, post, signedOutEvent } from "./api";
 import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
 import { SettingsPage } from "./settings";
@@ -252,7 +252,53 @@ function Overview({ state }: { state: AppState | null }) {
   );
 }
 
+// SignIn is shown until this browser has exo's token, which keeps other
+// programs on the machine, and agents in containers, away from the API.
+function SignIn() {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await post("/api/login", { token });
+      location.reload();
+    } catch (err) {
+      fail(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="page">
+      <h1>Sign in to exo</h1>
+      <p class="sub">
+        Run <code>exo open</code> in a terminal, which opens a link that signs this browser in. Or paste the
+        token from <code>~/.exo/token</code>.
+      </p>
+      <form class="row" onSubmit={submit}>
+        <input
+          class="field"
+          type="password"
+          autocomplete="off"
+          placeholder="Token"
+          value={token}
+          onInput={(e) => setToken(e.currentTarget.value)}
+        />
+        <button type="submit" class="btn primary" disabled={busy || !token.trim()}>
+          {busy ? "Signing in" : "Sign in"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function App() {
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => {
+    const out = () => setSignedOut(true);
+    addEventListener(signedOutEvent, out);
+    return () => removeEventListener(signedOutEvent, out);
+  }, []);
   const [route, setRoute] = useState<Route>(parseRoute);
   const [state, setState] = useState<AppState | null>(null);
   const [tick, setTick] = useState(0);
@@ -366,6 +412,7 @@ function App() {
       };
     }
   }, [state]);
+  if (signedOut) return <SignIn />;
   return (
     <div class="shell">
       <Sidebar state={state} route={route} />
