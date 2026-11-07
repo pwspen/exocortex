@@ -29,7 +29,7 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/composer";
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
-      export { CommitRow, laneRows, langLines, langCount } from "./src/project";
+      export { CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
       export { EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -597,4 +597,17 @@ test("edit bars distinguish counts and cap at 1000", () => {
  assert.equal(fills[1].props.style.width, "64px");
  assert.equal(nodes(bars, n => n.type === "small").length, 1);
  assert.equal(bars.props["aria-label"], "10 additions, 1001 deletions");
+});
+
+test("history spacing and hover share commit and elapsed-time positions", () => {
+  const points = [0, 10, 100].map(time => ({ time }));
+  const commits = historyPositions(points, "commits");
+  const times = historyPositions(points, "time");
+  assert.equal(commits[1], (commits[0] + commits[2]) / 2);
+  assert.ok(Math.abs(times[1] - times[0] - (times[2] - times[0]) / 10) < 1e-9);
+  assert.equal(historyNearest(times, times[1] + 1), 1);
+  assert.equal(historyNearest(times, -100), 0);
+  assert.equal(historyNearest(times, 900), 2);
+  assert.deepEqual(historyPositions([{time: 1}, {time: 1}], "time"), historyPositions([{time: 1}, {time: 1}], "commits"));
+  assert.deepEqual(historyPositions([], "time"), []);
 });

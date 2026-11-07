@@ -57,4 +57,4 @@ without sending. Navigation or unmounting must never submit a dictation draft.
 Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
 (Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
-Commit lists share square-root-scaled green/red edit bars (64px at 1,000, capped with 1k+ above that) in util.tsx; exact counts use instant styled tooltips and accessible labels. Project chart and commit rows share hover by SHA.
+Commit lists share square-root-scaled green/red edit bars (64px at 1,000, capped with 1k+ above that) in util.tsx; exact counts use instant styled tooltips and accessible labels. Project chart and commit rows share hover by SHA. Its x-axis toggle saves per project; LOC, lanes and hover share commit or elapsed-time spacing.

@@ -17,10 +17,28 @@ import { newChatItems } from "./tray";
 import { ChatRow, chatDot, EditBars, fail, showToast } from "./util";
 import "./project.css";
 
-// The LOC chart and the branch lanes share one x axis: a column per commit.
+// The LOC chart and branch lanes share the selected horizontal scale.
 const W = 800;
 const L = 44;
 const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
+
+type HistoryAxis = "commits" | "time";
+export function historyPositions(points: LOCPoint[], axis: HistoryAxis): number[] {
+  const times = points.map((p) => p.time);
+  const min = Math.min(...times);
+  const span = Math.max(...times) - min;
+  return points.map((_, i) =>
+    axis === "time" && Number.isFinite(span) && span > 0
+      ? L + (((times[i] ?? min) - min) / span) * (W - L - 10)
+      : colX(i, points.length),
+  );
+}
+export function historyNearest(positions: number[], x: number): number {
+  return positions.reduce(
+    (best, value, i) => (Math.abs(value - x) < Math.abs((positions[best] ?? x) - x) ? i : best),
+    0,
+  );
+}
 
 const otherLang = "Other";
 
@@ -71,14 +89,26 @@ export function langCount(p: LOCPoint, lang: string, shown: string[]): number {
   return shown.reduce((n, l) => n - (p.by_lang?.[l] ?? 0), p.total);
 }
 
-function LOCChart({ points, hover, langs }: { points: LOCPoint[]; hover: number | null; langs: string[] }) {
+function LOCChart({
+  points,
+  hover,
+  langs,
+  positions,
+  axis,
+}: {
+  points: LOCPoint[];
+  hover: number | null;
+  langs: string[];
+  positions: number[];
+  axis: HistoryAxis;
+}) {
   const H = 170;
   const B = 22;
   const last = points[points.length - 1];
   if (!last) return null;
   const maxY = Math.max(...points.map((p) => p.total), 1);
   const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
-  const x = (i: number) => colX(i, points.length);
+  const x = (i: number) => positions[i] ?? L;
   const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
   const line = (value: (p: LOCPoint) => number) =>
     points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(value(p)).toFixed(1)}`).join("");
@@ -91,7 +121,7 @@ function LOCChart({ points, hover, langs }: { points: LOCPoint[]; hover: number 
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label="Lines of code per commit"
+        aria-label={axis === "time" ? "Lines of code over time" : "Lines of code per commit"}
       >
         {ticks.map((t) => (
           <g key={t}>
@@ -101,6 +131,25 @@ function LOCChart({ points, hover, langs }: { points: LOCPoint[]; hover: number 
             </text>
           </g>
         ))}
+        {axis === "time" &&
+          [0, 0.5, 1].map((fraction) => {
+            const times = points.map((p) => p.time);
+            const min = Math.min(...times);
+            const max = Math.max(...times);
+            const date = new Date(min + fraction * (max - min));
+            return (
+              <text
+                class="axis"
+                x={L + fraction * (W - L - 10)}
+                y={H - 3}
+                text-anchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"}
+              >
+                {max - min < 86400000
+                  ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                  : date.toLocaleDateString()}
+              </text>
+            );
+          })}
         {langs.map((l) => (
           <path
             key={l}
@@ -161,7 +210,17 @@ const laneClass = (l: Lane) =>
         ? "working"
         : "open";
 
-function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane[]; hover: number | null }) {
+function BranchLanes({
+  points,
+  lanes,
+  hover,
+  positions,
+}: {
+  points: LOCPoint[];
+  lanes: Lane[];
+  hover: number | null;
+  positions: number[];
+}) {
   const [over, setOver] = useState<number | null>(null);
   const n = points.length;
   if (n < 2) return null;
@@ -169,7 +228,7 @@ function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane
   const T = 8;
   const R = 16;
   const H = T + (Math.max(-1, ...rows) + 1) * R + 6;
-  const x = (i: number) => colX(i, n);
+  const x = (i: number) => positions[Math.max(0, Math.min(n - 1, i))] ?? L;
   const now = W - 4;
   const dot = (cx: number, cy: number, cls: string, key: string | number) => (
     <line key={key} class={`dot ${cls}`} x1={cx} x2={cx} y1={cy} y2={cy} vector-effect="non-scaling-stroke" />
@@ -188,7 +247,7 @@ function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane
         {lanes.map((l, i) => {
           const y = T + ((rows[i] ?? 0) + 1) * R;
           const a = x(l.from);
-          const b = l.to < 0 ? now : Math.max(x(l.to), a + 12);
+          const b = l.to < 0 ? now : x(l.to);
           const d = Math.min(10, (b - a) / 3);
           const back = l.to < 0 ? "" : ` C${b - d / 2} ${y} ${b} ${y} ${b} ${T}`;
           const path = `M${a} ${T} C${a} ${y} ${a + d / 2} ${y} ${a + d} ${y} L${l.to < 0 ? b : b - d} ${y}${back}`;
@@ -225,7 +284,22 @@ function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane
 // History is the LOC chart with the branch lanes under it, one crosshair across both.
 type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
 
-function History({ points, lanes, hovered, onHover }: { points: LOCPoint[]; lanes: Lane[] } & CommitHover) {
+function History({
+  points,
+  lanes,
+  hovered,
+  onHover,
+  slug,
+}: { points: LOCPoint[]; lanes: Lane[]; slug: string } & CommitHover) {
+  const key = `exo.history-axis.${slug}`;
+  const [axis, setAxis] = useState<HistoryAxis>(() => {
+    try {
+      return localStorage.getItem(key) === "time" ? "time" : "commits";
+    } catch {
+      return "commits";
+    }
+  });
+  const positions = historyPositions(points, axis);
   const index = points.findIndex((p) => p.commit === hovered);
   const hover = index < 0 ? null : index;
   const box = useRef<HTMLDivElement>(null);
@@ -234,9 +308,8 @@ function History({ points, lanes, hovered, onHover }: { points: LOCPoint[]; lane
   const move = (e: MouseEvent) => {
     const r = box.current?.getBoundingClientRect();
     if (!r) return;
-    const offset = ((e.clientX - r.left) / r.width) * W - L;
-    const i = Math.round((offset / (W - L - 10)) * (points.length - 1));
-    onHover?.(points[Math.max(0, Math.min(points.length - 1, i))]?.commit ?? null);
+    const x = ((e.clientX - r.left) / r.width) * W;
+    onHover?.(points[historyNearest(positions, x)]?.commit ?? null);
   };
   const lines = points.length > 1 ? langLines(points) : [];
   const langs = lines.length
@@ -257,11 +330,27 @@ function History({ points, lanes, hovered, onHover }: { points: LOCPoint[]; lane
           ))}
         </span>
       </div>
+      <button
+        type="button"
+        class="history-axis"
+        title="Switch between equal commit spacing and elapsed time"
+        onClick={() => {
+          const next = axis === "commits" ? "time" : "commits";
+          setAxis(next);
+          try {
+            localStorage.setItem(key, next);
+          } catch {
+            /* Storage can be unavailable. */
+          }
+        }}
+      >
+        X-axis: {axis === "commits" ? "Commits" : "Date & time"} ⇄
+      </button>
       {points.length > 1 && (
         // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
         <div ref={box} onMouseMove={move} onMouseLeave={() => onHover?.(null)}>
-          <LOCChart points={points} hover={hover} langs={lines} />
-          <BranchLanes points={points} lanes={lanes} hover={hover} />
+          <LOCChart points={points} hover={hover} langs={lines} positions={positions} axis={axis} />
+          <BranchLanes points={points} lanes={lanes} hover={hover} positions={positions} />
         </div>
       )}
     </div>
@@ -648,7 +737,14 @@ export function ProjectView({
         })}
         <h2>Code</h2>
         {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-        <History points={d.loc} lanes={d.lanes ?? []} hovered={hovered} onHover={setHovered} />
+        <History
+          key={slug}
+          slug={slug}
+          points={d.loc}
+          lanes={d.lanes ?? []}
+          hovered={hovered}
+          onHover={setHovered}
+        />
         <h2 class="row">
           Checks
           <span class="spacer" />

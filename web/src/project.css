@@ -184,3 +184,14 @@
   background: var(--panel);
   box-shadow: inset 3px 0 var(--accent);
 }
+
+.history-axis {
+  display: block;
+  margin: 8px 0 0 44px;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+}
