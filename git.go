@@ -21,7 +21,7 @@ func git(dir string, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String()+out.String(), 800))
+		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String()+out.String(), gitTail))
 	}
 	return out.String(), nil
 }
@@ -32,7 +32,7 @@ func gitEnv(dir string, env []string, args ...string) (string, error) {
 	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), 400))
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), cmdTail))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -41,6 +41,21 @@ func gitLine(dir string, args ...string) (string, error) {
 	s, err := git(dir, args...)
 	return strings.TrimSpace(s), err
 }
+
+// How much of a long output exo keeps, in bytes from the end, by where it ends up.
+const (
+	replyTail   = 200  // a model's reply quoted in an error
+	serviceTail = 300  // an outside service's error, or git's in a short message
+	cmdTail     = 400  // a failed command in an error
+	installTail = 500  // a failed tool install
+	inputTail   = 600  // a tool call's input in a chat
+	gitTail     = 800  // a failed git command, its errors and output together
+	restartTail = 1200 // the restart log on the project page
+	msgTail     = 2000 // one message in a handed-over transcript, or a browser's or agent's errors
+	outputTail  = 3000 // a preview's output, look's console, a failed check sent back
+	toolTail    = 4000 // a tool's output in a chat
+	checkTail   = 6000 // a failed check step
+)
 
 func tail(s string, n int) string {
 	s = strings.TrimSpace(s)
@@ -239,7 +254,7 @@ func advance(repo, base, sha string) error {
 	if cur, _ := gitLine(repo, "symbolic-ref", "--short", "HEAD"); cur == base {
 		_, err := git(repo, "merge", "-q", "--ff-only", sha)
 		if err != nil {
-			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), 300))
+			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), serviceTail))
 		}
 		return nil
 	}

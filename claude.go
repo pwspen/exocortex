@@ -62,6 +62,13 @@ type Claude struct {
 	procs map[string]*claudeProc
 }
 
+const (
+	// stopGrace is how long a stopped process gets to exit before it's killed.
+	stopGrace = 5 * time.Second
+	// maxLine is the longest line read from Claude Code's output.
+	maxLine = 64 << 20
+)
+
 func newUUID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
@@ -252,7 +259,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	go func() {
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
-			if errTail.Len() < 2000 {
+			if errTail.Len() < msgTail {
 				errTail.WriteString(sc.Text() + "\n")
 			}
 		}
@@ -264,7 +271,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings.Builder) {
 	defer close(p.done)
 	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	sc.Buffer(make([]byte, 1<<20), maxLine)
 	for sc.Scan() {
 		cl.line(c, p, sc.Bytes())
 	}
@@ -469,7 +476,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 func toolText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return tail(s, 4000)
+		return tail(s, toolTail)
 	}
 	var parts []struct {
 		Text string `json:"text"`
@@ -479,7 +486,7 @@ func toolText(raw json.RawMessage) string {
 	for _, p := range parts {
 		b.WriteString(p.Text)
 	}
-	return tail(b.String(), 4000)
+	return tail(b.String(), toolTail)
 }
 
 func (p *claudeProc) write(v any) error {
@@ -507,7 +514,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		cl.Forget(c.ID)
 		select {
 		case <-p.done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopGrace):
 			_ = p.cmd.Process.Kill()
 			<-p.done
 		}

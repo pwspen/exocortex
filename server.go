@@ -27,13 +27,26 @@ import (
 //go:embed all:web/dist
 var webFS embed.FS
 
+const (
+	// maxBody caps a request to the API, attachments included.
+	maxBody = 64 << 20
+	// maxMCPBody caps one call to exo's MCP server.
+	maxMCPBody = 1 << 20
+	// maxResponse caps an outside service's reply, and an audio clip sent to a flow.
+	maxResponse = 8 << 20
+	// hubBuffer is how many events a slow page may fall behind before it's dropped.
+	hubBuffer = 256
+	// pingEvery keeps the event stream open through idle proxies.
+	pingEvery = 25 * time.Second
+)
+
 type Hub struct {
 	mu   sync.Mutex
 	subs map[chan []byte]bool
 }
 
 func (h *Hub) add() chan []byte {
-	ch := make(chan []byte, 256)
+	ch := make(chan []byte, hubBuffer)
 	h.mu.Lock()
 	h.subs[ch] = true
 	h.mu.Unlock()
@@ -91,7 +104,7 @@ func reply(w http.ResponseWriter, v any, err error) {
 }
 
 func readBody(r *http.Request, v any) error {
-	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<20)).Decode(v)
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody)).Decode(v)
 }
 
 type projectView struct {
@@ -656,7 +669,7 @@ func (a *App) events(w http.ResponseWriter, r *http.Request) {
 	fl.Flush()
 	ch := a.hub.add()
 	defer a.hub.drop(ch)
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
 	for {
 		select {

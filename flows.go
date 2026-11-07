@@ -453,7 +453,7 @@ func (a *App) runFlow(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("flow") {
 	case FlowSpeech:
 		var body []byte
-		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20)); err == nil {
+		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxResponse)); err == nil {
 			var pcm []float32
 			if pcm, err = pcmFloats(body); err == nil {
 				out.Output, t, err = a.Transcribe(r.Context(), provider, pcm)

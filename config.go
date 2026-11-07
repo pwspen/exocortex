@@ -18,6 +18,15 @@ import (
 // Slot is one roster position. Agent picks the adapter, which decides the
 // login: "claude" uses the unmodified Claude Code binary and its own sign-in,
 // "opencode" uses whatever `opencode auth login` holds.
+const (
+	// maxSlotName is the longest roster slot name.
+	maxSlotName = 24
+	// A roster has minSlots to maxSlots models.
+	minSlots, maxSlots = 2, 5
+	// maxSlug is the longest project slug.
+	maxSlug = 50
+)
+
 type Slot struct {
 	Name  string `json:"name"`
 	Agent string `json:"agent"`
@@ -244,14 +253,14 @@ func validateModel(m string) error {
 }
 
 func validateRoster(roster []Slot) error {
-	if n := len(roster); n < 2 || n > 5 {
-		return fmt.Errorf("roster needs 2 to 5 models, found %d", n)
+	if n := len(roster); n < minSlots || n > maxSlots {
+		return fmt.Errorf("roster needs %d to %d models, found %d", minSlots, maxSlots, n)
 	}
 	seen := map[string]bool{}
 	for _, s := range roster {
 		name := strings.ToLower(strings.TrimSpace(s.Name))
-		if name == "" || len(name) > 24 {
-			return errors.New("each slot needs a name of up to 24 characters")
+		if name == "" || len(name) > maxSlotName {
+			return fmt.Errorf("each slot needs a name of up to %d characters", maxSlotName)
 		}
 		if seen[name] {
 			return fmt.Errorf("two slots are named %q", s.Name)
@@ -384,7 +393,7 @@ var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 // pages are served at <slug>.localhost.
 func slugify(s string) string {
 	s = strings.Trim(slugRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
-	if len(s) > 50 {
+	if len(s) > maxSlug {
 		s = strings.Trim(s[:50], "-")
 	}
 	if s == "" {

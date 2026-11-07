@@ -62,12 +62,12 @@ func doJSON(req *http.Request, out any) error {
 		return err
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponse))
 	if err != nil {
 		return err
 	}
 	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: %s", res.Status, tail(strings.TrimSpace(string(body)), 300))
+		return fmt.Errorf("%s: %s", res.Status, tail(strings.TrimSpace(string(body)), serviceTail))
 	}
 	return json.Unmarshal(body, out)
 }
@@ -216,7 +216,7 @@ func claudeWrite(ctx context.Context, p Provider, _, system, prompt string) (str
 		return "", Turn{}, fmt.Errorf("claude: %w", err)
 	}
 	if res.IsError {
-		return "", Turn{}, fmt.Errorf("claude: %s", tail(res.Result, 300))
+		return "", Turn{}, fmt.Errorf("claude: %s", tail(res.Result, serviceTail))
 	}
 	billing := BillingSubscription
 	if os.Getenv("ANTHROPIC_API_KEY") != "" {
@@ -255,11 +255,11 @@ func decideByWriting(w writer) decider {
 func parseVerdict(out string, options []string) (Verdict, error) {
 	start, end := strings.Index(out, "{"), strings.LastIndex(out, "}")
 	if start < 0 || end < start {
-		return Verdict{}, fmt.Errorf("no JSON in the reply %q", tail(out, 200))
+		return Verdict{}, fmt.Errorf("no JSON in the reply %q", tail(out, replyTail))
 	}
 	var raw map[string]float64
 	if err := json.Unmarshal([]byte(out[start:end+1]), &raw); err != nil {
-		return Verdict{}, fmt.Errorf("reply %q: %w", tail(out, 200), err)
+		return Verdict{}, fmt.Errorf("reply %q: %w", tail(out, replyTail), err)
 	}
 	probs := map[string]float64{}
 	var sum float64
@@ -272,7 +272,7 @@ func parseVerdict(out string, options []string) (Verdict, error) {
 		sum += p
 	}
 	if sum == 0 {
-		return Verdict{}, fmt.Errorf("the reply %q gave no option a probability", tail(out, 200))
+		return Verdict{}, fmt.Errorf("the reply %q gave no option a probability", tail(out, replyTail))
 	}
 	return verdictOf(probs, sum, options), nil
 }

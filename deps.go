@@ -22,6 +22,9 @@ import (
 
 const minDepAgeDays = 7
 
+// registryTimeout is the longest one package registry lookup may take.
+const registryTimeout = 15 * time.Second
+
 type dep struct{ eco, name, version string }
 
 func (d dep) key() string { return d.eco + ":" + d.name + "@" + d.version }
@@ -34,7 +37,7 @@ type DepIndex struct {
 }
 
 func newDepIndex() *DepIndex {
-	d := &DepIndex{path: filepath.Join(exoHome(), "cache", "deps.json"), time: map[string]int64{}, http: &http.Client{Timeout: 15 * time.Second}}
+	d := &DepIndex{path: filepath.Join(exoHome(), "cache", "deps.json"), time: map[string]int64{}, http: &http.Client{Timeout: registryTimeout}}
 	_ = readJSON(d.path, &d.time)
 	return d
 }

@@ -44,6 +44,19 @@ const runpodSecret = "runpod_api_key"
 // runpodAPI is a variable so tests can point it at a fake.
 var runpodAPI = "https://api.runpod.io"
 
+const (
+	// billingFresh is how long today's RunPod spending is reused before asking again.
+	billingFresh = 5 * time.Minute
+	// podCheckEvery is how often exo checks rented pods' hours and status.
+	podCheckEvery = time.Minute
+	// runpodTimeout is the longest one RunPod API call may take.
+	runpodTimeout = 30 * time.Second
+	// sshPoll is how often ssh asks exo whether a booting pod is reachable.
+	sshPoll = 5 * time.Second
+	// maxGPUs is the most GPUs one pod may have.
+	maxGPUs = 8
+)
+
 type rpPod struct {
 	ID     string  `json:"id"`
 	Status string  `json:"status"`
@@ -91,12 +104,12 @@ func runpodDo(key, method, path string, body, out any) error {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: runpodTimeout}).Do(req)
 	if err != nil {
 		return fmt.Errorf("RunPod: %w", err)
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
 		return fmt.Errorf("RunPod: %w", err)
 	}
@@ -106,7 +119,7 @@ func runpodDo(key, method, path string, body, out any) error {
 			Message string `json:"message"`
 		}
 		_ = json.Unmarshal(data, &e)
-		return fmt.Errorf("RunPod: %s", tail(cmp.Or(e.Message, e.Error, strings.TrimSpace(string(data)), resp.Status), 300))
+		return fmt.Errorf("RunPod: %s", tail(cmp.Or(e.Message, e.Error, strings.TrimSpace(string(data)), resp.Status), serviceTail))
 	}
 	if out != nil && len(data) > 0 {
 		return json.Unmarshal(data, out)
@@ -201,7 +214,7 @@ func (a *App) runpodToday(fresh bool) (float64, error) {
 	a.runpod.mu.Lock()
 	today, at := a.runpod.today, a.runpod.billed
 	a.runpod.mu.Unlock()
-	if !fresh && time.Since(at) < 5*time.Minute {
+	if !fresh && time.Since(at) < billingFresh {
 		return today, nil
 	}
 	var resp struct {
@@ -254,7 +267,7 @@ var runpodTools = []gatewayTool{
 			"exo terminates the pod when its hours run out, deleting its disk, so copy results back before then, and call runpod_stop as soon as you're done.",
 		Schema: object([]string{"gpu", "hours", "purpose"}, map[string]any{
 			"gpu":     map[string]any{"type": "string", "description": "A GPU id from runpod_gpus."},
-			"count":   map[string]any{"type": "integer", "minimum": 1, "maximum": 8, "description": "GPUs on the pod. Default 1."},
+			"count":   map[string]any{"type": "integer", "minimum": 1, "maximum": maxGPUs, "description": "GPUs on the pod. Default 1."},
 			"hours":   map[string]any{"type": "number", "description": "How long the pod may run before exo terminates it."},
 			"purpose": map[string]any{"type": "string", "description": "What it's for, in a sentence, for the person approving it."},
 			"cloud":   cloudProp,
@@ -330,8 +343,8 @@ func (a *App) rent(args json.RawMessage) (rentRequest, error) {
 	r.Count, r.DiskGB = cmp.Or(r.Count, 1), cmp.Or(r.DiskGB, cfg.DiskGB)
 	r.Cloud, r.Image = cmp.Or(strings.ToUpper(r.Cloud), "SECURE"), cmp.Or(strings.TrimSpace(r.Image), cfg.Image)
 	switch {
-	case r.Count < 1 || r.Count > 8:
-		return r, errors.New("count must be 1 to 8")
+	case r.Count < 1 || r.Count > maxGPUs:
+		return r, fmt.Errorf("count must be 1 to %d", maxGPUs)
 	case r.Cloud != "SECURE" && r.Cloud != "COMMUNITY":
 		return r, fmt.Errorf("unknown cloud %q", r.Cloud)
 	case r.Hours <= 0 || r.Hours > cfg.MaxHours:
@@ -492,7 +505,7 @@ func (a *App) startRunPod() {
 	go func() {
 		for {
 			a.checkPods(time.Now())
-			time.Sleep(time.Minute)
+			time.Sleep(podCheckEvery)
 		}
 	}()
 }
@@ -792,7 +805,7 @@ func podProxy(id string) {
 		if time.Now().After(deadline) {
 			log.Fatalf("exo: pod %s still isn't reachable", id)
 		}
-		time.Sleep(5 * time.Second)
+		time.Sleep(sshPoll)
 	}
 	conn, err := net.Dial("tcp", net.JoinHostPort(ep.Host, strconv.Itoa(ep.Port)))
 	if err != nil {

@@ -334,10 +334,18 @@ func (a *App) slot(name string) (Slot, error) {
 	return Slot{}, fmt.Errorf("no roster slot %q", name)
 }
 
+// Lengths in characters of what exo shows of a chat.
+const (
+	titleRunes    = 72   // a chat's title, from its first line
+	shortRunes    = 48   // the generated sidebar name
+	activityRunes = 140  // the line saying what the agent is doing
+	nameInput     = 2000 // how much of the first message naming a chat reads
+)
+
 func title(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	if r := []rune(line); len(r) > 72 {
-		return string(r[:72]) + "…"
+	if r := []rune(line); len(r) > titleRunes {
+		return string(r[:titleRunes]) + "…"
 	}
 	if line == "" {
 		return "Image"
@@ -405,8 +413,8 @@ func (a *App) nameChat(id, text string) {
 }
 
 func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn, error) {
-	if r := []rune(text); len(r) > 2000 {
-		text = string(r[:2000])
+	if r := []rune(text); len(r) > nameInput {
+		text = string(r[:nameInput])
 	}
 	out, t, err := a.Write(ctx, provider, "You name coding tasks.", "Name this coding task in 3 to 5 words, sentence case, no punctuation at the end. "+
 		"Reply with the name only.\n\nTask:\n"+text)
@@ -415,8 +423,8 @@ func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn
 	}
 	line, _, _ := strings.Cut(out, "\n")
 	line = strings.TrimRight(strings.Trim(strings.TrimSpace(line), `"'*`), ".")
-	if r := []rune(line); len(r) > 48 {
-		line = string(r[:48])
+	if r := []rune(line); len(r) > shortRunes {
+		line = string(r[:shortRunes])
 	}
 	return line, t, nil
 }
@@ -703,7 +711,7 @@ func checkFailures(header string, result CheckResult) string {
 	b.WriteString(header + " Fix these, keeping behavior the same.\n")
 	for _, s := range result.Steps {
 		if !s.OK {
-			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, 3000))
+			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, outputTail))
 		}
 	}
 	return b.String()
@@ -831,9 +839,12 @@ func (a *App) MarkSeen(id string) {
 }
 
 // startExpiry closes read, unanswered chats once a minute. See expireChats.
+// expiryEvery is how often exo closes chats whose lifetime has run out.
+const expiryEvery = time.Minute
+
 func (a *App) startExpiry() {
 	go func() {
-		for range time.Tick(time.Minute) {
+		for range time.Tick(expiryEvery) {
 			a.expireChats(nowMs())
 			a.previews.stopIdle(time.Now())
 		}
@@ -1098,8 +1109,8 @@ func activity(c *Chat, msgs []Msg) string {
 		line = tool
 	}
 	line, _, _ = strings.Cut(line, "\n")
-	if r := []rune(line); len(r) > 140 {
-		line = string(r[:140]) + "…"
+	if r := []rune(line); len(r) > activityRunes {
+		line = string(r[:activityRunes]) + "…"
 	}
 	return line
 }
@@ -1159,5 +1170,5 @@ func summarize(input json.RawMessage) string {
 			}
 		}
 	}
-	return tail(string(input), 600)
+	return tail(string(input), inputTail)
 }

@@ -29,6 +29,18 @@ import (
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
+// How exo waits on the OpenCode server.
+const (
+	ocStartup     = 45 * time.Second       // for a new server to log its address
+	ocPoll        = 200 * time.Millisecond // between checks while it starts or stops
+	ocStopTries   = 25                     // checks for an old server to go
+	ocRequest     = 30 * time.Second       // for one API call, or listing models
+	ocMaxPages    = 100                    // of a session's messages, a page at a time
+	ocPageSize    = 200                    // messages in one page
+	ocModelsFresh = time.Minute            // before the model list is asked for again
+	ocWatch       = 700 * time.Millisecond // between looks at a running turn
+)
+
 type OpenCode struct {
 	app     *App
 	mu      sync.Mutex
@@ -86,9 +98,9 @@ func (o *OpenCode) ensure(chat string) error {
 		return fmt.Errorf("start opencode (is it installed?): %w", err)
 	}
 	_ = cmd.Process.Release()
-	deadline := time.Now().Add(45 * time.Second)
+	deadline := time.Now().Add(ocStartup)
 	for time.Now().Before(deadline) {
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(ocPoll)
 		f, err := os.Open(logPath)
 		if err != nil {
 			continue
@@ -123,11 +135,11 @@ func (o *OpenCode) stopServer() {
 			_ = syscall.Kill(pid, syscall.SIGTERM)
 		}
 	}
-	for range 25 {
+	for range ocStopTries {
 		if o.do("GET", "/api/session?limit=1", nil, nil) != nil {
 			return
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(ocPoll)
 	}
 }
 
@@ -146,7 +158,7 @@ func (o *OpenCode) do(method, path string, body, out any) error {
 	}
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("opencode:"+o.pass)))
 	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 30 * time.Second}
+	client := http.Client{Timeout: ocRequest}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -157,7 +169,7 @@ func (o *OpenCode) do(method, path string, body, out any) error {
 		return err
 	}
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("opencode %s %s: %d %s", method, path, resp.StatusCode, tail(string(b), 400))
+		return fmt.Errorf("opencode %s %s: %d %s", method, path, resp.StatusCode, tail(string(b), cmdTail))
 	}
 	if out != nil && len(bytes.TrimSpace(b)) > 0 {
 		return json.Unmarshal(b, out)
@@ -196,12 +208,12 @@ type ocMessage struct {
 func (o *OpenCode) messages(id string) ([]ocMessage, error) {
 	var all []ocMessage
 	cursor := ""
-	for range 100 {
+	for range ocMaxPages {
 		var r struct {
 			Data   []ocMessage
 			Cursor struct{ Next *string }
 		}
-		q := "/api/session/" + id + "/message?limit=200"
+		q := "/api/session/" + id + "/message?limit=" + strconv.Itoa(ocPageSize)
 		if cursor != "" {
 			q += "&cursor=" + url.QueryEscape(cursor)
 		}
@@ -223,10 +235,10 @@ func (o *OpenCode) messages(id string) ([]ocMessage, error) {
 func (o *OpenCode) Models() ([]string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if time.Since(o.modelsAt) < time.Minute {
+	if time.Since(o.modelsAt) < ocModelsFresh {
 		return o.models, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), ocRequest)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "opencode", "models", "--standalone")
 	cmd.Env = agentEnv()
@@ -364,7 +376,7 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 	last := ""
 	idle := 0
 	for {
-		time.Sleep(700 * time.Millisecond)
+		time.Sleep(ocWatch)
 		ms, err := o.messages(session)
 		if err != nil {
 			o.app.event(c.ID, Event{Kind: "end", Err: err.Error()})
@@ -451,7 +463,7 @@ func ocTurn(turn []ocMessage, base Msg) Msg {
 					}
 					st.Output = strings.Join(parts, "\n")
 				}
-				tool := Tool{Name: c.Name, Input: toolInput(c.Name, st.Input), Output: tail(st.Output, 4000), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
+				tool := Tool{Name: c.Name, Input: toolInput(c.Name, st.Input), Output: tail(st.Output, toolTail), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
 				if st.Error != "" {
 					tool.Output = st.Error
 				}

@@ -185,8 +185,11 @@ func stopBlock(input []byte, worktree string) []byte {
 	return out
 }
 
+// stopHookSeconds is how long Claude Code gives the stop hook.
+const stopHookSeconds = 10
+
 // stopHookConfig is the settings entry for stopHook.
 func stopHookConfig(self, worktree string) []any {
-	return []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": 10,
+	return []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": stopHookSeconds,
 		"command": fmt.Sprintf("%q stop-hook %q", self, filepath.Clean(worktree))}}}}
 }

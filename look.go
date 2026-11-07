@@ -36,6 +36,13 @@ const (
 	previewIdle = 15 * time.Minute
 	// previewBoot covers a cold build, like make on exo itself.
 	previewBoot = 4 * time.Minute
+	// previewProbe is how long one request to a starting preview may take, and
+	// previewPoll the wait between them.
+	previewProbe = 2 * time.Second
+	previewPoll  = 300 * time.Millisecond
+	// The browser's viewport when look isn't given one, and the largest it takes.
+	lookWidth, lookHeight       = 1280, 800
+	maxLookWidth, maxLookHeight = 3840, 2400
 )
 
 // lookTool is the tool's definition, taking at most steps steps.
@@ -52,8 +59,8 @@ func lookTool(steps int) map[string]any {
 				"dir":       map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
 				"path":      map[string]any{"type": "string", "description": "Path on the preview, like /#/settings. Defaults to /."},
 				"url":       map[string]any{"type": "string", "description": "A loopback URL you started yourself, used instead of the preview."},
-				"width":     map[string]any{"type": "integer", "description": "Viewport width. Defaults to 1280."},
-				"height":    map[string]any{"type": "integer", "description": "Viewport height. Defaults to 800."},
+				"width":     map[string]any{"type": "integer", "description": fmt.Sprintf("Viewport width. Defaults to %d.", lookWidth)},
+				"height":    map[string]any{"type": "integer", "description": fmt.Sprintf("Viewport height. Defaults to %d.", lookHeight)},
 				"full_page": map[string]any{"type": "boolean", "description": "Capture the whole page, not just the viewport."},
 				"steps": map[string]any{"type": "array", "maxItems": steps, "items": map[string]any{
 					"type": "object", "required": []string{"action"},
@@ -123,7 +130,7 @@ func (a *App) look(args json.RawMessage) map[string]any {
 		lines []string
 	}{{"Read", res.Read}, {"Console", res.Console}, {"Failed requests", res.Failed}} {
 		if len(s.lines) > 0 {
-			fmt.Fprintf(&text, "\n%s:\n%s\n", s.name, tail(strings.Join(s.lines, "\n"), 3000))
+			fmt.Fprintf(&text, "\n%s:\n%s\n", s.name, tail(strings.Join(s.lines, "\n"), outputTail))
 		}
 	}
 	content := []any{}
@@ -267,14 +274,14 @@ func startPreview(dir, command, state string) (*preview, error) {
 	}
 	v := &preview{port: port, cmd: cmd, home: home, state: state, used: time.Now(), exit: make(chan struct{})}
 	go func() { _ = cmd.Wait(); close(v.exit) }()
-	client := http.Client{Timeout: 2 * time.Second}
+	client := http.Client{Timeout: previewProbe}
 	for deadline := time.Now().Add(previewBoot); time.Now().Before(deadline); {
 		select {
 		case <-v.exit:
 			out, _ := os.ReadFile(logPath)
 			_ = os.RemoveAll(home)
-			return nil, fmt.Errorf("the preview command exited before serving:\n%s", tail(string(out), 3000))
-		case <-time.After(300 * time.Millisecond):
+			return nil, fmt.Errorf("the preview command exited before serving:\n%s", tail(string(out), outputTail))
+		case <-time.After(previewPoll):
 		}
 		if resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", port)); err == nil {
 			_ = resp.Body.Close()
@@ -283,14 +290,14 @@ func startPreview(dir, command, state string) (*preview, error) {
 	}
 	out, _ := os.ReadFile(logPath)
 	v.stop()
-	return nil, fmt.Errorf("the preview didn't answer on $PORT within %s:\n%s", previewBoot, tail(string(out), 3000))
+	return nil, fmt.Errorf("the preview didn't answer on $PORT within %s:\n%s", previewBoot, tail(string(out), outputTail))
 }
 
 func (v *preview) stop() {
 	_ = syscall.Kill(-v.cmd.Process.Pid, syscall.SIGTERM)
 	select {
 	case <-v.exit:
-	case <-time.After(5 * time.Second):
+	case <-time.After(stopGrace):
 		_ = syscall.Kill(-v.cmd.Process.Pid, syscall.SIGKILL)
 		<-v.exit
 	}
@@ -341,14 +348,14 @@ func ensureBrowser() error {
 		cmd := exec.Command("npm", "install", "-D", "playwright-core")
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("install playwright-core: %w: %s", err, tail(string(out), 500))
+			return fmt.Errorf("install playwright-core: %w: %s", err, tail(string(out), installTail))
 		}
 	}
 	if shells, _ := filepath.Glob(filepath.Join(browsersDir(), "chromium_headless_shell-*")); len(shells) == 0 {
 		cmd := exec.Command("node", filepath.Join(dir, "node_modules", "playwright-core", "cli.js"), "install", "--only-shell", "chromium")
 		cmd.Dir, cmd.Env = dir, append(os.Environ(), "PLAYWRIGHT_BROWSERS_PATH="+browsersDir())
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("install headless Chromium: %w: %s", err, tail(string(out), 500))
+			return fmt.Errorf("install headless Chromium: %w: %s", err, tail(string(out), installTail))
 		}
 	}
 	script := filepath.Join(dir, "look.mjs")
@@ -368,12 +375,12 @@ func runLook(target string, in lookInput, lim Limits) (lookResult, error) {
 		return lookResult{}, err
 	}
 	if in.Width <= 0 {
-		in.Width = 1280
+		in.Width = lookWidth
 	}
 	if in.Height <= 0 {
-		in.Height = 800
+		in.Height = lookHeight
 	}
-	job, _ := json.Marshal(map[string]any{"url": target, "width": min(in.Width, 3840), "height": min(in.Height, 2400),
+	job, _ := json.Marshal(map[string]any{"url": target, "width": min(in.Width, maxLookWidth), "height": min(in.Height, maxLookHeight),
 		"fullPage": in.FullPage, "steps": in.Steps})
 	cmd := exec.Command("node", filepath.Join(toolsDir(), "look.mjs"))
 	cmd.Dir, cmd.Env = toolsDir(), append(os.Environ(), "PLAYWRIGHT_BROWSERS_PATH="+browsersDir())
@@ -388,7 +395,7 @@ func runLook(target string, in lookInput, lim Limits) (lookResult, error) {
 		if err == nil {
 			err = jerr
 		}
-		return res, fmt.Errorf("the browser failed: %w: %s", err, tail(stderr.String(), 2000))
+		return res, fmt.Errorf("the browser failed: %w: %s", err, tail(stderr.String(), msgTail))
 	}
 	if _, err := base64.StdEncoding.DecodeString(res.PNG); err != nil {
 		res.PNG = ""

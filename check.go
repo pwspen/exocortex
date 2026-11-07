@@ -193,13 +193,20 @@ func exempt(path string, patterns []string) bool {
 	return false
 }
 
+// listedFiles is how many files a failed check names before it stops listing.
+const listedFiles = 20
+
+// sniffBytes is how much of a file exo reads to tell whether it's binary: a
+// zero byte in it means binary.
+const sniffBytes = 8000
+
 func looksBinary(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return true
 	}
 	defer f.Close()
-	buf := make([]byte, 8000)
+	buf := make([]byte, sniffBytes)
 	n, _ := f.Read(buf)
 	return bytes.IndexByte(buf[:n], 0) >= 0
 }
@@ -241,7 +248,7 @@ func ensureTools() error {
 	cmd := exec.Command("npm", "install", "-D", "@biomejs/biome", "typescript")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("install JS tools: %w: %s", err, tail(string(out), 500))
+		return fmt.Errorf("install JS tools: %w: %s", err, tail(string(out), installTail))
 	}
 	return nil
 }
@@ -295,7 +302,7 @@ func runStep(root string, c command, timeout time.Duration) (bool, string) {
 	cmd.Dir, cmd.Env = c.dir, env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return false, tail(string(out), 6000)
+		return false, tail(string(out), checkTail)
 	}
 	return true, ""
 }
@@ -326,10 +333,10 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 		}
 	}
 	if len(unsupported) > 0 {
-		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), 20)], "\n")})
+		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), listedFiles)], "\n")})
 	}
 	if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
-		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), 20)], "\n")})
+		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")})
 	} else {
 		add(CheckStep{"", "readme", true, ""})
 	}
