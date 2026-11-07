@@ -74,7 +74,7 @@ globalThis.localStorage = {
 // Hook state by name. The mock's useState hands out snapshot values in call
 // order, so each component's order lives here and nowhere else.
 const composerState = ({ items = [], text = "", images = [], drag = false, busy = false, effortBusy = false,
-  finishing = false, plans = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing, plans];
+  finishing = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing];
 const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
   [chat, msgs, tab, diff, busy, picks, held];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
@@ -216,33 +216,12 @@ test("an open proposal sits in its own column beside the messages, never in the 
   }
 });
 
-test("Think / Build toggle is visible and off when ideating mode is omitted", () => {
-  const changes = [];
-  snapshot([]);
-  const tree = Composer({ draft: "test", placeholder: "Reply", onMode: value => changes.push(value), onSend: async () => {} });
-  const switches = nodes(tree, n => n.props?.role === "switch");
-  assert.equal(switches.length, 1);
-  assert.equal(switches[0].props["aria-checked"], false);
-  assert.equal(switches[0].props["aria-label"], "Build mode");
-  assert.match(switches[0].props.title, /^Think:/);
-  assert.equal(nodes(switches[0], n => n.type === "svg").length, 2);
-  assert.equal(nodes(switches[0], n => n.props?.title === "Think").length, 1);
-  assert.equal(nodes(switches[0], n => n.props?.title === "Build").length, 1);
-  switches[0].props.onClick();
-  assert.deepEqual(changes, [true]);
-});
-
-test("Think / Build toggle is on while building and absent without a handler", () => {
-  const changes = [];
-  snapshot([]);
-  const props = { draft: "test", placeholder: "Reply", mode: "implement", onSend: async () => {} };
-  const on = nodes(Composer({ ...props, onMode: value => changes.push(value) }), n => n.props?.role === "switch");
-  assert.equal(on[0].props["aria-checked"], true);
-  assert.match(on[0].props.title, /^Build:/);
-  on[0].props.onClick();
-  assert.deepEqual(changes, [false]);
-  snapshot([]);
-  assert.equal(nodes(Composer(props), n => n.props?.role === "switch").length, 0);
+test("composer offers Auto and has no manual mode or Plans controls", () => {
+  snapshot(composerState());
+  const tree = Composer({ draft: "test", placeholder: "Reply", roster: [], slot: "auto", onSend: async () => {} });
+  assert.equal(nodes(tree, n => n.props?.role === "switch").length, 0);
+  assert.equal(nodes(tree, n => n.type === "button" && n.props?.title === "Auto: Most short-term quota remaining").length, 1);
+  assert.equal(nodes(tree, n => n.type === "button" && n.props?.children === "Plans").length, 0);
 });
 
 test("effort slider uses model levels and maps steps to the native effort", async () => {
@@ -444,7 +423,7 @@ test("hotkey submission includes existing text and attachments, but keeps drafts
     mic.complete(true);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(text, ["spoken"]);
-    assert.deepEqual(sent, status ? [] : [["typed spoken", [image], [], false]]);
+    assert.deepEqual(sent, status ? [] : [["typed spoken", [image], []]]);
     pane.cleanup();
   }
   setDictationHotkey(null);

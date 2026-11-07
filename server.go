@@ -591,15 +591,6 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetAutoApprove(id, b.On)
 	})
-	act("mode", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			Implement bool `json:"implement"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return nil, a.SetMode(id, b.Implement)
-	})
 	act("effort", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Effort string `json:"effort"`

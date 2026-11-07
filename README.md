@@ -22,8 +22,8 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 ## What it does
 
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
-- Each chat runs in its own worktree, lands through a checked merge, and closes once read and idle.
-  Reopening a merged chat starts follow-up work at the current base; closed chats retain their branch.
+- Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
+  Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - One attention queue covers every project, including approvals for anything that costs money.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
@@ -40,7 +40,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 
 | file | what |
 |---|---|
-| `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
+| `chat.go`, `mode.go`, `effort.go`, `routing.go` | chats, events, merge; modes and per-chat reasoning effort |
 | `agent/`, `host.go` | agent adapters (Claude Code, OpenCode, Codex) behind `Runner`, and the `Host` they call back into |
 | `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |

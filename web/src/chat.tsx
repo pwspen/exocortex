@@ -690,10 +690,6 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                   }
                   status={live ? chat.status : undefined}
                   onStop={() => void act("stop")}
-                  mode={chat.mode}
-                  onMode={(implement) =>
-                    void post(`/api/chats/${id}/mode`, { implement }).then(load).catch(fail)
-                  }
                   effortControl={{
                     query: new URLSearchParams({ chat: id }).toString(),
                     value: chat.effort ?? "",
@@ -704,14 +700,12 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                   }}
                   tray={{ project: chat.project, chat: id, defaults: [] }}
                   picked={chat.proposal ? picks.length : 0}
-                  plansToggle
-                  onSend={async (text, images, context, plans) => {
+                  onSend={async (text, images, context) => {
                     toBottom();
                     await post(`/api/chats/${id}/send`, {
                       text,
                       images,
                       context,
-                      plans,
                       picks: chat.proposal ? picks : [],
                     });
                     setPicks([]);

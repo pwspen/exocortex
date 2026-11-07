@@ -388,7 +388,7 @@ export function ProjectView({
   focus?: unknown;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
-  const [slot, setSlot] = useState("");
+  const [slot, setSlot] = useState("auto");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const [running, setRunning] = useState(false);
   useEffect(() => {
@@ -400,7 +400,7 @@ export function ProjectView({
   }, [focus, slug]);
   const roster = state?.roster ?? [];
   // A saved roster may have dropped the picked slot.
-  const current = roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
+  const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
   const picked = roster.find((s) => s.name === current);
   // A roster edit can change a model without renaming its slot. Reset the draft
   // override and rediscover capabilities in that case as well as on selection.
@@ -413,7 +413,7 @@ export function ProjectView({
   const effortTarget = effortQuery;
   const effort = effortChoice.target === effortTarget ? effortChoice.value : "";
   if (!d || d.project.slug !== slug) return null;
-  const start = async (text: string, images: Attachment[], context: ContextItem[], plans = false) => {
+  const start = async (text: string, images: Attachment[], context: ContextItem[]) => {
     const c = await post<Chat>("/api/chats", {
       project: slug,
       slot: current,
@@ -421,7 +421,6 @@ export function ProjectView({
       images,
       context,
       effort,
-      plans,
     });
     location.hash = `#/c/${c.id}`;
   };
@@ -547,14 +546,17 @@ export function ProjectView({
         roster={roster}
         slot={current}
         onSlot={setSlot}
-        effortControl={{
-          query: effortQuery,
-          value: effort,
-          onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
-        }}
+        effortControl={
+          current === "auto"
+            ? undefined
+            : {
+                query: effortQuery,
+                value: effort,
+                onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
+              }
+        }
         placeholder="Start a chat in this project"
         tray={{ project: slug, defaults: newChatItems }}
-        plansToggle
         focus={focus}
         onSend={start}
       />

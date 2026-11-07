@@ -28,14 +28,12 @@ type Option struct {
 	Description string `json:"description,omitempty"`
 }
 
-// Reply is a message from the person. Picks index the chat's Proposal, and
-// Plans asks the agent to come back with plans first.
+// Reply is a message from the person. Picks index the chat's Proposal.
 type Reply struct {
 	Text    string        `json:"text"`
 	Images  []Image       `json:"images"`
 	Context []ContextItem `json:"context"`
 	Picks   []int         `json:"picks"`
-	Plans   bool          `json:"plans"`
 }
 
 // Chat statuses. "idle" with Unseen set is the "finished, not looked at" state.
@@ -259,6 +257,9 @@ func (a *App) loadChats() {
 func (a *App) slot(name string) (Slot, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	if name == "auto" {
+		return autoSlot(a.cfg.Roster, a.quota, nowMs())
+	}
 	for _, s := range a.cfg.Roster {
 		if s.Name == name {
 			return s, nil
@@ -307,7 +308,11 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 		return Chat{}, err
 	}
 	now := nowMs()
-	c := &Chat{Notice: agent.Kinds[s.Agent].Notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	notice := agent.Kinds[s.Agent].Notice
+	if slotName == "auto" {
+		notice = "Auto selected " + s.Name + ": " + autoReason(s, a.quotaSnapshot(), now) + ". " + notice
+	}
+	c := &Chat{Notice: notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	a.mu.Lock()
@@ -384,9 +389,6 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	attached := ""
 	if len(r.Context) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
-	}
-	if r.Plans || wantsPlans(c, auto, len(r.Picks) > 0) {
-		attached += plansPrompt + "\n\n"
 	}
 	attached += unansweredCalls(c.Calls)
 	if len(r.Picks) > 0 {

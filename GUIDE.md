@@ -234,10 +234,9 @@ exo approves every shell command in that chat as soon as it's asked, including a
 Other tools still stop at a card. It takes effect at once, without restarting the agent.
 
 **Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
-OpenCode uses its `plan` agent, so the agent reads and discusses but doesn't edit. The **Implement**
-switch in the header changes that from the next message until you switch it back. With the switch on,
-each message you send asks the agent to first offer 1–5 plans to pick from, more the vaguer the
-request. **Plans** next to the switch asks for them on any one message, including a new chat's first.
+OpenCode uses its `plan` agent, so the agent reads and discusses but does not edit. Approving a proposed plan enters Build for that task, then completion returns to Think.
+
+New chats default to **Auto**, choosing the roster agent with the most reported short-term quota remaining. Exhausted limits exclude an agent; unknown or expired readings fall back to roster order. The chat notice explains the selection, which stays fixed for that chat.
 
 All agents offer choices through exo's own MCP tools, served at `/mcp`: `propose` for plans and `ask`
 for clarifying questions, with 1–5 options each. Their own question and plan-approval tools are turned

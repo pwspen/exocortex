@@ -266,6 +266,9 @@ func validateRoster(roster []Slot) error {
 	seen := map[string]bool{}
 	for _, s := range roster {
 		name := strings.ToLower(strings.TrimSpace(s.Name))
+		if name == "auto" {
+			return fmt.Errorf("Auto is reserved for automatic agent selection")
+		}
 		if name == "" || len(name) > maxSlotName {
 			return fmt.Errorf("each slot needs a name of up to %d characters", maxSlotName)
 		}

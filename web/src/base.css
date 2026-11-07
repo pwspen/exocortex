@@ -241,44 +241,6 @@ a.plain {
 .btn.danger {
   color: var(--bad);
 }
-.switch {
-  display: inline-flex;
-  align-items: center;
-  height: 40px;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-.switch .knob {
-  position: relative;
-  flex-shrink: 0;
-  width: 64px;
-  height: 40px;
-  border-radius: 20px;
-  background: var(--faint);
-  transition: background 0.15s;
-}
-.switch .knob::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--raised);
-  transition: left 0.15s;
-}
-.switch.on .knob {
-  background: var(--accent);
-}
-.switch.on .knob::after {
-  left: 28px;
-}
 .field {
   width: 100%;
   padding: 8px 10px;

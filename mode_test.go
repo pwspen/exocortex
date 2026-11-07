@@ -62,35 +62,20 @@ func TestPickedPlanStartsTask(t *testing.T) {
 	if _, err := a.Send("c", Reply{Picks: []int{0}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-run.sent; strings.Contains(got, plansPrompt) {
+	if got := <-run.sent; strings.Contains(got, "Before editing anything") {
 		t.Fatal("a picked plan shouldn't ask for plans again")
 	}
 	if c.ideating() || !c.Task {
 		t.Fatal("a picked plan should start implementing that one task")
 	}
-
 	a.mu.Lock()
 	c.Status = StatusIdle
 	a.mu.Unlock()
-	if _, err := a.Send("c", Reply{Text: "more", Plans: true}); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-run.sent; !strings.HasPrefix(got, plansPrompt) {
-		t.Fatalf("asking for plans should add the prompt, got %q", got)
+	a.finishTask("c", t.TempDir())
+	if !c.ideating() || c.Task {
+		t.Fatal("a completed clean task should return to ideating")
 	}
 
-	if err := a.SetMode("c", false); err != nil {
-		t.Fatal(err)
-	}
-	if !c.ideating() || c.Task {
-		t.Fatal("the toggle should switch back to ideating")
-	}
-	if err := a.SetMode("c", true); err != nil {
-		t.Fatal(err)
-	}
-	if c.ideating() || c.Task {
-		t.Fatal("the toggle should implement until switched back, not for one task")
-	}
 }
 
 func TestStopBlock(t *testing.T) {
@@ -116,25 +101,5 @@ func TestStopBlock(t *testing.T) {
 	}
 	if stopBlock([]byte(`{"permission_mode":"acceptEdits","stop_hook_active":true}`), dir) != nil {
 		t.Fatal("the hook should send the agent back only once")
-	}
-}
-
-func TestWantsPlans(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		c      Chat
-		auto   bool
-		picked bool
-		want   bool
-	}{
-		{"ideating", Chat{}, false, false, false},
-		{"toggled", Chat{Mode: ModeImplement}, false, false, true},
-		{"picked task", Chat{Mode: ModeImplement, Task: true}, false, false, false},
-		{"picking now", Chat{Mode: ModeImplement}, false, true, false},
-		{"exo's nudge", Chat{Mode: ModeImplement}, true, false, false},
-	} {
-		if got := wantsPlans(tc.c, tc.auto, tc.picked); got != tc.want {
-			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
-		}
 	}
 }

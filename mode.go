@@ -2,15 +2,10 @@ package main
 
 // A chat is either ideating, where the agent reads and talks but can't edit, or
 // implementing, where every turn has to end with its work committed. Chats
-// start out ideating, and only the person moves one on: with the toggle, or by
-// picking a plan the agent proposed with exo's propose tool, which lasts for
-// that one task. With the toggle there was no plan, so each request first gets
-// plans to pick from. Merging is separate from both and ends the chat in either
-// mode.
+// start out ideating; approving a proposed plan enables Build for that task.
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -22,43 +17,7 @@ const ModeImplement = "implement"
 const commitNudge = "You're implementing, so commit your work before ending the turn. " +
 	"The commit runs exo's checks; fix anything they report rather than skipping them."
 
-// plansPrompt goes before a message when the person asks for plans, and before
-// each message they send while the toggle has a chat implementing. It goes in
-// the message rather than the system prompt so switching modes keeps the
-// cached history.
-const plansPrompt = "Before editing anything, call exo's propose tool with 1-5 distinct plans for this request and end your turn: " +
-	"one if there's truly only one reasonable reading, up to five when it's open-ended. Read what you need first. " +
-	"Once the person picks, do the plan they picked."
-
 func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
-
-// wantsPlans reports whether a message should ask the agent for plans when
-// the person didn't ask. A picked task already settled its plan, a reply that
-// picks one settles it now, and exo's own messages aren't new requests.
-func wantsPlans(c Chat, auto, picked bool) bool {
-	return !c.ideating() && !c.Task && !auto && !picked
-}
-
-// SetMode switches a chat by hand, until it's switched back. It applies from
-// the next message. Switching to implement keeps whatever ideation left behind,
-// so the flag for it goes.
-func (a *App) SetMode(id string, implement bool) error {
-	a.mu.Lock()
-	c, ok := a.chats[id]
-	if !ok {
-		a.mu.Unlock()
-		return errors.New("no such chat")
-	}
-	c.Mode, c.Task = "", false
-	if implement {
-		c.Mode, c.Stray = ModeImplement, false
-		a.turnStart.Delete(id)
-	}
-	a.mu.Unlock()
-	a.publish(id)
-	go a.persist(id, "settings")
-	return nil
-}
 
 // finishTask goes back to ideating once a picked task's turn ends committed.
 func (a *App) finishTask(id, worktree string) {
