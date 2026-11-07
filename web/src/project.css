@@ -116,3 +116,73 @@
   stroke: transparent;
   stroke-width: 10;
 }
+
+.project-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 28px;
+  max-width: none;
+}
+.project-main {
+  min-width: 0;
+}
+.project-history {
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+}
+.project-history h2 {
+  margin-top: 0;
+}
+.project-history .history-commit {
+  border-bottom: 1px solid var(--line);
+}
+.project-history summary {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+.project-history summary::before {
+  content: "▸";
+}
+.project-history details[open] summary::before {
+  content: "▾";
+}
+.project-history .history-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.project-history .adds {
+  color: var(--good);
+}
+.project-history .dels {
+  color: var(--bad);
+}
+.project-history .history-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-history .history-description {
+  padding: 0 0 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.project-history .history-description .sub {
+  margin-bottom: 8px;
+}
+.project-history > .btn {
+  margin-top: 12px;
+}
+@media (max-width: 1000px) {
+  .project-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-history {
+    border-left: 0;
+    padding-left: 0;
+  }
+}

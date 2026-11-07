@@ -29,7 +29,7 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/composer";
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
-      export { laneRows, langLines, langCount } from "./src/project";
+      export { CommitRow, laneRows, langLines, langCount } from "./src/project";
       export { runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -575,4 +575,12 @@ test("proposal click focuses reply and Enter submits without toggling", () => {
   buttons[0].props.onKeyDown({key: " ", preventDefault: () => prevented++});
   buttons[0].props.onKeyDown({key: "Enter", repeat: true, preventDefault: () => prevented++});
   assert.equal(replies.length, 3);
+});
+
+test("commit rows expose a native expandable full message", () => {
+ const row = CommitRow({commit:{sha:"1234567890",title:"A title",body:"Full body\nmore",adds:4,dels:2,time:1000}});
+ assert.equal(row.type,"details");
+ assert.equal(row.props.children[0].type,"summary");
+ assert.match(JSON.stringify(row),/Full body/);
+ assert.match(JSON.stringify(row),/12345678/);
 });

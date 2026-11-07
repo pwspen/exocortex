@@ -117,6 +117,7 @@ export interface Chat {
   commits?: Commit[];
 }
 export interface Commit {
+  body?: string;
   sha: string;
   title: string;
   adds: number;

@@ -2,27 +2,27 @@
 
 Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
 One file per view, with a sibling stylesheet:
-| file           | what                                                                          |
-| -------------- | ----------------------------------------------------------------------------- |
-| `main.tsx`     | routes, sidebar and its usage meter, overview, and `App`                      |
-| `util.tsx`     | route parsing, the toast, formatting helpers, shared `Gauge` and `ChatRow`    |
-| `chat.tsx`     | a chat pane: messages, asks, diff                                             |
-| `composer.tsx` | the message box, its drafts and attachments                                   |
-| `effort.tsx`   | shared model-aware effort slider; levels come from the adapter, never guessed |
-| `project.tsx`  | a project's page, checks, LOC chart and branch lanes, session import          |
-| `add.tsx`      | adding a project and its import report                                        |
-| `settings.tsx` | the settings page and its sections                                            |
-| `fields.tsx`   | `FieldsSection`, a settings form drawn from the server's field descriptors    |
-| `flows.tsx`    | settings pages of the model flows: providers, keys, and side-by-side Try it   |
-| `usage.tsx`    | the usage page                                                                |
-| `search.tsx`   | keyword search over ended chats; results link to the matching message         |
-| `tray.tsx`     | the context tray                                                              |
-| `stt.ts`       | dictation: mic, voice detection, the `Engine` of the chosen speech provider   |
-| `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels      |
-| `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk       |
-| `api.ts`       | API types and fetch helpers                                                   |
-| `base.css`     | color tokens, resets, and classes shared across views (`.row`, `.btn`, …)     |
-| `<view>.css`   | that view's styles, imported at the top of `<view>.tsx`                       |
+| file           | what                                                                            |
+| -------------- | ------------------------------------------------------------------------------- |
+| `main.tsx`     | routes, sidebar and its usage meter, overview, and `App`                        |
+| `util.tsx`     | route parsing, the toast, formatting helpers, shared `Gauge` and `ChatRow`      |
+| `chat.tsx`     | a chat pane: messages, asks, diff                                               |
+| `composer.tsx` | the message box, its drafts and attachments                                     |
+| `effort.tsx`   | shared model-aware effort slider; levels come from the adapter, never guessed   |
+| `project.tsx`  | project page, checks, charts, expandable recent commits sidebar, session import |
+| `add.tsx`      | adding a project and its import report                                          |
+| `settings.tsx` | the settings page and its sections                                              |
+| `fields.tsx`   | `FieldsSection`, a settings form drawn from the server's field descriptors      |
+| `flows.tsx`    | settings pages of the model flows: providers, keys, and side-by-side Try it     |
+| `usage.tsx`    | the usage page                                                                  |
+| `search.tsx`   | keyword search over ended chats; results link to the matching message           |
+| `tray.tsx`     | the context tray                                                                |
+| `stt.ts`       | dictation: mic, voice detection, the `Engine` of the chosen speech provider     |
+| `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels        |
+| `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk         |
+| `api.ts`       | API types and fetch helpers                                                     |
+| `base.css`     | color tokens, resets, and classes shared across views (`.row`, `.btn`, …)       |
+| `<view>.css`   | that view's styles, imported at the top of `<view>.tsx`                         |
 
 Quota windows carry agent IDs; show separate limits, unknown prices, recovery notices and consistent
 durations (5h, 7d). Below the API bar, show its next rolling-window expiry when counted usage exists.

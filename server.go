@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -447,6 +448,19 @@ func (a *App) routes() http.Handler {
 			out["restart"] = info
 		}
 		reply(w, out, nil)
+	})
+	mux.HandleFunc("GET /api/projects/{slug}/history", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := a.project(r.PathValue("slug"))
+		if !ok {
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		skip, _ := strconv.Atoi(r.URL.Query().Get("skip"))
+		if skip < 0 {
+			skip = 0
+		}
+		commits, err := projectHistory(p, skip)
+		reply(w, commits, err)
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := a.project(r.PathValue("slug"))

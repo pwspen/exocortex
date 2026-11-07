@@ -346,6 +346,7 @@ func diffAgainstBase(dir, base string) (string, error) {
 type Commit struct {
 	SHA   string `json:"sha"`
 	Title string `json:"title"`
+	Body  string `json:"body,omitempty"`
 	Adds  int    `json:"adds"`
 	Dels  int    `json:"dels"`
 	Time  int64  `json:"time"` // author time in ms, which a rebase keeps
@@ -382,4 +383,34 @@ func chatCommits(dir, base string) []Commit {
 		commits = append(commits, c)
 	}
 	return commits
+}
+
+// projectHistory returns newest commits on the project base, with one extra for pagination.
+func projectHistory(p Project, skip int) ([]Commit, error) {
+	out, err := git(p.Repo, "log", "--first-parent", "--numstat", "--max-count=31", fmt.Sprintf("--skip=%d", skip), "--format=%x00%H%x1f%at%x1f%s%x1f%b%x1e", p.Base, "--", p.Path)
+	if err != nil {
+		return nil, err
+	}
+	commits := []Commit{}
+	for _, rec := range strings.Split(out, "\x00")[1:] {
+		head, stats, ok := strings.Cut(rec, "\x1e")
+		f := strings.SplitN(head, "\x1f", 4)
+		if !ok || len(f) != 4 {
+			continue
+		}
+		at, _ := strconv.ParseInt(f[1], 10, 64)
+		c := Commit{SHA: f[0], Title: f[2], Body: strings.TrimSpace(f[3]), Time: at * 1000}
+		for _, line := range strings.Split(stats, "\n") {
+			parts := strings.Split(line, "\t")
+			if len(parts) < 3 {
+				continue
+			}
+			a, _ := strconv.Atoi(parts[0])
+			d, _ := strconv.Atoi(parts[1])
+			c.Adds += a
+			c.Dels += d
+		}
+		commits = append(commits, c)
+	}
+	return commits, nil
 }

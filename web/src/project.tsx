@@ -4,6 +4,7 @@ import type {
   Attachment,
   Chat,
   CheckResult,
+  Commit,
   ContextItem,
   Lane,
   LOCPoint,
@@ -376,6 +377,80 @@ export function ImportSessions({ slug }: { slug: string }) {
 }
 
 // focus, when set, puts the cursor in the new-chat composer. Each new value focuses it again.
+export function CommitRow({ commit: c }: { commit: Commit }) {
+  return (
+    <details class="history-commit">
+      <summary title={c.title}>
+        <span class="history-count">
+          <span class="adds">+{c.adds}</span> <span class="dels">−{c.dels}</span>
+        </span>
+        <span class="history-title">{c.title}</span>
+      </summary>
+      <div class="history-description">
+        <div class="sub">
+          {c.sha.slice(0, 8)} · {new Date(c.time).toLocaleString()}
+        </div>
+        <strong>{c.title}</strong>
+        {c.body && <p>{c.body}</p>}
+      </div>
+    </details>
+  );
+}
+function CommitHistory({ slug, base, tick }: { slug: string; base: string; tick: number }) {
+  const [commits, setCommits] = useState<Commit[]>([]);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setCommits([]);
+    setMore(false);
+    setError("");
+    api<Commit[]>(`/api/projects/${slug}/history`)
+      .then((rows) => {
+        if (active) {
+          setCommits(rows.slice(0, 30));
+          setMore(rows.length > 30);
+        }
+      })
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, base, tick]);
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const rows = await api<Commit[]>(`/api/projects/${slug}/history?skip=${commits.length}`);
+      setCommits([...commits, ...rows.slice(0, 30)]);
+      setMore(rows.length > 30);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <section class="project-history" aria-label="Recent commits">
+      <h2>Recent commits</h2>
+      <p class="sub">{base}</p>
+      {error && <div class="notice bad">{error}</div>}
+      {commits.map((c) => (
+        <CommitRow key={c.sha} commit={c} />
+      ))}
+      {!commits.length && !error && <p class="sub">No commits to show.</p>}
+      {more && (
+        <button type="button" class="btn" disabled={loading} onClick={load}>
+          {loading ? "Loading…" : "Load more"}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function ProjectView({
   slug,
   state,
@@ -491,141 +566,144 @@ export function ProjectView({
   const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
   const imported = d.chats.filter((c) => c.status === "imported");
   return (
-    <div class="page">
-      <div class="row">
-        <h1 style={{ flex: 1 }}>{d.project.name}</h1>
-        {d.restart && (
-          <>
-            <button
-              type="button"
-              class={`switch${d.project.auto_restart ? " on" : ""}`}
-              role="switch"
-              aria-checked={!!d.project.auto_restart}
-              title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
-              onClick={() => void settings({ auto_restart: !d.project.auto_restart })}
-            >
-              <span class="knob" />
-              Restart on merge
-            </button>
-            <button type="button" class="btn" onClick={() => void restart("frontend")}>
-              Restart frontend
-            </button>
-            {d.restart.backend && (
+    <div class="page project-page">
+      <div class="project-main">
+        <div class="row">
+          <h1 style={{ flex: 1 }}>{d.project.name}</h1>
+          {d.restart && (
+            <>
               <button
                 type="button"
-                class="btn"
-                disabled={status?.running}
-                onClick={() => void restart("backend")}
+                class={`switch${d.project.auto_restart ? " on" : ""}`}
+                role="switch"
+                aria-checked={!!d.project.auto_restart}
+                title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
+                onClick={() => void settings({ auto_restart: !d.project.auto_restart })}
               >
-                {status?.running ? "Restarting backend" : "Restart backend"}
+                <span class="knob" />
+                Restart on merge
               </button>
-            )}
-          </>
+              <button type="button" class="btn" onClick={() => void restart("frontend")}>
+                Restart frontend
+              </button>
+              {d.restart.backend && (
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={status?.running}
+                  onClick={() => void restart("backend")}
+                >
+                  {status?.running ? "Restarting backend" : "Restart backend"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        {d.restart && status?.pending && (
+          <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
         )}
-      </div>
-      {d.restart && status?.pending && (
-        <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
-      )}
-      {d.restart && status?.failed && (
-        <div class="notice bad">{`The last restart failed, and exo is still running.\n\n${status.log ?? ""}`}</div>
-      )}
-      <p class="sub">
-        {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
-        {d.site && (
-          <>
-            {" · "}
-            <a href={d.site} target="_blank" rel="noreferrer">
-              Open site
-            </a>
-          </>
+        {d.restart && status?.failed && (
+          <div class="notice bad">{`The last restart failed, and exo is still running.\n\n${status.log ?? ""}`}</div>
         )}
-      </p>
-      <Composer
-        key={slug}
-        draft={`project.${slug}`}
-        roster={roster}
-        slot={current}
-        onSlot={setSlot}
-        effortControl={
-          current === "auto"
-            ? undefined
-            : {
-                query: effortQuery,
-                value: effort,
-                onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
-              }
-        }
-        placeholder="Start a chat in this project"
-        tray={{ project: slug, defaults: newChatItems }}
-        focus={focus}
-        onSend={start}
-      />
-      {open.length > 0 && <h2>Open chats</h2>}
-      {open.map((c) => {
-        const o = live.get(c.id);
-        return <ChatRow key={c.id} chat={o ?? c} dot={o ? chatDot(o) : "idle"} reason={o?.reason} />;
-      })}
-      <h2>Code</h2>
-      {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-      <History points={d.loc} lanes={d.lanes ?? []} />
-      <h2 class="row">
-        Checks
-        <span class="spacer" />
-        <button type="button" class="btn" disabled={running} onClick={check}>
-          {running ? "Running" : "Run checks"}
-        </button>
-      </h2>
-      <div class="row" style={{ marginBottom: 8 }}>
-        <label class="row">
-          Base branch
-          <select
-            class="field"
-            style={{ width: "auto" }}
-            value={d.project.base}
-            onChange={(e) => settings({ base: e.currentTarget.value })}
-          >
-            {d.branches.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="row">
-          <input
-            type="checkbox"
-            checked={!!d.project.grace}
-            onChange={(e) => settings({ grace: e.currentTarget.checked })}
-          />
-          Grace period: failed checks warn but don't block
-        </label>
+        <p class="sub">
+          {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
+          {d.site && (
+            <>
+              {" · "}
+              <a href={d.site} target="_blank" rel="noreferrer">
+                Open site
+              </a>
+            </>
+          )}
+        </p>
+        <Composer
+          key={slug}
+          draft={`project.${slug}`}
+          roster={roster}
+          slot={current}
+          onSlot={setSlot}
+          effortControl={
+            current === "auto"
+              ? undefined
+              : {
+                  query: effortQuery,
+                  value: effort,
+                  onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
+                }
+          }
+          placeholder="Start a chat in this project"
+          tray={{ project: slug, defaults: newChatItems }}
+          focus={focus}
+          onSend={start}
+        />
+        {open.length > 0 && <h2>Open chats</h2>}
+        {open.map((c) => {
+          const o = live.get(c.id);
+          return <ChatRow key={c.id} chat={o ?? c} dot={o ? chatDot(o) : "idle"} reason={o?.reason} />;
+        })}
+        <h2>Code</h2>
+        {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
+        <History points={d.loc} lanes={d.lanes ?? []} />
+        <h2 class="row">
+          Checks
+          <span class="spacer" />
+          <button type="button" class="btn" disabled={running} onClick={check}>
+            {running ? "Running" : "Run checks"}
+          </button>
+        </h2>
+        <div class="row" style={{ marginBottom: 8 }}>
+          <label class="row">
+            Base branch
+            <select
+              class="field"
+              style={{ width: "auto" }}
+              value={d.project.base}
+              onChange={(e) => settings({ base: e.currentTarget.value })}
+            >
+              {d.branches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="row">
+            <input
+              type="checkbox"
+              checked={!!d.project.grace}
+              onChange={(e) => settings({ grace: e.currentTarget.checked })}
+            />
+            Grace period: failed checks warn but don't block
+          </label>
+        </div>
+        {d.checks && !d.checks.ok && (
+          <button type="button" class="btn primary" style={{ marginBottom: 8 }} onClick={fixThese}>
+            Fix these
+          </button>
+        )}
+        {d.checks ? (
+          <Checks result={d.checks} />
+        ) : (
+          <div class="sub">Run them on {d.project.base} to see the result.</div>
+        )}
+        {done.length > 0 && <h2>Finished chats</h2>}
+        {done.slice(0, 20).map((c) => (
+          <ChatRow key={c.id} chat={c} dot="" />
+        ))}
+        {imported.length > 0 && <h2>Imported chats</h2>}
+        {imported.slice(0, 50).map((c) => (
+          <ChatRow key={c.id} chat={c} dot="" />
+        ))}
+        <div class="row">
+          <a class="btn" href={`#/p/${slug}/import`}>
+            Import Claude Code chats
+          </a>
+          <button type="button" class="btn danger" onClick={remove}>
+            Remove project
+          </button>
+        </div>
       </div>
-      {d.checks && !d.checks.ok && (
-        <button type="button" class="btn primary" style={{ marginBottom: 8 }} onClick={fixThese}>
-          Fix these
-        </button>
-      )}
-      {d.checks ? (
-        <Checks result={d.checks} />
-      ) : (
-        <div class="sub">Run them on {d.project.base} to see the result.</div>
-      )}
-      {done.length > 0 && <h2>Finished chats</h2>}
-      {done.slice(0, 20).map((c) => (
-        <ChatRow key={c.id} chat={c} dot="" />
-      ))}
-      {imported.length > 0 && <h2>Imported chats</h2>}
-      {imported.slice(0, 50).map((c) => (
-        <ChatRow key={c.id} chat={c} dot="" />
-      ))}
-      <div class="row">
-        <a class="btn" href={`#/p/${slug}/import`}>
-          Import Claude Code chats
-        </a>
-        <button type="button" class="btn danger" onClick={remove}>
-          Remove project
-        </button>
-      </div>
+      <CommitHistory key={`${slug}:${d.project.base}`} slug={slug} base={d.project.base} tick={tick} />
     </div>
   );
 }

@@ -142,3 +142,28 @@ func TestLandRebasesConflicts(t *testing.T) {
 		t.Fatalf("landed %q, want the resolution rerere recorded from %s", got, resolved)
 	}
 }
+
+func TestProjectHistory(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("one\ntwo\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "First\n\nFull description\nsecond line")
+	if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("one\nthree\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "Second")
+	p := Project{Repo: repo, Base: "main", Path: "."}
+	rows, err := projectHistory(p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Title != "Second" || rows[0].Adds != 1 || rows[0].Dels != 1 || rows[1].Body != "Full description\nsecond line" {
+		t.Fatalf("history: %+v", rows)
+	}
+	rows, err = projectHistory(p, 1)
+	if err != nil || len(rows) != 1 || rows[0].Title != "First" {
+		t.Fatalf("page: %+v %v", rows, err)
+	}
+}
