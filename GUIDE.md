@@ -261,6 +261,19 @@ Programs and agents on the same machine are on loopback too, so this, not the ad
 them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
 `~/.exo` is readable only by your account.
 
+**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code chats run. On
+this machine, as before, an agent can read anything your account can. In a Podman container, each
+chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.
+The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
+can't plant something that runs when exo runs git out here, and exo's own git names each chat's git
+folder outright. Claude Code, the pre-commit hook, exo's checks, worktree setup and `look`'s preview
+all run inside, through a Linux build of exo that `make` puts beside `exo`. From inside, exo is only
+reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
+is built the first time it's needed, and is renamed when the file changes. Containers can't use your
+Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
+its container goes when the chat merges or closes. Previews inside must listen on `$HOST` (0.0.0.0).
+OpenCode chats run on this machine whatever the setting, since they share one server.
+
 **Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
 Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`
 in the chat's worktree, with `$PORT` set and a throwaway `EXO_HOME`. Then it loads a path in headless

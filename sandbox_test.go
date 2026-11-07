@@ -1,0 +1,92 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// A .git an agent writes in a subfolder, or in place of the worktree's own,
+// mustn't steer exo's git to its config.
+func TestPinWorktreeIgnoresPlantedGit(t *testing.T) {
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "init")
+	id := "2611071346-ddaed861"
+	_, dir, err := createWorktree(Project{Repo: repo}, id, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if out, err := git(sub, "init", "-q"); err == nil {
+		t.Fatalf("git init in a pinned subfolder should land in the worktree, not make a repo: %s", out)
+	}
+	if err := os.MkdirAll(filepath.Join(sub, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitDir, err := gitLine(sub, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(repo, ".git", "worktrees", id); gitDir != want {
+		t.Fatalf("got %s, want %s", gitDir, want)
+	}
+	if pinWorktree(repo) != nil || pinWorktree(filepath.Join(repo, ".exo", "wt", "c")) != nil {
+		t.Fatal("only chat worktrees are pinned")
+	}
+}
+
+func TestContainerCommandHidesValues(t *testing.T) {
+	o := newOCI("sh")
+	cmd, err := o.Command(Chat{ID: "x"}, "/w", []string{"CLAUDE_CODE_OAUTH_TOKEN=secret"}, "claude", "-p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(cmd.Args, func(a string) bool { return strings.Contains(a, "secret") }) {
+		t.Fatalf("a value is in the arguments: %v", cmd.Args)
+	}
+	if !slices.Contains(cmd.Args, "CLAUDE_CODE_OAUTH_TOKEN") || !slices.Contains(cmd.Env, "CLAUDE_CODE_OAUTH_TOKEN=secret") {
+		t.Fatalf("the name goes in the arguments and the value in the environment: %v", cmd.Args)
+	}
+	if got := o.MCP("127.0.0.1:7777"); got != "http://host.containers.internal:7777/mcp" {
+		t.Fatal(got)
+	}
+}
+
+func TestSandboxChoice(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{sandboxes: newSandboxes()}
+	if _, ok := a.sandbox(Chat{Agent: "claude"}).(hostSandbox); !ok {
+		t.Fatal("chats from before sandboxes run on the host")
+	}
+	if err := a.SetSandbox("nope"); err == nil {
+		t.Fatal("only catalog entries can be chosen")
+	}
+	a.cfg.Sandbox = SandboxPodman
+	if a.newChatSandbox("opencode") != SandboxHost || a.newChatSandbox("claude") != SandboxPodman {
+		t.Fatal("new Claude Code chats take the setting and OpenCode stays on the host")
+	}
+	if !a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).Contained() {
+		t.Fatal("a podman chat is contained")
+	}
+	if a.sandbox(Chat{Agent: "opencode", Sandbox: SandboxPodman}).Contained() {
+		t.Fatal("OpenCode runs on the host")
+	}
+	if _, err := a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).ClaudeEnv(); err == nil {
+		t.Fatal("a container needs a saved token")
+	}
+	if err := SetClaudeToken("tok"); err != nil {
+		t.Fatal(err)
+	}
+	if env, err := a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).ClaudeEnv(); err != nil || env[0] != "CLAUDE_CODE_OAUTH_TOKEN=tok" {
+		t.Fatalf("got %v, %v", env, err)
+	}
+}

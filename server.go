@@ -319,6 +319,27 @@ func (a *App) routes() http.Handler {
 		reply(w, nil, SetFlowKey(r.PathValue("name"), b.Key))
 	})
 	mux.HandleFunc("POST /api/flows/{flow}/run", a.runFlow)
+	mux.HandleFunc("GET /api/sandbox", func(w http.ResponseWriter, r *http.Request) { reply(w, a.SandboxView(), nil) })
+	mux.HandleFunc("PUT /api/sandbox", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Use string `json:"use"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetSandbox(b.Use))
+	})
+	mux.HandleFunc("PUT /api/sandbox/token", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Token string `json:"token"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, SetClaudeToken(strings.TrimSpace(b.Token)))
+	})
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

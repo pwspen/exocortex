@@ -55,9 +55,8 @@ starts empty: copying real projects into it would let steps merge or start agent
 ## Gateway and RunPod
 
 - A secret in `~/.exo/secrets.json` (mode 0600) is out of the agent's environment, worktree, config
-  and logs, but agents run as the same Unix user, so one determined to read the file can. That
-  takes a deliberate shell command, which goes through approval. The real line would be a separate
-  user or the Keychain with an access list. The SSH key matters less: it only opens pods exo rented,
+  and logs. On the host sandbox agents run as the same Unix user, so one determined to read the file
+  can; in a container they can't. Secrets aren't in the OS keyring yet (see Sandboxes). The SSH key matters less: it only opens pods exo rented,
   and each is terminated within hours.
 - The plan was an `ssh-agent` socket for agents. An `IdentityFile` in the alias does the same job
   here, since the agent could read the key file just as well as use a socket.
@@ -180,3 +179,22 @@ folders that no longer exist only match if they were inside the repo's path.
 - Per-chat previews of hosted sites.
 - Browser notifications for the attention queue.
 - Retention and cleanup for branches of closed chats.
+
+## Sandboxes
+
+- Only Podman is tested, on macOS. Docker needs `docker` as the tool and `--user` in place of
+  `--userns=keep-id`. On Linux, `--userns=keep-id` is set but untested. Windows would go through WSL2.
+- An OS sandbox (macOS `sandbox-exec`, Linux bubblewrap) would be a third adapter in `sandbox.go`.
+- OpenCode stays on the host: its one server serves every chat, so containing it means a server per
+  chat or one container with every worktree.
+- One image holds every toolchain exo checks. Per-repo images, from the languages a repo uses, come
+  next; the Containerfile is where that grows.
+- Inside, the agent can still move any branch, since `refs/` is writable for its commits. Merges
+  land through exo, so a moved base would show up there.
+- On macOS, Podman's VM forwards `host.containers.internal` to every port on your loopback, so other
+  local servers are reachable from containers. exo's own API and MCP need tokens; others don't.
+- The container's Claude token is readable by its agent, since Claude Code needs it. It only signs
+  in to Claude.
+- Left for later chats: secrets in the OS keyring, approving an imported repo's `.mcp.json` and
+  `.claude` hooks before loading them, pinning RunPod pods' host keys, and a Linux/WSL2 service in
+  `setup-service.sh`.

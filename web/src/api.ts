@@ -216,6 +216,20 @@ export interface RunPodConfig {
   daily_cap: number;
   image: string;
 }
+export interface SandboxInfo {
+  id: string;
+  name: string;
+  detail: string;
+}
+
+export interface SandboxSettings {
+  use: string;
+  catalog: SandboxInfo[];
+  status: string;
+  ready: boolean;
+  token_set: boolean;
+}
+
 export interface RunPodSettings {
   key_hint?: string;
   config: RunPodConfig;

@@ -85,6 +85,7 @@ func main() {
 			}
 		}
 		a.loadChats()
+		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()
 		a.startRunPod()
@@ -112,6 +113,13 @@ func main() {
 	case "projects":
 		for _, p := range a.projects {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	// Run by exo inside a chat's container. See sandbox.go.
+	case "sandbox-check":
+		err = a.sandboxCheckCommand(args)
+	case "sandbox-setup":
+		if len(args) == 1 {
+			fmt.Print(setupWorktree(args[0]))
 		}
 	case "check":
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))

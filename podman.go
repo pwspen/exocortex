@@ -393,16 +393,12 @@ func (o *ociSandbox) sweep(open map[string]bool) {
 	if _, err := o.bin(); err != nil {
 		return
 	}
-	out, err := o.run("ps", "-a", "--filter", "label=exo.chat", "--format", "{{.Labels}}")
+	names, err := o.run("ps", "-a", "--filter", "label=exo.chat", "--format", "{{.Names}}")
 	if err != nil {
 		return
 	}
-	names, err := o.run("ps", "-a", "--filter", "label=exo.chat", "--format", `{{index .Labels "exo.chat"}}`)
-	if err != nil || out == "" {
-		return
-	}
-	for _, id := range strings.Fields(names) {
-		if !open[id] {
+	for _, name := range strings.Fields(names) {
+		if id, ok := strings.CutPrefix(name, "exo-"); ok && !open[id] {
 			o.Remove(id)
 		}
 	}

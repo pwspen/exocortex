@@ -88,13 +88,17 @@ func (a *App) sandbox(c Chat) Sandbox {
 	if sb, ok := a.sandboxes[c.Sandbox]; ok && c.Agent == "claude" {
 		return sb
 	}
-	return a.sandboxes[SandboxHost]
+	return hostSandbox{}
 }
 
 // newChatSandbox is the setting, for a chat starting now.
 func (a *App) newChatSandbox(agent string) string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	return a.newChatSandboxLocked(agent)
+}
+
+func (a *App) newChatSandboxLocked(agent string) string {
 	if agent != "claude" || a.cfg.Sandbox == "" {
 		return SandboxHost
 	}

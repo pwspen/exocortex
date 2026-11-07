@@ -67,7 +67,7 @@ func TestPreviewRestartsWhenFilesChange(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c.Worktree, "exo.json"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	port, err := a.previews.ensure(c, p)
+	port, err := a.previews.ensure(hostSandbox{}, c, p)
 	if err != nil {
 		t.Skip("needs python3:", err)
 	}
@@ -81,11 +81,11 @@ func TestPreviewRestartsWhenFilesChange(t *testing.T) {
 		t.Fatalf("the preview gets its own EXO_HOME, got %q", home)
 	}
 	// home.txt changed the worktree, so the next look restarts it.
-	again, err := a.previews.ensure(c, p)
+	again, err := a.previews.ensure(hostSandbox{}, c, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if same, _ := a.previews.ensure(c, p); same != again {
+	if same, _ := a.previews.ensure(hostSandbox{}, c, p); same != again {
 		t.Fatal("an unchanged worktree keeps its preview")
 	}
 	a.previews.stopIdle(time.Now().Add(previewIdle + time.Minute))

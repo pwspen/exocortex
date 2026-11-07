@@ -76,6 +76,11 @@ if [[ -f "$bin_dir/exo" ]]; then
 fi
 cp exo "$bin_dir/exo.new"
 mv "$bin_dir/exo.new" "$bin_dir/exo"
+# The Linux build sits beside exo, which looks for it there. See sandbox.go.
+for linux in exo-linux-*; do
+  cp "$linux" "$bin_dir/$linux.new"
+  mv "$bin_dir/$linux.new" "$bin_dir/$linux"
+done
 
 cat >"$plist.new" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

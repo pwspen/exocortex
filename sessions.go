@@ -341,20 +341,16 @@ func (a *App) Continue(id string) (Chat, error) {
 	if err != nil {
 		return c, err
 	}
-	setup := &worktreeSetup{done: make(chan struct{})}
-	a.setups.Store(id, setup)
-	go func() {
-		defer close(setup.done)
-		setup.err = setupWorktree(filepath.Join(dir, p.Path))
-	}()
 	a.mu.Lock()
 	live := a.chats[id]
 	live.Branch, live.Worktree, live.Fork = branch, dir, true
+	live.Sandbox = a.newChatSandboxLocked("claude")
 	live.set(StatusIdle)
 	live.Slot, live.Model = slot.Name, slot.Model
 	live.Updated = nowMs()
 	snap := *live
 	a.mu.Unlock()
+	a.startSetup(id, p, filepath.Join(dir, p.Path))
 	a.publish(id)
 	return snap, nil
 }

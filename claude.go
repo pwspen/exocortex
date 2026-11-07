@@ -84,11 +84,8 @@ func agentEnv() []string {
 // chatSettings adds the per-chat hook that delivers deeper READMEs, exo's
 // allowlist, and the MCP tools that run without asking. Passing them on the
 // command line leaves the user's and the repo's settings alone.
-func chatSettings(worktree string, allow []string, tools map[string]bool) (string, error) {
-	self, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
+// chatSettings takes self, the exo binary where the agent runs, for the hooks.
+func chatSettings(self, worktree string, allow []string, tools map[string]bool) (string, error) {
 	rules := claudeAllow(allow)
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
 		if tools[name] {
@@ -204,7 +201,19 @@ func claudeEffortEnv(env []string, effort string) []string {
 }
 
 func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
-	settings, err := chatSettings(c.Worktree, cl.app.allowed(), cl.app.harnessAllowed())
+	sb := cl.app.sandbox(c)
+	if err := sb.Start(c, project); err != nil {
+		return nil, err
+	}
+	self, err := sb.Exo()
+	if err != nil {
+		return nil, err
+	}
+	env, err := sb.ClaudeEnv()
+	if err != nil {
+		return nil, err
+	}
+	settings, err := chatSettings(self, c.Worktree, cl.app.allowed(), cl.app.harnessAllowed())
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +221,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
 		"--permission-mode", cl.app.claudeMode(c), "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", systemPrompt(c, project, session, resume)}
-	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), mcpURL(cl.app.cfg.Listen), mcpToken(c.ID))...)
+	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), sb.MCP(cl.app.cfg.Listen), mcpToken(c.ID))...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -221,16 +230,18 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	} else {
 		args = append(args, "--session-id", session)
 	}
-	cmd := exec.Command("claude", args...)
-	cmd.Dir, cmd.Env = filepath.Join(c.Worktree, project.Path), agentEnv()
-	cmd.Env = claudeEffortEnv(cmd.Env, c.Effort)
+	env = claudeEffortEnv(env, c.Effort)
 	cl.app.mu.RLock()
 	subagent := cl.app.cfg.SubagentModel
 	cl.app.mu.RUnlock()
 	if subagent != "" {
 		// FORCE also covers the built-in Explore and Plan subagents, which the
 		// plain setting leaves alone. Needs Claude Code 2.1.257 or later.
-		cmd.Env = append(cmd.Env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
+		env = append(env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
+	}
+	cmd, err := sb.Command(c, filepath.Join(c.Worktree, project.Path), env, append([]string{"claude"}, args...)...)
+	if err != nil {
+		return nil, err
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -519,7 +530,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		if session == "" {
 			session = newUUID()
 		} else if c.Fork {
-			if err := placeTranscript(c, p0); err != nil {
+			if err := placeTranscript(cl.app.sandbox(c).ClaudeHome(c), c, p0); err != nil {
 				return "", err
 			}
 		} else if err := cl.restore(c, p0); err != nil {
@@ -615,13 +626,15 @@ func (cl *Claude) Forget(id string) {
 	}
 }
 
+// claudeTranscript finds a session in your Claude Code folder or any
+// contained chat's.
 func claudeTranscript(session string) string {
-	home, _ := os.UserHomeDir()
-	m, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", session+".jsonl"))
-	if len(m) == 0 {
-		return ""
+	for _, home := range claudeHomes() {
+		if m, _ := filepath.Glob(filepath.Join(home, "projects", "*", session+".jsonl")); len(m) > 0 {
+			return m[0]
+		}
 	}
-	return m[0]
+	return ""
 }
 
 func (cl *Claude) Raw(c Chat) (string, []byte, error) {
@@ -635,7 +648,7 @@ func (cl *Claude) Raw(c Chat) (string, []byte, error) {
 
 // placeTranscript copies a session to the folder Claude Code looks in for this
 // worktree, so a fork can start there. The original stays where it is.
-func placeTranscript(c Chat, p Project) error {
+func placeTranscript(home string, c Chat, p Project) error {
 	src := claudeTranscript(c.Session)
 	if src == "" {
 		return errors.New("Claude Code no longer has this session")
@@ -644,7 +657,7 @@ func placeTranscript(c Chat, p Project) error {
 	if err != nil {
 		return err
 	}
-	dst, err := transcriptPath(c, p)
+	dst, err := transcriptPath(home, c, p)
 	if err != nil {
 		return err
 	}
@@ -657,27 +670,32 @@ func placeTranscript(c Chat, p Project) error {
 	return os.WriteFile(dst, data, 0o600)
 }
 
-func transcriptPath(c Chat, p Project) (string, error) {
+// transcriptPath is where Claude Code, with its config in home, keeps a chat's session.
+func transcriptPath(home string, c Chat, p Project) (string, error) {
 	cwd, err := filepath.EvalSymlinks(filepath.Join(c.Worktree, p.Path))
 	if err != nil {
 		return "", err
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude", "projects", nonAlnum.ReplaceAllString(cwd, "-"), c.Session+".jsonl"), nil
+	return filepath.Join(home, "projects", nonAlnum.ReplaceAllString(cwd, "-"), c.Session+".jsonl"), nil
 }
 
 // restore puts the logged transcript back when Claude Code no longer has the
 // session, such as on a fresh machine. Secrets stay redacted and images become
-// placeholders, so the agent sees a slightly lossy history.
+// placeholders, so the agent sees a slightly lossy history. A session in
+// another Claude folder, from before the chat's sandbox changed, is copied.
 func (cl *Claude) restore(c Chat, p Project) error {
-	if claudeTranscript(c.Session) != "" {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(chatLogDir(p, c.ID), "raw", "claude.jsonl"))
+	home := cl.app.sandbox(c).ClaudeHome(c)
+	path, err := transcriptPath(home, c, p)
 	if err != nil {
 		return err
 	}
-	path, err := transcriptPath(c, p)
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if claudeTranscript(c.Session) != "" {
+		return placeTranscript(home, c, p)
+	}
+	data, err := os.ReadFile(filepath.Join(chatLogDir(p, c.ID), "raw", "claude.jsonl"))
 	if err != nil {
 		return err
 	}

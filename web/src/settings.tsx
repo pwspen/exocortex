@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { AllowlistInfo, ModelInfo, Policy, RunPodSettings as RunPodSettingsInfo, Slot } from "./api";
+import type {
+  AllowlistInfo,
+  ModelInfo,
+  Policy,
+  RunPodSettings as RunPodSettingsInfo,
+  SandboxSettings as SandboxSettingsInfo,
+  Slot,
+} from "./api";
 import { api } from "./api";
 import { DecideTry, FlowPage, SpeechTry, TextTry } from "./flows";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
@@ -224,6 +231,102 @@ function ApprovalSettings() {
           Use defaults
         </button>
       </div>
+    </>
+  );
+}
+
+// SandboxSettings picks where new Claude Code chats run. A chat keeps the
+// sandbox it started in.
+function SandboxSettings() {
+  const [info, setInfo] = useState<SandboxSettingsInfo | null>(null);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setInfo(await api<SandboxSettingsInfo>("/api/sandbox")), []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  // The image builds in the background, so check back until it's ready.
+  useEffect(() => {
+    if (!info || info.ready || info.use === "host") return;
+    const id = setInterval(() => load().catch(() => {}), 5000);
+    return () => clearInterval(id);
+  }, [info, load]);
+  if (!info) return <p class="sub">Loading sandbox settings</p>;
+  const run = async (f: () => Promise<unknown>, done = "Saved") => {
+    setBusy(true);
+    try {
+      await f();
+      await load();
+      showToast(done);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        Where new Claude Code chats run. Open chats keep theirs. OpenCode chats share one server, so they run
+        on this machine for now.
+      </p>
+      {info.catalog.map((s) => (
+        <label key={s.id} class="choice">
+          <input
+            type="radio"
+            name="sandbox"
+            checked={info.use === s.id}
+            disabled={busy}
+            onChange={() => run(() => api("/api/sandbox", "PUT", { use: s.id }))}
+          />
+          <span>
+            <strong>{s.name}</strong>
+            <span class="sub">{s.detail}</span>
+          </span>
+        </label>
+      ))}
+      {info.use !== "host" && (
+        <>
+          <p class={info.ready ? "sub" : "sub warn"}>{info.status}</p>
+          <p class="sub">
+            Containers can't use your own Claude sign-in. Run <code>claude setup-token</code> in a terminal
+            and paste the token here. exo passes it to each container's Claude Code and redacts it from logs.
+          </p>
+          <div class="row">
+            <input
+              class="field"
+              type="password"
+              autocomplete="off"
+              placeholder={info.token_set ? "Token saved" : "Claude Code token"}
+              value={token}
+              onInput={(e) => setToken(e.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class="btn primary"
+              disabled={busy || token.trim() === ""}
+              onClick={() =>
+                run(async () => {
+                  await api("/api/sandbox/token", "PUT", { token });
+                  setToken("");
+                })
+              }
+            >
+              Save token
+            </button>
+            {info.token_set && (
+              <button
+                type="button"
+                class="btn danger"
+                disabled={busy}
+                onClick={() => run(() => api("/api/sandbox/token", "PUT", { token: "" }), "Token removed")}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -624,6 +727,7 @@ const settingsSections = [
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
   { id: "chats", group: "Rules", label: "Chats", View: ChatSettings },
+  { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
   { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];
