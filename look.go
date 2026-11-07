@@ -38,33 +38,36 @@ const (
 	previewBoot = 4 * time.Minute
 )
 
-var lookTool = map[string]any{
-	"name": toolLook,
-	"description": "See a page: exo builds and serves your worktree with the repo's preview command, loads the path in headless Chromium, " +
-		"runs the steps and returns a screenshot, console errors and failed requests. The preview restarts by itself when your files change. " +
-		"Use this instead of the person's browser.",
-	"inputSchema": map[string]any{
-		"type":     "object",
-		"required": []string{"dir"},
-		"properties": map[string]any{
-			"dir":       map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
-			"path":      map[string]any{"type": "string", "description": "Path on the preview, like /#/settings. Defaults to /."},
-			"url":       map[string]any{"type": "string", "description": "A loopback URL you started yourself, used instead of the preview."},
-			"width":     map[string]any{"type": "integer", "description": "Viewport width. Defaults to 1280."},
-			"height":    map[string]any{"type": "integer", "description": "Viewport height. Defaults to 800."},
-			"full_page": map[string]any{"type": "boolean", "description": "Capture the whole page, not just the viewport."},
-			"steps": map[string]any{"type": "array", "maxItems": 20, "items": map[string]any{
-				"type": "object", "required": []string{"action"},
-				"properties": map[string]any{
-					"action":   map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "hover", "wait", "read"}, "description": "read returns the element's text."},
-					"selector": map[string]any{"type": "string", "description": "A Playwright selector, like button:has-text(\"Save\")."},
-					"text":     map[string]any{"type": "string", "description": "What fill types, or the key press sends."},
-					"ms":       map[string]any{"type": "integer", "description": "For wait without a selector."},
-				},
-			}},
+// lookTool is the tool's definition, taking at most steps steps.
+func lookTool(steps int) map[string]any {
+	return map[string]any{
+		"name": toolLook,
+		"description": "See a page: exo builds and serves your worktree with the repo's preview command, loads the path in headless Chromium, " +
+			"runs the steps and returns a screenshot, console errors and failed requests. The preview restarts by itself when your files change. " +
+			"Use this instead of the person's browser.",
+		"inputSchema": map[string]any{
+			"type":     "object",
+			"required": []string{"dir"},
+			"properties": map[string]any{
+				"dir":       map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
+				"path":      map[string]any{"type": "string", "description": "Path on the preview, like /#/settings. Defaults to /."},
+				"url":       map[string]any{"type": "string", "description": "A loopback URL you started yourself, used instead of the preview."},
+				"width":     map[string]any{"type": "integer", "description": "Viewport width. Defaults to 1280."},
+				"height":    map[string]any{"type": "integer", "description": "Viewport height. Defaults to 800."},
+				"full_page": map[string]any{"type": "boolean", "description": "Capture the whole page, not just the viewport."},
+				"steps": map[string]any{"type": "array", "maxItems": steps, "items": map[string]any{
+					"type": "object", "required": []string{"action"},
+					"properties": map[string]any{
+						"action":   map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "hover", "wait", "read"}, "description": "read returns the element's text."},
+						"selector": map[string]any{"type": "string", "description": "A Playwright selector, like button:has-text(\"Save\")."},
+						"text":     map[string]any{"type": "string", "description": "What fill types, or the key press sends."},
+						"ms":       map[string]any{"type": "integer", "description": "For wait without a selector."},
+					},
+				}},
+			},
 		},
-	},
-	"annotations": map[string]any{"readOnlyHint": true},
+		"annotations": map[string]any{"readOnlyHint": true},
+	}
 }
 
 type lookInput struct {
@@ -106,7 +109,7 @@ func (a *App) look(args json.RawMessage) map[string]any {
 	if err != nil {
 		return mcpError(err)
 	}
-	res, err := runLook(target, in)
+	res, err := runLook(target, in, a.limits())
 	if err != nil {
 		return mcpError(err)
 	}
@@ -357,7 +360,10 @@ func ensureBrowser() error {
 
 // runLook drives the browser through look.mjs, which sits beside its
 // node_modules so the import resolves.
-func runLook(target string, in lookInput) (lookResult, error) {
+func runLook(target string, in lookInput, lim Limits) (lookResult, error) {
+	if len(in.Steps) > lim.LookSteps {
+		return lookResult{}, fmt.Errorf("give at most %d steps", lim.LookSteps)
+	}
 	if err := ensureBrowser(); err != nil {
 		return lookResult{}, err
 	}
@@ -367,9 +373,6 @@ func runLook(target string, in lookInput) (lookResult, error) {
 	if in.Height <= 0 {
 		in.Height = 800
 	}
-	if len(in.Steps) > 20 {
-		return lookResult{}, errors.New("give at most 20 steps")
-	}
 	job, _ := json.Marshal(map[string]any{"url": target, "width": min(in.Width, 3840), "height": min(in.Height, 2400),
 		"fullPage": in.FullPage, "steps": in.Steps})
 	cmd := exec.Command("node", filepath.Join(toolsDir(), "look.mjs"))
@@ -377,7 +380,7 @@ func runLook(target string, in lookInput) (lookResult, error) {
 	cmd.Stdin = strings.NewReader(string(job))
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	timer := time.AfterFunc(2*time.Minute, func() { _ = cmd.Process.Kill() })
+	timer := time.AfterFunc(time.Duration(lim.LookSeconds)*time.Second, func() { _ = cmd.Process.Kill() })
 	defer timer.Stop()
 	out, err := cmd.Output()
 	var res lookResult

@@ -259,7 +259,7 @@ var runpodTools = []gatewayTool{
 			"purpose": map[string]any{"type": "string", "description": "What it's for, in a sentence, for the person approving it."},
 			"cloud":   cloudProp,
 			"image":   map[string]any{"type": "string", "description": "Docker image. It must start sshd from PUBLIC_KEY, as RunPod's own images do. Default is RunPod's PyTorch image."},
-			"disk_gb": map[string]any{"type": "integer", "description": "Container disk in GB. Default 40."},
+			"disk_gb": map[string]any{"type": "integer", "description": "Container disk in GB. Defaults to the size the person set."},
 		}),
 		Policy: PolicyApprove, Hold: holdRent, Run: runRent,
 	},
@@ -327,7 +327,7 @@ func (a *App) rent(args json.RawMessage) (rentRequest, error) {
 	a.mu.RLock()
 	cfg := a.cfg.RunPod
 	a.mu.RUnlock()
-	r.Count, r.DiskGB = cmp.Or(r.Count, 1), cmp.Or(r.DiskGB, 40)
+	r.Count, r.DiskGB = cmp.Or(r.Count, 1), cmp.Or(r.DiskGB, cfg.DiskGB)
 	r.Cloud, r.Image = cmp.Or(strings.ToUpper(r.Cloud), "SECURE"), cmp.Or(strings.TrimSpace(r.Image), cfg.Image)
 	switch {
 	case r.Count < 1 || r.Count > 8:
@@ -336,8 +336,8 @@ func (a *App) rent(args json.RawMessage) (rentRequest, error) {
 		return r, fmt.Errorf("unknown cloud %q", r.Cloud)
 	case r.Hours <= 0 || r.Hours > cfg.MaxHours:
 		return r, fmt.Errorf("hours must be more than 0 and at most %g, the limit the person set", cfg.MaxHours)
-	case r.DiskGB < 1 || r.DiskGB > 2000:
-		return r, errors.New("disk_gb must be 1 to 2000")
+	case r.DiskGB < 1 || r.DiskGB > cfg.MaxDiskGB:
+		return r, fmt.Errorf("disk_gb must be 1 to %d, the limit the person set", cfg.MaxDiskGB)
 	case r.Image == "" || strings.ContainsAny(r.Image, " \t\n"):
 		return r, fmt.Errorf("%q is not an image name", r.Image)
 	}
@@ -659,6 +659,10 @@ func (a *App) SetRunPodConfig(c RunPodConfig) error {
 		return errors.New("the daily cap needs to be more than $0")
 	case c.Image == "" || strings.ContainsAny(c.Image, " \t\n"):
 		return fmt.Errorf("%q is not an image name", c.Image)
+	case c.DiskGB < 1 || c.MaxDiskGB < c.DiskGB:
+		return errors.New("the default disk needs at least 1 GB, and the maximum can't be below it")
+	case c.ReadyMinutes < 1:
+		return errors.New("the wait for a pod to boot needs to be at least 1 minute")
 	}
 	if err := updateConfig(func(cfg *Config) { cfg.RunPod = c }); err != nil {
 		return err
@@ -760,7 +764,7 @@ func podProxy(id string) {
 		log.Fatal("exo: ", err)
 	}
 	where := "http://" + cfg.Listen + "/api/runpod/pods/" + url.PathEscape(id) + "/ssh"
-	deadline := time.Now().Add(15 * time.Minute)
+	deadline := time.Now().Add(time.Duration(cfg.RunPod.ReadyMinutes) * time.Minute)
 	said := ""
 	var ep struct {
 		Host   string `json:"host"`

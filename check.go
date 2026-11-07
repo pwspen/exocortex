@@ -274,8 +274,8 @@ func lookPath(name string, env []string) (string, bool) {
 	return "", false
 }
 
-func runStep(root string, c command) (bool, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+func runStep(root string, c command, timeout time.Duration) (bool, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if c.args[0] == "exo-gofmt-check" {
 		cmd := exec.CommandContext(ctx, "gofmt", "-l", ".")
@@ -304,6 +304,7 @@ func runStep(root string, c command) (bool, string) {
 // hook and before a merge. Failures show as attention, never a silent pass.
 func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 	res := CheckResult{OK: true, Time: nowMs()}
+	timeout := time.Duration(a.limits().CheckStepMinutes) * time.Minute
 	add := func(s CheckStep) {
 		res.Steps = append(res.Steps, s)
 		res.OK = res.OK && s.OK
@@ -344,7 +345,7 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 			}
 		}
 		for _, c := range l.Steps(dir, files, format) {
-			ok, out := runStep(dir, c)
+			ok, out := runStep(dir, c, timeout)
 			if rel, err := filepath.Rel(dir, c.dir); err == nil && rel != "." {
 				out = strings.TrimSpace(rel + "\n" + out)
 			}

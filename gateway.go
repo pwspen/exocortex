@@ -176,7 +176,7 @@ func (a *App) callGateway(name string, args json.RawMessage) (string, error) {
 			}
 		}
 		call.ID, call.Tool, call.Args = pendingID(), t.Name, args
-		a.held.put(call.ID, call)
+		a.held.put(call.ID, call, a.pendingKeep())
 		return fmt.Sprintf("%s (exo call %s)", callHeld, call.ID), nil
 	}
 	return t.Run(a, "", args)

@@ -197,6 +197,12 @@ exo already holds, catches up on each search and keeps no files. Agents get the 
 chats agents get (5 unless they ask) and the most any search returns (30). Tool output isn't indexed. Embeddings
 would also match paraphrases, but they're left out until there's a plan for where their index lives.
 
+**Limits.** **Settings → Rules → Limits** sets how long exo's own work may take and how much it keeps:
+a check step, a `look` call and its steps, a GitHub clone, how long unclaimed proposals and held calls
+are kept, and how many chats the Usage page lists. RunPod's default and largest disk and how long ssh
+waits for a pod to boot sit with RunPod's other limits. A limit left at 0 in `config.json` uses the
+default.
+
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
 Command approval**. It's built into the binary from `allowlist.json` until you change it, then kept
 as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates

@@ -215,6 +215,17 @@ export interface RunPodConfig {
   max_hours: number;
   daily_cap: number;
   image: string;
+  disk_gb: number;
+  max_disk_gb: number;
+  ready_minutes: number;
+}
+export interface Limits {
+  check_step_minutes: number;
+  look_seconds: number;
+  look_steps: number;
+  clone_minutes: number;
+  pending_hours: number;
+  usage_top_chats: number;
 }
 export interface RunPodSettings {
   key_hint?: string;

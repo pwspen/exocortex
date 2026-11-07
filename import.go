@@ -82,7 +82,7 @@ func (a *App) clone(name string) (string, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.limits().CloneMinutes)*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "repo", "clone", name, dest)
 	cmd.Env = agentEnv()

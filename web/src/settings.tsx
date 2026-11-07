@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
   AllowlistInfo,
+  Limits,
   ModelInfo,
   Policy,
+  RunPodConfig,
   RunPodSettings as RunPodSettingsInfo,
   SearchConfig,
   Slot,
@@ -366,6 +368,72 @@ function SearchSettings() {
   );
 }
 
+const limitFields: { key: keyof Limits; label: string }[] = [
+  { key: "check_step_minutes", label: "One check step, minutes" },
+  { key: "look_seconds", label: "One look, seconds" },
+  { key: "look_steps", label: "Steps in one look" },
+  { key: "clone_minutes", label: "Cloning a GitHub repo, minutes" },
+  { key: "pending_hours", label: "Unclaimed proposals and calls, hours" },
+  { key: "usage_top_chats", label: "Chats on the Usage page" },
+];
+
+function LimitSettings() {
+  const [saved, setSaved] = useState<Limits | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const l = await api<Limits>("/api/limits");
+    setSaved(l);
+    setDraft(Object.fromEntries(limitFields.map((f) => [f.key, String(l[f.key])])));
+  }, []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!saved) return <p class="sub">Loading limits</p>;
+  const next = Object.fromEntries(limitFields.map((f) => [f.key, Number(draft[f.key])])) as unknown as Limits;
+  const valid = limitFields.every((f) => Number.isInteger(next[f.key]) && next[f.key] >= 1);
+  const changed = limitFields.some((f) => next[f.key] !== saved[f.key]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/limits", "PUT", next);
+      await load();
+      showToast("Saved");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p class="sub">
+        How long exo's own work may take before it gives up, and how much it keeps or shows. A check step that
+        runs out fails the checks. Proposals and approval requests from turns that never ended are dropped
+        after their hours.
+      </p>
+      <div class="limits">
+        {limitFields.map((f) => (
+          <label key={f.key} class="row">
+            <span class="limit-name">{f.label}</span>
+            <input
+              class="field"
+              type="number"
+              min="1"
+              step="1"
+              value={draft[f.key]}
+              onInput={(e) => setDraft({ ...draft, [f.key]: e.currentTarget.value })}
+            />
+          </label>
+        ))}
+      </div>
+      <button type="button" class="btn primary" disabled={busy || !valid || !changed} onClick={save}>
+        {busy ? "Saving" : "Save"}
+      </button>
+    </>
+  );
+}
+
 const policyLabels: Record<Policy, string> = {
   allow: "Runs without asking",
   prompt: "Agent's harness asks",
@@ -378,12 +446,19 @@ const policyLabels: Record<Policy, string> = {
 function RunPodSettings() {
   const [info, setInfo] = useState<RunPodSettingsInfo | null>(null);
   const [key, setKey] = useState("");
-  const [draft, setDraft] = useState({ hours: "", cap: "", image: "" });
+  const [draft, setDraft] = useState({ hours: "", cap: "", image: "", disk: "", maxDisk: "", ready: "" });
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const s = await api<RunPodSettingsInfo>("/api/runpod");
     setInfo(s);
-    setDraft({ hours: String(s.config.max_hours), cap: String(s.config.daily_cap), image: s.config.image });
+    setDraft({
+      hours: String(s.config.max_hours),
+      cap: String(s.config.daily_cap),
+      image: s.config.image,
+      disk: String(s.config.disk_gb),
+      maxDisk: String(s.config.max_disk_gb),
+      ready: String(s.config.ready_minutes),
+    });
   }, []);
   useEffect(() => {
     load().catch(fail);
@@ -401,11 +476,21 @@ function RunPodSettings() {
       setBusy(false);
     }
   };
-  const config = { max_hours: Number(draft.hours), daily_cap: Number(draft.cap), image: draft.image.trim() };
-  const changed =
-    config.max_hours !== info.config.max_hours ||
-    config.daily_cap !== info.config.daily_cap ||
-    config.image !== info.config.image;
+  const config: RunPodConfig = {
+    max_hours: Number(draft.hours),
+    daily_cap: Number(draft.cap),
+    image: draft.image.trim(),
+    disk_gb: Number(draft.disk),
+    max_disk_gb: Number(draft.maxDisk),
+    ready_minutes: Number(draft.ready),
+  };
+  const changed = (Object.keys(config) as (keyof RunPodConfig)[]).some((k) => config[k] !== info.config[k]);
+  const disksOK =
+    Number.isInteger(config.disk_gb) &&
+    Number.isInteger(config.max_disk_gb) &&
+    config.disk_gb >= 1 &&
+    config.max_disk_gb >= config.disk_gb;
+  const readyOK = Number.isInteger(config.ready_minutes) && config.ready_minutes >= 1;
   return (
     <>
       <p class="sub">
@@ -474,6 +559,41 @@ function RunPodSettings() {
           />
         </label>
       </div>
+      <div class="row runpod-limits">
+        <label class="row">
+          Default disk, GB
+          <input
+            class="field"
+            type="number"
+            min="1"
+            step="1"
+            value={draft.disk}
+            onInput={(e) => setDraft({ ...draft, disk: e.currentTarget.value })}
+          />
+        </label>
+        <label class="row">
+          Largest disk, GB
+          <input
+            class="field"
+            type="number"
+            min="1"
+            step="1"
+            value={draft.maxDisk}
+            onInput={(e) => setDraft({ ...draft, maxDisk: e.currentTarget.value })}
+          />
+        </label>
+        <label class="row">
+          Boot wait, minutes
+          <input
+            class="field"
+            type="number"
+            min="1"
+            step="1"
+            value={draft.ready}
+            onInput={(e) => setDraft({ ...draft, ready: e.currentTarget.value })}
+          />
+        </label>
+      </div>
       <label class="row">
         Default image
         <input
@@ -484,13 +604,22 @@ function RunPodSettings() {
       </label>
       <p class="sub">
         exo terminates a pod when its hours are up, and refuses a rental if today's spending plus the most it
-        could cost would pass the cap.
+        could cost would pass the cap. Agents get the default disk unless they ask for more, up to the
+        largest. ssh waits the boot wait for a new pod before giving up.
       </p>
       <div class="row">
         <button
           type="button"
           class="btn primary"
-          disabled={busy || !changed || !(config.max_hours > 0) || !(config.daily_cap > 0) || !config.image}
+          disabled={
+            busy ||
+            !changed ||
+            !(config.max_hours > 0) ||
+            !(config.daily_cap > 0) ||
+            !config.image ||
+            !disksOK ||
+            !readyOK
+          }
           onClick={() => run(() => api("/api/runpod/config", "PUT", config))}
         >
           {busy ? "Saving" : "Save limits"}
@@ -705,6 +834,7 @@ const settingsSections = [
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
   { id: "chats", group: "Rules", label: "Chats", View: ChatSettings },
   { id: "search", group: "Rules", label: "Search", View: SearchSettings },
+  { id: "limits", group: "Rules", label: "Limits", View: LimitSettings },
   { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];
