@@ -1,6 +1,10 @@
 // Dictation: the mic, voice detection, and an Engine that turns each spoken clip
-// into text. Parakeet runs in the browser and loads with import() on first use,
-// so its runtime stays out of app.js. An online engine can implement Engine too.
+// into text. The engine is the speech flow's provider from exo's settings:
+// Parakeet runs in the browser and loads with import() on first use, so its
+// runtime stays out of app.js; any other provider is a call to exo, which holds
+// its key.
+
+import { api, type FlowInfo, type FlowRun } from "./api";
 
 export interface Engine {
   transcribe(pcm: Float32Array): Promise<string>;
@@ -18,24 +22,61 @@ export const backendChoice = (): Backend => {
 export function setBackendChoice(b: Backend) {
   if (b === "auto") localStorage.removeItem(backendKey);
   else localStorage.setItem(backendKey, b);
+  parakeet = null;
   engine = null;
 }
 // downloaded is the backend whose model files are already in the browser's cache.
 export const downloaded = () => localStorage.getItem(loadedKey) ?? "";
 
+let parakeet: Promise<Engine> | null = null;
 let engine: Promise<Engine> | null = null;
 let report: (detail: string) => void = () => {};
 
-// loadEngine starts the model loading once per page. progress gets download
-// status while this call is the one waiting.
-export function loadEngine(progress: (detail: string) => void): Promise<Engine> {
+// loadParakeetEngine starts the model loading once per page. progress gets
+// download status while this call is the one waiting.
+export function loadParakeetEngine(progress: (detail: string) => void): Promise<Engine> {
   report = progress;
-  if (!engine) {
+  if (!parakeet) {
     const p = import("./parakeet").then(async (m) => {
       const { engine: e, backend } = await m.loadParakeet(backendChoice(), (d) => report(d));
       localStorage.setItem(loadedKey, backend);
       return e;
     });
+    p.catch(() => {
+      if (parakeet === p) parakeet = null;
+    });
+    parakeet = p;
+  }
+  return parakeet;
+}
+
+// runSpeech sends one clip to exo for a provider that doesn't run in the browser.
+export async function runSpeech(provider: string, pcm: Float32Array): Promise<FlowRun> {
+  const res = await fetch(`/api/flows/speech/run?provider=${encodeURIComponent(provider)}`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    // A copy owns its whole buffer, as a request body must.
+    body: new Float32Array(pcm),
+  });
+  const data = (await res.json()) as FlowRun & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? `${res.status} transcribing`);
+  return data;
+}
+
+// engineFor is a provider's engine, loading Parakeet if that's the one.
+export function engineFor(provider: string, progress: (detail: string) => void): Promise<Engine> {
+  if (provider === "parakeet") return loadParakeetEngine(progress);
+  return Promise.resolve({ transcribe: async (pcm) => (await runSpeech(provider, pcm)).output });
+}
+
+// loadEngine is the engine of the provider in use, asked of exo once per page
+// or after the provider changes.
+export function loadEngine(progress: (detail: string) => void): Promise<Engine> {
+  report = progress;
+  if (!engine) {
+    const p = api<FlowInfo[]>("/api/flows").then((fs) =>
+      engineFor(fs.find((f) => f.id === "speech")?.use ?? "parakeet", (d) => report(d)),
+    );
     p.catch(() => {
       if (engine === p) engine = null;
     });
@@ -44,8 +85,14 @@ export function loadEngine(progress: (detail: string) => void): Promise<Engine> 
   return engine;
 }
 
+// forgetEngine makes the next dictation ask exo again which provider to use.
+export function forgetEngine() {
+  engine = null;
+}
+
 // forgetModel deletes the downloaded model files.
 export function forgetModel() {
+  parakeet = null;
   engine = null;
   localStorage.removeItem(loadedKey);
   indexedDB.deleteDatabase("parakeet-cache-db");
@@ -135,6 +182,7 @@ export class Dictation {
     private onText: (text: string) => void,
     private onState: (s: MicState, detail?: string) => void,
     private onError: (e: unknown) => void,
+    private load: (progress: (detail: string) => void) => Promise<Engine> = loadEngine,
   ) {}
 
   async start() {
@@ -142,7 +190,7 @@ export class Dictation {
     this.onState("loading", "Loading the speech model");
     try {
       const [, stream] = await Promise.all([
-        loadEngine((d) => this.on && this.onState("loading", d)),
+        this.load((d) => this.on && this.onState("loading", d)),
         navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
         }),
@@ -231,7 +279,7 @@ export class Dictation {
       this.pending++;
       this.chain = this.chain.then(async () => {
         try {
-          const text = (await (await loadEngine(() => {})).transcribe(pcm)).trim();
+          const text = (await (await this.load(() => {})).transcribe(pcm)).trim();
           if (text) this.onText(text);
         } catch (e) {
           this.failed = true;

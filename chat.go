@@ -6,6 +6,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -385,8 +386,9 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	return a.Send(id, r)
 }
 
+// nameChat asks the small-tasks flow for a few-word name for a chat's task.
 func (a *App) nameChat(id, text string) {
-	short, err := claudeTitle(text)
+	short, _, err := a.taskName(context.Background(), "", text)
 	if err != nil || short == "" {
 		log.Printf("name %s: %v", id, err)
 		return
@@ -398,6 +400,23 @@ func (a *App) nameChat(id, text string) {
 	a.mu.Unlock()
 	a.publish(id)
 	a.persist(id, "named")
+}
+
+func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn, error) {
+	if r := []rune(text); len(r) > 2000 {
+		text = string(r[:2000])
+	}
+	out, t, err := a.Write(ctx, provider, "You name coding tasks.", "Name this coding task in 3 to 5 words, sentence case, no punctuation at the end. "+
+		"Reply with the name only.\n\nTask:\n"+text)
+	if err != nil {
+		return "", t, fmt.Errorf("name chat: %w", err)
+	}
+	line, _, _ := strings.Cut(out, "\n")
+	line = strings.TrimRight(strings.Trim(strings.TrimSpace(line), `"'*`), ".")
+	if r := []rune(line); len(r) > 48 {
+		line = string(r[:48])
+	}
+	return line, t, nil
 }
 
 // Send is a message from the person.

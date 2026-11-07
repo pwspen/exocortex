@@ -55,7 +55,7 @@ The rail on the right is pinned: it lists the chat's commits with lines added an
 the bottom, and stays put while the messages scroll under it. Commits stay on the chat after it
 merges.
 
-**Roster.** 2 to 5 slots, edited under **Settings → Models** and applied as soon as you save. Each slot
+**Roster.** 2 to 5 slots, edited under **Settings → Models → Agents** and applied as soon as you save. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
 with. The agent decides the login:
 
@@ -265,17 +265,32 @@ run from exo's process, outside the agent's sandbox. The first look installs `pl
 `~/.exo/tools` under the dependency age rule, along with the headless Chromium that version pins.
 Screenshots are saved with the chat's images and shown under the tool call.
 
+**Model flows.** Besides agent turns, exo calls models for three transformations: speech to text
+(dictation), context to a decision, and text to short text (small tasks, like naming a chat). Each is
+one interface in `flows.go` with providers in three tiers: in the browser, on this machine, or a cloud
+API. Pick one under **Settings → Models**, where each flow has its own page. A laptop with no GPU can
+run every flow as an API call, and a local server is the same adapter with a different URL: hosted Jev
+and a local Kev share the System One API, and OpenAI and llama.cpp or MLX servers share OpenAI's. Each
+provider's URL and model can be changed there, and keys go in `~/.exo/secrets.json`, of which the page
+only sees the last four characters. Every call is recorded in `~/.exo/flows/<flow>/usage.jsonl`, shows
+on the Usage page and counts toward the budget. **Try it** on each page runs the same input, a spoken
+clip, a decision or a message to name, through two providers side by side with latency and cost.
+Decisions default to Claude through your Claude Code sign-in, asked for a probability per option;
+nothing in exo uses decisions yet.
+
 **Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
 pause of about 0.7 s, is transcribed and put in the draft at the cursor. Clicking the mic again stops
-without sending. In **Settings → Dictation**, record a shortcut with Ctrl, Alt / Option, or Meta /
+without sending. In **Settings → Models → Dictation**, record a shortcut with Ctrl, Alt / Option, or Meta /
 Command: press it once to start and again to stop, finish transcription, and send the whole draft
 with its attachments. No shortcut is enabled until recorded; Clear shortcut disables it. The shortcut
 works while the app is focused and targets the focused or last-focused composer in split view (the
 first composer if none has been focused). Failed transcription or an unavailable Send leaves the draft
-for review instead. NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js` and ONNX Runtime Web, so
-audio never leaves the machine. The model downloads from Hugging Face the first time and stays in the
+for review instead. By default NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js`
+and ONNX Runtime Web, so audio never leaves the machine. Choosing Deepgram, OpenAI or a local
+OpenAI-style server instead sends each clip to exo as 16 kHz samples, and exo sends it on as WAV
+with the key. Parakeet downloads from Hugging Face the first time and stays in the
 browser's IndexedDB: 1.2 GB for WebGPU with an fp16 encoder, or 650 MB for int8 on the CPU when the
-GPU can't do fp16. **Settings → Dictation** picks the backend and can download or delete the model
+GPU can't do fp16. The Dictation page picks the backend and can download or delete the model
 ahead of time. Those settings belong to the browser, not exo. Threaded wasm needs a cross-origin
 isolated page, so the app is served with COOP and COEP and can't load images or scripts from other
 origins.

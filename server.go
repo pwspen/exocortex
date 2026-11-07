@@ -270,6 +270,36 @@ func (a *App) routes() http.Handler {
 		v, err := a.podSSH(r.PathValue("id"))
 		reply(w, v, err)
 	})
+	mux.HandleFunc("GET /api/flows", func(w http.ResponseWriter, r *http.Request) { reply(w, a.FlowViews(), nil) })
+	mux.HandleFunc("PUT /api/flows/{flow}/use", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Provider string `json:"provider"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetFlowProvider(r.PathValue("flow"), b.Provider))
+	})
+	mux.HandleFunc("PUT /api/flows/{flow}/providers/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var b ProviderOverride
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetProviderOverride(r.PathValue("flow"), r.PathValue("id"), b))
+	})
+	mux.HandleFunc("PUT /api/keys/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key string `json:"key"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, SetFlowKey(r.PathValue("name"), b.Key))
+	})
+	mux.HandleFunc("POST /api/flows/{flow}/run", a.runFlow)
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

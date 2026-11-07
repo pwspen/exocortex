@@ -434,6 +434,8 @@ test("real dictation flushes its last clip, waits for queued clips, and reports 
     createMediaStreamSource() { return new AudioNode(); }
     async close() {}
   };
+  // exo's settings say dictation uses Parakeet, which the build swaps for the fake engine.
+  globalThis.fetch = async () => ({ ok: true, json: async () => [{ id: "speech", use: "parakeet", providers: [] }] });
   const waiting = [];
   globalThis.transcribeClip = () => new Promise((resolve, reject) => waiting.push({ resolve, reject }));
   const tick = () => new Promise(resolve => setImmediate(resolve));

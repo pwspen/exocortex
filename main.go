@@ -26,6 +26,7 @@ func newApp() (*App, error) {
 		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
 		"opencode": &OpenCode{app: a},
 	}
+	a.loadFlowUsage()
 	return a, nil
 }
 

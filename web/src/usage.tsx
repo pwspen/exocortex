@@ -226,6 +226,7 @@ export function UsagePage({
               <UsageTable title="Projects" rows={report.projects} />
               <UsageTable title="Models" rows={report.models} />
               <UsageTable title="Biggest chats" rows={report.chats} link />
+              <UsageTable title="Dictation, decisions and small tasks" rows={report.flows ?? []} />
             </>
           )}
         </>

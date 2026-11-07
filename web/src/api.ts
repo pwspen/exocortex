@@ -177,6 +177,7 @@ export interface UsageReport {
   projects: UsageRow[];
   models: UsageRow[];
   chats: UsageRow[];
+  flows: UsageRow[];
 }
 // RunPodMeter is set once a RunPod key is saved. Burn is dollars per hour of the
 // pods charging for compute; orphans are pods whose chat has ended.
@@ -220,6 +221,40 @@ export interface RunPodSettings {
   config: RunPodConfig;
   pods: RentedPod[];
   tools: ToolView[];
+}
+// A flow is one of exo's model calls that isn't an agent turn: dictation,
+// decisions or small tasks. Its providers run in the browser, on this machine,
+// or in the cloud. See flows.go.
+export type Tier = "browser" | "local" | "cloud";
+export interface FlowProvider {
+  id: string;
+  name: string;
+  tier: Tier;
+  protocol: string;
+  url?: string;
+  model?: string;
+  secret?: string;
+  per_minute?: number;
+  per_mtok_in?: number;
+  per_mtok_out?: number;
+  key_hint?: string;
+}
+export interface FlowInfo {
+  id: string;
+  title: string;
+  use: string;
+  providers: FlowProvider[];
+}
+export interface Verdict {
+  choice: string;
+  probabilities: Record<string, number>;
+}
+export interface FlowRun {
+  output: string;
+  verdict?: Verdict;
+  ms: number;
+  cost: number;
+  billing: string;
 }
 export interface AppState {
   projects: Project[];

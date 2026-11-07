@@ -35,7 +35,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
 - exo's MCP server holds outside services' keys. Agents rent RunPod GPUs once you approve, over SSH.
 - Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.
-- Dictation in the composer, transcribed in the browser by Parakeet, with no audio leaving the machine.
+- Dictation, decisions and small tasks each pick a provider in the browser, on the machine or in the cloud.
 
 See [GUIDE.md](GUIDE.md) for how each part works.
 
@@ -46,7 +46,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
 | `claude.go`, `opencode.go`, `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | agent adapters behind `Runner`; exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
-| `usage.go` | tokens, cost and quota per turn, and their totals |
+| `usage.go`, `flows.go`, `adapters.go` | tokens, cost and quota per turn; dictation, decisions and small tasks, by provider and protocol |
 | `check.go` | language registry, checks, worktree setup |
 | `deps.go` | dependency age rule |
 | `loc.go`, `plot.go`, `graph.go` | LOC per commit, what counts as code, the `loc.svg` chart, branch lanes |

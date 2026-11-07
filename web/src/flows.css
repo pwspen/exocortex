@@ -1,0 +1,64 @@
+.flows .provider {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.flows .provider.on {
+  border-color: var(--accent);
+}
+.flows .provider-fields {
+  margin-top: 8px;
+  padding-left: 24px;
+}
+.flows .provider-fields {
+  flex-wrap: nowrap;
+}
+.flows .provider-fields .field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.flows .provider-fields .provider-url {
+  flex: 2;
+}
+.flows .provider > label {
+  align-items: baseline;
+}
+.flows .tier {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.flows .tier-browser {
+  color: var(--good);
+}
+.flows .tier-local {
+  color: var(--accent);
+}
+.flows .tier-cloud {
+  color: var(--warn);
+}
+.flows .try-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.flows .try-cell {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flows .try-cell.bad {
+  color: var(--bad);
+}
+.flows .try-input {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+}

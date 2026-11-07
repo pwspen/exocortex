@@ -1,9 +1,20 @@
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px 28px;
   margin: 12px 0 20px;
   border-bottom: 1px solid var(--line);
+}
+.tab-group {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.tab-group-name {
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .tabs a {
   padding: 6px 0;

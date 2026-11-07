@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { AllowlistInfo, ModelInfo, Policy, RunPodSettings as RunPodSettingsInfo, Slot } from "./api";
 import { api } from "./api";
+import { DecideTry, FlowPage, SpeechTry, TextTry } from "./flows";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
-import { type Backend, backendChoice, downloaded, forgetModel, loadEngine, setBackendChoice } from "./stt";
+import {
+  type Backend,
+  backendChoice,
+  downloaded,
+  forgetModel,
+  loadParakeetEngine,
+  setBackendChoice,
+} from "./stt";
 import { fail, showToast } from "./util";
 import "./settings.css";
 
@@ -496,7 +504,7 @@ function DictationSettings() {
   const download = async () => {
     setBusy(true);
     try {
-      await loadEngine(setStatus);
+      await loadParakeetEngine(setStatus);
       setHave(downloaded());
       showToast("The speech model is ready");
     } catch (e) {
@@ -506,79 +514,119 @@ function DictationSettings() {
       setStatus("");
     }
   };
-  return (
+  const intro = (
     <>
-      <p class="sub">
-        The mic button in the message box dictates hands-free: each pause turns what you said into text in the
-        draft. Clicking the mic again stops without sending. The shortcut starts dictation; press it again to
-        stop, finish transcription, and send the whole draft with its attachments. Speech is transcribed in
-        this browser by NVIDIA Parakeet TDT 0.6B, so audio never leaves the machine. The model downloads from
-        Hugging Face once and stays in the browser's storage.
-      </p>
-      <p>
-        <strong>Dictation shortcut:</strong> {hotkeyLabel(shortcut)}
-      </p>
-      <div class="row">
-        <button type="button" class="btn" aria-pressed={recording} onClick={() => setRecording(!recording)}>
-          {recording ? "Cancel recording" : "Record shortcut"}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          disabled={!shortcut || recording}
-          onClick={() => {
-            setDictationHotkey(null);
-            setShortcut(null);
-          }}
-        >
-          Clear shortcut
-        </button>
-      </div>
-      <p class="sub" role="status">
-        {recording
-          ? "Press a key with Ctrl, Alt / Option, or Meta / Command. Escape cancels."
-          : "Saved automatically for this browser. Works while exo is focused, using the last-focused message box in split view. Avoid shortcuts reserved by your browser or operating system."}
-      </p>
-      {(Object.keys(backendLabels) as Backend[]).map((b) => (
-        <p key={b}>
-          <label class="row">
-            <input type="radio" name="stt-backend" checked={backend === b} onChange={() => choose(b)} />
-            {backendLabels[b]}
-          </label>
-        </p>
-      ))}
-      <p class="sub">
-        {status ||
-          (have ? `Downloaded for ${have === "webgpu" ? "WebGPU" : "wasm"}.` : "Not downloaded yet.")}
-      </p>
-      <div class="row">
-        <button type="button" class="btn primary" disabled={busy} onClick={download}>
-          {busy ? "Loading" : have ? "Load now" : "Download now"}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          disabled={busy || !have}
-          onClick={() => {
-            forgetModel();
-            setHave("");
-          }}
-        >
-          Delete the model
-        </button>
-      </div>
+      The mic button in the message box dictates hands-free: each pause turns what you said into text in the
+      draft. Clicking the mic again stops without sending. The shortcut starts dictation; press it again to
+      stop, finish transcription, and send the whole draft with its attachments. Parakeet transcribes in this
+      browser, so audio never leaves the machine; a cloud provider gets each clip through exo.
     </>
+  );
+  return (
+    <FlowPage id="speech" intro={intro} Try={SpeechTry}>
+      {() => (
+        <>
+          <h2>Shortcut</h2>
+          <p>
+            <strong>Dictation shortcut:</strong> {hotkeyLabel(shortcut)}
+          </p>
+          <div class="row">
+            <button
+              type="button"
+              class="btn"
+              aria-pressed={recording}
+              onClick={() => setRecording(!recording)}
+            >
+              {recording ? "Cancel recording" : "Record shortcut"}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              disabled={!shortcut || recording}
+              onClick={() => {
+                setDictationHotkey(null);
+                setShortcut(null);
+              }}
+            >
+              Clear shortcut
+            </button>
+          </div>
+          <p class="sub" role="status">
+            {recording
+              ? "Press a key with Ctrl, Alt / Option, or Meta / Command. Escape cancels."
+              : "Saved automatically for this browser. Works while exo is focused, using the last-focused message box in split view. Avoid shortcuts reserved by your browser or operating system."}
+          </p>
+          <h2>Parakeet</h2>
+          <p class="sub">
+            NVIDIA Parakeet TDT 0.6B downloads from Hugging Face once and stays in this browser's storage.
+            These settings belong to the browser, not exo.
+          </p>
+          {(Object.keys(backendLabels) as Backend[]).map((b) => (
+            <p key={b}>
+              <label class="row">
+                <input type="radio" name="stt-backend" checked={backend === b} onChange={() => choose(b)} />
+                {backendLabels[b]}
+              </label>
+            </p>
+          ))}
+          <p class="sub">
+            {status ||
+              (have ? `Downloaded for ${have === "webgpu" ? "WebGPU" : "wasm"}.` : "Not downloaded yet.")}
+          </p>
+          <div class="row">
+            <button type="button" class="btn primary" disabled={busy} onClick={download}>
+              {busy ? "Loading" : have ? "Load now" : "Download now"}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              disabled={busy || !have}
+              onClick={() => {
+                forgetModel();
+                setHave("");
+              }}
+            >
+              Delete the model
+            </button>
+          </div>
+        </>
+      )}
+    </FlowPage>
   );
 }
 
-const firstSection = { id: "models", label: "Models", View: ModelsSettings };
+function DecisionSettings() {
+  return (
+    <FlowPage
+      id="decide"
+      Try={DecideTry}
+      intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. Nothing in exo asks it yet; the command classifier and whether to offer plans will. Jev and Kev are trained for this and calibrated; a chat model is asked for its own estimate."
+    />
+  );
+}
+
+function SmallTaskSettings() {
+  return (
+    <FlowPage
+      id="text"
+      Try={TextTry}
+      intro="Small tasks are short bits of writing with no tools, such as naming a chat from its first message."
+    />
+  );
+}
+
+// Sections are grouped: Models holds each of exo's model flows, agents first.
+const firstSection = { id: "models", group: "Models", label: "Agents", View: ModelsSettings };
 const settingsSections = [
   firstSection,
-  { id: "approval", label: "Command approval", View: ApprovalSettings },
-  { id: "chats", label: "Chats", View: ChatSettings },
-  { id: "runpod", label: "RunPod", View: RunPodSettings },
-  { id: "dictation", label: "Dictation", View: DictationSettings },
+  { id: "dictation", group: "Models", label: "Dictation", View: DictationSettings },
+  { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
+  { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
+  { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
+  { id: "chats", group: "Rules", label: "Chats", View: ChatSettings },
+  { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
 ];
+const groups = [...new Set(settingsSections.map((s) => s.group))];
 
 export function SettingsPage({ section, onSaved }: { section: string; onSaved: () => void }) {
   const current = settingsSections.find((s) => s.id === section) ?? firstSection;
@@ -586,10 +634,17 @@ export function SettingsPage({ section, onSaved }: { section: string; onSaved: (
     <div class="page">
       <h1>Settings</h1>
       <nav class="tabs">
-        {settingsSections.map((s) => (
-          <a key={s.id} class={s === current ? "on" : ""} href={`#/settings/${s.id}`}>
-            {s.label}
-          </a>
+        {groups.map((g) => (
+          <div key={g} class="tab-group">
+            <span class="tab-group-name">{g}</span>
+            {settingsSections
+              .filter((s) => s.group === g)
+              .map((s) => (
+                <a key={s.id} class={s === current ? "on" : ""} href={`#/settings/${s.id}`}>
+                  {s.label}
+                </a>
+              ))}
+          </div>
         ))}
       </nav>
       <current.View onSaved={onSaved} />

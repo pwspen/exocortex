@@ -116,6 +116,22 @@ func writeUsage(dir string, turns []Turn) error {
 	return os.WriteFile(filepath.Join(dir, "usage.jsonl"), b.Bytes(), 0o644)
 }
 
+// appendUsage adds one turn to dir's usage.jsonl.
+func appendUsage(dir string, t Turn) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "usage.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(f).Encode(t); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
 func readUsage(dir string) ([]Turn, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "usage.jsonl"))
 	if err != nil {
@@ -272,6 +288,8 @@ type UsageReport struct {
 	Projects []UsageRow `json:"projects"`
 	Models   []UsageRow `json:"models"`
 	Chats    []UsageRow `json:"chats"`
+	// Flows are dictation, decisions and small tasks, by provider. See flows.go.
+	Flows []UsageRow `json:"flows"`
 }
 
 // bucketStarts divides a period into bars. A rolling period starts partway
@@ -325,13 +343,27 @@ func (a *App) usageReport(period string, now time.Time) (UsageReport, error) {
 		}
 		return rows[key]
 	}
+	// counted adds a turn to the total and its bucket, reporting whether it's in the period.
+	counted := func(t Turn) bool {
+		at := time.UnixMilli(t.Time)
+		if at.Before(since) {
+			return false
+		}
+		r.Total.add(t)
+		i, found := slices.BinarySearchFunc(starts, at, time.Time.Compare)
+		if !found {
+			i--
+		}
+		if i >= 0 {
+			r.Buckets[i].add(t)
+		}
+		return true
+	}
 	for id, c := range a.chats {
 		for _, t := range a.turns[id] {
-			at := time.UnixMilli(t.Time)
-			if at.Before(since) {
+			if !counted(t) {
 				continue
 			}
-			r.Total.add(t)
 			project := names[c.Project]
 			if project == "" {
 				project = c.Project
@@ -339,16 +371,18 @@ func (a *App) usageReport(period string, now time.Time) (UsageReport, error) {
 			row(projects, c.Project, project).add(t)
 			row(models, t.Model, t.Model).add(t)
 			row(chats, id, c.Title).add(t)
-			i, found := slices.BinarySearchFunc(starts, at, time.Time.Compare)
-			if !found {
-				i--
-			}
-			if i >= 0 {
-				r.Buckets[i].add(t)
+		}
+	}
+	flowRows := map[string]*UsageRow{}
+	for _, f := range flows {
+		for _, t := range a.turns[flowKey(f.ID)] {
+			if counted(t) {
+				row(flowRows, f.ID+"/"+t.Model, f.Title+": "+t.Model).add(t)
 			}
 		}
 	}
 	r.Projects, r.Models, r.Chats = ranked(projects, 0), ranked(models, 0), ranked(chats, 10)
+	r.Flows = ranked(flowRows, 0)
 	return r, nil
 }
 

@@ -12,9 +12,10 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 | `project.tsx`  | a project's page, checks, LOC chart and branch lanes, session import          |
 | `add.tsx`      | adding a project and its import report                                        |
 | `settings.tsx` | the settings page and its sections                                            |
+| `flows.tsx`    | settings pages of the model flows: providers, keys, and side-by-side Try it   |
 | `usage.tsx`    | the usage page                                                                |
 | `tray.tsx`     | the context tray                                                              |
-| `stt.ts`       | dictation: mic, voice detection, the `Engine` seam, model settings            |
+| `stt.ts`       | dictation: mic, voice detection, the `Engine` of the chosen speech provider   |
 | `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels      |
 | `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk       |
 | `api.ts`       | API types and fetch helpers                                                   |
@@ -32,7 +33,7 @@ component pass hook state through the named helpers there (`composerState`, …)
 If you add or reorder a `useState` call, update its helper.
 
 Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A new settings section is a
-component plus an entry in `settingsSections`, with its own Save and endpoint.
+component plus an entry in `settingsSections` under a group, with its own Save and endpoint.
 
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
@@ -47,7 +48,7 @@ the actions there in the Changes view too, so the Chat button stays in the same 
 gauges live at the foot of the sidebar, not in a bar across the top. An open proposal gets its own
 scrolling column right of the messages at any width, never the footer.
 
-Dictation shortcuts are opt-in and saved per browser in Settings → Dictation. The shortcut targets the
+Dictation shortcuts are opt-in and saved per browser in Settings → Models → Dictation. The shortcut targets the
 focused or last-focused composer (first visible composer if neither exists). Its second press waits for
 all transcription before sending; failed transcription keeps the draft. Clicking the mic only stops,
 without sending. Navigation or unmounting must never submit a dictation draft.
