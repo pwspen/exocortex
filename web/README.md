@@ -9,6 +9,10 @@ ONNX Runtime's wasm is copied to `dist/ort/<version>/` and served by exo, never 
 is cross-origin isolated (see `serveUI` in `restart.go`), so it can't load images or scripts from other
 origins.
 
+`src/manifest.json` and the icons make the page installable as its own app window (Chrome's Install app,
+Safari's Add to Dock), whose Dock icon shows the attention count. `build.mjs` copies them to `dist/` as
+is. The PNGs are rendered from `icon.svg`, so redraw them when it changes.
+
 `npm test` runs focused regressions in `test.mjs`: pure functions called directly, and Preact vnodes
 rendered with named hook-state snapshots. These tests do not replace browser interaction or layout testing.
 

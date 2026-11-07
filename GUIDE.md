@@ -1,5 +1,10 @@
 # How exo works
 
+**As an app.** To keep exo out of your browser tabs, install it: Chrome's Install app button in the
+address bar, or Safari's File → Add to Dock. It gets its own window and Cmd-Tab entry, and its Dock
+icon counts the chats that need you. Firefox can't install sites on macOS without the PWAsForFirefox
+extension, and has no Dock badge.
+
 **Importing.** Add project accepts a local path, a folder inside a repo, or a GitHub repo, which `gh`
 clones into your first `scan_dirs` folder. Before anything is set up, a report shows languages,
 missing tools, an existing pre-commit hook and what fails today. Inspecting runs the checks without

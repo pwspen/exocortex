@@ -15,7 +15,9 @@ mkdirSync(ortDir, { recursive: true });
 for (const f of ["ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"]) {
   copyFileSync(`node_modules/onnxruntime-web/dist/${f}`, `${ortDir}/${f}`);
 }
-copyFileSync("src/index.html", "dist/index.html");
+for (const f of ["index.html", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png"]) {
+  copyFileSync(`src/${f}`, `dist/${f}`);
+}
 
 await build({
   entryPoints: { app: "src/main.tsx" },

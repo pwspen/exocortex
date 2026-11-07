@@ -337,6 +337,9 @@ function App() {
   useEffect(() => {
     const n = waiting(state);
     document.title = n > 0 ? `(${n}) exo` : "exo";
+    // Installed as an app, the count also shows on its Dock icon. Firefox has no badging.
+    if ("setAppBadge" in navigator)
+      void (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }, [state]);
   // Notify when a chat newly needs you, or needs you more urgently, unless it's
   // already on screen.
