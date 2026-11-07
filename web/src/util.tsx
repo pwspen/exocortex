@@ -1,4 +1,14 @@
-import type { AppState, Chat, ChatEvent, OpenChat, Project, RunPodMeter, TokenCounts } from "./api";
+import type {
+  AgentInfo,
+  AppState,
+  Chat,
+  ChatEvent,
+  Meter,
+  OpenChat,
+  Project,
+  RunPodMeter,
+  TokenCounts,
+} from "./api";
 
 export type Route =
   | { view: "sessions"; slug: string }
@@ -96,6 +106,14 @@ export function compact(n: number): string {
 }
 
 // tokenSplit reads out the four token kinds, or "" when there are none.
+// agentTokens is a line per agent that used tokens in the meter's period.
+export function agentTokens(meter: Meter, agents: AgentInfo[]): string[] {
+  return agents.flatMap((a) => {
+    const split = tokenSplit(meter.tokens[a.id]);
+    return split ? [`${a.name}: ${split}`] : [];
+  });
+}
+
 export function tokenSplit(t?: TokenCounts): string {
   if (!t || t.input + t.output + t.cache_read + t.cache_write === 0) return "";
   const parts: [string, number][] = [

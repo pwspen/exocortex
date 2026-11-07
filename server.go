@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"exocortex/agent"
 )
 
 //go:embed all:web/dist
@@ -154,7 +156,7 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()),
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
 		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus()}
 }
 
@@ -778,22 +780,40 @@ func (a *App) scan() []string {
 	return out
 }
 
-// models has each agent's suggestions under its name, and why listing them
-// failed under name_error.
+// AgentView is one agent for the UI. Models and Error are only on the
+// settings page: suggestions for a roster slot, or why listing them failed.
+type AgentView struct {
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Hint   string   `json:"hint"`
+	Help   string   `json:"help"`
+	Models []string `json:"models,omitempty"`
+	Error  string   `json:"error,omitempty"`
+}
+
+// agentViews are sorted by name, so the page doesn't reshuffle.
+func agentViews() []AgentView {
+	var out []AgentView
+	for id, k := range agent.Kinds {
+		out = append(out, AgentView{ID: id, Name: k.Name, Hint: k.ModelHint, Help: k.ModelHelp})
+	}
+	slices.SortFunc(out, func(x, y AgentView) int { return strings.Compare(x.Name, y.Name) })
+	return out
+}
+
 func (a *App) models() map[string]any {
 	a.mu.RLock()
 	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "subagent_model": a.cfg.SubagentModel}
 	a.mu.RUnlock()
-	for name, run := range a.runners {
-		list, err := run.Models()
-		if list == nil {
-			list = []string{}
-		}
-		out[name] = list
+	agents := agentViews()
+	for i, v := range agents {
+		list, err := a.runners[v.ID].Models()
+		agents[i].Models = append([]string{}, list...)
 		if err != nil {
-			out[name+"_error"] = err.Error()
+			agents[i].Error = err.Error()
 		}
 	}
+	out["agents"] = agents
 	return out
 }
 

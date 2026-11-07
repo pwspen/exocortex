@@ -15,8 +15,8 @@ Rules:
   compiler holds it to that.
 - The core reaches an adapter only through `Runner` and `Kind`. It never branches on an agent's
   name: a difference the core has to know about becomes a `Kind` field or a `Runner` method.
-- Adding an agent means a new file here and an entry in `Kinds`. The settings page still lists the
-  agents by name in `web/src/settings.tsx`.
+- Adding an agent means a new file here and an entry in `Kinds`. The UI gets the agents, their names
+  and model hints from the API, so it needs no change.
 - An adapter gets an `agent.Chat`, not the core's chat: only what driving the agent needs.
 - Claude Code's session import (`sessions.go`) reads Claude's own files, so it uses
   `ClaudeTranscript` and `ToolText` from here.

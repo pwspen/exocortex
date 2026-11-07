@@ -2,7 +2,7 @@ import "./base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
-import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "./api";
+import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "./api";
 import { api, closeChat, post, signedOutEvent } from "./api";
 import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
@@ -10,6 +10,7 @@ import { SearchPage } from "./search";
 import { SettingsPage } from "./settings";
 import { UsagePage } from "./usage";
 import {
+  agentTokens,
   chatDot,
   chatListeners,
   chatName,
@@ -28,7 +29,6 @@ import {
   sidebarOrder,
   splitClick,
   statusText,
-  tokenSplit,
   untilShort,
   waiting,
 } from "./util";
@@ -115,7 +115,12 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       </a>
       <span class="spacer" />
       {state ? (
-        <SidebarMeter meter={state.meter} runpod={state.runpod} on={route.view === "usage"} />
+        <SidebarMeter
+          meter={state.meter}
+          agents={state.agents}
+          runpod={state.runpod}
+          on={route.view === "usage"}
+        />
       ) : (
         <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
           <span class="name">Usage</span>
@@ -128,14 +133,24 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   );
 }
 
-// SidebarMeter shows the Claude quotas, the OpenCode budget and RunPod's spend
-// today as one gauge per line at the foot of the sidebar, and links to the Usage page.
-function SidebarMeter({ meter, runpod, on }: { meter: Meter; runpod?: RunPodMeter; on: boolean }) {
+// SidebarMeter shows the Claude quotas, the budget for API-billed turns and
+// RunPod's spend today as one gauge per line at the foot of the sidebar, and
+// links to the Usage page.
+function SidebarMeter({
+  meter,
+  agents,
+  runpod,
+  on,
+}: {
+  meter: Meter;
+  agents: AgentInfo[];
+  runpod?: RunPodMeter;
+  on: boolean;
+}) {
   const bar = runpod && runpodBar(runpod);
   const title = [
-    tokenSplit(meter.tokens.claude) && `Claude Code: ${tokenSplit(meter.tokens.claude)}`,
-    tokenSplit(meter.tokens.opencode) && `OpenCode: ${tokenSplit(meter.tokens.opencode)}`,
-    `OpenCode budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
+    ...agentTokens(meter, agents),
+    `API budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
     bar ? `RunPod: ${bar.spent} today, ${bar.pods}` : "",
   ]
     .filter(Boolean)
@@ -152,7 +167,7 @@ function SidebarMeter({ meter, runpod, on }: { meter: Meter; runpod?: RunPodMete
         </span>
       ))}
       <span class="meter-row">
-        <span class="meter-name">OpenCode</span>
+        <span class="meter-name">API</span>
         <Gauge used={meter.spent / meter.limit} />
         <span class="meter-value">{money(meter.spent)}</span>
       </span>

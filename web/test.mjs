@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows, langLines, langCount } from "./src/project";
-      export { runpodBar, untilShort, parseRoute } from "./src/util";
+      export { runpodBar, untilShort, parseRoute, agentTokens } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, parseRoute, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, parseRoute, agentTokens, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -106,6 +106,17 @@ test("the RunPod bar shows spending, burn, and what most needs a look", () => {
   assert.equal(runpodBar({ ...meter, orphans: 1 }).warn, "1 from ended chats");
   assert.equal(runpodBar({ ...meter, today: 25 }).warn, "Over the daily cap");
   assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "Can't reach RunPod");
+});
+
+test("the meter names each agent that used tokens, whatever agents there are", () => {
+  const used = { input: 1000, output: 20, cache_read: 0, cache_write: 0 };
+  const none = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  const meter = { spent: 0, limit: 1, period: "day", quota: [], tokens: { codex: used, claude: none } };
+  const agents = [
+    { id: "claude", name: "Claude Code", hint: "", help: "" },
+    { id: "codex", name: "Codex", hint: "", help: "" },
+  ];
+  assert.deepEqual(agentTokens(meter, agents), ["Codex: in 1.0K · out 20 · cache read 0 · cache write 0"]);
 });
 
 test("untilShort rounds to one whole m, h or d", () => {

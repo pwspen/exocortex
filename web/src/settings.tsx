@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
   AllowlistInfo,
@@ -63,22 +64,20 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       setBusy(false);
     }
   };
-  const known = (s: Slot) => (s.agent === "claude" ? info.claude : info.opencode).includes(s.model);
+  const agentOf = (s: Slot) => info.agents.find((a) => a.id === s.agent);
+  const known = (s: Slot) => agentOf(s)?.models?.includes(s.model) ?? false;
   return (
     <>
       <p class="sub">
         The first slot is the default for new chats. Open chats keep the model they started with.
       </p>
-      <datalist id="models-claude">
-        {info.claude.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
-      <datalist id="models-opencode">
-        {info.opencode.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
+      {info.agents.map((a) => (
+        <datalist key={a.id} id={`models-${a.id}`}>
+          {(a.models ?? []).map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      ))}
       {roster.map((s, i) => (
         <div class="slot" key={i}>
           <input
@@ -95,14 +94,17 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
             value={s.agent}
             onChange={(e) => edit(i, { agent: e.currentTarget.value })}
           >
-            <option value="claude">Claude Code</option>
-            <option value="opencode">OpenCode</option>
+            {info.agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
           </select>
           <input
             class="field"
             aria-label="Model"
             list={`models-${s.agent}`}
-            placeholder={s.agent === "claude" ? "haiku" : "provider/model"}
+            placeholder={agentOf(s)?.hint}
             value={s.model}
             onInput={(e) => edit(i, { model: e.currentTarget.value })}
           />
@@ -145,7 +147,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
         type="button"
         class="btn"
         disabled={roster.length >= 5}
-        onClick={() => setRoster([...roster, { name: "", agent: "opencode", model: "" }])}
+        onClick={() => setRoster([...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "" }])}
       >
         Add slot
       </button>
@@ -163,11 +165,12 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
         value={subagent}
         onInput={(e) => setSubagent(e.currentTarget.value)}
       />
-      <h2>OpenCode</h2>
-      <p class="sub">
-        {info.opencode_error ??
-          `${info.opencode.length} models available. Add providers with opencode auth login, or local models in OpenCode's config.`}
-      </p>
+      {info.agents.map((a) => (
+        <Fragment key={a.id}>
+          <h2>{a.name}</h2>
+          <p class="sub">{a.error ?? `${a.models?.length ?? 0} models suggested. ${a.help}`}</p>
+        </Fragment>
+      ))}
       <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
         {busy ? "Saving" : "Save"}
       </button>

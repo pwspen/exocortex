@@ -3,12 +3,19 @@ export interface Slot {
   agent: string;
   model: string;
 }
+// AgentInfo is one agent exo can run. Models and error only come with /api/models.
+export interface AgentInfo {
+  id: string;
+  name: string;
+  hint: string;
+  help: string;
+  models?: string[];
+  error?: string;
+}
 export interface ModelInfo {
   roster: Slot[];
   subagent_model?: string;
-  claude: string[];
-  opencode: string[];
-  opencode_error?: string;
+  agents: AgentInfo[];
 }
 export interface AllowlistInfo {
   bash: string[];
@@ -285,6 +292,7 @@ export interface AppState {
   projects: Project[];
   chats: OpenChat[];
   roster: Slot[];
+  agents: AgentInfo[];
   meter: Meter;
   runpod?: RunPodMeter;
   boot: number;

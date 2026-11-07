@@ -18,12 +18,16 @@ import (
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"claude": {
+		Name: "Claude Code", ModelHint: "haiku",
+		ModelHelp:  "Aliases follow the newest version. Any model ID Claude Code takes works too.",
 		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
 		CheckModel: func(string) error { return nil },
 		Sandboxed:  true, NamesChats: true, Billing: BillingSubscription,
 	},
 	"opencode": {
-		New: func(h Host) Runner { return &OpenCode{host: h} },
+		Name: "OpenCode", ModelHint: "provider/model",
+		ModelHelp: "Add providers with opencode auth login, or local models in OpenCode's config.",
+		New:       func(h Host) Runner { return &OpenCode{host: h} },
 		CheckModel: func(m string) error {
 			if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
 				return fmt.Errorf("OpenCode models are written provider/model, got %q", m)
@@ -36,7 +40,13 @@ var Kinds = map[string]Kind{
 
 // Kind is what the core knows about an agent without naming it.
 type Kind struct {
-	New func(Host) Runner
+	// Name is what the settings page and the usage meter call the agent.
+	Name string
+	// ModelHint is the placeholder for a roster slot's model, and ModelHelp
+	// says where the suggestions come from.
+	ModelHint string
+	ModelHelp string
+	New       func(Host) Runner
 	// CheckModel rejects a model name the agent can't run. Every name has
 	// already passed ValidModel.
 	CheckModel func(model string) error
