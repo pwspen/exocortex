@@ -239,7 +239,17 @@ function CommitList({ commits }: { commits?: Commit[] }) {
   );
 }
 
-function Message({ chatId, m }: { chatId: string; m: Msg }) {
+// sentAt is when a message was sent: the time today, else the date and time.
+export function sentAt(time: number, now: number): string {
+  const d = new Date(time);
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === new Date(now).toDateString()) return hm;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm}`;
+}
+
+// Message renders one message. Lead marks the agent's first message after the
+// person's, which gets the "Agent" label that opens its reply.
+function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean }) {
   const fall = useWaterfall(m.tools);
   const html = useMemo(() => (m.role === "assistant" ? md(m.text) : ""), [m.role, m.text]);
   if (m.auto) {
@@ -255,24 +265,28 @@ function Message({ chatId, m }: { chatId: string; m: Msg }) {
   if (m.role === "user") {
     return (
       <div class="msg user">
-        {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
-        {m.text}
-        {m.context && m.context.length > 0 && (
-          <div class="attached">
-            Attached:{" "}
-            {m.context
-              .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
-              .join(", ")}
-          </div>
-        )}
-        {m.images?.map((name) => (
-          <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
-        ))}
+        <div class="who">You · {sentAt(m.time, Date.now())}</div>
+        <div class="bubble">
+          {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
+          {m.text}
+          {m.context && m.context.length > 0 && (
+            <div class="attached">
+              Attached:{" "}
+              {m.context
+                .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
+                .join(", ")}
+            </div>
+          )}
+          {m.images?.map((name) => (
+            <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
+          ))}
+        </div>
       </div>
     );
   }
   return (
     <div class="msg">
+      {lead && <div class="who">Agent</div>}
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
@@ -548,7 +562,14 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
               {tab === "changes" ? (
                 <DiffView text={diff} />
               ) : (
-                shown.map((m) => <Message key={`${m.role}-${m.time}`} chatId={id} m={m} />)
+                shown.map((m, i) => (
+                  <Message
+                    key={`${m.role}-${m.time}`}
+                    chatId={id}
+                    m={m}
+                    lead={m.role === "assistant" && !m.auto && shown[i - 1]?.role === "user"}
+                  />
+                ))
               )}
             </div>
           </div>
