@@ -1,51 +1,8 @@
 .shell {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
-}
-.topbar {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  padding: 5px 12px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.topbar:hover {
-  color: var(--text);
-}
-.topbar b {
-  color: var(--text);
-  font-weight: 600;
-}
-.topbar .gauge {
-  flex: 1;
-}
-.topbar-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.topbar-col + .topbar-col {
-  padding-left: 10px;
-  border-left: 1px solid var(--line);
-}
-.topbar-meter {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.topbar-tokens {
-  gap: 0;
-  font-variant-numeric: tabular-nums;
 }
 aside {
   background: var(--panel);
@@ -151,6 +108,35 @@ aside {
 .nav-commits .commit .ct {
   color: var(--muted);
 }
+/* The usage meter replaces the Usage link: one gauge per line. */
+.nav.nav-meter {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.nav-meter .meter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.nav-meter .meter-name {
+  flex: 0 0 76px;
+  white-space: nowrap;
+}
+.nav-meter .gauge {
+  flex: 1;
+}
+.nav-meter .meter-value {
+  flex: 0 0 44px;
+  text-align: right;
+}
+.nav-meter .meter-over {
+  font-size: 12px;
+  color: var(--bad);
+}
 .section {
   color: var(--faint);
   font-size: 12px;
@@ -255,10 +241,24 @@ main {
   }
   .shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .topbar-wide {
+  .nav.nav-meter {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .nav-meter .name {
     display: none;
+  }
+  .nav-meter .meter-name {
+    flex: none;
+  }
+  .nav-meter .gauge {
+    flex: 0 0 40px;
+  }
+  .nav-meter .meter-value {
+    flex: none;
   }
   aside {
     flex-direction: row;

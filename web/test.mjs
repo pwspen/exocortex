@@ -82,19 +82,20 @@ function nodes(node, predicate) {
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
 
-test("chat actions stay in the footer in both conversation and Changes views", () => {
+test("chat actions stay in the side column in both conversation and Changes views", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
   for (const tab of ["chat", "changes"]) {
     snapshot(chatState({ chat, tab }));
     const tree = ChatView({ id: "c", onClose() {} });
-    const header = nodes(tree, n => n.props?.class === "chat-head")[0];
-    const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
-    const actions = nodes(footer, n => n.props?.["aria-label"] === "Chat actions")[0];
+    const side = nodes(tree, n => n.props?.class === "chat-side")[0];
+    const title = nodes(side, n => n.props?.class === "row chat-title")[0];
+    const actions = nodes(side, n => n.props?.["aria-label"] === "Chat actions")[0];
     assert.ok(actions);
-    assert.equal(nodes(header, n => n.type === "button").length, 1);
+    assert.equal(nodes(title, n => n.type === "button").length, 1);
     const labels = nodes(actions, n => n.type === "button").map(n =>
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
     assert.deepEqual(labels, [tab === "chat" ? "Changes" : "Chat", "Run approval classifier", "Merge", "Close"]);
+    const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
   }
 });
