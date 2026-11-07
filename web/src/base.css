@@ -293,15 +293,23 @@ pre {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.commit .add,
-.commit .del {
-  font-variant-numeric: tabular-nums;
+.edit-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 16px;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
-.commit .add {
-  color: var(--good);
+.edit-dots > span {
+  display: block;
+  border-radius: 50%;
 }
-.commit .del {
-  color: var(--bad);
+.edit-dots .edit-add {
+  background: var(--good);
+}
+.edit-dots .edit-del {
+  background: var(--bad);
 }
 .commit .ct {
   color: var(--text);

@@ -150,16 +150,6 @@
 .project-history details[open] summary::before {
   content: "▾";
 }
-.project-history .history-count {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.project-history .adds {
-  color: var(--good);
-}
-.project-history .dels {
-  color: var(--bad);
-}
 .project-history .history-title {
   overflow: hidden;
   text-overflow: ellipsis;

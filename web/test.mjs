@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { CommitRow, laneRows, langLines, langCount } from "./src/project";
-      export { runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
+      export { editDiameter, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { editDiameter, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -583,4 +583,12 @@ test("commit rows expose a native expandable full message", () => {
  assert.equal(row.props.children[0].type,"summary");
  assert.match(JSON.stringify(row),/Full body/);
  assert.match(JSON.stringify(row),/12345678/);
+});
+
+test("edit dots grow logarithmically and stay bounded", () => {
+  assert.equal(editDiameter(0), 0);
+  assert.equal(editDiameter(1), 4);
+  assert.equal(editDiameter(10), 6);
+  assert.equal(editDiameter(100), 8);
+  assert.equal(editDiameter(1e9), 16);
 });
