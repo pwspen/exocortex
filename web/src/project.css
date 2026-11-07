@@ -35,6 +35,30 @@
   stroke: var(--accent);
   stroke-width: 2;
 }
+.chart .lang {
+  fill: none;
+  stroke-width: 1.25;
+}
+.chart .tip-lang {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.chart .tip-lang b {
+  margin-left: auto;
+  padding-left: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.loc-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
 .chart .cross {
   stroke: var(--faint);
   stroke-width: 1;

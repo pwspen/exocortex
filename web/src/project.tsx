@@ -21,7 +21,56 @@ const W = 800;
 const L = 44;
 const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
 
-function LOCChart({ points, hover }: { points: LOCPoint[]; hover: number | null }) {
+const otherLang = "Other";
+
+// A fixed palette slot per language, the same table as langSlots in plot.go.
+const langSlots: Record<string, number> = {
+  Go: 1,
+  TypeScript: 2,
+  Python: 3,
+  JavaScript: 4,
+  Rust: 5,
+  CSS: 6,
+  HTML: 7,
+  Shell: 8,
+  C: 5,
+  "C++": 6,
+  Java: 7,
+  Kotlin: 8,
+  Swift: 1,
+  Ruby: 2,
+  SQL: 3,
+};
+
+export const langColor = (lang: string) =>
+  langSlots[lang] ? `var(--lang-${langSlots[lang]})` : "var(--lang-other)";
+
+// langLines mirrors plot.go: languages that ever reach 2% of the peak total,
+// largest now first, then Other. One language gets none, since it is the total.
+export function langLines(points: LOCPoint[]): string[] {
+  const last = points[points.length - 1];
+  if (!last) return [];
+  let peak = 0;
+  const top: Record<string, number> = {};
+  for (const p of points) {
+    peak = Math.max(peak, p.total);
+    for (const [l, n] of Object.entries(p.by_lang ?? {})) top[l] = Math.max(top[l] ?? 0, n);
+  }
+  const all = Object.entries(top).filter(([, n]) => n > 0);
+  const shown = all.filter(([, n]) => n * 50 >= peak).map(([l]) => l);
+  const now = (l: string) => last.by_lang?.[l] ?? 0;
+  shown.sort((a, b) => now(b) - now(a) || (a < b ? -1 : 1));
+  if (all.length > shown.length) shown.push(otherLang);
+  return shown.length < 2 ? [] : shown;
+}
+
+// langCount is one line's value; Other is what the shown languages leave.
+export function langCount(p: LOCPoint, lang: string, shown: string[]): number {
+  if (lang !== otherLang) return p.by_lang?.[lang] ?? 0;
+  return shown.reduce((n, l) => n - (p.by_lang?.[l] ?? 0), p.total);
+}
+
+function LOCChart({ points, hover, langs }: { points: LOCPoint[]; hover: number | null; langs: string[] }) {
   const H = 170;
   const B = 22;
   const last = points[points.length - 1];
@@ -30,7 +79,9 @@ function LOCChart({ points, hover }: { points: LOCPoint[]; hover: number | null 
   const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
   const x = (i: number) => colX(i, points.length);
   const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.total).toFixed(1)}`).join("");
+  const line = (value: (p: LOCPoint) => number) =>
+    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(value(p)).toFixed(1)}`).join("");
+  const path = line((p) => p.total);
   const shown = hover === null ? null : (points[hover] ?? null);
   const shownX = hover === null ? 0 : x(hover);
   return (
@@ -49,6 +100,15 @@ function LOCChart({ points, hover }: { points: LOCPoint[]; hover: number | null 
             </text>
           </g>
         ))}
+        {langs.map((l) => (
+          <path
+            key={l}
+            class="lang"
+            style={{ stroke: langColor(l) }}
+            d={line((p) => langCount(p, l, langs))}
+            vector-effect="non-scaling-stroke"
+          />
+        ))}
         <path class="line" d={path} vector-effect="non-scaling-stroke" />
         {shown && (
           <>
@@ -58,9 +118,15 @@ function LOCChart({ points, hover }: { points: LOCPoint[]; hover: number | null 
         )}
       </svg>
       {shown && (
-        <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 170px))` }}>
+        <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 220px))` }}>
           {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
           {new Date(shown.time).toLocaleDateString()}
+          {langs.map((l) => (
+            <div key={l} class="tip-lang">
+              <i class="loc-swatch" style={{ background: langColor(l) }} />
+              {l} <b>{langCount(shown, l, langs).toLocaleString()}</b>
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -177,20 +243,29 @@ function History({ points, lanes }: { points: LOCPoint[]; lanes: Lane[] }) {
     const i = Math.round((offset / (W - L - 10)) * (points.length - 1));
     setHover(Math.max(0, Math.min(points.length - 1, i)));
   };
-  const langs = Object.entries(last.by_lang).sort((a, b) => b[1] - a[1]);
+  const lines = points.length > 1 ? langLines(points) : [];
+  const langs = lines.length
+    ? lines.map((l) => [l, langCount(last, l, lines)] as const)
+    : Object.entries(last.by_lang ?? {}).sort((a, b) => b[1] - a[1]);
   return (
     <div>
       <div class="row">
         <span class="stat">{last.total.toLocaleString()}</span>
         <span class="sub" style={{ margin: 0 }}>
-          lines of code
-          {langs.length > 0 ? `: ${langs.map(([l, n]) => `${l} ${n.toLocaleString()}`).join(", ")}` : ""}
+          lines of code{langs.length > 0 ? ":" : ""}
+          {langs.map(([l, n], i) => (
+            <span key={l}>
+              {i ? ", " : " "}
+              {lines.length > 0 && <i class="loc-swatch" style={{ background: langColor(l) }} />}
+              {l} {n.toLocaleString()}
+            </span>
+          ))}
         </span>
       </div>
       {points.length > 1 && (
         // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
         <div ref={box} onMouseMove={move} onMouseLeave={() => setHover(null)}>
-          <LOCChart points={points} hover={hover} />
+          <LOCChart points={points} hover={hover} langs={lines} />
           <BranchLanes points={points} lanes={lanes} hover={hover} />
         </div>
       )}

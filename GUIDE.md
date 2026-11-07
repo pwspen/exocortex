@@ -176,7 +176,8 @@ and `loc.svg` need neither.
 It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct
 commits, and a merge amends it into the commit being landed. Run `exo plot` to draw it right away. In a
 monorepo each project gets its own, counting only commits that changed its total. The file adapts to
-light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs.
+light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs. Besides the total it
+and the project page draw a line per language that ever reaches 2% of the total, with the rest as Other.
 
 **Branch lanes.** Under the LOC chart on a project's page, on the same commit axis, each chat with
 commits gets a lane: it forks from the base where the chat started and rejoins at the commit it landed

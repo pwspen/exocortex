@@ -29,7 +29,7 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/composer";
       export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
-      export { laneRows } from "./src/project";
+      export { laneRows, langLines, langCount } from "./src/project";
       export { runpodBar, untilShort } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, runpodBar, untilShort, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -253,6 +253,15 @@ test("branch lanes stack only when they overlap, and open lanes run to the end",
   assert.deepEqual(laneRows([lane(0, 3), lane(1, 2), lane(4, 6), lane(3, -1)], 8), [0, 1, 0, 1]);
   assert.deepEqual(laneRows([lane(2, -1), lane(5, 6)], 8), [0, 1]);
   assert.deepEqual(laneRows([], 8), []);
+});
+
+test("LOC lines: languages reaching 2% of the peak, largest now first, the rest as Other", () => {
+  const pt = (by_lang) => ({ commit: "", time: 0, total: Object.values(by_lang).reduce((a, b) => a + b, 0), by_lang });
+  const pts = [pt({ Go: 100 }), pt({ Go: 900, TypeScript: 1000, CSS: 10, Shell: 5 })];
+  const lines = langLines(pts);
+  assert.deepEqual(lines, ["TypeScript", "Go", "Other"]);
+  assert.equal(langCount(pts[1], "Other", lines), 15);
+  assert.deepEqual(langLines([pt({ Go: 5 }), pt({ Go: 9 })]), []);
 });
 
 test("the run bar shows the live tool, Thinking, or Waiting on you, timed from the last user message", () => {

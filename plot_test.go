@@ -59,6 +59,37 @@ func TestRenderLOC(t *testing.T) {
 	}
 }
 
+func TestLangLines(t *testing.T) {
+	pt := func(langs map[string]int) LOCPoint {
+		p := LOCPoint{ByLang: langs}
+		for _, n := range langs {
+			p.Total += n
+		}
+		return p
+	}
+	pts := []LOCPoint{pt(map[string]int{"Go": 100}), pt(map[string]int{"Go": 900, "TypeScript": 1000, "CSS": 10, "Shell": 5})}
+	got := langLines(pts)
+	if strings.Join(got, ",") != "TypeScript,Go,Other" {
+		t.Fatalf("got %v", got)
+	}
+	if n := langCount(pts[1], otherLang, got); n != 15 {
+		t.Errorf("other = %d", n)
+	}
+	if langLines([]LOCPoint{pt(map[string]int{"Go": 5})}) != nil {
+		t.Error("one language needs no lines of its own")
+	}
+	out := renderLOC(pts)
+	validXML(t, out)
+	for _, want := range []string{`class="lang l2"`, `class="lang l1"`, `class="lang lo"`, "TypeScript 1,000", "Other 15"} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if bytes.Contains(renderLOC(series(1, 2)), []byte(`class="lang`)) {
+		t.Error("no languages, no language lines")
+	}
+}
+
 func TestThin(t *testing.T) {
 	var pts []plotPoint
 	for i := range 5000 {
