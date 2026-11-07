@@ -593,3 +593,7 @@ func opencodeAgent(c Chat) string {
 	}
 	return "build"
 }
+
+func (o *OpenCode) DefaultEffort(model, directory string) (string, error) {
+	return "", nil
+}

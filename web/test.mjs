@@ -253,16 +253,28 @@ test("effort slider uses model levels and maps steps to the native effort", asyn
     onChange: async value => { changes.push(value); },
   });
   const input = nodes(tree, n => n.type === "input")[0];
-  assert.equal(input.props.max, 2);
-  assert.equal(input.props.value, 1);
+  assert.equal(input.props.max, 1);
+  assert.equal(input.props.value, 0);
   assert.equal(input.props["aria-valuetext"], "Low");
   assert.equal(input.props.disabled, false);
-  input.props.onChange({ currentTarget: { value: "2" } });
+  input.props.onChange({ currentTarget: { value: "1" } });
   await Promise.resolve();
   assert.deepEqual(changes, ["high"]);
   input.props.onChange({ currentTarget: { value: "0" } });
   await Promise.resolve();
-  assert.deepEqual(changes, ["high", ""]);
+  assert.deepEqual(changes, ["high"]);
+});
+
+test("unset effort shows the discovered level or Unknown without a default step", () => {
+  for (const [defaultEffort, label, position] of [["high", "High", 1], ["", "Unknown", 0]]) {
+    snapshot(effortState({ catalog: { query: "chat=c", levels: ["low", "high"], default: defaultEffort } }));
+    const tree = EffortSlider({ query: "chat=c", value: "", disabled: false, onBusy() {}, onChange: async () => {} });
+    const input = nodes(tree, n => n.type === "input")[0];
+    assert.equal(input.props["aria-valuetext"], label);
+    assert.equal(input.props.value, position);
+    assert.equal(input.props.max, 1);
+    assert.equal(input.props.disabled, false);
+  }
 });
 
 // pressEnter presses Enter in a composer's box and reports whether it sent.

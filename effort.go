@@ -10,6 +10,23 @@ import (
 	"slices"
 )
 
+func (a *App) effortCatalog(c Chat, directory string) (EffortCatalog, error) {
+	levels, err := a.effortLevels(c, directory)
+	if err != nil {
+		return EffortCatalog{}, err
+	}
+	result := EffortCatalog{Levels: levels}
+	if r, ok := a.runners[c.Agent]; ok {
+		result.Default, err = r.DefaultEffort(c.Model, directory)
+	}
+	return result, err
+}
+
+type EffortCatalog struct {
+	Levels  []string `json:"levels"`
+	Default string   `json:"default"`
+}
+
 func (a *App) effortLevels(c Chat, directory string) ([]string, error) {
 	r, ok := a.runners[c.Agent]
 	if !ok {
@@ -35,27 +52,27 @@ func (a *App) validateEffort(c Chat, directory, effort string) error {
 
 // EffortLevels discovers capabilities in the chat's worktree, or in the project
 // before a chat exists. OpenCode's catalog is directory-scoped.
-func (a *App) EffortLevels(project, slot, chat string) ([]string, error) {
+func (a *App) EffortLevels(project, slot, chat string) (EffortCatalog, error) {
 	if chat != "" {
 		c, ok := a.chat(chat)
 		if !ok {
-			return nil, errors.New("no such chat")
+			return EffortCatalog{}, errors.New("no such chat")
 		}
 		p, ok := a.project(c.Project)
 		if !ok {
-			return nil, errors.New("no such project")
+			return EffortCatalog{}, errors.New("no such project")
 		}
-		return a.effortLevels(c, filepath.Join(c.Worktree, p.Path))
+		return a.effortCatalog(c, filepath.Join(c.Worktree, p.Path))
 	}
 	p, ok := a.project(project)
 	if !ok {
-		return nil, errors.New("no such project")
+		return EffortCatalog{}, errors.New("no such project")
 	}
 	s, err := a.slot(slot)
 	if err != nil {
-		return nil, err
+		return EffortCatalog{}, err
 	}
-	return a.effortLevels(Chat{Agent: s.Agent, Model: s.Model}, p.Dir())
+	return a.effortCatalog(Chat{Agent: s.Agent, Model: s.Model}, p.Dir())
 }
 
 // SetEffort only records the next turn's setting. Never interrupt a live turn.

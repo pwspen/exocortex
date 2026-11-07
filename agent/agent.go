@@ -95,6 +95,8 @@ type Runner interface {
 	// Efforts lists the reasoning efforts a model takes, from lowest, in the
 	// folder a chat runs in.
 	Efforts(model, directory string) ([]string, error)
+	// DefaultEffort returns the effective default, or empty when unknown.
+	DefaultEffort(model, directory string) (string, error)
 }
 
 // Chat is what an adapter knows of a chat.

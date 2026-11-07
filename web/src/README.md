@@ -41,7 +41,7 @@ a new component. Only a section that needs its own interaction gets a component 
 
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
-buttons. Effort changes apply between turns and must not interrupt a running agent.
+buttons. Effort changes apply between turns and must not interrupt a running agent. The slider shows the adapter-reported default or Unknown; only actual levels occupy steps.
 There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
 shows what the agent is doing, with the turn's run time at its top right.
 Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with

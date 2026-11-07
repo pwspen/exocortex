@@ -213,7 +213,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		levels, err := a.EffortLevels(q.Get("project"), q.Get("slot"), q.Get("chat"))
-		reply(w, map[string]any{"levels": levels}, err)
+		reply(w, levels, err)
 	})
 	mux.HandleFunc("PUT /api/models", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

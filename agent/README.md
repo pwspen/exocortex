@@ -30,3 +30,5 @@ the child environment. Never replace its sandbox with full access to avoid an ap
 `model/list` supplies efforts and the explicit model default, including when an override is cleared.
 Fixtures run this test binary as a fake app-server and never invoke a real agent.
 Native sandbox approval requests reach the attention queue; the exo command allowlist is not enforced.
+
+`DefaultEffort` reports the effective default when discoverable, or empty when unknown; never guess a level.

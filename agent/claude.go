@@ -755,3 +755,7 @@ func (l claudeRateLimit) quota() Quota {
 	}
 	return q
 }
+
+func (cl *Claude) DefaultEffort(model, directory string) (string, error) {
+	return "", nil
+}

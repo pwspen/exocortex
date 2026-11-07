@@ -16,6 +16,8 @@ type effortStub struct {
 
 func (r effortStub) Efforts(_, _ string) ([]string, error) { return r.levels, r.err }
 
+func (r effortStub) DefaultEffort(_, _ string) (string, error) { return "high", r.err }
+
 func TestSetEffort(t *testing.T) {
 	// A non-directory repository makes asynchronous persistence fail immediately,
 	// without creating logs or invoking any git hooks.
@@ -67,5 +69,13 @@ func TestInvalidNewChatEffortHasNoSideEffects(t *testing.T) {
 	entries, err := os.ReadDir(repo)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("invalid request changed project: %v, %v", entries, err)
+	}
+}
+
+func TestEffortCatalogDefault(t *testing.T) {
+	a := &App{runners: map[string]Runner{"fake": effortStub{levels: []string{"low", "high"}}}}
+	got, err := a.effortCatalog(Chat{Agent: "fake", Model: "m"}, "")
+	if err != nil || got.Default != "high" || len(got.Levels) != 2 {
+		t.Fatalf("catalog = %+v, %v", got, err)
 	}
 }

@@ -797,3 +797,16 @@ func (p *codexProc) askID(raw json.RawMessage) string {
 	}
 	return p.approvalPrefix + ":" + string(raw)
 }
+
+func (cx *Codex) DefaultEffort(model, directory string) (string, error) {
+	ms, err := cx.catalog()
+	if err != nil {
+		return "", err
+	}
+	for _, m := range ms {
+		if m.Model == model {
+			return m.Default, nil
+		}
+	}
+	return "", fmt.Errorf("Codex model %s is unavailable", model)
+}
