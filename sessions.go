@@ -19,6 +19,9 @@ import (
 )
 
 // SessionInfo is one row of the import preview.
+// maxSessionLine is the longest line read from a Claude Code session file.
+const maxSessionLine = 128 << 20
+
 type SessionInfo struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`
@@ -60,7 +63,7 @@ func parseSession(path string) (*parsedSession, error) {
 	s := &parsedSession{id: strings.TrimSuffix(filepath.Base(path), ".jsonl")}
 	byTool := map[string]*Tool{}
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 128<<20)
+	sc.Buffer(make([]byte, 1<<20), maxSessionLine)
 	for sc.Scan() {
 		var e struct {
 			Type        string `json:"type"`

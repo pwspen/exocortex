@@ -5,6 +5,7 @@ package main
 // Everything about a chat lives in its repo, on the logs branch.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,15 @@ import (
 // Slot is one roster position. Agent picks the adapter, which decides the
 // login: "claude" uses the unmodified Claude Code binary and its own sign-in,
 // "opencode" uses whatever `opencode auth login` holds.
+const (
+	// maxSlotName is the longest roster slot name.
+	maxSlotName = 24
+	// A roster has minSlots to maxSlots models.
+	minSlots, maxSlots = 2, 5
+	// maxSlug is the longest project slug.
+	maxSlug = 50
+)
+
 type Slot struct {
 	Name  string `json:"name"`
 	Agent string `json:"agent"`
@@ -55,7 +65,35 @@ type Config struct {
 	// Sandbox is where new Claude Code chats run. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
 	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
-	Flows map[string]FlowConfig `json:"flows,omitempty"`
+	Flows  map[string]FlowConfig `json:"flows,omitempty"`
+	Search SearchConfig          `json:"search"`
+	Limits Limits                `json:"limits"`
+}
+
+// Limits are how long exo's own work may take and how much it keeps or shows.
+// Each must be at least 1.
+type Limits struct {
+	// CheckStepMinutes is how long one check, like a linter run, may take.
+	CheckStepMinutes int `json:"check_step_minutes"`
+	// LookSeconds is how long one call to the look tool may take, and
+	// LookSteps how many steps it takes at most.
+	LookSeconds int `json:"look_seconds"`
+	LookSteps   int `json:"look_steps"`
+	// CloneMinutes is how long cloning a GitHub repo to import it may take.
+	CloneMinutes int `json:"clone_minutes"`
+	// PendingHours is how long proposals and held calls whose turn never
+	// ended are kept.
+	PendingHours int `json:"pending_hours"`
+	// UsageTopChats is how many chats the usage page lists.
+	UsageTopChats int `json:"usage_top_chats"`
+}
+
+// SearchConfig is how many chats a search returns. See search.go.
+type SearchConfig struct {
+	// AgentResults is what exo's search tool returns when the agent gives no limit.
+	AgentResults int `json:"agent_results"`
+	// MaxResults caps every search, the page's and the agent's.
+	MaxResults int `json:"max_results"`
 }
 
 // RunPodConfig limits what agents can rent. Its API key is in secrets.json.
@@ -66,6 +104,12 @@ type RunPodConfig struct {
 	// each new rental could cost.
 	DailyCap float64 `json:"daily_cap"`
 	Image    string  `json:"image"`
+	// DiskGB is a pod's disk when the agent doesn't ask for a size, and
+	// MaxDiskGB the most it may ask for.
+	DiskGB    int `json:"disk_gb"`
+	MaxDiskGB int `json:"max_disk_gb"`
+	// ReadyMinutes is how long ssh waits for a pod to boot.
+	ReadyMinutes int `json:"ready_minutes"`
 }
 
 func (c Config) allowed() []string {
@@ -136,7 +180,11 @@ func defaultConfig() Config {
 		AutoFixRounds:       2,
 		ChatLifetimeMinutes: 60,
 		Budget:              Budget{20, "day"},
-		RunPod:              RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"},
+		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
+		Limits: Limits{CheckStepMinutes: 5, LookSeconds: 120, LookSteps: 20, CloneMinutes: 10, PendingHours: 24,
+			UsageTopChats: 10},
+		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
+			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
 	}
 }
 
@@ -208,14 +256,14 @@ func validateModel(m string) error {
 }
 
 func validateRoster(roster []Slot) error {
-	if n := len(roster); n < 2 || n > 5 {
-		return fmt.Errorf("roster needs 2 to 5 models, found %d", n)
+	if n := len(roster); n < minSlots || n > maxSlots {
+		return fmt.Errorf("roster needs %d to %d models, found %d", minSlots, maxSlots, n)
 	}
 	seen := map[string]bool{}
 	for _, s := range roster {
 		name := strings.ToLower(strings.TrimSpace(s.Name))
-		if name == "" || len(name) > 24 {
-			return errors.New("each slot needs a name of up to 24 characters")
+		if name == "" || len(name) > maxSlotName {
+			return fmt.Errorf("each slot needs a name of up to %d characters", maxSlotName)
 		}
 		if seen[name] {
 			return fmt.Errorf("two slots are named %q", s.Name)
@@ -274,6 +322,53 @@ func saveLifetime(minutes int) error {
 	return updateConfig(func(c *Config) { c.ChatLifetimeMinutes = minutes })
 }
 
+func saveSearch(s SearchConfig) error {
+	if s.AgentResults < 1 || s.MaxResults < 1 {
+		return errors.New("searches need to return at least 1 chat")
+	}
+	if s.AgentResults > s.MaxResults {
+		return errors.New("agents can't get more chats than the maximum")
+	}
+	return updateConfig(func(c *Config) { c.Search = s })
+}
+
+// limits is the current Limits, with the defaults for any left at 0. Callers
+// must not hold a.mu.
+func (a *App) limits() Limits {
+	a.mu.RLock()
+	l := a.cfg.Limits
+	a.mu.RUnlock()
+	d := defaultConfig().Limits
+	return Limits{
+		CheckStepMinutes: cmp.Or(l.CheckStepMinutes, d.CheckStepMinutes),
+		LookSeconds:      cmp.Or(l.LookSeconds, d.LookSeconds),
+		LookSteps:        cmp.Or(l.LookSteps, d.LookSteps),
+		CloneMinutes:     cmp.Or(l.CloneMinutes, d.CloneMinutes),
+		PendingHours:     cmp.Or(l.PendingHours, d.PendingHours),
+		UsageTopChats:    cmp.Or(l.UsageTopChats, d.UsageTopChats),
+	}
+}
+
+// SetLimits saves the limits and applies them at once.
+func (a *App) SetLimits(l Limits) error {
+	if err := saveLimits(l); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.Limits = l
+	a.mu.Unlock()
+	return nil
+}
+
+func saveLimits(l Limits) error {
+	for _, v := range []int{l.CheckStepMinutes, l.LookSeconds, l.LookSteps, l.CloneMinutes, l.PendingHours, l.UsageTopChats} {
+		if v < 1 {
+			return errors.New("every limit needs to be at least 1")
+		}
+	}
+	return updateConfig(func(c *Config) { c.Limits = l })
+}
+
 func loadProjects() ([]Project, error) {
 	var ps []Project
 	err := readJSON(filepath.Join(exoHome(), "projects.json"), &ps)
@@ -301,7 +396,7 @@ var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 // pages are served at <slug>.localhost.
 func slugify(s string) string {
 	s = strings.Trim(slugRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
-	if len(s) > 50 {
+	if len(s) > maxSlug {
 		s = strings.Trim(s[:50], "-")
 	}
 	if s == "" {

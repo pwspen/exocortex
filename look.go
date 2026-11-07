@@ -35,35 +35,45 @@ const (
 	previewIdle = 15 * time.Minute
 	// previewBoot covers a cold build, like make on exo itself.
 	previewBoot = 4 * time.Minute
+	// previewProbe is how long one request to a starting preview may take, and
+	// previewPoll the wait between them.
+	previewProbe = 2 * time.Second
+	previewPoll  = 300 * time.Millisecond
+	// The browser's viewport when look isn't given one, and the largest it takes.
+	lookWidth, lookHeight       = 1280, 800
+	maxLookWidth, maxLookHeight = 3840, 2400
 )
 
-var lookTool = map[string]any{
-	"name": toolLook,
-	"description": "See a page: exo builds and serves your worktree with the repo's preview command, loads the path in headless Chromium, " +
-		"runs the steps and returns a screenshot, console errors and failed requests. The preview restarts by itself when your files change. " +
-		"Use this instead of the person's browser.",
-	"inputSchema": map[string]any{
-		"type":     "object",
-		"required": []string{"dir"},
-		"properties": map[string]any{
-			"dir":       map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
-			"path":      map[string]any{"type": "string", "description": "Path on the preview, like /#/settings. Defaults to /."},
-			"url":       map[string]any{"type": "string", "description": "A loopback URL you started yourself, used instead of the preview."},
-			"width":     map[string]any{"type": "integer", "description": "Viewport width. Defaults to 1280."},
-			"height":    map[string]any{"type": "integer", "description": "Viewport height. Defaults to 800."},
-			"full_page": map[string]any{"type": "boolean", "description": "Capture the whole page, not just the viewport."},
-			"steps": map[string]any{"type": "array", "maxItems": 20, "items": map[string]any{
-				"type": "object", "required": []string{"action"},
-				"properties": map[string]any{
-					"action":   map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "hover", "wait", "read"}, "description": "read returns the element's text."},
-					"selector": map[string]any{"type": "string", "description": "A Playwright selector, like button:has-text(\"Save\")."},
-					"text":     map[string]any{"type": "string", "description": "What fill types, or the key press sends."},
-					"ms":       map[string]any{"type": "integer", "description": "For wait without a selector."},
-				},
-			}},
+// lookTool is the tool's definition, taking at most steps steps.
+func lookTool(steps int) map[string]any {
+	return map[string]any{
+		"name": toolLook,
+		"description": "See a page: exo builds and serves your worktree with the repo's preview command, loads the path in headless Chromium, " +
+			"runs the steps and returns a screenshot, console errors and failed requests. The preview restarts by itself when your files change. " +
+			"Use this instead of the person's browser.",
+		"inputSchema": map[string]any{
+			"type":     "object",
+			"required": []string{"dir"},
+			"properties": map[string]any{
+				"dir":       map[string]any{"type": "string", "description": "Your working directory, as an absolute path."},
+				"path":      map[string]any{"type": "string", "description": "Path on the preview, like /#/settings. Defaults to /."},
+				"url":       map[string]any{"type": "string", "description": "A loopback URL you started yourself, used instead of the preview."},
+				"width":     map[string]any{"type": "integer", "description": fmt.Sprintf("Viewport width. Defaults to %d.", lookWidth)},
+				"height":    map[string]any{"type": "integer", "description": fmt.Sprintf("Viewport height. Defaults to %d.", lookHeight)},
+				"full_page": map[string]any{"type": "boolean", "description": "Capture the whole page, not just the viewport."},
+				"steps": map[string]any{"type": "array", "maxItems": steps, "items": map[string]any{
+					"type": "object", "required": []string{"action"},
+					"properties": map[string]any{
+						"action":   map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "hover", "wait", "read"}, "description": "read returns the element's text."},
+						"selector": map[string]any{"type": "string", "description": "A Playwright selector, like button:has-text(\"Save\")."},
+						"text":     map[string]any{"type": "string", "description": "What fill types, or the key press sends."},
+						"ms":       map[string]any{"type": "integer", "description": "For wait without a selector."},
+					},
+				}},
+			},
 		},
-	},
-	"annotations": map[string]any{"readOnlyHint": true},
+		"annotations": map[string]any{"readOnlyHint": true},
+	}
 }
 
 type lookInput struct {
@@ -105,7 +115,7 @@ func (a *App) look(chat string, args json.RawMessage) map[string]any {
 	if err != nil {
 		return mcpError(err)
 	}
-	res, err := runLook(target, in)
+	res, err := runLook(target, in, a.limits())
 	if err != nil {
 		return mcpError(err)
 	}
@@ -119,7 +129,7 @@ func (a *App) look(chat string, args json.RawMessage) map[string]any {
 		lines []string
 	}{{"Read", res.Read}, {"Console", res.Console}, {"Failed requests", res.Failed}} {
 		if len(s.lines) > 0 {
-			fmt.Fprintf(&text, "\n%s:\n%s\n", s.name, tail(strings.Join(s.lines, "\n"), 3000))
+			fmt.Fprintf(&text, "\n%s:\n%s\n", s.name, tail(strings.Join(s.lines, "\n"), outputTail))
 		}
 	}
 	content := []any{}
@@ -258,14 +268,14 @@ func startPreview(sb Sandbox, c Chat, dir, command, state string) (*preview, err
 		return nil, err
 	}
 	v := &preview{served: s, home: home, state: state, used: time.Now()}
-	client := http.Client{Timeout: 2 * time.Second}
+	client := http.Client{Timeout: previewProbe}
 	for deadline := time.Now().Add(previewBoot); time.Now().Before(deadline); {
 		select {
 		case <-v.exit:
 			out, _ := os.ReadFile(logPath)
 			_ = os.RemoveAll(home)
-			return nil, fmt.Errorf("the preview command exited before serving:\n%s", tail(string(out), 3000))
-		case <-time.After(300 * time.Millisecond):
+			return nil, fmt.Errorf("the preview command exited before serving:\n%s", tail(string(out), outputTail))
+		case <-time.After(previewPoll):
 		}
 		if resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", v.port)); err == nil {
 			_ = resp.Body.Close()
@@ -274,7 +284,7 @@ func startPreview(sb Sandbox, c Chat, dir, command, state string) (*preview, err
 	}
 	out, _ := os.ReadFile(logPath)
 	v.stop()
-	return nil, fmt.Errorf("the preview didn't answer on $PORT within %s:\n%s", previewBoot, tail(string(out), 3000))
+	return nil, fmt.Errorf("the preview didn't answer on $PORT within %s:\n%s", previewBoot, tail(string(out), outputTail))
 }
 
 func (v *preview) stop() {
@@ -326,14 +336,14 @@ func ensureBrowser() error {
 		cmd := exec.Command("npm", "install", "-D", "playwright-core")
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("install playwright-core: %w: %s", err, tail(string(out), 500))
+			return fmt.Errorf("install playwright-core: %w: %s", err, tail(string(out), installTail))
 		}
 	}
 	if shells, _ := filepath.Glob(filepath.Join(browsersDir(), "chromium_headless_shell-*")); len(shells) == 0 {
 		cmd := exec.Command("node", filepath.Join(dir, "node_modules", "playwright-core", "cli.js"), "install", "--only-shell", "chromium")
 		cmd.Dir, cmd.Env = dir, append(os.Environ(), "PLAYWRIGHT_BROWSERS_PATH="+browsersDir())
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("install headless Chromium: %w: %s", err, tail(string(out), 500))
+			return fmt.Errorf("install headless Chromium: %w: %s", err, tail(string(out), installTail))
 		}
 	}
 	script := filepath.Join(dir, "look.mjs")
@@ -345,27 +355,27 @@ func ensureBrowser() error {
 
 // runLook drives the browser through look.mjs, which sits beside its
 // node_modules so the import resolves.
-func runLook(target string, in lookInput) (lookResult, error) {
+func runLook(target string, in lookInput, lim Limits) (lookResult, error) {
+	if len(in.Steps) > lim.LookSteps {
+		return lookResult{}, fmt.Errorf("give at most %d steps", lim.LookSteps)
+	}
 	if err := ensureBrowser(); err != nil {
 		return lookResult{}, err
 	}
 	if in.Width <= 0 {
-		in.Width = 1280
+		in.Width = lookWidth
 	}
 	if in.Height <= 0 {
-		in.Height = 800
+		in.Height = lookHeight
 	}
-	if len(in.Steps) > 20 {
-		return lookResult{}, errors.New("give at most 20 steps")
-	}
-	job, _ := json.Marshal(map[string]any{"url": target, "width": min(in.Width, 3840), "height": min(in.Height, 2400),
+	job, _ := json.Marshal(map[string]any{"url": target, "width": min(in.Width, maxLookWidth), "height": min(in.Height, maxLookHeight),
 		"fullPage": in.FullPage, "steps": in.Steps})
 	cmd := exec.Command("node", filepath.Join(toolsDir(), "look.mjs"))
 	cmd.Dir, cmd.Env = toolsDir(), append(os.Environ(), "PLAYWRIGHT_BROWSERS_PATH="+browsersDir())
 	cmd.Stdin = strings.NewReader(string(job))
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	timer := time.AfterFunc(2*time.Minute, func() { _ = cmd.Process.Kill() })
+	timer := time.AfterFunc(time.Duration(lim.LookSeconds)*time.Second, func() { _ = cmd.Process.Kill() })
 	defer timer.Stop()
 	out, err := cmd.Output()
 	var res lookResult
@@ -373,7 +383,7 @@ func runLook(target string, in lookInput) (lookResult, error) {
 		if err == nil {
 			err = jerr
 		}
-		return res, fmt.Errorf("the browser failed: %w: %s", err, tail(stderr.String(), 2000))
+		return res, fmt.Errorf("the browser failed: %w: %s", err, tail(stderr.String(), msgTail))
 	}
 	if _, err := base64.StdEncoding.DecodeString(res.PNG); err != nil {
 		res.PNG = ""

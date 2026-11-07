@@ -96,3 +96,14 @@
   flex-direction: column;
   gap: 2px;
 }
+.limits {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.limits .limit-name {
+  width: 260px;
+}
+.limits input {
+  width: 90px;
+}

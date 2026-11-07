@@ -17,6 +17,9 @@ import (
 	"time"
 )
 
+// githubListTimeout is the longest listing your GitHub repos may take.
+const githubListTimeout = 20 * time.Second
+
 type ImportReport struct {
 	Path         string         `json:"path"`
 	Repo         string         `json:"repo"`
@@ -82,12 +85,12 @@ func (a *App) clone(name string) (string, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.limits().CloneMinutes)*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "repo", "clone", name, dest)
 	cmd.Env = agentEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("clone %s: %w: %s", name, err, tail(string(out), 400))
+		return "", fmt.Errorf("clone %s: %w: %s", name, err, tail(string(out), cmdTail))
 	}
 	return dest, nil
 }
@@ -212,7 +215,7 @@ type GithubRepo struct {
 }
 
 func githubRepos() ([]GithubRepo, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), githubListTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "repo", "list", "--limit", "200", "--json", "nameWithOwner,isPrivate")
 	cmd.Env = agentEnv()

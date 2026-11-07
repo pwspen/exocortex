@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mcpPost(t *testing.T, body string) (int, map[string]any) {
@@ -33,7 +34,7 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("a notification gets 202, got %d", code)
 	}
 	_, out = mcpPost(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
-	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 3 {
+	if tools := out["result"].(map[string]any)["tools"].([]any); len(tools) != 4 {
 		t.Fatalf("got %v", tools)
 	}
 	call := func(args string) map[string]any {
@@ -57,8 +58,8 @@ func TestMCP(t *testing.T) {
 
 func TestTurnProposal(t *testing.T) {
 	var ps pending[Proposal]
-	first := ps.add(Proposal{Options: []Option{{Label: "A"}}})
-	last := ps.add(Proposal{Plan: true, Options: []Option{{Label: "B"}}})
+	first := ps.add(Proposal{Options: []Option{{Label: "A"}}}, time.Hour)
+	last := ps.add(Proposal{Plan: true, Options: []Option{{Label: "B"}}}, time.Hour)
 	m := Msg{Tools: []Tool{
 		{Name: "execute", Output: "Shown. (exo proposal " + first + ")"},
 		{Name: "mcp__exo__propose", Output: "Shown. (exo proposal " + last + ")"},

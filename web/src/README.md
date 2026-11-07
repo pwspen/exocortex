@@ -14,6 +14,7 @@ One file per view, each with a sibling stylesheet, so an agent only reads the pa
 | `settings.tsx` | the settings page and its sections                                            |
 | `flows.tsx`    | settings pages of the model flows: providers, keys, and side-by-side Try it   |
 | `usage.tsx`    | the usage page                                                                |
+| `search.tsx`   | keyword search over ended chats; results link to the matching message         |
 | `tray.tsx`     | the context tray                                                              |
 | `stt.ts`       | dictation: mic, voice detection, the `Engine` of the chosen speech provider   |
 | `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels      |

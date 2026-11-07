@@ -246,7 +246,9 @@ type App struct {
 	// previews are the chats' running preview servers. See look.go.
 	previews previews
 	restart  restartState
-	boot     int64
+	// search is the keyword index over ended chats. See search.go.
+	search searchIndex
+	boot   int64
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.
@@ -336,10 +338,18 @@ func (a *App) slot(name string) (Slot, error) {
 	return Slot{}, fmt.Errorf("no roster slot %q", name)
 }
 
+// Lengths in characters of what exo shows of a chat.
+const (
+	titleRunes    = 72   // a chat's title, from its first line
+	shortRunes    = 48   // the generated sidebar name
+	activityRunes = 140  // the line saying what the agent is doing
+	nameInput     = 2000 // how much of the first message naming a chat reads
+)
+
 func title(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	if r := []rune(line); len(r) > 72 {
-		return string(r[:72]) + "…"
+	if r := []rune(line); len(r) > titleRunes {
+		return string(r[:titleRunes]) + "…"
 	}
 	if line == "" {
 		return "Image"
@@ -403,8 +413,8 @@ func (a *App) nameChat(id, text string) {
 }
 
 func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn, error) {
-	if r := []rune(text); len(r) > 2000 {
-		text = string(r[:2000])
+	if r := []rune(text); len(r) > nameInput {
+		text = string(r[:nameInput])
 	}
 	out, t, err := a.Write(ctx, provider, "You name coding tasks.", "Name this coding task in 3 to 5 words, sentence case, no punctuation at the end. "+
 		"Reply with the name only.\n\nTask:\n"+text)
@@ -413,8 +423,8 @@ func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn
 	}
 	line, _, _ := strings.Cut(out, "\n")
 	line = strings.TrimRight(strings.Trim(strings.TrimSpace(line), `"'*`), ".")
-	if r := []rune(line); len(r) > 48 {
-		line = string(r[:48])
+	if r := []rune(line); len(r) > shortRunes {
+		line = string(r[:shortRunes])
 	}
 	return line, t, nil
 }
@@ -690,10 +700,18 @@ func (a *App) mergeFix(id, text string) {
 	}
 }
 
-func conflictFix(base string) string {
-	return fmt.Sprintf("Merging this chat into %[1]s failed: your branch conflicts with %[1]s. "+
-		"Run `git merge %[1]s` in your worktree, resolve the conflicts keeping what both sides meant, and commit the merge. "+
+func conflictFix(base string, files []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Merging this chat into %[1]s failed: your branch conflicts with %[1]s", base)
+	if len(files) > 0 {
+		fmt.Fprintf(&b, " in %s", strings.Join(files, ", "))
+	}
+	fmt.Fprintf(&b, ". Run `git rebase %[1]s` in your worktree. At each stop, resolve the conflicts keeping what both sides meant, "+
+		"`git add` the files and run `GIT_EDITOR=true git rebase --continue`. "+
+		"If it stops on commit after commit, run `git rebase --abort`, squash your commits into one with "+
+		"`git reset --soft $(git merge-base %[1]s HEAD)` and a commit, then rebase that. "+
 		"exo merges again when your turn ends.", base)
+	return b.String()
 }
 
 func checkFailures(header string, result CheckResult) string {
@@ -701,7 +719,7 @@ func checkFailures(header string, result CheckResult) string {
 	b.WriteString(header + " Fix these, keeping behavior the same.\n")
 	for _, s := range result.Steps {
 		if !s.OK {
-			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, 3000))
+			fmt.Fprintf(&b, "\n%s:\n%s\n", strings.TrimSpace(s.Lang+" "+s.Step), tail(s.Output, outputTail))
 		}
 	}
 	return b.String()
@@ -829,9 +847,12 @@ func (a *App) MarkSeen(id string) {
 }
 
 // startExpiry closes read, unanswered chats once a minute. See expireChats.
+// expiryEvery is how often exo closes chats whose lifetime has run out.
+const expiryEvery = time.Minute
+
 func (a *App) startExpiry() {
 	go func() {
-		for range time.Tick(time.Minute) {
+		for range time.Tick(expiryEvery) {
 			a.expireChats(nowMs())
 			a.previews.stopIdle(time.Now())
 		}
@@ -921,8 +942,8 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return fail(err)
 	}
 	sha, err := land(p.Repo, p.Base, c.Worktree, c.Branch)
-	if errors.Is(err, errConflict) {
-		return failFix(err, conflictFix(p.Base))
+	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
+		return failFix(err, conflictFix(p.Base, conflict.files))
 	}
 	if err != nil {
 		return fail(err)
@@ -1092,8 +1113,8 @@ func activity(c *Chat, msgs []Msg) string {
 		line = tool
 	}
 	line, _, _ = strings.Cut(line, "\n")
-	if r := []rune(line); len(r) > 140 {
-		line = string(r[:140]) + "…"
+	if r := []rune(line); len(r) > activityRunes {
+		line = string(r[:activityRunes]) + "…"
 	}
 	return line
 }
@@ -1153,5 +1174,5 @@ func summarize(input json.RawMessage) string {
 			}
 		}
 	}
-	return tail(string(input), 600)
+	return tail(string(input), inputTail)
 }

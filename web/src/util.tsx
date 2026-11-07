@@ -8,13 +8,17 @@ export type Route =
   | { view: "settings"; section: string }
   // fresh means the page was opened to start a chat, so its composer takes focus.
   | { view: "project"; slug: string; fresh?: boolean }
-  | { view: "chat"; ids: string[] };
+  | { view: "search"; slug?: string }
+  // at is a message's time to scroll to, from a search result.
+  | { view: "chat"; ids: string[]; at?: number };
 
 export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
-  if (kind === "c" && id) return { view: "chat", ids: id.split(",").filter(Boolean) };
+  if (kind === "c" && id)
+    return { view: "chat", ids: id.split(",").filter(Boolean), at: Number(sub) || undefined };
+  if (kind === "search") return { view: "search", slug: id || undefined };
   if (kind === "add") return { view: "add" };
   if (kind === "usage") return { view: "usage" };
   if (kind === "settings") return { view: "settings", section: id ?? "" };
@@ -46,7 +50,7 @@ export const fail = (e: unknown) => showToast(e instanceof Error ? e.message : S
 // drop updates when several chats report before a render.
 export const chatListeners = new Set<(e: ChatEvent) => void>();
 
-function ago(ms: number): string {
+export function ago(ms: number): string {
   const s = (Date.now() - ms) / 1000;
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;

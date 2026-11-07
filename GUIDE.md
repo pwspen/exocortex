@@ -36,10 +36,14 @@ next to each project in the sidebar, or **⌥1–9** from anywhere (even mid-dra
 project's new-chat box with the cursor in it.
 
 Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
-**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards. A chat
-that already merged the base lands as it is, and if the rebase conflicts, Merge merges the base
-instead, so conflicts a chat resolved by merging the base by hand stay resolved. If anything fails,
-the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
+**Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards, so the
+base's history stays a line. A chat that already contains the base lands as it is. A rebase that
+conflicts goes back to the agent with the conflicting files, told to rebase and resolve each stop,
+or to squash its commits and rebase once if that gets long. exo turns rerere on for each repo by
+creating its `rr-cache` folder, so a resolution is recorded and later rebases that hit the same
+conflict finish without asking. Only a chat that merged the base by hand gets the base merged
+instead, since rebasing would replay its commits alone and lose what that merge resolved. If anything
+fails, the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
 as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
 clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
@@ -189,6 +193,20 @@ when the chat started. Click a lane to open its chat.
 your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`, and `raw/` with the
 agent's own transcript for resuming. Everything except images passes through secret redaction before
 it's written. exo never pushes this branch.
+
+**Search.** **Search** in the sidebar (or **/**) ranks merged, closed and imported chats by keyword
+(BM25), in one project or all of them, as you type. The last word matches as a prefix until you type a
+space. A result opens the chat at the matching message. The index is built in memory from the chats
+exo already holds, catches up on each search and keeps no files. Agents get the same search as exo's
+`search` tool, with the path of each result's transcript. **Settings → Rules → Search** sets how many
+chats agents get (5 unless they ask) and the most any search returns (30). Tool output isn't indexed. Embeddings
+would also match paraphrases, but they're left out until there's a plan for where their index lives.
+
+**Limits.** **Settings → Rules → Limits** sets how long exo's own work may take and how much it keeps:
+a check step, a `look` call and its steps, a GitHub clone, how long unclaimed proposals and held calls
+are kept, and how many chats the Usage page lists. RunPod's default and largest disk and how long ssh
+waits for a pod to boot sit with RunPod's other limits. A limit left at 0 in `config.json` uses the
+default.
 
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
 Command approval**. It's built into the binary from `allowlist.json` until you change it, then kept

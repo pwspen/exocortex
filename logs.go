@@ -192,14 +192,17 @@ func walkRaw(v any, dir string, r *Redactor) any {
 
 // transcriptPreamble is the janky fallback when a backend no longer has a
 // session: a new one starts with the log pasted in.
+// preambleMsgs is how many of the last messages a handed-over transcript keeps.
+const preambleMsgs = 40
+
 func transcriptPreamble(msgs []Msg) string {
 	var b strings.Builder
 	b.WriteString("This continues an earlier conversation whose session is gone. Its log follows.\n\n")
-	if len(msgs) > 40 {
-		msgs = msgs[len(msgs)-40:]
+	if len(msgs) > preambleMsgs {
+		msgs = msgs[len(msgs)-preambleMsgs:]
 	}
 	for _, m := range msgs {
-		fmt.Fprintf(&b, "%s: %s\n\n", m.Role, tail(m.Text, 2000))
+		fmt.Fprintf(&b, "%s: %s\n\n", m.Role, tail(m.Text, msgTail))
 	}
 	b.WriteString("End of log. New message:\n\n")
 	return b.String()

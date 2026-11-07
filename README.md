@@ -51,7 +51,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `deps.go` | dependency age rule |
 | `loc.go`, `plot.go`, `graph.go` | LOC per commit, what counts as code, the `loc.svg` chart, branch lanes |
 | `readme.go`, `context.go` | README rules and stack, stale warnings, the context tray and file map |
-| `logs.go`, `redact.go` | logs branch, transcripts, secret redaction |
+| `logs.go`, `redact.go`, `search.go` | logs branch, transcripts, secret redaction; keyword search over ended chats |
 | `import.go` | import report, GitHub clone |
 | `git.go` | worktrees, merging, the pre-commit hook |
 | `server.go`, `auth.go`, `sandbox.go`, `podman.go` | HTTP API, hosted pages, sign-in and MCP tokens; chats on the host or in a Podman container each |

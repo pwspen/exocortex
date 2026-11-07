@@ -25,7 +25,7 @@ func git(dir string, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String()+out.String(), 800))
+		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(errb.String()+out.String(), gitTail))
 	}
 	return out.String(), nil
 }
@@ -36,7 +36,7 @@ func gitEnv(dir string, env []string, args ...string) (string, error) {
 	cmd.Dir, cmd.Env = dir, append(append(os.Environ(), pinWorktree(dir)...), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), 400))
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), cmdTail))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -64,6 +64,21 @@ func gitLine(dir string, args ...string) (string, error) {
 	s, err := git(dir, args...)
 	return strings.TrimSpace(s), err
 }
+
+// How much of a long output exo keeps, in bytes from the end, by where it ends up.
+const (
+	replyTail   = 200  // a model's reply quoted in an error
+	serviceTail = 300  // an outside service's error, or git's in a short message
+	cmdTail     = 400  // a failed command in an error
+	installTail = 500  // a failed tool install
+	inputTail   = 600  // a tool call's input in a chat
+	gitTail     = 800  // a failed git command, its errors and output together
+	restartTail = 1200 // the restart log on the project page
+	msgTail     = 2000 // one message in a handed-over transcript, or a browser's or agent's errors
+	outputTail  = 3000 // a preview's output, look's console, a failed check sent back
+	toolTail    = 4000 // a tool's output in a chat
+	checkTail   = 6000 // a failed check step
+)
 
 func tail(s string, n int) string {
 	s = strings.TrimSpace(s)
@@ -168,6 +183,15 @@ func prepareRepo(repo string) error {
 	if err := ensureLogs(repo); err != nil {
 		return err
 	}
+	// An rr-cache folder turns rerere on without touching the repo's config, so
+	// a conflict resolved once stays resolved when the chat rebases again.
+	rr, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(rr, "rr-cache"), 0o755); err != nil {
+		return err
+	}
 	return installHook(repo)
 }
 
@@ -239,30 +263,68 @@ func snapshot(dir, msg string) error {
 
 var errConflict = errors.New("conflict")
 
+// conflictError is a land that conflicted, with the files git stopped on.
+type conflictError struct {
+	files []string
+	err   error
+}
+
+func (e *conflictError) Error() string { return e.err.Error() }
+func (e *conflictError) Unwrap() error { return errConflict }
+
+// unmerged lists the files a stopped rebase or merge left in conflict.
+func unmerged(dir string) []string {
+	out, _ := git(dir, "diff", "--name-only", "--diff-filter=U")
+	return strings.Fields(out)
+}
+
 // land puts the chat branch on top of the base and returns the commit the base
-// fast-forwards to. A branch that already contains the base lands as it is. If
-// rebasing conflicts, it merges the base instead: rebasing replays each commit
-// alone and loses conflicts the chat resolved by merging the base itself.
+// fast-forwards to. A branch that already contains the base lands as it is.
+// Rebasing keeps the base's history a line, and stops that rerere resolved
+// from an earlier fix continue on their own. Any other conflict goes back to
+// the agent, except on a branch that merged the base by hand: rebasing replays
+// each commit alone and loses what that merge resolved, so it merges instead.
 func land(repo, base, dir, branch string) (string, error) {
 	if _, err := git(dir, "merge-base", "--is-ancestor", base, "HEAD"); err == nil {
 		return gitLine(dir, "rev-parse", "HEAD")
 	}
-	if _, err := git(dir, "rebase", base); err != nil {
-		_, _ = git(dir, "rebase", "--abort")
+	_, err := git(dir, "-c", "rerere.autoUpdate=true", "rebase", base)
+	for i := 0; err != nil && i < 100 && len(unmerged(dir)) == 0 && rebasing(dir); i++ {
+		_, err = gitEnv(dir, []string{"GIT_EDITOR=true"}, "-c", "rerere.autoUpdate=true", "-c", "core.hooksPath=/dev/null", "rebase", "--continue")
+	}
+	if err == nil {
+		return gitLine(dir, "rev-parse", "HEAD")
+	}
+	files := unmerged(dir)
+	_, _ = git(dir, "rebase", "--abort")
+	if merges, _ := gitLine(dir, "rev-list", "--merges", "-n", "1", base+"..HEAD"); merges != "" {
 		merge := []string{"-c", "user.name=exo", "-c", "user.email=exo@localhost", "merge", "-q", "--no-edit", "--no-verify", base}
-		if _, merr := git(dir, merge...); merr != nil {
-			_, _ = git(dir, "merge", "--abort")
-			return "", fmt.Errorf("%w with %s: %v", errConflict, base, err)
+		if _, merr := git(dir, merge...); merr == nil {
+			return gitLine(dir, "rev-parse", "HEAD")
+		}
+		files = unmerged(dir)
+		_, _ = git(dir, "merge", "--abort")
+	}
+	return "", &conflictError{files, fmt.Errorf("%w with %s: %v", errConflict, base, err)}
+}
+
+// rebasing reports whether a rebase stopped partway in dir.
+func rebasing(dir string) bool {
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if p, err := gitLine(dir, "rev-parse", "--path-format=absolute", "--git-path", d); err == nil {
+			if _, err := os.Stat(p); err == nil {
+				return true
+			}
 		}
 	}
-	return gitLine(dir, "rev-parse", "HEAD")
+	return false
 }
 
 func advance(repo, base, sha string) error {
 	if cur, _ := gitLine(repo, "symbolic-ref", "--short", "HEAD"); cur == base {
 		_, err := git(repo, "merge", "-q", "--ff-only", sha)
 		if err != nil {
-			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), 300))
+			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), serviceTail))
 		}
 		return nil
 	}

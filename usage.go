@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -381,7 +382,7 @@ func (a *App) usageReport(period string, now time.Time) (UsageReport, error) {
 			}
 		}
 	}
-	r.Projects, r.Models, r.Chats = ranked(projects, 0), ranked(models, 0), ranked(chats, 10)
+	r.Projects, r.Models, r.Chats = ranked(projects, 0), ranked(models, 0), ranked(chats, cmp.Or(a.cfg.Limits.UsageTopChats, defaultConfig().Limits.UsageTopChats))
 	r.Flows = ranked(flowRows, 0)
 	return r, nil
 }

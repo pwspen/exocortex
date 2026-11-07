@@ -193,13 +193,20 @@ func exempt(path string, patterns []string) bool {
 	return false
 }
 
+// listedFiles is how many files a failed check names before it stops listing.
+const listedFiles = 20
+
+// sniffBytes is how much of a file exo reads to tell whether it's binary: a
+// zero byte in it means binary.
+const sniffBytes = 8000
+
 func looksBinary(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return true
 	}
 	defer f.Close()
-	buf := make([]byte, 8000)
+	buf := make([]byte, sniffBytes)
 	n, _ := f.Read(buf)
 	return bytes.IndexByte(buf[:n], 0) >= 0
 }
@@ -241,7 +248,7 @@ func ensureTools() error {
 	cmd := exec.Command("npm", "install", "-D", "@biomejs/biome", "typescript")
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("install JS tools: %w: %s", err, tail(string(out), 500))
+		return fmt.Errorf("install JS tools: %w: %s", err, tail(string(out), installTail))
 	}
 	return nil
 }
@@ -274,8 +281,8 @@ func lookPath(name string, env []string) (string, bool) {
 	return "", false
 }
 
-func runStep(root string, c command) (bool, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+func runStep(root string, c command, timeout time.Duration) (bool, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if c.args[0] == "exo-gofmt-check" {
 		cmd := exec.CommandContext(ctx, "gofmt", "-l", ".")
@@ -295,7 +302,7 @@ func runStep(root string, c command) (bool, string) {
 	cmd.Dir, cmd.Env = c.dir, env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return false, tail(string(out), 6000)
+		return false, tail(string(out), checkTail)
 	}
 	return true, ""
 }
@@ -304,6 +311,7 @@ func runStep(root string, c command) (bool, string) {
 // hook and before a merge. Failures show as attention, never a silent pass.
 func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 	res := CheckResult{OK: true, Time: nowMs()}
+	timeout := time.Duration(a.limits().CheckStepMinutes) * time.Minute
 	add := func(s CheckStep) {
 		res.Steps = append(res.Steps, s)
 		res.OK = res.OK && s.OK
@@ -325,10 +333,10 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 		}
 	}
 	if len(unsupported) > 0 {
-		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), 20)], "\n")})
+		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), listedFiles)], "\n")})
 	}
 	if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
-		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), 20)], "\n")})
+		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")})
 	} else {
 		add(CheckStep{"", "readme", true, ""})
 	}
@@ -344,7 +352,7 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 			}
 		}
 		for _, c := range l.Steps(dir, files, format) {
-			ok, out := runStep(dir, c)
+			ok, out := runStep(dir, c, timeout)
 			if rel, err := filepath.Rel(dir, c.dir); err == nil && rel != "." {
 				out = strings.TrimSpace(rel + "\n" + out)
 			}

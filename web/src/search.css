@@ -1,0 +1,53 @@
+.search .search-bar {
+  margin-bottom: 14px;
+  flex-wrap: nowrap;
+}
+.search .search-bar input {
+  flex: 1;
+  font-size: 15px;
+}
+.search .hits {
+  display: flex;
+  flex-direction: column;
+}
+.search .hit {
+  display: block;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+.search .hit:hover,
+.search .hit:focus-visible {
+  background: var(--panel);
+}
+.search .hit-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.search .hit-title {
+  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search .hit-meta,
+.search .hit-role {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.search .hit-text {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.search .hit mark {
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+}

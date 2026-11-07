@@ -29,6 +29,13 @@ import (
 
 const restartScript = "setup-service.sh"
 
+const (
+	// restartRecent is how old a restart log can be and still describe this start.
+	restartRecent = 5 * time.Minute
+	// restartPoll is how often a waiting restart checks for running chats.
+	restartPoll = 2 * time.Second
+)
+
 type restartState struct {
 	mu      sync.Mutex
 	running bool // setup-service.sh is building or restarting
@@ -81,7 +88,7 @@ func uiRoot() string     { return filepath.Join(exoHome(), "ui") }
 func (a *App) startRestarts() {
 	_ = os.RemoveAll(uiRoot())
 	// A rollback means this process is the old build, started by the script.
-	if st, err := os.Stat(restartLog()); err == nil && time.Since(st.ModTime()) < 5*time.Minute {
+	if st, err := os.Stat(restartLog()); err == nil && time.Since(st.ModTime()) < restartRecent {
 		b, _ := os.ReadFile(restartLog())
 		a.restart.failed = bytes.Contains(b, []byte("Rolled back"))
 	}
@@ -207,7 +214,7 @@ func (a *App) restartWhenIdle(p Project) {
 	a.announceRestart()
 	go func() {
 		for a.busyChats() > 0 {
-			time.Sleep(2 * time.Second)
+			time.Sleep(restartPoll)
 		}
 		a.restart.mu.Lock()
 		still := a.restart.pending
@@ -286,7 +293,7 @@ func (a *App) restartStatus() RestartStatus {
 	}
 	if s.Failed {
 		b, _ := os.ReadFile(restartLog())
-		s.Log = tail(strings.TrimSpace(string(b)), 1200)
+		s.Log = tail(strings.TrimSpace(string(b)), restartTail)
 	}
 	return s
 }

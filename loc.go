@@ -56,6 +56,9 @@ func isVendored(path string) bool {
 func isTest(path string) bool { return hasDir(path, testDirs) || testFile.MatchString(path) }
 
 // countsAsCode returns the language a tracked path counts under, or "".
+// generatedHead is how much of a file's start is searched for a generated marker.
+const generatedHead = 1024
+
 func countsAsCode(path string) string {
 	if isVendored(path) || isTest(path) {
 		return ""
@@ -65,8 +68,8 @@ func countsAsCode(path string) string {
 
 // countLines counts non-blank lines, or -1 for binary or generated content.
 func countLines(b []byte) int {
-	head := b[:min(len(b), 1024)]
-	if bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 || bytes.Contains(head, []byte("@generated")) ||
+	head := b[:min(len(b), generatedHead)]
+	if bytes.IndexByte(b[:min(len(b), sniffBytes)], 0) >= 0 || bytes.Contains(head, []byte("@generated")) ||
 		bytes.Contains(head, []byte("DO NOT EDIT")) {
 		return -1
 	}

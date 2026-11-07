@@ -129,7 +129,8 @@ func exoTool(name string) (string, bool) {
 }
 
 // pending holds what calls offered or held until their turn ends and claims
-// them. One a stopped turn never claims is dropped after a day.
+// them. One a stopped turn never claims is dropped once it's older than the
+// keep its next caller passes, which is Limits.PendingHours.
 type pending[T any] struct {
 	mu sync.Mutex
 	m  map[string]pendingItem[T]
@@ -146,20 +147,20 @@ func pendingID() string {
 	return hex.EncodeToString(b)
 }
 
-func (ps *pending[T]) add(v T) string {
+func (ps *pending[T]) add(v T, keep time.Duration) string {
 	id := pendingID()
-	ps.put(id, v)
+	ps.put(id, v, keep)
 	return id
 }
 
-func (ps *pending[T]) put(id string, v T) {
+func (ps *pending[T]) put(id string, v T, keep time.Duration) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	if ps.m == nil {
 		ps.m = map[string]pendingItem[T]{}
 	}
 	for k, old := range ps.m {
-		if time.Since(old.at) > 24*time.Hour {
+		if time.Since(old.at) > keep {
 			delete(ps.m, k)
 		}
 	}
@@ -224,6 +225,10 @@ func pickedText(p Proposal, picks []int) string {
 
 const mcpDone = "Shown to the person. End your turn now without writing anything more; their choice, and any note, arrives as your next message."
 
+func (a *App) pendingKeep() time.Duration {
+	return time.Duration(a.limits().PendingHours) * time.Hour
+}
+
 func mcpURL(listen string) string { return "http://" + listen + "/mcp" }
 
 // serveMCP is a minimal streamable-HTTP MCP server. Every reply is a single
@@ -244,7 +249,7 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 		Method string          `json:"method"`
 		Params json.RawMessage `json:"params"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMCPBody)).Decode(&req); err != nil {
 		http.Error(w, "bad JSON-RPC request", http.StatusBadRequest)
 		return
 	}
@@ -280,7 +285,7 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[str
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": append(append(slices.Clone(mcpTools), lookTool), a.gatewayList()...)}, nil
+		return map[string]any{"tools": append(append(slices.Clone(mcpTools), lookTool(a.limits().LookSteps), searchTool), a.gatewayList()...)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -290,6 +295,8 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[str
 		switch p.Name {
 		case toolLook:
 			return a.look(chat, p.Arguments), nil
+		case toolSearch:
+			return toolResult(a.searchCall(chat, p.Arguments)), nil
 		case toolPropose, toolAsk:
 		default:
 			return toolResult(a.callGateway(chat, p.Name, p.Arguments)), nil
@@ -298,7 +305,7 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[str
 		if err != nil {
 			return toolResult("", err), nil
 		}
-		return toolResult(fmt.Sprintf("%s (exo proposal %s)", mcpDone, a.proposed.add(prop)), nil), nil
+		return toolResult(fmt.Sprintf("%s (exo proposal %s)", mcpDone, a.proposed.add(prop, a.pendingKeep())), nil), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + method}
 }

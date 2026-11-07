@@ -148,7 +148,7 @@ func (a *App) gatewayList() []map[string]any {
 // harnessAllowed is exo's tools that the harness runs without asking. A held
 // call only records the call, so it needs no harness approval either.
 func (a *App) harnessAllowed() map[string]bool {
-	out := map[string]bool{toolPropose: true, toolAsk: true}
+	out := map[string]bool{toolPropose: true, toolAsk: true, toolSearch: true}
 	for _, t := range a.gatewayTools() {
 		if p := a.policy(t); p != PolicyHidden {
 			out[t.Name] = p != PolicyPrompt
@@ -176,7 +176,7 @@ func (a *App) callGateway(chat, name string, args json.RawMessage) (string, erro
 			}
 		}
 		call.ID, call.Tool, call.Args = pendingID(), t.Name, args
-		a.held.put(call.ID, call)
+		a.held.put(call.ID, call, a.pendingKeep())
 		return fmt.Sprintf("%s (exo call %s)", callHeld, call.ID), nil
 	}
 	return t.Run(a, chat, args)

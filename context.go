@@ -29,6 +29,8 @@ type ContextItem struct {
 
 const (
 	maxAttachedFile = 200 << 10
+	// maxMapLine is the longest source line the file map reads past.
+	maxMapLine = 1 << 20
 	// maxMapChars keeps the map a small part of a chat's first prompt. Past it the
 	// map drops symbols and lists files only.
 	maxMapChars = 24000
@@ -93,7 +95,7 @@ func contextBody(top, scope string, it *ContextItem) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+		if bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
 			return "", errors.New("binary file")
 		}
 		return fmt.Sprintf("<file path=%q>\n%s\n</file>\n", rel, strings.TrimRight(string(data), "\n")), nil
@@ -164,7 +166,7 @@ func fileSymbols(file string, res []*regexp.Regexp) (int, []string) {
 	var syms []string
 	n := 0
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	sc.Buffer(make([]byte, 64<<10), maxMapLine)
 	for sc.Scan() {
 		n++
 		line := sc.Text()

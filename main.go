@@ -85,6 +85,8 @@ func main() {
 			}
 		}
 		a.loadChats()
+		// Built now so the first search doesn't wait for it.
+		go a.syncSearch()
 		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()

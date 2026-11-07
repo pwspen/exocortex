@@ -205,6 +205,10 @@
   padding: 8px 12px;
   white-space: pre-wrap;
 }
+/* The message a search result opened at. */
+.msg.found {
+  box-shadow: -10px 0 0 -7px var(--accent);
+}
 .msg .who {
   font-size: 11.5px;
   color: var(--faint);

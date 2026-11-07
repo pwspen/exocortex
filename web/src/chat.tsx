@@ -254,7 +254,7 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
   const html = useMemo(() => (m.role === "assistant" ? md(m.text) : ""), [m.role, m.text]);
   if (m.auto) {
     return (
-      <div class="msg">
+      <div class="msg" data-time={m.time}>
         <details class="tool">
           <summary>exo sent the failed checks back to the agent</summary>
           <pre>{m.text}</pre>
@@ -264,7 +264,7 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
   }
   if (m.role === "user") {
     return (
-      <div class="msg user">
+      <div class="msg user" data-time={m.time}>
         <div class="who">You · {sentAt(m.time, Date.now())}</div>
         <div class="bubble">
           {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
@@ -285,7 +285,7 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
     );
   }
   return (
-    <div class="msg">
+    <div class="msg" data-time={m.time}>
       {lead && <div class="who">Agent</div>}
       {m.tools?.map((t, i) => (
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
@@ -344,7 +344,8 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
   return pinned ? null : (held ?? shown);
 }
 
-export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) {
+// at is a message's time to scroll to and mark, as search links to it.
+export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose?: () => void }) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [tab, setTab] = useState<"chat" | "changes">("chat");
@@ -403,13 +404,20 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
     if (!el) return;
     if (!restored.current) {
       restored.current = true;
-      const at = scrolls.get(id);
-      pinned.current = at === undefined;
-      el.scrollTop = at ?? el.scrollHeight;
+      const found = at ? inner.current?.querySelector<HTMLElement>(`[data-time="${at}"]`) : null;
+      if (found) {
+        found.classList.add("found");
+        found.scrollIntoView({ block: "center" });
+        pinned.current = atBottom(el);
+        return;
+      }
+      const kept = scrolls.get(id);
+      pinned.current = kept === undefined;
+      el.scrollTop = kept ?? el.scrollHeight;
     } else if (pinned.current && following.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [id, shown, chat?.asks?.length]);
+  }, [id, at, shown, chat?.asks?.length]);
   // Images loading and the footer growing change sizes without a render.
   const ready = !!chat;
   useEffect(() => {
