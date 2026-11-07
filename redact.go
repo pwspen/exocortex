@@ -37,7 +37,8 @@ var (
 )
 
 // Redactor also knows the literal values of this machine's secret environment
-// variables and of .env files in the repo, which no pattern could recognize.
+// variables, of exo's own secrets.json and of .env files in the repo, which no
+// pattern could recognize.
 type Redactor struct {
 	literals []string
 }
@@ -54,6 +55,9 @@ func newRedactor(dirs ...string) *Redactor {
 		if k, v, ok := strings.Cut(kv, "="); ok && secretEnvRe.MatchString(k) {
 			add(v)
 		}
+	}
+	for _, v := range readSecrets() {
+		add(v)
 	}
 	for _, dir := range dirs {
 		matches, _ := filepath.Glob(filepath.Join(dir, ".env*"))

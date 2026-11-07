@@ -50,3 +50,20 @@
     grid-column: 1 / -1;
   }
 }
+.runpod-limits input {
+  width: 90px;
+}
+.runpod-image {
+  flex: 1;
+  min-width: 0;
+}
+.runpod-tool,
+.runpod-pod {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.runpod-tool > span,
+.runpod-pod > span {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,4 +1,4 @@
-import type { AppState, Chat, ChatEvent, OpenChat, Project } from "./api";
+import type { AppState, Chat, ChatEvent, OpenChat, Project, RunPodMeter } from "./api";
 
 export type Route =
   | { view: "sessions"; slug: string }
@@ -62,6 +62,17 @@ export function elapsed(ms: number): string {
 }
 
 export const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+
+// runpodBar is RunPod's column of the top bar: today's spending against the
+// daily cap, what the pods burn, and the one thing most worth a look.
+export function runpodBar(m: RunPodMeter): { spent: string; pods: string; warn: string } {
+  const pods = m.pods === 0 ? "No pods" : `${m.pods} pod${m.pods === 1 ? "" : "s"} · ${money(m.burn)}/h`;
+  let warn = "";
+  if (m.error) warn = "Can't reach RunPod";
+  else if (m.orphans > 0) warn = `${m.orphans} from ended chats`;
+  else if (m.today >= m.cap) warn = "Over the daily cap";
+  return { spent: `${money(m.today)} of ${money(m.cap)}`, pods, warn };
+}
 
 export function compact(n: number): string {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;

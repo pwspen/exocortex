@@ -49,6 +49,19 @@ type Config struct {
 	// Allowlist replaces allowlist.json once someone edits it. Unset, the list
 	// follows the defaults as they change; empty means ask about everything.
 	Allowlist []string `json:"allowlist,omitzero"`
+	// ToolPolicies overrides the policy of gateway tools by name. See gateway.go.
+	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
+	RunPod       RunPodConfig      `json:"runpod"`
+}
+
+// RunPodConfig limits what agents can rent. Its API key is in secrets.json.
+type RunPodConfig struct {
+	// MaxHours is the longest a rental may run before exo terminates the pod.
+	MaxHours float64 `json:"max_hours"`
+	// DailyCap is the most a day's RunPod spending may reach, counting the most
+	// each new rental could cost.
+	DailyCap float64 `json:"daily_cap"`
+	Image    string  `json:"image"`
 }
 
 func (c Config) allowed() []string {
@@ -119,6 +132,7 @@ func defaultConfig() Config {
 		AutoFixRounds:       2,
 		ChatLifetimeMinutes: 60,
 		Budget:              Budget{20, "day"},
+		RunPod:              RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"},
 	}
 }
 

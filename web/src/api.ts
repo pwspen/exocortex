@@ -60,6 +60,14 @@ export interface Ask {
   tool?: string;
   detail?: string;
 }
+// Call is a gateway tool call held for the person to approve. Detail is markdown.
+export interface Call {
+  id: string;
+  tool: string;
+  title: string;
+  detail?: string;
+  decision?: "approve" | "decline";
+}
 export interface Chat {
   id: string;
   title: string;
@@ -85,6 +93,7 @@ export interface Chat {
   since?: number;
   asks?: Ask[];
   proposal?: Proposal;
+  calls?: Call[];
   // Set when the approval classifier is off: every shell command runs unasked.
   auto_approve?: boolean;
   // Unset while ideating. Task means implement mode ends once the picked task
@@ -165,11 +174,55 @@ export interface UsageReport {
   models: UsageRow[];
   chats: UsageRow[];
 }
+// RunPodMeter is set once a RunPod key is saved. Burn is dollars per hour of the
+// pods charging for compute; orphans are pods whose chat has ended.
+export interface RunPodMeter {
+  today: number;
+  cap: number;
+  burn: number;
+  pods: number;
+  orphans: number;
+  error?: string;
+}
+export interface RentedPod {
+  id: string;
+  chat?: string;
+  gpu: string;
+  count: number;
+  rate: number;
+  status?: string;
+  started: number;
+  ends: number;
+  alias: string;
+  chat_title?: string;
+  chat_open: boolean;
+}
+export type Policy = "allow" | "prompt" | "approve" | "hidden";
+export interface ToolView {
+  name: string;
+  integration: string;
+  description: string;
+  default: Policy;
+  policy: Policy;
+  on: boolean;
+}
+export interface RunPodConfig {
+  max_hours: number;
+  daily_cap: number;
+  image: string;
+}
+export interface RunPodSettings {
+  key_hint?: string;
+  config: RunPodConfig;
+  pods: RentedPod[];
+  tools: ToolView[];
+}
 export interface AppState {
   projects: Project[];
   chats: OpenChat[];
   roster: Slot[];
   meter: Meter;
+  runpod?: RunPodMeter;
   boot: number;
   restart: RestartStatus;
 }
@@ -278,13 +331,23 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 export const post = <T = unknown>(path: string, body: unknown = {}) => api<T>(path, "POST", body);
 
 // closeChat closes a chat, asking first only when it has commits or edits to lose.
-// It returns false when the person backs out.
+// It returns false when the person backs out. Pods the chat rented are offered
+// a stop, and left running only if the person says so.
 export async function closeChat(id: string): Promise<boolean> {
   const changed = await api<{ diff: string }>(`/api/chats/${id}/diff`).then(
     (d) => d.diff.trim() !== "",
     () => true,
   );
   if (changed && !confirm("Close this chat? Its branch stays, but the worktree is removed.")) return false;
+  const pods = await api<RunPodSettings>("/api/runpod").then(
+    (s) => s.pods.filter((p) => p.chat === id),
+    () => [],
+  );
+  if (pods.length > 0) {
+    const list = pods.map((p) => `${p.count}× ${p.gpu} at $${p.rate.toFixed(2)}/h`).join(", ");
+    const ask = `This chat rented ${list} on RunPod. Stop it now? Cancel leaves it running until its hours are up.`;
+    if (confirm(ask)) for (const p of pods) await post(`/api/runpod/pods/${p.id}/stop`);
+  }
   await post(`/api/chats/${id}/close`);
   return true;
 }

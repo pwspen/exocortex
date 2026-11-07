@@ -89,20 +89,6 @@ type lookResult struct {
 
 var screenshotRef = regexp.MustCompile(`\(exo screenshot ([0-9a-f]{16}\.png)\)`)
 
-// mcpCall answers exo's MCP server: look here, the option tools in mcp.go.
-func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]any) {
-	if method == "tools/call" {
-		var p struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}
-		if json.Unmarshal(params, &p) == nil && p.Name == toolLook {
-			return a.look(p.Arguments), nil
-		}
-	}
-	return a.proposed.call(method, params)
-}
-
 func mcpError(err error) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}
 }

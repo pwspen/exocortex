@@ -2,9 +2,9 @@ import "./base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
-import type { AppState, ChatEvent, Meter, OpenChat, TokenCounts } from "./api";
+import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter, TokenCounts } from "./api";
 import { api, closeChat } from "./api";
-import { AskCard, ChatView } from "./chat";
+import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
 import { SettingsPage } from "./settings";
 import { UsagePage } from "./usage";
@@ -22,6 +22,7 @@ import {
   projectDot,
   quotaName,
   type Route,
+  runpodBar,
   shownChats,
   showToast,
   sidebarOrder,
@@ -94,7 +95,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       </a>
       <span class="spacer" />
       {state ? (
-        <SidebarMeter meter={state.meter} on={route.view === "usage"} />
+        <SidebarMeter meter={state.meter} runpod={state.runpod} on={route.view === "usage"} />
       ) : (
         <a class={`nav ${route.view === "usage" ? "on" : ""}`} href="#/usage">
           <span class="name">Usage</span>
@@ -120,13 +121,15 @@ function tokenLine(name: string, tokens?: TokenCounts) {
   return `${name}: ${parts.map(([label, n]) => `${label} ${compact(n)}`).join(" · ")}`;
 }
 
-// SidebarMeter shows the Claude quotas and the OpenCode budget as one gauge per
-// line at the foot of the sidebar, and links to the Usage page.
-function SidebarMeter({ meter, on }: { meter: Meter; on: boolean }) {
+// SidebarMeter shows the Claude quotas, the OpenCode budget and RunPod's spend
+// today as one gauge per line at the foot of the sidebar, and links to the Usage page.
+function SidebarMeter({ meter, runpod, on }: { meter: Meter; runpod?: RunPodMeter; on: boolean }) {
+  const bar = runpod && runpodBar(runpod);
   const title = [
     tokenLine("Claude Code", meter.tokens.claude),
     tokenLine("OpenCode", meter.tokens.opencode),
     `OpenCode budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
+    bar ? `RunPod: ${bar.spent} today, ${bar.pods}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -146,6 +149,14 @@ function SidebarMeter({ meter, on }: { meter: Meter; on: boolean }) {
         <span class="meter-value">{money(meter.spent)}</span>
       </span>
       {meter.spent >= meter.limit && <b class="meter-over">Over budget</b>}
+      {runpod && bar && (
+        <span class="meter-row">
+          <span class="meter-name">RunPod</span>
+          <Gauge used={runpod.today / runpod.cap} />
+          <span class="meter-value">{money(runpod.today)}</span>
+        </span>
+      )}
+      {bar?.warn && <b class="meter-over">{bar.warn}</b>}
     </a>
   );
 }
@@ -170,6 +181,10 @@ function ChatCard({ chat }: { chat: OpenChat }) {
       {chat.asks?.map((a) => (
         <AskCard key={a.id} chat={chat.id} ask={a} />
       ))}
+      {chat.status === "idle" &&
+        chat.calls?.map((c) => (
+          <CallCard key={c.id} chat={chat.id} call={c} waiting={chat.calls?.length ?? 0} />
+        ))}
     </div>
   );
 }

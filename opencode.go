@@ -56,7 +56,7 @@ func (o *OpenCode) connPath() string { return filepath.Join(exoHome(), "opencode
 // it, since that would cut the turn off; a later send picks up the change. The
 // saved connection holds a password, so the file is private.
 func (o *OpenCode) ensure(chat string) error {
-	want := opencodeConfig(o.app.allowed(), o.app.cfg.Listen)
+	want := opencodeConfig(o.app.allowed(), o.app.cfg.Listen, o.app.harnessAllowed())
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	up := o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil

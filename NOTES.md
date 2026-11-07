@@ -52,6 +52,26 @@ adapters replace the streaming message wholesale. Previews run in their own proc
 tied to exo's life, so a crashed exo leaves them running until something kills them. A preview of exo
 starts empty: copying real projects into it would let steps merge or start agents on real repos.
 
+## Gateway and RunPod
+
+- A secret in `~/.exo/secrets.json` (mode 0600) is out of the agent's environment, worktree, config
+  and logs, but agents run as the same Unix user, so one determined to read the file can. That
+  takes a deliberate shell command, which goes through approval. The real line would be a separate
+  user or the Keychain with an access list. The SSH key matters less: it only opens pods exo rented,
+  and each is terminated within hours.
+- The plan was an `ssh-agent` socket for agents. An `IdentityFile` in the alias does the same job
+  here, since the agent could read the key file just as well as use a socket.
+- A held call is claimed from the turn's tool output, like a proposal. That works in both harnesses
+  without knowing which chat made the MCP request. A tool that runs at once gets no chat, so a
+  rental switched to "runs without asking" belongs to no chat and shows as orphaned.
+- Pods are terminated, not stopped. A stopped pod still pays for its disk, and nobody would remember
+  it. Network volumes and templates are left out until a real job needs them.
+- RunPod's billing is bucketed by UTC day and lags by minutes, so "today" and the cap are
+  approximate. exo reads it at most every five minutes.
+- RunPod's own MCP server is skipped: it acts with the full key, and has no approval step besides
+  the harness's. Proxying other upstream MCP servers through the gateway, with exo adding the
+  credentials, is the next step once a second integration wants it.
+
 ## Login rules
 
 exo runs the unmodified `claude` binary and never reads its credentials. Keep it that way. If

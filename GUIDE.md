@@ -211,6 +211,32 @@ that on the next OpenCode message, waiting while another OpenCode chat is mid-tu
 removed command stays allowed there. **Always** on a card isn't shared: Claude Code saves that exact
 rule to `.claude/settings.local.json`, and OpenCode keeps it for the session.
 
+**Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
+`~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see
+them. Each tool has a policy, changed under **Settings → RunPod**: it runs without asking, the
+agent's harness asks, it is approved in exo, or it is hidden. A tool approved in exo doesn't run when
+called. exo holds the call, the agent ends its turn, and a card in the chat and the queue shows what it
+would do. Your harness's own auto-approval can't reach that card. Once you've approved or declined
+every call the turn held, the approved ones run and the agent hears how each went. Replying without
+deciding declines them. Browsers always send an Origin, so `/mcp` refuses any request that has one,
+and no web page can call it.
+
+**RunPod.** Save an API key under **Settings → RunPod** and agents get `runpod_gpus`, `runpod_rent`,
+`runpod_pods` and `runpod_stop`. A rental is approved in exo by default. Its card shows the GPU, the
+price per hour, the hours it asked for and the most it can cost. exo terminates a pod when its hours run
+out, at most the longest rental you set, and refuses a rental that could take today's spending past the
+daily cap. A pod belongs to the chat that rented it: that chat doesn't expire while the pod runs,
+closing it offers to stop the pod, and pods whose chat ended show in the top bar until you stop them
+there or in settings. The top bar's RunPod column shows today's spending against the cap and what
+running pods cost per hour.
+
+Pods get exo's own key, `~/.exo/ssh/id_ed25519`, through the `PUBLIC_KEY` variable RunPod's images
+read, so your account's SSH keys are left alone. Each pod has an alias, `runpod-<id>`, in
+`~/.exo/ssh/config`, which exo includes from the top of `~/.ssh/config` the first time it rents one.
+The alias's `ProxyCommand` is `exo pod-proxy <id>`. It asks exo where the pod is, waits while it
+boots, then carries the connection, so `ssh`, `scp` and `rsync` work as soon as the rental is approved.
+ssh commands go through command approval like any other.
+
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API
 that approves its actions. The API refuses other origins and hostnames.
