@@ -1,16 +1,12 @@
 # exo
-
 A local website for running coding agents across your repos, with one queue for what needs you.
-
 Keep chats short, one per commit: long unrelated context and cache writes make agents worse and
 costlier, so starting (**+** per project, or **⌥1–9**), closing and reopening chats are all one step.
-
 ```bash
 make                  # builds the UI and the Go binary
 ./exo add ~/projects/my-repo
 ./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
 ```
-
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
 [OpenCode](https://opencode.ai), or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
 
@@ -27,6 +23,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
 - Each chat runs in its own worktree, lands through a checked merge, and closes once read and idle.
+  Reopening a merged chat starts follow-up work at the current base; closed chats retain their branch.
 - One attention queue covers every project, including approvals for anything that costs money.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.

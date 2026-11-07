@@ -62,14 +62,16 @@ export function CallCard({ chat, call, waiting }: { chat: string; call: Call; wa
 
 // ProposalCard shows the options a turn ended on. Picks are sent from the
 // composer, along with anything typed there.
-function ProposalCard({
+export function ProposalCard({
   proposal,
   picks,
   setPicks,
+  reply,
 }: {
   proposal: Proposal;
   picks: number[];
   setPicks: (p: number[]) => void;
+  reply: (submit: boolean) => void;
 }) {
   const toggle = (i: number) => {
     if (picks.includes(i)) setPicks(picks.filter((p) => p !== i));
@@ -88,7 +90,15 @@ function ProposalCard({
           type="button"
           class={`option ${picks.includes(i) ? "on" : ""}`}
           aria-pressed={picks.includes(i)}
-          onClick={() => toggle(i)}
+          onClick={() => {
+            toggle(i);
+            reply(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+            e.preventDefault();
+            if (!e.repeat) reply(true);
+          }}
         >
           <b>{o.label}</b>
           {o.description && <div class="md" dangerouslySetInnerHTML={{ __html: md(o.description) }} />}
@@ -345,6 +355,14 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
 }
 
 // at is a message's time to scroll to and mark, as search links to it.
+let focusedChatPane = "";
+export function chatShortcut(
+  e: Pick<KeyboardEvent, "altKey" | "metaKey" | "ctrlKey" | "shiftKey" | "repeat" | "isComposing" | "code">,
+) {
+  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat || e.isComposing) return;
+  return ({ KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff" } as Record<string, string>)[e.code];
+}
+
 export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose?: () => void }) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -448,6 +466,32 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
     const d = await api<{ diff: string }>(`/api/chats/${id}/diff`);
     setDiff(d.diff);
   };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = chatShortcut(e);
+      const panes = [...document.querySelectorAll<HTMLElement>("[data-chat-pane]")];
+      const target =
+        document.activeElement?.closest("[data-chat-pane]") ??
+        panes.find((p) => p.dataset.chatPane === focusedChatPane) ??
+        panes[0];
+      if (!action || target?.getAttribute("data-chat-pane") !== id || !chat || busy) return;
+      const open = !["merged", "closed", "imported"].includes(chat.status);
+      if (action === "diff") {
+        e.preventDefault();
+        if (tab === "chat") void showDiff().catch(fail);
+        else setTab("chat");
+      } else if (
+        (action === "close" && open) ||
+        (action === "merge" && open && !["working", "blocked"].includes(chat.status)) ||
+        (action === "reopen" && ["closed", "merged"].includes(chat.status))
+      ) {
+        e.preventDefault();
+        void act(action);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
   const imported = chat.status === "imported";
@@ -487,7 +531,16 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
     </>
   );
   return (
-    <div class="chat">
+    <div
+      class="chat"
+      data-chat-pane={id}
+      onFocusCapture={() => {
+        focusedChatPane = id;
+      }}
+      onPointerDown={() => {
+        focusedChatPane = id;
+      }}
+    >
       <div class="chat-grid">
         <div class="chat-side">
           <div class="row chat-title">
@@ -516,16 +569,16 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
               class="btn"
               onClick={() => (tab === "chat" ? void showDiff().catch(fail) : setTab("chat"))}
             >
-              {tab === "chat" ? "Changes" : "Chat"}
+              {tab === "chat" ? "Changes ⌥D" : "Chat ⌥D"}
             </button>
             {imported && (
               <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
                 {busy === "continue" ? "Continuing" : "Continue"}
               </button>
             )}
-            {chat.status === "closed" && (
+            {(chat.status === "closed" || chat.status === "merged") && (
               <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("reopen")}>
-                {busy === "reopen" ? "Reopening" : "Reopen"}
+                {busy === "reopen" ? "Reopening" : "Reopen ⌥R"}
               </button>
             )}
             {open && (
@@ -555,10 +608,10 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                   disabled={live || !!busy}
                   onClick={() => act("merge")}
                 >
-                  {busy === "merge" ? "Merging" : "Merge"}
+                  {busy === "merge" ? "Merging" : "Merge ⌥M"}
                 </button>
                 <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
-                  Close
+                  Close ⌥W
                 </button>
               </>
             )}
@@ -590,7 +643,21 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
           )}
           {proposal && (
             <div class="plans">
-              <ProposalCard proposal={proposal} picks={picks} setPicks={setPicks} />
+              <ProposalCard
+                proposal={proposal}
+                picks={picks}
+                setPicks={setPicks}
+                reply={(submit) => {
+                  const box = body.current
+                    ?.closest(".chat")
+                    ?.querySelector<HTMLTextAreaElement>(".chat-foot textarea");
+                  box?.focus({ preventScroll: true });
+                  if (submit)
+                    box?.dispatchEvent(
+                      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+                    );
+                }}
+              />
             </div>
           )}
         </div>

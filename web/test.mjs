@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
+      export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows, langLines, langCount } from "./src/project";
       export { runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -191,7 +191,7 @@ test("chat actions stay in the side column in both conversation and Changes view
     assert.equal(nodes(title, n => n.type === "button").length, 1);
     const labels = nodes(actions, n => n.type === "button").map(n =>
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
-    assert.deepEqual(labels, [tab === "chat" ? "Changes" : "Chat", "Run approval classifier", "Merge", "Close"]);
+    assert.deepEqual(labels, [tab === "chat" ? "Changes ⌥D" : "Chat ⌥D", "Run approval classifier", "Merge ⌥M", "Close ⌥W"]);
     const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
   }
@@ -567,4 +567,33 @@ test("quota durations match across agents", () => {
   for (const [name, expected] of [["300m", "5h"], ["10080m", "7d"], ["five_hour", "5h"], ["seven_day", "7d"], ["90m", "90m"], ["120m", "2h"], ["other_limit", "other limit"]]) {
     assert.equal(quotaName(name), expected);
   }
+});
+
+test("chat action shortcuts work while typing and reject repeats and extra modifiers", () => {
+  for (const [code, action] of Object.entries({KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff"})) {
+    const event = {altKey: true, code};
+    assert.equal(chatShortcut(event), action);
+    for (const flag of ["repeat", "metaKey", "ctrlKey", "shiftKey", "isComposing"]) assert.equal(chatShortcut({...event, [flag]: true}), undefined);
+    assert.equal(chatShortcut({...event, altKey: false}), undefined);
+  }
+});
+
+test("proposal click focuses reply and Enter submits without toggling", () => {
+  const selections = [], replies = [];
+  const proposal = {multi: true, options: [{value: "a", label: "A"}, {value: "b", label: "B"}]};
+  const tree = ProposalCard({proposal, picks: [0], setPicks: p => selections.push(p), reply: s => replies.push(s)});
+  const buttons = nodes(tree, n => n.type === "button");
+  buttons[1].props.onClick();
+  assert.deepEqual(selections, [[0, 1]]);
+  assert.deepEqual(replies, [false]);
+  buttons[0].props.onClick();
+  assert.deepEqual(selections[1], []);
+  let prevented = 0;
+  buttons[0].props.onKeyDown({key: "Enter", preventDefault: () => prevented++});
+  assert.equal(prevented, 1);
+  assert.equal(replies.at(-1), true);
+  assert.equal(selections.length, 2);
+  buttons[0].props.onKeyDown({key: " ", preventDefault: () => prevented++});
+  buttons[0].props.onKeyDown({key: "Enter", repeat: true, preventDefault: () => prevented++});
+  assert.equal(replies.length, 3);
 });

@@ -937,12 +937,17 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if !ok {
 		return c, errors.New("no such chat")
 	}
-	if c.Status != StatusClosed {
-		return c, errors.New("only closed chats can be reopened")
+	if c.Status != StatusClosed && c.Status != StatusMerged {
+		return c, errors.New("only ended chats can be reopened")
 	}
 	p, ok := a.project(c.Project)
 	if !ok {
 		return c, errors.New("no such project")
+	}
+	if c.Status == StatusMerged {
+		if _, err := git(p.Repo, "branch", c.Branch, p.Base); err != nil {
+			return c, err
+		}
 	}
 	if !branchExists(p.Repo, c.Branch) {
 		return c, fmt.Errorf("branch %s is gone, so this chat can only be read", c.Branch)
@@ -959,6 +964,9 @@ func (a *App) Reopen(id string) (Chat, error) {
 	a.mu.Lock()
 	live := a.chats[id]
 	live.Worktree = dir
+	if live.Status == StatusMerged {
+		live.Commit, live.Commits = "", nil
+	}
 	live.set(StatusIdle)
 	// A stale SeenAt would let expiry close it again within the minute.
 	live.SeenAt, live.Updated = 0, nowMs()

@@ -1,7 +1,7 @@
 # src
 
-Sidebar handles and move buttons reorder projects globally; arrow keys on handles also work. Overview and number shortcuts follow that order. One file per view, with a sibling stylesheet:
-
+Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
+One file per view, with a sibling stylesheet:
 | file           | what                                                                          |
 | -------------- | ----------------------------------------------------------------------------- |
 | `main.tsx`     | routes, sidebar and its usage meter, overview, and `App`                      |
@@ -34,11 +34,9 @@ Put derived state, like what the run bar shows or whether a draft can send, in a
 function (`runState`, `canSend`) and test that function directly in `test.mjs`. Tests that render a
 component pass hook state through the named helpers there (`composerState`, …), which own the hook order.
 If you add or reorder a `useState` call, update its helper.
-
 Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A flat settings section is
 descriptors in `settings.go` (see `fields/`) and a `FieldsSection` entry in `settingsSections`, not
 a new component. Only a section that needs its own interaction gets a component and endpoint.
-
 Ideating chats omit `mode` from JSON. Show the icon-only Think / Build switch when its handler exists,
 not when `mode` exists; Think is ideating and Build is `implement`. Its track matches the 40px run
 buttons. Effort changes apply between turns and must not interrupt a running agent. The slider shows the adapter-reported default or Unknown; only actual levels occupy steps.
@@ -53,8 +51,10 @@ side column on the right, and a pane under 760px folds that column into a strip 
 the actions there in the Changes view too, so the Chat button stays in the same place. The usage
 gauges live at the foot of the sidebar, not in a bar across the top. An open proposal gets its own
 scrolling column right of the messages at any width, never the footer.
-
 Dictation shortcuts are opt-in and saved per browser in Settings → Models → Dictation. The shortcut targets the
 focused or last-focused composer (first visible composer if neither exists). Its second press waits for
 all transcription before sending; failed transcription keeps the draft. Clicking the mic only stops,
 without sending. Navigation or unmounting must never submit a dictation draft.
+Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
+(Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
+Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.

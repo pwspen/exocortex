@@ -287,3 +287,53 @@ func TestMergeFailureOutsideTheChatStaysWithPerson(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestReopenMergedChatUsesCurrentBase(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "init")
+	p := Project{Slug: "p", Repo: repo, Base: "main"}
+	branch, dir, err := createWorktree(p, "c", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
+	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
+		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
+		hub: &Hub{subs: map[chan []byte]bool{}}}
+	if _, err := a.Reopen("c"); err == nil {
+		t.Fatal("an open chat shouldn't reopen")
+	}
+	a.finish("c", StatusMerged, "old")
+	removeWorktree(repo, dir, branch)
+	if err := os.WriteFile(filepath.Join(repo, "new.txt"), []byte("new base\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "advance base")
+	got, err := a.Reopen("c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.waitSetup("c")
+	if got.Status != StatusIdle || got.Worktree != dir {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if got.Commit != "" || len(got.Commits) != 0 {
+		t.Fatal("stale merge metadata")
+	}
+	if head, _ := gitLine(dir, "branch", "--show-current"); head != branch {
+		t.Fatalf("on %q", head)
+	}
+	if stale := a.staleChats(nowMs()); len(stale) != 0 {
+		t.Fatalf("a reopened chat shouldn't expire right away: %v", stale)
+	}
+}
