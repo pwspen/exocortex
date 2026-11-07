@@ -751,7 +751,7 @@ func (l claudeRateLimit) quota() Quota {
 	q := Quota{Status: l.Status}
 	for _, name := range slices.Sorted(maps.Keys(l.UnifiedWindows)) {
 		w := l.UnifiedWindows[name]
-		q.Windows = append(q.Windows, QuotaWindow{name, w.Utilization, w.ResetsAt * 1000})
+		q.Windows = append(q.Windows, QuotaWindow{Name: name, Used: w.Utilization, Resets: w.ResetsAt * 1000})
 	}
 	return q
 }

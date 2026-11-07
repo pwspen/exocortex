@@ -19,6 +19,8 @@ import (
 
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
+	"codex": {
+		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Host only; requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, AgentsFile: true, Billing: BillingSubscription},
 	"claude": {
 		Name: "Claude Code", ModelHint: "haiku",
 		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
@@ -48,6 +50,8 @@ var Kinds = map[string]Kind{
 type Kind struct {
 	// Name is what the settings page and the usage meter call the agent.
 	Name string
+	// Notice is an adapter limitation shown for every chat.
+	Notice string
 	// ModelHint is the placeholder for a roster slot's model, and ModelHelp
 	// says where the suggestions come from.
 	ModelHint string
@@ -125,6 +129,8 @@ type Host interface {
 	// Guide is the short briefing on how exo works, for agents without a
 	// system prompt of exo's.
 	Guide(chat string) (string, error)
+	// Rules supplies current folder README guidance.
+	Rules(chat string) (string, error)
 	// Allowed is the shell commands agents run without asking, and exo's MCP
 	// tools by whether they do.
 	Allowed() ([]string, map[string]bool)
@@ -178,6 +184,7 @@ type Sandbox interface {
 
 // Event is how an adapter reports. Msg replaces the current assistant message.
 type Event struct {
+	Notice  string
 	Kind    string // session | update | ask | ask_done | end
 	Session string
 	Msg     *Msg
@@ -258,14 +265,15 @@ const (
 
 // Turn is one model's share of one agent turn.
 type Turn struct {
-	Time       int64   `json:"time,omitempty"`
-	Model      string  `json:"model,omitempty"`
-	Billing    string  `json:"billing,omitempty"`
-	Cost       float64 `json:"cost"`
-	Input      int64   `json:"input"`
-	Output     int64   `json:"output"`
-	CacheRead  int64   `json:"cache_read"`
-	CacheWrite int64   `json:"cache_write"`
+	Time        int64   `json:"time,omitempty"`
+	Model       string  `json:"model,omitempty"`
+	Billing     string  `json:"billing,omitempty"`
+	Cost        float64 `json:"cost"`
+	CostUnknown bool    `json:"cost_unknown,omitempty"`
+	Input       int64   `json:"input"`
+	Output      int64   `json:"output"`
+	CacheRead   int64   `json:"cache_read"`
+	CacheWrite  int64   `json:"cache_write"`
 }
 
 // Tokens leaves out cache reads, which can outnumber everything else a hundred
@@ -274,6 +282,7 @@ func (t Turn) Tokens() int64 { return t.Input + t.Output + t.CacheWrite }
 
 // QuotaWindow is how much of a subscription limit is used, from 0 to 1.
 type QuotaWindow struct {
+	Agent  string  `json:"agent,omitempty"`
 	Name   string  `json:"name"`
 	Used   float64 `json:"used"`
 	Resets int64   `json:"resets"`
@@ -282,8 +291,9 @@ type QuotaWindow struct {
 // Quota is the latest reading. Claude Code reports it with each turn, so it only
 // moves while Claude chats run.
 type Quota struct {
-	Status  string        `json:"status"`
-	Windows []QuotaWindow `json:"windows"`
+	ByAgent map[string]Quota `json:"by_agent,omitempty"`
+	Status  string           `json:"status"`
+	Windows []QuotaWindow    `json:"windows"`
 }
 
 // MCPServer is the name agents know exo's MCP server by.

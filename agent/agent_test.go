@@ -26,6 +26,8 @@ func (h *fakeHost) Prompt(string, string, bool) (string, error) { return "prompt
 
 func (h *fakeHost) Guide(string) (string, error) { return "guide", nil }
 
+func (h *fakeHost) Rules(string) (string, error) { return "rules", nil }
+
 func (h *fakeHost) Allowed() ([]string, map[string]bool) { return nil, nil }
 
 func (h *fakeHost) MCP(string) (string, string) { return "http://127.0.0.1:7777/mcp", "token" }

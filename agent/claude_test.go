@@ -236,7 +236,7 @@ func TestClaudeRateLimitEvent(t *testing.T) {
 	p := &claudeProc{pending: map[string]pendingAsk{}}
 	cl.line(c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.29,"resetsAt":1793604600},"seven_day":{"utilization":0.37,"resetsAt":1793595600}}}}`))
 	cl.line(c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`))
-	want := []QuotaWindow{{"five_hour", 0.29, 1793604600000}, {"seven_day", 0.37, 1793595600000}}
+	want := []QuotaWindow{{Name: "five_hour", Used: 0.29, Resets: 1793604600000}, {Name: "seven_day", Used: 0.37, Resets: 1793595600000}}
 	if len(h.quotas) != 2 || !reflect.DeepEqual(h.quotas[0], Quota{Status: "allowed", Windows: want}) || h.quotas[1].Status != "rejected" {
 		t.Fatalf("got %+v", h.quotas)
 	}

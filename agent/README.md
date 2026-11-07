@@ -7,6 +7,8 @@ exo, in `agent.go`. The core is the kernel and these are its drivers.
 |---|---|
 | `agent.go` | `Kinds`, `Runner`, `Host`, and the types both sides share: `Chat`, `Event`, `Msg`, `Turn`… |
 | `claude.go` | the `claude` binary in stream-json mode, over stdio |
+| `codex.go` | one Codex app-server per chat, bidirectional JSONL/stdio; native threads and model catalog |
+| `codex_policy.go` | process-local MCP configuration and version validation |
 | `opencode.go` | one detached OpenCode server, over its HTTP API |
 
 Rules:
@@ -21,3 +23,10 @@ Rules:
 - Claude Code's session import (`sessions.go`) reads Claude's own files, so it uses
   `ClaudeTranscript` and `ToolText` from here.
 - Tests use `fakeHost` in `agent_test.go`, and never start a real agent.
+
+Codex requires CLI 0.167 or newer with the v2 app-server protocol. It uses the person's existing login on the
+host; `Sandboxed` stays false until container binary, state and auth wiring exist. Tokens reach only
+the child environment. Never replace its sandbox with full access to avoid an approval problem.
+`model/list` supplies efforts and the explicit model default, including when an override is cleared.
+Fixtures run this test binary as a fake app-server and never invoke a real agent.
+Native sandbox approval requests reach the attention queue; the exo command allowlist is not enforced.
