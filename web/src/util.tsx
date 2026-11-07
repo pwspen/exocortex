@@ -196,7 +196,7 @@ export function EditDots({ adds, dels }: { adds: number; dels: number }) {
               key={i}
               class={i === 0 ? "edit-add" : "edit-del"}
               aria-hidden="true"
-              style={{ width: editDiameter(count), height: editDiameter(count) }}
+              style={{ width: `${editDiameter(count)}px`, height: `${editDiameter(count)}px` }}
             />
           ),
       )}

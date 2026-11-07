@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { CommitRow, laneRows, langLines, langCount } from "./src/project";
-      export { editDiameter, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
+      export { EditDots, editDiameter, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
@@ -60,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { editDiameter, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { EditDots, editDiameter, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -592,3 +592,9 @@ test("edit dots grow logarithmically and stay bounded", () => {
   assert.equal(editDiameter(100), 8);
   assert.equal(editDiameter(1e9), 16);
 });
+
+ test("edit dots use explicit CSS units", () => {
+ const dots = EditDots({adds:10,dels:100});
+ const circles = nodes(dots, n => n.props?.class === "edit-add" || n.props?.class === "edit-del");
+ assert.deepEqual(circles.map(n => n.props.style), [{width:"6px",height:"6px"},{width:"8px",height:"8px"}]);
+ });
