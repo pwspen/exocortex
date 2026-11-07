@@ -188,7 +188,7 @@ export function editWidth(count: number): number {
 export function EditBars({ adds, dels }: { adds: number; dels: number }) {
   const label = `${adds} additions, ${dels} deletions`;
   return (
-    <span class="edit-bars" role="img" aria-label={label} title={label}>
+    <span class="edit-bars" role="img" aria-label={label} data-tooltip={label}>
       {[adds, dels].map((count, i) => (
         <span key={i} class="edit-track" aria-hidden="true">
           <span class={i === 0 ? "edit-add" : "edit-del"} style={{ width: `${editWidth(count)}px` }} />

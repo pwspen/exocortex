@@ -176,3 +176,11 @@
     padding-left: 0;
   }
 }
+
+.project-history .history-commit {
+  transition: background-color 80ms ease-out;
+}
+.project-history .history-commit.highlighted {
+  background: var(--panel);
+  box-shadow: inset 3px 0 var(--accent);
+}

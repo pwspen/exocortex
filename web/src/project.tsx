@@ -174,8 +174,6 @@ function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane
   const dot = (cx: number, cy: number, cls: string, key: string | number) => (
     <line key={key} class={`dot ${cls}`} x1={cx} x2={cx} y1={cy} y2={cy} vector-effect="non-scaling-stroke" />
   );
-  const lane = lanes[over ?? -1];
-  const laneX = lane ? x(lane.from) : 0;
   return (
     <div class="chart lanes">
       <svg
@@ -220,20 +218,16 @@ function BranchLanes({ points, lanes, hover }: { points: LOCPoint[]; lanes: Lane
           <line class="cross" x1={x(hover)} x2={x(hover)} y1={0} y2={H} vector-effect="non-scaling-stroke" />
         )}
       </svg>
-      {lane && (
-        <div class="tip" style={{ left: `min(${(laneX / W) * 100}%, calc(100% - 260px))` }}>
-          {lane.name} · {lane.count} {lane.count === 1 ? "commit" : "commits"} · {lane.status} ·{" "}
-          {new Date(lane.start).toLocaleDateString()}
-          {lane.end ? ` – ${new Date(lane.end).toLocaleDateString()}` : ""}
-        </div>
-      )}
     </div>
   );
 }
 
 // History is the LOC chart with the branch lanes under it, one crosshair across both.
-function History({ points, lanes }: { points: LOCPoint[]; lanes: Lane[] }) {
-  const [hover, setHover] = useState<number | null>(null);
+type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
+
+function History({ points, lanes, hovered, onHover }: { points: LOCPoint[]; lanes: Lane[] } & CommitHover) {
+  const index = points.findIndex((p) => p.commit === hovered);
+  const hover = index < 0 ? null : index;
   const box = useRef<HTMLDivElement>(null);
   const last = points[points.length - 1];
   if (!last) return null;
@@ -242,7 +236,7 @@ function History({ points, lanes }: { points: LOCPoint[]; lanes: Lane[] }) {
     if (!r) return;
     const offset = ((e.clientX - r.left) / r.width) * W - L;
     const i = Math.round((offset / (W - L - 10)) * (points.length - 1));
-    setHover(Math.max(0, Math.min(points.length - 1, i)));
+    onHover?.(points[Math.max(0, Math.min(points.length - 1, i))]?.commit ?? null);
   };
   const lines = points.length > 1 ? langLines(points) : [];
   const langs = lines.length
@@ -265,7 +259,7 @@ function History({ points, lanes }: { points: LOCPoint[]; lanes: Lane[] }) {
       </div>
       {points.length > 1 && (
         // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
-        <div ref={box} onMouseMove={move} onMouseLeave={() => setHover(null)}>
+        <div ref={box} onMouseMove={move} onMouseLeave={() => onHover?.(null)}>
           <LOCChart points={points} hover={hover} langs={lines} />
           <BranchLanes points={points} lanes={lanes} hover={hover} />
         </div>
@@ -377,10 +371,16 @@ export function ImportSessions({ slug }: { slug: string }) {
 }
 
 // focus, when set, puts the cursor in the new-chat composer. Each new value focuses it again.
-export function CommitRow({ commit: c }: { commit: Commit }) {
+export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & CommitHover) {
   return (
-    <details class="history-commit">
-      <summary title={c.title}>
+    <details
+      class={`history-commit ${hovered === c.sha ? "highlighted" : ""}`}
+      onMouseEnter={() => onHover?.(c.sha)}
+      onMouseLeave={() => onHover?.(null)}
+      onFocusIn={() => onHover?.(c.sha)}
+      onFocusOut={() => onHover?.(null)}
+    >
+      <summary>
         <EditBars adds={c.adds} dels={c.dels} />
         <span class="history-title">{c.title}</span>
       </summary>
@@ -394,7 +394,13 @@ export function CommitRow({ commit: c }: { commit: Commit }) {
     </details>
   );
 }
-function CommitHistory({ slug, base, tick }: { slug: string; base: string; tick: number }) {
+function CommitHistory({
+  slug,
+  base,
+  tick,
+  hovered,
+  onHover,
+}: { slug: string; base: string; tick: number } & CommitHover) {
   const [commits, setCommits] = useState<Commit[]>([]);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -437,7 +443,7 @@ function CommitHistory({ slug, base, tick }: { slug: string; base: string; tick:
       <p class="sub">{base}</p>
       {error && <div class="notice bad">{error}</div>}
       {commits.map((c) => (
-        <CommitRow key={c.sha} commit={c} />
+        <CommitRow key={c.sha} commit={c} hovered={hovered} onHover={onHover} />
       ))}
       {!commits.length && !error && <p class="sub">No commits to show.</p>}
       {more && (
@@ -461,6 +467,7 @@ export function ProjectView({
   focus?: unknown;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const [slot, setSlot] = useState("auto");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const [running, setRunning] = useState(false);
@@ -641,7 +648,7 @@ export function ProjectView({
         })}
         <h2>Code</h2>
         {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-        <History points={d.loc} lanes={d.lanes ?? []} />
+        <History points={d.loc} lanes={d.lanes ?? []} hovered={hovered} onHover={setHovered} />
         <h2 class="row">
           Checks
           <span class="spacer" />
@@ -701,7 +708,14 @@ export function ProjectView({
           </button>
         </div>
       </div>
-      <CommitHistory key={`${slug}:${d.project.base}`} slug={slug} base={d.project.base} tick={tick} />
+      <CommitHistory
+        key={`${slug}:${d.project.base}`}
+        slug={slug}
+        base={d.project.base}
+        tick={tick}
+        hovered={hovered}
+        onHover={setHovered}
+      />
     </div>
   );
 }
