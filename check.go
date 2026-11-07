@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"exocortex/agent"
 )
 
 type CheckStep struct {
@@ -378,7 +380,7 @@ func setupWorktree(dir string) string {
 	var failed []string
 	run := func(d string, args ...string) {
 		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir, cmd.Env = filepath.Join(dir, d), agentEnv()
+		cmd.Dir, cmd.Env = filepath.Join(dir, d), agent.Env()
 		if out, err := cmd.CombinedOutput(); err != nil {
 			failed = append(failed, fmt.Sprintf("%s in %s: %v\n%s", strings.Join(args, " "), d, err, tail(string(out), 800)))
 		}

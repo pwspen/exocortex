@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"exocortex/agent"
 )
 
 // SessionInfo is one row of the import preview.
@@ -131,7 +133,7 @@ func parseSession(path string) (*parsedSession, error) {
 					s.images++
 				case "tool_result":
 					if t := byTool[b.ToolUseID]; t != nil {
-						t.Output, t.Error, t.End = toolText(b.Content), b.IsError, when
+						t.Output, t.Error, t.End = agent.ToolText(b.Content), b.IsError, when
 					}
 				}
 			}
@@ -157,7 +159,7 @@ func parseSession(path string) (*parsedSession, error) {
 				}
 				last.Text += b.Text
 			case "tool_use":
-				last.Tools = append(last.Tools, Tool{ID: b.ID, Name: b.Name, Input: summarize(b.Input), Start: when})
+				last.Tools = append(last.Tools, Tool{ID: b.ID, Name: b.Name, Input: agent.Summarize(b.Input), Start: when})
 			}
 		}
 		// Results arrive in later entries, and Tools can still grow and move.
@@ -180,6 +182,9 @@ func cleanUserText(t string) string {
 
 // sessionsFor finds transcripts that ran inside a project, including in worktrees
 // that have since been deleted, which is why it can't ask git about the folder.
+// nonAlnum is what Claude Code replaces with dashes in a project folder's name.
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+
 func sessionsFor(p Project) ([]*parsedSession, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -320,7 +325,7 @@ func (a *App) Continue(id string) (Chat, error) {
 	if c.Status != StatusImported {
 		return c, errors.New("only imported chats can be continued")
 	}
-	if claudeTranscript(c.Session) == "" {
+	if agent.ClaudeTranscript(claudeHomes(), c.Session) == "" {
 		return c, errors.New("Claude Code no longer has this session, so it can only be read")
 	}
 	p, ok := a.project(c.Project)

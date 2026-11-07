@@ -1,0 +1,23 @@
+# agent
+
+The adapters that drive coding agents, one file each, and the contract between them and the rest of
+exo, in `agent.go`. The core is the kernel and these are its drivers.
+
+| file | what |
+|---|---|
+| `agent.go` | `Kinds`, `Runner`, `Host`, and the types both sides share: `Chat`, `Event`, `Msg`, `Turn`… |
+| `claude.go` | the `claude` binary in stream-json mode, over stdio |
+| `opencode.go` | one detached OpenCode server, over its HTTP API |
+
+Rules:
+
+- An adapter reaches the core only through `Host`. This package never imports the core, and the
+  compiler holds it to that.
+- The core reaches an adapter only through `Runner` and `Kind`. It never branches on an agent's
+  name: a difference the core has to know about becomes a `Kind` field or a `Runner` method.
+- Adding an agent means a new file here and an entry in `Kinds`. The settings page still lists the
+  agents by name in `web/src/settings.tsx`.
+- An adapter gets an `agent.Chat`, not the core's chat: only what driving the agent needs.
+- Claude Code's session import (`sessions.go`) reads Claude's own files, so it uses
+  `ClaudeTranscript` and `ToolText` from here.
+- Tests use `fakeHost` in `agent_test.go`, and never start a real agent.

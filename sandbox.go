@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"exocortex/agent"
 )
 
 const (
@@ -86,21 +88,21 @@ func newSandboxes() map[string]Sandbox {
 // sandbox is the chat's. Agents that can't be sandboxed, such as OpenCode
 // with its one shared server, stay here.
 func (a *App) sandbox(c Chat) Sandbox {
-	if sb, ok := a.sandboxes[c.Sandbox]; ok && agentKinds[c.Agent].Sandboxed {
+	if sb, ok := a.sandboxes[c.Sandbox]; ok && agent.Kinds[c.Agent].Sandboxed {
 		return sb
 	}
 	return hostSandbox{}
 }
 
 // newChatSandbox is the setting, for a chat starting now.
-func (a *App) newChatSandbox(agent string) string {
+func (a *App) newChatSandbox(name string) string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.newChatSandboxLocked(agent)
+	return a.newChatSandboxLocked(name)
 }
 
-func (a *App) newChatSandboxLocked(agent string) string {
-	if !agentKinds[agent].Sandboxed || a.cfg.Sandbox == "" {
+func (a *App) newChatSandboxLocked(name string) string {
+	if !agent.Kinds[name].Sandboxed || a.cfg.Sandbox == "" {
 		return SandboxHost
 	}
 	return a.cfg.Sandbox
@@ -206,7 +208,7 @@ func (hostSandbox) Start(Chat, Project) error { return nil }
 
 func (hostSandbox) Command(_ Chat, dir string, env []string, args ...string) (*exec.Cmd, error) {
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir, cmd.Env = dir, append(agentEnv(), env...)
+	cmd.Dir, cmd.Env = dir, append(agent.Env(), env...)
 	return cmd, nil
 }
 

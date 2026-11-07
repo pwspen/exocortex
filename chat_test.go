@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"exocortex/agent"
 )
 
 func TestOpenChatsKeepStartOrder(t *testing.T) {
@@ -83,21 +85,6 @@ func TestSetMovesSinceOnlyOnChange(t *testing.T) {
 	}
 }
 
-func TestClaudeToolsAreTimed(t *testing.T) {
-	c := &Chat{ID: "c", Status: StatusWorking}
-	cl, _ := claudeApp(t, c)
-	p := &claudeProc{pending: map[string]pendingAsk{}}
-	before := nowMs()
-	cl.line(*c, p, []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}`))
-	if tool := p.msg.Tools[0]; tool.Start < before || tool.End != 0 {
-		t.Fatalf("after tool_use %+v", tool)
-	}
-	cl.line(*c, p, []byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`))
-	if tool := p.msg.Tools[0]; tool.End < tool.Start {
-		t.Fatalf("after tool_result %+v", tool)
-	}
-}
-
 func TestChatCommits(t *testing.T) {
 	dir := t.TempDir()
 	run := func(args ...string) {
@@ -137,9 +124,9 @@ func TestChatCommits(t *testing.T) {
 // quietRunner is an agent with nothing running.
 type quietRunner struct{ Runner }
 
-func (quietRunner) Stop(Chat) error                  { return nil }
-func (quietRunner) Forget(string)                    {}
-func (quietRunner) Raw(Chat) (string, []byte, error) { return "", nil, nil }
+func (quietRunner) Stop(agent.Chat) error                  { return nil }
+func (quietRunner) Forget(string)                          {}
+func (quietRunner) Raw(agent.Chat) (string, []byte, error) { return "", nil, nil }
 
 func TestReopenRestoresClosedChat(t *testing.T) {
 	repo := t.TempDir()

@@ -2,14 +2,13 @@ package main
 
 // A chat runs in its own worktree, always inside one project. Agents report
 // through Events; everything else (attention, checks, logs) hangs off those,
-// so the adapters stay small and interchangeable.
+// so the adapters in agent/ stay small and interchangeable.
 
 import (
 	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,56 +18,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"exocortex/agent"
 )
-
-type Tool struct {
-	ID     string `json:"id,omitempty"`
-	Name   string `json:"name"`
-	Input  string `json:"input,omitempty"`
-	Output string `json:"output,omitempty"`
-	Error  bool   `json:"error,omitempty"`
-	// Start and End are when the tool ran, in ms. Either is 0 if unknown.
-	Start int64 `json:"start,omitempty"`
-	End   int64 `json:"end,omitempty"`
-}
-
-type Msg struct {
-	Role   string   `json:"role"`
-	Text   string   `json:"text"`
-	Time   int64    `json:"time"`
-	Model  string   `json:"model,omitempty"`
-	Images []string `json:"images,omitempty"`
-	Tools  []Tool   `json:"tools,omitempty"`
-	// Auto marks a message exo sent, not the person.
-	Auto bool `json:"auto,omitempty"`
-	// Context is what was attached from the tray. The agent got it before Text.
-	Context []ContextItem `json:"context,omitempty"`
-	// Picked is the options the person chose from the agent's proposal. The
-	// agent got them before Text.
-	Picked []string `json:"picked,omitempty"`
-}
-
-type Image struct {
-	Mime string `json:"mime"`
-	Data string `json:"data"`
-}
 
 type Option struct {
 	Label       string `json:"label"`
 	Value       string `json:"value"`
 	Description string `json:"description,omitempty"`
-}
-
-// Ask is a tool approval an agent is blocked on. Questions don't block: see mcp.go.
-type Ask struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"` // permission
-	Tool   string `json:"tool,omitempty"`
-	Detail string `json:"detail,omitempty"`
-}
-
-type Answer struct {
-	Decision string `json:"decision"` // allow | always | deny
 }
 
 // Reply is a message from the person. Picks index the chat's Proposal, and
@@ -164,11 +121,6 @@ type Chat struct {
 	Commits []Commit `json:"commits,omitempty"`
 }
 
-// isCommand reports whether an ask is a shell command, in either harness.
-func (q Ask) isCommand() bool {
-	return q.Kind == "permission" && strings.EqualFold(q.Tool, "bash")
-}
-
 // agentBusy reports whether a chat other than except is mid-turn on this agent.
 func (a *App) agentBusy(agent, except string) bool {
 	a.mu.RLock()
@@ -191,59 +143,6 @@ func (c *Chat) set(status string) {
 // open reports whether the chat still has a live worktree.
 func (c *Chat) open() bool {
 	return c.Status != StatusMerged && c.Status != StatusClosed && c.Status != StatusImported
-}
-
-// Event is how an adapter reports. Msg replaces the current assistant message.
-type Event struct {
-	Kind    string // session | update | ask | ask_done | end
-	Session string
-	Msg     *Msg
-	Ask     *Ask
-	AskID   string
-	Turns   []Turn
-	Totals  map[string]Turn
-	Err     string
-	Stopped bool
-	// Context is the prompt size at the end of the turn, when the adapter knows it.
-	Context int64
-}
-
-// Runner is the agent backend. Nothing outside the adapters knows which one a
-// chat uses, so adding Pi or Codex means adding one file.
-type Runner interface {
-	Send(c Chat, msgs []Msg, text string, images []Image) (session string, err error)
-	Answer(c Chat, ask string, a Answer) error
-	Stop(c Chat) error
-	Forget(chatID string)
-	Raw(c Chat) (name string, data []byte, err error)
-	// Models lists what the settings page suggests for a roster slot.
-	Models() ([]string, error)
-}
-
-// Kind is what the core knows about an agent without naming it.
-type Kind struct {
-	// CheckModel rejects a model name the agent can't run. Every name has
-	// already passed validateModel.
-	CheckModel func(model string) error
-	// Sandboxed means chats can run in a sandbox other than this machine.
-	Sandboxed bool
-	// NamesChats means a chat's first message may go to Claude for a short name.
-	// An agent that may run a local model keeps its prompts on the machine.
-	NamesChats bool
-	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
-	AgentsFile bool
-	// Billing is how a chat logged before billing was recorded paid.
-	Billing string
-}
-
-var agentKinds = map[string]Kind{
-	"claude": {CheckModel: func(string) error { return nil }, Sandboxed: true, NamesChats: true, Billing: BillingSubscription},
-	"opencode": {CheckModel: func(m string) error {
-		if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
-			return fmt.Errorf("OpenCode models are written provider/model, got %q", m)
-		}
-		return nil
-	}, AgentsFile: true, Billing: BillingAPI},
 }
 
 type App struct {
@@ -409,7 +308,7 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	a.mu.Lock()
 	a.chats[id] = c
 	a.mu.Unlock()
-	kind := agentKinds[s.Agent]
+	kind := agent.Kinds[s.Agent]
 	if kind.AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
@@ -522,7 +421,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if snap.ideating() && snap.Worktree != "" {
 		a.turnStart.Store(id, worktreeState(snap.Worktree))
 	}
-	session, err := a.runners[c.Agent].Send(snap, prior, attached+r.Text, r.Images)
+	session, err := a.runners[c.Agent].Send(a.agentChat(snap), prior, attached+r.Text, r.Images)
 	if err != nil {
 		a.event(id, Event{Kind: "end", Err: err.Error()})
 		return snap, err
@@ -549,7 +448,7 @@ func (a *App) event(id string, e Event) {
 		return
 	}
 	c.Updated = nowMs()
-	if e.Kind == "ask" && c.AutoApprove && e.Ask.isCommand() {
+	if e.Kind == "ask" && c.AutoApprove && e.Ask.IsCommand() {
 		a.mu.Unlock()
 		go a.approve(id, e.Ask.ID)
 		return
@@ -579,7 +478,7 @@ func (a *App) event(id string, e Event) {
 			t.Time = c.Updated
 			a.turns[id] = append(a.turns[id], t)
 			c.Cost += t.Cost
-			c.Tokens += t.tokens()
+			c.Tokens += t.Tokens()
 			c.Counts.add(t)
 			c.Billing = t.Billing
 		}
@@ -787,7 +686,7 @@ func (a *App) persist(id, why string) {
 		log.Printf("usage log %s: %v", id, err)
 	}
 	if run := a.runners[c.Agent]; run != nil && c.Session != "" {
-		if name, data, err := run.Raw(c); err == nil && len(data) > 0 {
+		if name, data, err := run.Raw(a.agentChat(c)); err == nil && len(data) > 0 {
 			path := filepath.Join(dir, "raw", name)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
 				if err := os.WriteFile(path, cleanRaw(data, dir, r), 0o644); err != nil {
@@ -806,7 +705,7 @@ func (a *App) Answer(id, ask string, ans Answer) error {
 	if !ok {
 		return errors.New("no such chat")
 	}
-	if err := a.runners[c.Agent].Answer(c, ask, ans); err != nil {
+	if err := a.runners[c.Agent].Answer(a.agentChat(c), ask, ans); err != nil {
 		return err
 	}
 	a.event(id, Event{Kind: "ask_done", AskID: ask})
@@ -832,7 +731,7 @@ func (a *App) SetAutoApprove(id string, on bool) error {
 	c.AutoApprove = on
 	var waiting []string
 	for _, q := range c.Asks {
-		if q.isCommand() && on {
+		if q.IsCommand() && on {
 			waiting = append(waiting, q.ID)
 		}
 	}
@@ -856,7 +755,7 @@ func (a *App) Stop(id string) error {
 		live.MergeRetry = false
 	}
 	a.mu.Unlock()
-	return a.runners[c.Agent].Stop(c)
+	return a.runners[c.Agent].Stop(a.agentChat(c))
 }
 
 func (a *App) MarkSeen(id string) {
@@ -1011,7 +910,7 @@ func (a *App) Close(id string) error {
 		return errors.New("this chat has ended")
 	}
 	p, _ := a.project(c.Project)
-	_ = a.runners[c.Agent].Stop(c)
+	_ = a.runners[c.Agent].Stop(a.agentChat(c))
 	if err := snapshot(c.Worktree, "exo: closed with uncommitted work"); err != nil {
 		return err
 	}
@@ -1044,7 +943,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if err != nil {
 		return c, err
 	}
-	if agentKinds[c.Agent].AgentsFile {
+	if agent.Kinds[c.Agent].AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
 		}
@@ -1189,17 +1088,4 @@ func agentGuide(p Project) string {
 		"Don't use your harness's own question or plan-approval tools. Give 1-5 options, recommended first, and only as many as are really distinct. " +
 		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +
 		"End your turn right after the call. The person's picks arrive as your next message, maybe with a note; where the note and an option disagree, follow the note."
-}
-
-// summarize renders tool input for an approval card or a transcript row.
-func summarize(input json.RawMessage) string {
-	var m map[string]any
-	if json.Unmarshal(input, &m) == nil {
-		for _, k := range []string{"command", "file_path", "path", "url", "pattern", "query", "description"} {
-			if s, ok := m[k].(string); ok && s != "" {
-				return s
-			}
-		}
-	}
-	return tail(string(input), inputTail)
 }

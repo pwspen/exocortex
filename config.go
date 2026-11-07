@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"exocortex/agent"
 )
 
 // Slot is one roster position. Agent picks the adapter, which decides the
@@ -245,16 +247,6 @@ func readConfig() (Config, error) {
 	return c, nil
 }
 
-// A model string becomes a command-line value, so it can't start with a dash.
-var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/~\[\]@+-]*$`)
-
-func validateModel(m string) error {
-	if !modelRe.MatchString(m) {
-		return fmt.Errorf("%q is not a valid model name", m)
-	}
-	return nil
-}
-
 func validateRoster(roster []Slot) error {
 	if n := len(roster); n < minSlots || n > maxSlots {
 		return fmt.Errorf("roster needs %d to %d models, found %d", minSlots, maxSlots, n)
@@ -269,11 +261,11 @@ func validateRoster(roster []Slot) error {
 			return fmt.Errorf("two slots are named %q", s.Name)
 		}
 		seen[name] = true
-		kind, ok := agentKinds[s.Agent]
+		kind, ok := agent.Kinds[s.Agent]
 		if !ok {
 			return fmt.Errorf("unknown agent %q in roster", s.Agent)
 		}
-		if err := validateModel(s.Model); err != nil {
+		if err := agent.ValidModel(s.Model); err != nil {
 			return err
 		}
 		if err := kind.CheckModel(s.Model); err != nil {
@@ -299,7 +291,7 @@ func saveModels(roster []Slot, subagent string) error {
 		return err
 	}
 	if subagent != "" {
-		if err := validateModel(subagent); err != nil {
+		if err := agent.ValidModel(subagent); err != nil {
 			return err
 		}
 	}

@@ -12,30 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-)
 
-const (
-	BillingAPI          = "api"
-	BillingSubscription = "subscription"
+	"exocortex/agent"
 )
-
-// Turn is one model's share of one agent turn.
-type Turn struct {
-	Time       int64   `json:"time,omitempty"`
-	Model      string  `json:"model,omitempty"`
-	Billing    string  `json:"billing,omitempty"`
-	Cost       float64 `json:"cost"`
-	Input      int64   `json:"input"`
-	Output     int64   `json:"output"`
-	CacheRead  int64   `json:"cache_read"`
-	CacheWrite int64   `json:"cache_write"`
-}
 
 // Counts is a running total of the four token kinds, for a chat or a row of
 // the Usage page.
@@ -51,59 +35,6 @@ func (c *Counts) add(t Turn) {
 	c.Output += t.Output
 	c.CacheRead += t.CacheRead
 	c.CacheWrite += t.CacheWrite
-}
-
-// tokens leaves out cache reads, which can outnumber everything else a hundred
-// to one while costing a tenth as much.
-func (t Turn) tokens() int64 { return t.Input + t.Output + t.CacheWrite }
-
-// turnDelta is what happened between two readings of a cumulative counter.
-func turnDelta(prev, now Turn) Turn {
-	// A lower reading means the counter started over.
-	if now.Cost < prev.Cost || now.Input < prev.Input || now.Output < prev.Output ||
-		now.CacheRead < prev.CacheRead || now.CacheWrite < prev.CacheWrite {
-		prev = Turn{}
-	}
-	return Turn{Cost: now.Cost - prev.Cost, Input: now.Input - prev.Input, Output: now.Output - prev.Output,
-		CacheRead: now.CacheRead - prev.CacheRead, CacheWrite: now.CacheWrite - prev.CacheWrite}
-}
-
-// claudeTurns works out one turn from Claude Code's per-model counters.
-func claudeTurns(prev, now map[string]Turn, billing string) []Turn {
-	var out []Turn
-	for _, model := range slices.Sorted(maps.Keys(now)) {
-		d := turnDelta(prev[model], now[model])
-		if d == (Turn{}) {
-			continue
-		}
-		d.Model, d.Billing = model, billing
-		out = append(out, d)
-	}
-	return out
-}
-
-// ocTurns sums OpenCode's per-message figures by model. A ChatGPT login would
-// count as API here with a cost of 0, since OpenCode doesn't say which it is.
-func ocTurns(turn []ocMessage) []Turn {
-	var out []Turn
-	for _, m := range turn {
-		if m.Type != "assistant" {
-			continue
-		}
-		model := strings.TrimPrefix(m.Model.Provider+"/"+m.Model.ID, "/")
-		i := slices.IndexFunc(out, func(t Turn) bool { return t.Model == model })
-		if i < 0 {
-			out = append(out, Turn{Model: model, Billing: BillingAPI})
-			i = len(out) - 1
-		}
-		t := &out[i]
-		t.Cost += m.Cost
-		t.Input += m.Tokens.Input
-		t.Output += m.Tokens.Output + m.Tokens.Reasoning
-		t.CacheRead += m.Tokens.Cache.Read
-		t.CacheWrite += m.Tokens.Cache.Write
-	}
-	return out
 }
 
 func writeUsage(dir string, turns []Turn) error {
@@ -157,7 +88,7 @@ func pastTurns(c *Chat) []Turn {
 		return nil
 	}
 	if c.Billing == "" {
-		c.Billing = cmp.Or(agentKinds[c.Agent].Billing, BillingSubscription)
+		c.Billing = cmp.Or(agent.Kinds[c.Agent].Billing, BillingSubscription)
 	}
 	return []Turn{{Time: c.Updated, Model: c.Model, Billing: c.Billing, Cost: c.Cost}}
 }
@@ -167,20 +98,6 @@ var periods = map[string]time.Duration{
 	"day":   24 * time.Hour,
 	"week":  7 * 24 * time.Hour,
 	"month": 30 * 24 * time.Hour,
-}
-
-// QuotaWindow is how much of a subscription limit is used, from 0 to 1.
-type QuotaWindow struct {
-	Name   string  `json:"name"`
-	Used   float64 `json:"used"`
-	Resets int64   `json:"resets"`
-}
-
-// Quota is the latest reading. Claude Code reports it with each turn, so it only
-// moves while Claude chats run.
-type Quota struct {
-	Status  string        `json:"status"`
-	Windows []QuotaWindow `json:"windows"`
 }
 
 func quotaPath() string { return filepath.Join(exoHome(), "quota.json") }
@@ -274,7 +191,7 @@ func (r *UsageRow) add(t Turn) {
 	} else {
 		r.Equivalent += t.Cost
 	}
-	r.Tokens += t.tokens()
+	r.Tokens += t.Tokens()
 	r.Counts.add(t)
 	r.Turns++
 }
@@ -406,24 +323,6 @@ func ranked(rows map[string]*UsageRow, limit int) []UsageRow {
 		out = out[:limit]
 	}
 	return out
-}
-
-// claudeRateLimit is the rate_limit_info of a rate_limit_event.
-type claudeRateLimit struct {
-	Status         string `json:"status"`
-	UnifiedWindows map[string]struct {
-		Utilization float64 `json:"utilization"`
-		ResetsAt    int64   `json:"resetsAt"`
-	} `json:"unifiedWindows"`
-}
-
-func (l claudeRateLimit) quota() Quota {
-	q := Quota{Status: l.Status}
-	for _, name := range slices.Sorted(maps.Keys(l.UnifiedWindows)) {
-		w := l.UnifiedWindows[name]
-		q.Windows = append(q.Windows, QuotaWindow{name, w.Utilization, w.ResetsAt * 1000})
-	}
-	return q
 }
 
 func loadQuota() Quota {

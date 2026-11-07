@@ -1,4 +1,4 @@
-package main
+package agent
 
 // Drives the unmodified `claude` binary in stream-json mode. Login stays with
 // Claude Code: exo never reads or stores its credentials, and a subscription
@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -57,7 +58,7 @@ type pendingAsk struct {
 }
 
 type Claude struct {
-	app   *App
+	host  Host
 	mu    sync.Mutex
 	procs map[string]*claudeProc
 }
@@ -76,18 +77,6 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// agentEnv hides a parent Claude Code session, whose variables would otherwise
-// make the child act as its subprocess.
-func agentEnv() []string {
-	var out []string
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CLAUDE") {
-			out = append(out, kv)
-		}
-	}
-	return out
-}
-
 // chatSettings adds the per-chat hook that delivers deeper READMEs, exo's
 // allowlist, and the MCP tools that run without asking. Passing them on the
 // command line leaves the user's and the repo's settings alone.
@@ -96,7 +85,7 @@ func chatSettings(self, worktree string, allow []string, tools map[string]bool) 
 	rules := claudeAllow(allow)
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
 		if tools[name] {
-			rules = append(rules, "mcp__"+mcpServer+"__"+name)
+			rules = append(rules, "mcp__"+MCPServer+"__"+name)
 		}
 	}
 	b, err := json.Marshal(map[string]any{
@@ -110,16 +99,33 @@ func chatSettings(self, worktree string, allow []string, tools map[string]bool) 
 	return string(b), err
 }
 
+func claudeAllow(list []string) []string {
+	var out []string
+	for _, c := range list {
+		out = append(out, "Bash("+c+":*)")
+	}
+	return out
+}
+
+// stopHookSeconds is how long Claude Code gives exo's stop hook, which sends an
+// implementing turn back to commit.
+const stopHookSeconds = 10
+
+func stopHookConfig(self, worktree string) []any {
+	return []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": stopHookSeconds,
+		"command": fmt.Sprintf("%q stop-hook %q", self, filepath.Clean(worktree))}}}}
+}
+
 // leanArgs leaves out what a chat inherits from the person's account: claude.ai
 // connectors and synced skills add thousands of tokens to every chat and are
 // rarely about code. The repo's own MCP servers and skills still load, and so
 // does exo's, in place of Claude Code's own question and plan tools.
 func leanArgs(dir, mcp, token string) []string {
-	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{mcpServer: map[string]any{"type": "http", "url": mcp,
+	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{MCPServer: map[string]any{"type": "http", "url": mcp,
 		"headers": map[string]string{"Authorization": "Bearer " + token}}}})
 	configs := []string{string(exo)}
-	if top, err := gitLine(dir, "rev-parse", "--show-toplevel"); err == nil {
-		dir = top
+	if top, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
+		dir = strings.TrimSpace(string(top))
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
 		configs = append(configs, filepath.Join(dir, ".mcp.json"))
@@ -133,24 +139,6 @@ func leanArgs(dir, mcp, token string) []string {
 		}
 	}
 	return append(args, "--disable-slash-commands")
-}
-
-// systemPrompt is fixed when a chat first starts and reused on every resume.
-// Rebuilding it would pick up edited READMEs, and any change to the system
-// prompt throws away the cached history. Later README edits reach the agent
-// through the hook instead, as new messages.
-func systemPrompt(c Chat, project Project, session string, resume bool) string {
-	file := filepath.Join(exoHome(), "cache", "prompts", c.ID+".txt")
-	if b, err := os.ReadFile(file); err == nil && resume {
-		return string(b)
-	}
-	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(project.Path), nil)
-	writeSeen(session, seen)
-	prompt := agentGuide(project) + "\n\n" + stack
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {
-		_ = os.WriteFile(file, []byte(prompt), 0o600)
-	}
-	return prompt
 }
 
 // claudeModels are aliases, so they keep working as new versions ship.
@@ -212,9 +200,20 @@ func claudeEffortEnv(env []string, effort string) []string {
 	return append(out, "CLAUDE_CODE_EFFORT_LEVEL="+effort)
 }
 
-func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
-	sb := cl.app.sandbox(c)
-	if err := sb.Start(c, project); err != nil {
+// mode is the Claude Code permission mode for a chat's next turn.
+func (cl *Claude) mode(c Chat) string {
+	if c.Ideating {
+		return "plan"
+	}
+	return cl.host.Settings().ClaudeMode
+}
+
+func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error) {
+	sb, err := cl.host.Sandbox(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := sb.Start(); err != nil {
 		return nil, err
 	}
 	self, err := sb.Exo()
@@ -225,15 +224,22 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	if err != nil {
 		return nil, err
 	}
-	settings, err := chatSettings(self, c.Worktree, cl.app.allowed(), cl.app.harnessAllowed())
+	allow, tools := cl.host.Allowed()
+	settings, err := chatSettings(self, c.Worktree, allow, tools)
 	if err != nil {
 		return nil, err
 	}
+	prompt, err := cl.host.Prompt(c.ID, session, resume)
+	if err != nil {
+		return nil, err
+	}
+	mode := cl.mode(c)
 	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
-		"--permission-mode", cl.app.claudeMode(c), "--model", c.Model, "--settings", settings,
-		"--append-system-prompt", systemPrompt(c, project, session, resume)}
-	args = append(args, leanArgs(filepath.Join(c.Worktree, project.Path), sb.MCP(cl.app.cfg.Listen), mcpToken(c.ID))...)
+		"--permission-mode", mode, "--model", c.Model, "--settings", settings,
+		"--append-system-prompt", prompt}
+	mcp, token := cl.host.MCP(c.ID)
+	args = append(args, leanArgs(c.Dir, mcp, token)...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -243,15 +249,12 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 		args = append(args, "--session-id", session)
 	}
 	env = claudeEffortEnv(env, c.Effort)
-	cl.app.mu.RLock()
-	subagent := cl.app.cfg.SubagentModel
-	cl.app.mu.RUnlock()
-	if subagent != "" {
+	if subagent := cl.host.Settings().SubagentModel; subagent != "" {
 		// FORCE also covers the built-in Explore and Plan subagents, which the
 		// plain setting leaves alone. Needs Claude Code 2.1.257 or later.
 		env = append(env, "CLAUDE_CODE_SUBAGENT_MODEL="+subagent, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1")
 	}
-	cmd, err := sb.Command(c, filepath.Join(c.Worktree, project.Path), env, append([]string{"claude"}, args...)...)
+	cmd, err := sb.Command(c.Dir, env, append([]string{"claude"}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +273,7 @@ func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: cl.app.claudeMode(c), effort: c.Effort,
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: mode, effort: c.Effort,
 		done: make(chan struct{}), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	var errTail strings.Builder
 	go func() {
@@ -306,14 +309,14 @@ func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings
 		return
 	}
 	if stopping {
-		cl.app.event(c.ID, Event{Kind: "end", Stopped: true})
+		cl.host.Event(c.ID, Event{Kind: "end", Stopped: true})
 		return
 	}
 	msg := "the agent exited"
 	if err != nil {
 		msg = strings.TrimSpace(err.Error() + " " + tail(errTail.String(), 400))
 	}
-	cl.app.event(c.ID, Event{Kind: "end", Err: msg})
+	cl.host.Event(c.ID, Event{Kind: "end", Err: msg})
 }
 
 func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
@@ -379,17 +382,17 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			p.mu.Unlock()
 		}
 		if c.Fork && m.Subtype == "init" && m.SessionID != "" {
-			cl.app.event(c.ID, Event{Kind: "session", Session: m.SessionID})
+			cl.host.Event(c.ID, Event{Kind: "session", Session: m.SessionID})
 		}
 	case "rate_limit_event":
-		cl.app.setQuota(c.ID, m.RateLimit.quota())
+		cl.host.SetQuota(c.ID, m.RateLimit.quota())
 	case "stream_event":
 		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
 			p.mu.Lock()
 			p.msg.Text += m.Event.Delta.Text
 			snap := p.msg
 			p.mu.Unlock()
-			cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+			cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 		}
 	case "assistant":
 		var blocks []struct {
@@ -406,7 +409,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
-				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: toolInput(b.Name, b.Input), Start: nowMs()})
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: cl.host.ToolInput(b.Name, b.Input), Start: nowMs()})
 			}
 		}
 		// Separate paragraphs from separate model calls within one turn.
@@ -415,7 +418,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		snap := p.msg
 		p.mu.Unlock()
-		cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+		cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 	case "user":
 		var blocks []struct {
 			Type      string          `json:"type"`
@@ -431,7 +434,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			}
 			for i := range p.msg.Tools {
 				if p.msg.Tools[i].ID == b.ToolUseID {
-					p.msg.Tools[i].Output = toolText(b.Content)
+					p.msg.Tools[i].Output = ToolText(b.Content)
 					p.msg.Tools[i].Error = b.IsError
 					p.msg.Tools[i].End = nowMs()
 				}
@@ -439,21 +442,21 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		snap := p.msg
 		p.mu.Unlock()
-		cl.app.event(c.ID, Event{Kind: "update", Msg: &snap})
+		cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 	case "control_request":
 		if m.Request.Subtype != "can_use_tool" {
 			return
 		}
-		ask := Ask{ID: m.RequestID, Kind: "permission", Tool: m.Request.ToolName, Detail: summarize(m.Request.Input)}
+		ask := Ask{ID: m.RequestID, Kind: "permission", Tool: m.Request.ToolName, Detail: Summarize(m.Request.Input)}
 		p.mu.Lock()
 		p.pending[m.RequestID] = pendingAsk{m.Request.Input, m.Request.Suggestions}
 		p.mu.Unlock()
-		cl.app.event(c.ID, Event{Kind: "ask", Ask: &ask})
+		cl.host.Event(c.ID, Event{Kind: "ask", Ask: &ask})
 	case "control_cancel_request":
 		p.mu.Lock()
 		delete(p.pending, m.RequestID)
 		p.mu.Unlock()
-		cl.app.event(c.ID, Event{Kind: "ask_done", AskID: m.RequestID})
+		cl.host.Event(c.ID, Event{Kind: "ask_done", AskID: m.RequestID})
 	case "result":
 		now := map[string]Turn{}
 		for model, u := range m.ModelUsage {
@@ -476,7 +479,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		stopped := p.stopping
 		p.stopping = false
 		if p.idle != nil {
-			p.idle.Reset(time.Duration(cl.app.cfg.IdleMinutes) * time.Minute)
+			p.idle.Reset(cl.idle())
 		}
 		p.mu.Unlock()
 		e := Event{Kind: "end", Turns: turns, Totals: totals, Stopped: stopped, Context: p.context}
@@ -486,24 +489,12 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 				e.Err = m.Subtype
 			}
 		}
-		cl.app.event(c.ID, e)
+		cl.host.Event(c.ID, e)
 	}
 }
 
-func toolText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return tail(s, toolTail)
-	}
-	var parts []struct {
-		Text string `json:"text"`
-	}
-	_ = json.Unmarshal(raw, &parts)
-	var b strings.Builder
-	for _, p := range parts {
-		b.WriteString(p.Text)
-	}
-	return tail(b.String(), toolTail)
+func (cl *Claude) idle() time.Duration {
+	return time.Duration(cl.host.Settings().IdleMinutes) * time.Minute
 }
 
 func (p *claudeProc) write(v any) error {
@@ -518,10 +509,6 @@ func (p *claudeProc) write(v any) error {
 }
 
 func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string, error) {
-	p0, ok := cl.app.project(c.Project)
-	if !ok {
-		return "", errors.New("no such project")
-	}
 	cl.mu.Lock()
 	p := cl.procs[c.ID]
 	cl.mu.Unlock()
@@ -542,19 +529,23 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		if session == "" {
 			session = newUUID()
 		} else if c.Fork {
-			if err := placeTranscript(cl.app.sandbox(c).ClaudeHome(c), c, p0); err != nil {
+			sb, err := cl.host.Sandbox(c.ID)
+			if err != nil {
 				return "", err
 			}
-		} else if err := cl.restore(c, p0); err != nil {
+			if err := cl.placeTranscript(sb.ClaudeHome(), c); err != nil {
+				return "", err
+			}
+		} else if err := cl.restore(c); err != nil {
 			log.Printf("restore %s: %v", c.ID, err)
 		}
 		var err error
-		if p, err = cl.start(c, p0, session, resume); err != nil {
+		if p, err = cl.start(c, session, resume); err != nil {
 			return "", err
 		}
 		// The process stays up for fast follow-ups, then goes away; a later
 		// message resumes the same session.
-		p.idle = time.AfterFunc(time.Duration(cl.app.cfg.IdleMinutes)*time.Minute, func() { _ = p.stdin.Close() })
+		p.idle = time.AfterFunc(cl.idle(), func() { _ = p.stdin.Close() })
 		cl.mu.Lock()
 		cl.procs[c.ID] = p
 		cl.mu.Unlock()
@@ -565,7 +556,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
 	p.ending, p.stopping = false, false
-	mode, want := p.mode, cl.app.claudeMode(c)
+	mode, want := p.mode, cl.mode(c)
 	p.mode = want
 	p.mu.Unlock()
 	if mode != want {
@@ -638,10 +629,9 @@ func (cl *Claude) Forget(id string) {
 	}
 }
 
-// claudeTranscript finds a session in your Claude Code folder or any
-// contained chat's.
-func claudeTranscript(session string) string {
-	for _, home := range claudeHomes() {
+// ClaudeTranscript finds a session in any of the Claude Code folders.
+func ClaudeTranscript(homes []string, session string) string {
+	for _, home := range homes {
 		if m, _ := filepath.Glob(filepath.Join(home, "projects", "*", session+".jsonl")); len(m) > 0 {
 			return m[0]
 		}
@@ -650,7 +640,7 @@ func claudeTranscript(session string) string {
 }
 
 func (cl *Claude) Raw(c Chat) (string, []byte, error) {
-	path := claudeTranscript(c.Session)
+	path := ClaudeTranscript(cl.host.ClaudeHomes(), c.Session)
 	if path == "" {
 		return "", nil, errors.New("no transcript")
 	}
@@ -660,8 +650,8 @@ func (cl *Claude) Raw(c Chat) (string, []byte, error) {
 
 // placeTranscript copies a session to the folder Claude Code looks in for this
 // worktree, so a fork can start there. The original stays where it is.
-func placeTranscript(home string, c Chat, p Project) error {
-	src := claudeTranscript(c.Session)
+func (cl *Claude) placeTranscript(home string, c Chat) error {
+	src := ClaudeTranscript(cl.host.ClaudeHomes(), c.Session)
 	if src == "" {
 		return errors.New("Claude Code no longer has this session")
 	}
@@ -669,7 +659,7 @@ func placeTranscript(home string, c Chat, p Project) error {
 	if err != nil {
 		return err
 	}
-	dst, err := transcriptPath(home, c, p)
+	dst, err := transcriptPath(home, c)
 	if err != nil {
 		return err
 	}
@@ -682,9 +672,11 @@ func placeTranscript(home string, c Chat, p Project) error {
 	return os.WriteFile(dst, data, 0o600)
 }
 
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+
 // transcriptPath is where Claude Code, with its config in home, keeps a chat's session.
-func transcriptPath(home string, c Chat, p Project) (string, error) {
-	cwd, err := filepath.EvalSymlinks(filepath.Join(c.Worktree, p.Path))
+func transcriptPath(home string, c Chat) (string, error) {
+	cwd, err := filepath.EvalSymlinks(c.Dir)
 	if err != nil {
 		return "", err
 	}
@@ -695,19 +687,23 @@ func transcriptPath(home string, c Chat, p Project) (string, error) {
 // session, such as on a fresh machine. Secrets stay redacted and images become
 // placeholders, so the agent sees a slightly lossy history. A session in
 // another Claude folder, from before the chat's sandbox changed, is copied.
-func (cl *Claude) restore(c Chat, p Project) error {
-	home := cl.app.sandbox(c).ClaudeHome(c)
-	path, err := transcriptPath(home, c, p)
+func (cl *Claude) restore(c Chat) error {
+	sb, err := cl.host.Sandbox(c.ID)
+	if err != nil {
+		return err
+	}
+	home := sb.ClaudeHome()
+	path, err := transcriptPath(home, c)
 	if err != nil {
 		return err
 	}
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	if claudeTranscript(c.Session) != "" {
-		return placeTranscript(home, c, p)
+	if ClaudeTranscript(cl.host.ClaudeHomes(), c.Session) != "" {
+		return cl.placeTranscript(home, c)
 	}
-	data, err := os.ReadFile(filepath.Join(chatLogDir(p, c.ID), "raw", "claude.jsonl"))
+	data, err := os.ReadFile(filepath.Join(c.Logs, "claude.jsonl"))
 	if err != nil {
 		return err
 	}
@@ -715,4 +711,47 @@ func (cl *Claude) restore(c Chat, p Project) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o600)
+}
+
+// turnDelta is what happened between two readings of a cumulative counter.
+func turnDelta(prev, now Turn) Turn {
+	// A lower reading means the counter started over.
+	if now.Cost < prev.Cost || now.Input < prev.Input || now.Output < prev.Output ||
+		now.CacheRead < prev.CacheRead || now.CacheWrite < prev.CacheWrite {
+		prev = Turn{}
+	}
+	return Turn{Cost: now.Cost - prev.Cost, Input: now.Input - prev.Input, Output: now.Output - prev.Output,
+		CacheRead: now.CacheRead - prev.CacheRead, CacheWrite: now.CacheWrite - prev.CacheWrite}
+}
+
+// claudeTurns works out one turn from Claude Code's per-model counters.
+func claudeTurns(prev, now map[string]Turn, billing string) []Turn {
+	var out []Turn
+	for _, model := range slices.Sorted(maps.Keys(now)) {
+		d := turnDelta(prev[model], now[model])
+		if d == (Turn{}) {
+			continue
+		}
+		d.Model, d.Billing = model, billing
+		out = append(out, d)
+	}
+	return out
+}
+
+// claudeRateLimit is the rate_limit_info of a rate_limit_event.
+type claudeRateLimit struct {
+	Status         string `json:"status"`
+	UnifiedWindows map[string]struct {
+		Utilization float64 `json:"utilization"`
+		ResetsAt    int64   `json:"resetsAt"`
+	} `json:"unifiedWindows"`
+}
+
+func (l claudeRateLimit) quota() Quota {
+	q := Quota{Status: l.Status}
+	for _, name := range slices.Sorted(maps.Keys(l.UnifiedWindows)) {
+		w := l.UnifiedWindows[name]
+		q.Windows = append(q.Windows, QuotaWindow{name, w.Utilization, w.ResetsAt * 1000})
+	}
+	return q
 }

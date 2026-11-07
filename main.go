@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"exocortex/agent"
 )
 
 func newApp() (*App, error) {
@@ -23,10 +25,7 @@ func newApp() (*App, error) {
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: newDepIndex(), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.sandboxes = newSandboxes()
-	a.runners = map[string]Runner{
-		"claude":   &Claude{app: a, procs: map[string]*claudeProc{}},
-		"opencode": &OpenCode{app: a},
-	}
+	a.runners = agent.New(host{a})
 	a.loadFlowUsage()
 	return a, nil
 }

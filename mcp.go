@@ -22,10 +22,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"exocortex/agent"
 )
 
 const (
-	mcpServer   = "exo"
 	maxOptions  = 5
 	toolPropose = "propose"
 	toolAsk     = "ask"
@@ -196,7 +197,7 @@ func toolInput(name string, input json.RawMessage) string {
 	if _, ok := exoTool(name); ok {
 		return string(input)
 	}
-	return summarize(input)
+	return agent.Summarize(input)
 }
 
 // turnProposal is the last proposal a finished turn's tools made, if any.

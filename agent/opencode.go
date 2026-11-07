@@ -1,4 +1,4 @@
-package main
+package agent
 
 // Drives OpenCode over its HTTP API. It covers API keys for any provider and
 // whatever else `opencode auth login` holds. The server runs detached, so
@@ -18,7 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,8 +26,6 @@ import (
 	"syscall"
 	"time"
 )
-
-var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // How exo waits on the OpenCode server.
 const (
@@ -42,7 +40,7 @@ const (
 )
 
 type OpenCode struct {
-	app     *App
+	host    Host
 	mu      sync.Mutex
 	url     string
 	pass    string
@@ -61,38 +59,41 @@ type ocConn struct {
 	Config string `json:"config"`
 }
 
-func (o *OpenCode) connPath() string { return filepath.Join(exoHome(), "opencode.json") }
+func (o *OpenCode) connPath() string { return filepath.Join(o.host.Settings().Home, "opencode.json") }
 
 // ensure connects to the running server or starts one, for a turn in the given
 // chat. A server with old config is replaced unless another chat is mid-turn on
 // it, since that would cut the turn off; a later send picks up the change. The
 // saved connection holds a password, so the file is private.
 func (o *OpenCode) ensure(chat string) error {
-	want := opencodeConfig(o.app.allowed(), o.app.cfg.Listen, o.app.harnessAllowed())
+	allow, tools := o.host.Allowed()
+	mcp, token := o.host.MCP("")
+	want := opencodeConfig(allow, mcp, token, tools)
+	settings := o.host.Settings()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	up := o.url != "" && o.do("GET", "/api/session?limit=1", nil, nil) == nil
 	if !up {
 		var conn ocConn
-		if readJSON(o.connPath(), &conn) == nil {
+		if b, err := os.ReadFile(o.connPath()); err == nil && json.Unmarshal(b, &conn) == nil {
 			o.url, o.pass, o.config = conn.URL, conn.Pass, conn.Config
 			up = o.do("GET", "/api/session?limit=1", nil, nil) == nil
 		}
 	}
 	if up {
-		if o.config == want || o.app.agentBusy("opencode", chat) {
+		if o.config == want || o.host.Busy("opencode", chat) {
 			return nil
 		}
 		o.stopServer()
 	}
-	logPath := filepath.Join(exoHome(), "opencode.log")
+	logPath := filepath.Join(settings.Home, "opencode.log")
 	logf, err := os.Create(logPath)
 	if err != nil {
 		return err
 	}
 	defer logf.Close()
-	cmd := exec.Command("opencode", "serve", "--hostname", "127.0.0.1", "--port", fmt.Sprint(o.app.cfg.OpenCodePort))
-	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, append(agentEnv(), "OPENCODE_CONFIG_CONTENT="+want)
+	cmd := exec.Command("opencode", "serve", "--hostname", "127.0.0.1", "--port", fmt.Sprint(settings.OpenCodePort))
+	cmd.Stdout, cmd.Stderr, cmd.Env = logf, logf, append(Env(), "OPENCODE_CONFIG_CONTENT="+want)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start opencode (is it installed?): %w", err)
@@ -109,12 +110,13 @@ func (o *OpenCode) ensure(chat string) error {
 		for sc.Scan() {
 			if pw, ok := strings.CutPrefix(sc.Text(), "server password "); ok {
 				_ = f.Close()
-				o.url = fmt.Sprintf("http://127.0.0.1:%d", o.app.cfg.OpenCodePort)
+				o.url = fmt.Sprintf("http://127.0.0.1:%d", settings.OpenCodePort)
 				o.pass, o.config = strings.TrimSpace(pw), want
-				if err := writeJSON(o.connPath(), ocConn{o.url, o.pass, want}); err != nil {
+				b, err := json.MarshalIndent(ocConn{o.url, o.pass, want}, "", "  ")
+				if err != nil {
 					return err
 				}
-				return os.Chmod(o.connPath(), 0o600)
+				return os.WriteFile(o.connPath(), b, 0o600)
 			}
 		}
 		_ = f.Close()
@@ -241,14 +243,14 @@ func (o *OpenCode) Models() ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), ocRequest)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "opencode", "models", "--standalone")
-	cmd.Env = agentEnv()
+	cmd.Env = Env()
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("list OpenCode models: %w", err)
 	}
 	models := []string{}
 	for line := range strings.Lines(string(out)) {
-		if m := strings.TrimSpace(line); validateModel(m) == nil && strings.Contains(m, "/") {
+		if m := strings.TrimSpace(line); ValidModel(m) == nil && strings.Contains(m, "/") {
 			models = append(models, m)
 		}
 	}
@@ -323,10 +325,6 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 	if err := o.ensure(c.ID); err != nil {
 		return "", err
 	}
-	p, ok := o.app.project(c.Project)
-	if !ok {
-		return "", errors.New("no such project")
-	}
 	session := c.Session
 	if session != "" && o.do("GET", "/api/session/"+session, nil, nil) != nil {
 		// OpenCode has no import, so a lost session restarts from the log.
@@ -339,13 +337,17 @@ func (o *OpenCode) Send(c Chat, msgs []Msg, text string, images []Image) (string
 				ID string `json:"id"`
 			}
 		}
-		body := map[string]any{"location": map[string]any{"directory": filepath.Join(c.Worktree, p.Path)},
+		guide, err := o.host.Guide(c.ID)
+		if err != nil {
+			return "", err
+		}
+		body := map[string]any{"location": map[string]any{"directory": c.Dir},
 			"model": effortModel(c), "metadata": map[string]any{"exo_chat": c.ID}}
 		if err := o.do("POST", "/api/session", body, &r); err != nil {
 			return "", err
 		}
 		session = r.Data.ID
-		text = agentGuide(p) + "\n\n" + text
+		text = guide + "\n\n" + text
 	}
 	if err := o.do("POST", "/api/session/"+session+"/agent", map[string]any{"agent": opencodeAgent(c)}, nil); err != nil {
 		return "", err
@@ -379,7 +381,7 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 		time.Sleep(ocWatch)
 		ms, err := o.messages(session)
 		if err != nil {
-			o.app.event(c.ID, Event{Kind: "end", Err: err.Error()})
+			o.host.Event(c.ID, Event{Kind: "end", Err: err.Error()})
 			return
 		}
 		users := 0
@@ -395,11 +397,11 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 		for i := len(ms) - 1; i >= 0 && ms[i].Type != "user"; i-- {
 			turn = append([]ocMessage{ms[i]}, turn...)
 		}
-		next := ocTurn(turn, msg)
+		next := o.turn(turn, msg)
 		if b, _ := json.Marshal(next); string(b) != last {
 			last = string(b)
 			msg2 := next
-			o.app.event(c.ID, Event{Kind: "update", Msg: &msg2})
+			o.host.Event(c.ID, Event{Kind: "update", Msg: &msg2})
 		}
 		live := map[string]bool{}
 		for _, ask := range o.pendingAsks(session) {
@@ -407,13 +409,13 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 			if !shown[ask.ID] {
 				shown[ask.ID] = true
 				a := ask
-				o.app.event(c.ID, Event{Kind: "ask", Ask: &a})
+				o.host.Event(c.ID, Event{Kind: "ask", Ask: &a})
 			}
 		}
 		for id := range shown {
 			if !live[id] {
 				delete(shown, id)
-				o.app.event(c.ID, Event{Kind: "ask_done", AskID: id})
+				o.host.Event(c.ID, Event{Kind: "ask_done", AskID: id})
 			}
 		}
 		var active struct{ Data map[string]any }
@@ -425,13 +427,13 @@ func (o *OpenCode) watch(c Chat, session string, before int) {
 		}
 		// One clean poll can land between turns' steps, so require a few.
 		if idle++; idle >= 3 {
-			o.app.event(c.ID, Event{Kind: "end", Turns: ocTurns(turn)})
+			o.host.Event(c.ID, Event{Kind: "end", Turns: ocTurns(turn)})
 			return
 		}
 	}
 }
 
-func ocTurn(turn []ocMessage, base Msg) Msg {
+func (o *OpenCode) turn(turn []ocMessage, base Msg) Msg {
 	m := base
 	m.Text, m.Tools = "", nil
 	var text []string
@@ -463,7 +465,7 @@ func ocTurn(turn []ocMessage, base Msg) Msg {
 					}
 					st.Output = strings.Join(parts, "\n")
 				}
-				tool := Tool{Name: c.Name, Input: toolInput(c.Name, st.Input), Output: tail(st.Output, toolTail), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
+				tool := Tool{Name: c.Name, Input: o.host.ToolInput(c.Name, st.Input), Output: tail(st.Output, toolTail), Error: st.Status == "error", Start: st.Time.Start, End: st.Time.End}
 				if st.Error != "" {
 					tool.Output = st.Error
 				}
@@ -530,4 +532,62 @@ func (o *OpenCode) Raw(c Chat) (string, []byte, error) {
 		}
 	}
 	return "opencode.jsonl", b.Bytes(), nil
+}
+
+// ocTurns sums OpenCode's per-message figures by model. A ChatGPT login would
+// count as API here with a cost of 0, since OpenCode doesn't say which it is.
+func ocTurns(turn []ocMessage) []Turn {
+	var out []Turn
+	for _, m := range turn {
+		if m.Type != "assistant" {
+			continue
+		}
+		model := strings.TrimPrefix(m.Model.Provider+"/"+m.Model.ID, "/")
+		i := slices.IndexFunc(out, func(t Turn) bool { return t.Model == model })
+		if i < 0 {
+			out = append(out, Turn{Model: model, Billing: BillingAPI})
+			i = len(out) - 1
+		}
+		t := &out[i]
+		t.Cost += m.Cost
+		t.Input += m.Tokens.Input
+		t.Output += m.Tokens.Output + m.Tokens.Reasoning
+		t.CacheRead += m.Tokens.Cache.Read
+		t.CacheWrite += m.Tokens.Cache.Write
+	}
+	return out
+}
+
+// opencodeConfig is inline config for the OpenCode server. OpenCode runs shell
+// commands without asking by default, so the "*" rule is what makes the list
+// mean anything. The last matching rule wins and json sorts map keys, which
+// puts "*" first. exo's MCP tools replace OpenCode's own question tool, and
+// tools maps each of them to whether it runs without asking, after a catch-all
+// that asks for any tool turned on later.
+func opencodeConfig(list []string, mcp, token string, tools map[string]bool) string {
+	bash := map[string]string{"*": "ask"}
+	for _, c := range list {
+		bash[c], bash[c+" *"] = "allow", "allow"
+	}
+	permission := map[string]any{"bash": bash, "question": "deny", MCPServer + "_*": "ask"}
+	for name, ok := range tools {
+		permission[MCPServer+"_"+name] = map[bool]string{true: "allow", false: "ask"}[ok]
+	}
+	b, err := json.Marshal(map[string]any{
+		"permission": permission,
+		"mcp": map[string]any{"servers": map[string]any{MCPServer: map[string]any{"type": "remote", "url": mcp,
+			"headers": map[string]string{"Authorization": "Bearer " + token}}}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// opencodeAgent is OpenCode's built-in agent for the chat's mode.
+func opencodeAgent(c Chat) string {
+	if c.Ideating {
+		return "plan"
+	}
+	return "build"
 }

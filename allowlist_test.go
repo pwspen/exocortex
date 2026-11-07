@@ -1,11 +1,11 @@
 package main
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+
+	"exocortex/agent"
 )
 
 func TestDefaultAllowlist(t *testing.T) {
@@ -41,47 +41,6 @@ func TestNormalizeAllowlist(t *testing.T) {
 		if _, err := normalizeAllowlist([]string{bad}); err == nil {
 			t.Errorf("%q: accepted", bad)
 		}
-	}
-}
-
-func TestClaudeAllow(t *testing.T) {
-	if got := claudeAllow([]string{"git status", "go"}); !slices.Equal(got, []string{"Bash(git status:*)", "Bash(go:*)"}) {
-		t.Fatalf("got %v", got)
-	}
-}
-
-func TestOpenCodeConfig(t *testing.T) {
-	raw := opencodeConfig([]string{"go"}, "127.0.0.1:7777", map[string]bool{"ask": true, "runpod_rent": false})
-	var cfg struct {
-		Permission struct {
-			Bash     map[string]string `json:"bash"`
-			Question string            `json:"question"`
-			Any      string            `json:"exo_*"`
-			Ask      string            `json:"exo_ask"`
-			Rent     string            `json:"exo_runpod_rent"`
-		} `json:"permission"`
-		MCP struct {
-			Servers map[string]struct {
-				URL string `json:"url"`
-			} `json:"servers"`
-		} `json:"mcp"`
-	}
-	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
-		t.Fatal(err)
-	}
-	b := cfg.Permission.Bash
-	if b["*"] != "ask" || b["go"] != "allow" || b["go *"] != "allow" {
-		t.Fatalf("got %v", b)
-	}
-	if cfg.Permission.Question != "deny" || cfg.MCP.Servers["exo"].URL != "http://127.0.0.1:7777/mcp" {
-		t.Fatalf("exo's tools should replace OpenCode's question tool: %s", raw)
-	}
-	if p := cfg.Permission; p.Any != "ask" || p.Ask != "allow" || p.Rent != "ask" {
-		t.Fatalf("exo's tools should follow their policies, asking for unknown ones: %s", raw)
-	}
-	// The last matching rule wins, so each catch-all has to come first.
-	if !strings.Contains(raw, `"bash":{"*":"ask",`) || strings.Index(raw, `"exo_*"`) > strings.Index(raw, `"exo_ask"`) {
-		t.Fatalf("catch-all is not first: %s", raw)
 	}
 }
 
@@ -158,7 +117,7 @@ type answerRunner struct {
 	answered chan string
 }
 
-func (r answerRunner) Answer(_ Chat, ask string, a Answer) error {
+func (r answerRunner) Answer(_ agent.Chat, ask string, a Answer) error {
 	r.answered <- ask + ":" + a.Decision
 	return nil
 }

@@ -82,6 +82,11 @@ session in a new process when effort changes; OpenCode updates the existing sess
 the next turn. Provider or organization limits can still cap the effective effort. Standalone Codex
 is not integrated yet.
 
+**Agents.** Each harness is an adapter in `agent/`, and the rest of exo reaches it only through the
+`Runner` interface and its `Kind`: whether chats can be sandboxed, get a generated name, read
+`AGENTS.md`, and how old chats were billed. Adapters call back through `Host` and get a narrow view of
+the chat. So a new agent is one file and one `Kinds` entry; see `agent/README.md`.
+
 **Attention.** The home page is one queue across all projects: blocked agents, then failures, then
 finished work you haven't seen. Press `1`–`9` to jump to a project page, `0` for the queue, `n` for the next chat that
 needs you, and `⌥1`–`⌥9` to start a chat in that project.

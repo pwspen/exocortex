@@ -1,0 +1,364 @@
+// Package agent holds the adapters that drive coding agents, and the contract
+// between them and the rest of exo. The core reaches an adapter only through
+// Runner and Kind, and an adapter reaches the core only through Host. See
+// README.md.
+package agent
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Kinds are the agents exo can run, by the name a roster slot uses.
+var Kinds = map[string]Kind{
+	"claude": {
+		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
+		CheckModel: func(string) error { return nil },
+		Sandboxed:  true, NamesChats: true, Billing: BillingSubscription,
+	},
+	"opencode": {
+		New: func(h Host) Runner { return &OpenCode{host: h} },
+		CheckModel: func(m string) error {
+			if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
+				return fmt.Errorf("OpenCode models are written provider/model, got %q", m)
+			}
+			return nil
+		},
+		AgentsFile: true, Billing: BillingAPI,
+	},
+}
+
+// Kind is what the core knows about an agent without naming it.
+type Kind struct {
+	New func(Host) Runner
+	// CheckModel rejects a model name the agent can't run. Every name has
+	// already passed ValidModel.
+	CheckModel func(model string) error
+	// Sandboxed means chats can run in a sandbox other than this machine.
+	Sandboxed bool
+	// NamesChats means a chat's first message may go to Claude for a short name.
+	// An agent that may run a local model keeps its prompts on the machine.
+	NamesChats bool
+	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
+	AgentsFile bool
+	// Billing is how a chat logged before billing was recorded paid.
+	Billing string
+}
+
+// New builds every adapter.
+func New(h Host) map[string]Runner {
+	out := map[string]Runner{}
+	for name, k := range Kinds {
+		out[name] = k.New(h)
+	}
+	return out
+}
+
+// Runner is one adapter.
+type Runner interface {
+	Send(c Chat, msgs []Msg, text string, images []Image) (session string, err error)
+	Answer(c Chat, ask string, a Answer) error
+	Stop(c Chat) error
+	Forget(chatID string)
+	Raw(c Chat) (name string, data []byte, err error)
+	// Models lists what the settings page suggests for a roster slot.
+	Models() ([]string, error)
+	// Efforts lists the reasoning efforts a model takes, from lowest, in the
+	// folder a chat runs in.
+	Efforts(model, directory string) ([]string, error)
+}
+
+// Chat is what an adapter knows of a chat.
+type Chat struct {
+	ID      string
+	Model   string
+	Effort  string
+	Session string
+	// Worktree is the chat's, and Dir the project's folder inside it, where the
+	// agent works.
+	Worktree string
+	Dir      string
+	// Logs holds the chat's raw transcripts, for a session the agent has lost.
+	Logs string
+	// Fork makes the next run a copy of Session, leaving that one alone.
+	Fork bool
+	// Ideating means the agent reads and talks but doesn't edit.
+	Ideating bool
+	// Totals is the last reading of Claude Code's per-model counters.
+	Totals map[string]Turn
+}
+
+// Host is what the core does for adapters.
+type Host interface {
+	// Event reports on a chat.
+	Event(chat string, e Event)
+	// Sandbox is where a chat's commands run.
+	Sandbox(chat string) (Sandbox, error)
+	// Prompt is the system prompt for a chat, fixed when it first starts so
+	// resuming keeps the cached history.
+	Prompt(chat, session string, resume bool) (string, error)
+	// Guide is the short briefing on how exo works, for agents without a
+	// system prompt of exo's.
+	Guide(chat string) (string, error)
+	// Allowed is the shell commands agents run without asking, and exo's MCP
+	// tools by whether they do.
+	Allowed() ([]string, map[string]bool)
+	// MCP is exo's MCP server as a chat sees it, and the chat's token. Chat ""
+	// is for an agent every chat shares.
+	MCP(chat string) (url, token string)
+	// ToolInput is what a tool row keeps of a call's input.
+	ToolInput(name string, input json.RawMessage) string
+	SetQuota(chat string, q Quota)
+	// Busy reports whether a chat other than except is mid-turn on this agent.
+	Busy(agent, except string) bool
+	// ClaudeHomes are every folder that may hold Claude Code sessions.
+	ClaudeHomes() []string
+	Settings() Settings
+}
+
+// Settings are the parts of exo's config adapters read.
+type Settings struct {
+	// Home is exo's own folder, for state that outlives a restart.
+	Home string
+	// IdleMinutes is how long an agent process waits for a follow-up.
+	IdleMinutes   int
+	SubagentModel string
+	// ClaudeMode is Claude Code's permission mode while implementing.
+	ClaudeMode   string
+	OpenCodePort int
+}
+
+// Sandbox is where one chat's commands run. Paths inside are the same as on
+// this machine.
+type Sandbox interface {
+	// Start gets the sandbox ready. The first time can take minutes.
+	Start() error
+	// Command runs args in dir inside. env adds to the sandbox's own.
+	Command(dir string, env []string, args ...string) (*exec.Cmd, error)
+	// Exo is the exo binary inside, for Claude Code's hooks.
+	Exo() (string, error)
+	// ClaudeEnv signs Claude Code in, or says why it can't be.
+	ClaudeEnv() ([]string, error)
+	// ClaudeHome is the folder here holding the chat's Claude Code sessions.
+	ClaudeHome() string
+}
+
+// Event is how an adapter reports. Msg replaces the current assistant message.
+type Event struct {
+	Kind    string // session | update | ask | ask_done | end
+	Session string
+	Msg     *Msg
+	Ask     *Ask
+	AskID   string
+	Turns   []Turn
+	Totals  map[string]Turn
+	Err     string
+	Stopped bool
+	// Context is the prompt size at the end of the turn, when the adapter knows it.
+	Context int64
+}
+
+type Tool struct {
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name"`
+	Input  string `json:"input,omitempty"`
+	Output string `json:"output,omitempty"`
+	Error  bool   `json:"error,omitempty"`
+	// Start and End are when the tool ran, in ms. Either is 0 if unknown.
+	Start int64 `json:"start,omitempty"`
+	End   int64 `json:"end,omitempty"`
+}
+
+type Msg struct {
+	Role   string   `json:"role"`
+	Text   string   `json:"text"`
+	Time   int64    `json:"time"`
+	Model  string   `json:"model,omitempty"`
+	Images []string `json:"images,omitempty"`
+	Tools  []Tool   `json:"tools,omitempty"`
+	// Auto marks a message exo sent, not the person.
+	Auto bool `json:"auto,omitempty"`
+	// Context is what was attached from the tray. The agent got it before Text.
+	Context []ContextItem `json:"context,omitempty"`
+	// Picked is the options the person chose from the agent's proposal. The
+	// agent got them before Text.
+	Picked []string `json:"picked,omitempty"`
+}
+
+// ContextItem is one attachment. Kind is "map", a symbol map of the project's
+// code, or "file", whose Path is relative to the repo root.
+type ContextItem struct {
+	Kind   string `json:"kind"`
+	Path   string `json:"path,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Tokens int    `json:"tokens,omitempty"`
+	Err    string `json:"err,omitempty"`
+}
+
+type Image struct {
+	Mime string `json:"mime"`
+	Data string `json:"data"`
+}
+
+// Ask is a tool approval an agent is blocked on.
+type Ask struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // permission
+	Tool   string `json:"tool,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// IsCommand reports whether an ask is a shell command, in any harness.
+func (q Ask) IsCommand() bool {
+	return q.Kind == "permission" && strings.EqualFold(q.Tool, "bash")
+}
+
+type Answer struct {
+	Decision string `json:"decision"` // allow | always | deny
+}
+
+// Billing says whether a turn's cost is real money.
+const (
+	BillingAPI          = "api"
+	BillingSubscription = "subscription"
+)
+
+// Turn is one model's share of one agent turn.
+type Turn struct {
+	Time       int64   `json:"time,omitempty"`
+	Model      string  `json:"model,omitempty"`
+	Billing    string  `json:"billing,omitempty"`
+	Cost       float64 `json:"cost"`
+	Input      int64   `json:"input"`
+	Output     int64   `json:"output"`
+	CacheRead  int64   `json:"cache_read"`
+	CacheWrite int64   `json:"cache_write"`
+}
+
+// Tokens leaves out cache reads, which can outnumber everything else a hundred
+// to one while costing a tenth as much.
+func (t Turn) Tokens() int64 { return t.Input + t.Output + t.CacheWrite }
+
+// QuotaWindow is how much of a subscription limit is used, from 0 to 1.
+type QuotaWindow struct {
+	Name   string  `json:"name"`
+	Used   float64 `json:"used"`
+	Resets int64   `json:"resets"`
+}
+
+// Quota is the latest reading. Claude Code reports it with each turn, so it only
+// moves while Claude chats run.
+type Quota struct {
+	Status  string        `json:"status"`
+	Windows []QuotaWindow `json:"windows"`
+}
+
+// MCPServer is the name agents know exo's MCP server by.
+const MCPServer = "exo"
+
+// A model string becomes a command-line value, so it can't start with a dash.
+var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/~\[\]@+-]*$`)
+
+// ValidModel rejects a model name no agent could be given.
+func ValidModel(m string) error {
+	if !modelRe.MatchString(m) {
+		return fmt.Errorf("%q is not a valid model name", m)
+	}
+	return nil
+}
+
+// Env hides a parent Claude Code session, whose variables would otherwise make
+// a child act as its subprocess.
+func Env() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "CLAUDE") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// Summarize renders tool input for an approval card or a transcript row.
+func Summarize(input json.RawMessage) string {
+	var m map[string]any
+	if json.Unmarshal(input, &m) == nil {
+		for _, k := range []string{"command", "file_path", "path", "url", "pattern", "query", "description"} {
+			if s, ok := m[k].(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return tail(string(input), inputTail)
+}
+
+// ToolText is a tool result's text, given as a string or as content parts.
+func ToolText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return tail(s, toolTail)
+	}
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(raw, &parts)
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Text)
+	}
+	return tail(b.String(), toolTail)
+}
+
+// How much of a long output adapters keep, in bytes from the end. The core's
+// own limits are in git.go.
+const (
+	cmdTail   = 400  // a failed request in an error
+	inputTail = 600  // a tool call's input in a chat
+	msgTail   = 2000 // one message in a handed-over transcript, or an agent's errors
+	toolTail  = 4000 // a tool's output in a chat
+)
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		// The cut can land inside a multi-byte character.
+		return "…" + strings.ToValidUTF8(s[len(s)-n:], "")
+	}
+	return s
+}
+
+func nowMs() int64 { return time.Now().UnixMilli() }
+
+func intersectEfforts(a, b []string) []string {
+	out := []string{}
+	for _, level := range a {
+		if slices.Contains(b, level) {
+			out = append(out, level)
+		}
+	}
+	return out
+}
+
+// transcriptPreamble is the janky fallback when a backend no longer has a
+// session: a new one starts with the log pasted in.
+func transcriptPreamble(msgs []Msg) string {
+	var b strings.Builder
+	b.WriteString("This continues an earlier conversation whose session is gone. Its log follows.\n\n")
+	if len(msgs) > preambleMsgs {
+		msgs = msgs[len(msgs)-preambleMsgs:]
+	}
+	for _, m := range msgs {
+		fmt.Fprintf(&b, "%s: %s\n\n", m.Role, tail(m.Text, msgTail))
+	}
+	b.WriteString("End of log. New message:\n\n")
+	return b.String()
+}
+
+// preambleMsgs is how many of the last messages a handed-over transcript keeps.
+const preambleMsgs = 40

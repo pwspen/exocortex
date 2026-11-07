@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"exocortex/agent"
 )
 
 // githubListTimeout is the longest listing your GitHub repos may take.
@@ -88,7 +90,7 @@ func (a *App) clone(name string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.limits().CloneMinutes)*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "repo", "clone", name, dest)
-	cmd.Env = agentEnv()
+	cmd.Env = agent.Env()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("clone %s: %w: %s", name, err, tail(string(out), cmdTail))
 	}
@@ -218,7 +220,7 @@ func githubRepos() ([]GithubRepo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), githubListTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", "repo", "list", "--limit", "200", "--json", "nameWithOwner,isPrivate")
-	cmd.Env = agentEnv()
+	cmd.Env = agent.Env()
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, errors.New("couldn't list GitHub repos; is gh installed and signed in?")

@@ -65,18 +65,17 @@ func gitLine(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(s), err
 }
 
-// How much of a long output exo keeps, in bytes from the end, by where it ends up.
+// How much of a long output exo keeps, in bytes from the end, by where it ends
+// up. The adapters' own are in agent/agent.go.
 const (
 	replyTail   = 200  // a model's reply quoted in an error
 	serviceTail = 300  // an outside service's error, or git's in a short message
 	cmdTail     = 400  // a failed command in an error
 	installTail = 500  // a failed tool install
-	inputTail   = 600  // a tool call's input in a chat
 	gitTail     = 800  // a failed git command, its errors and output together
 	restartTail = 1200 // the restart log on the project page
-	msgTail     = 2000 // one message in a handed-over transcript, or a browser's or agent's errors
+	msgTail     = 2000 // a browser's errors
 	outputTail  = 3000 // a preview's output, look's console, a failed check sent back
-	toolTail    = 4000 // a tool's output in a chat
 	checkTail   = 6000 // a failed check step
 )
 

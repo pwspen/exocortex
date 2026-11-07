@@ -15,7 +15,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"path/filepath"
 )
 
 const ModeImplement = "implement"
@@ -38,22 +37,6 @@ func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
 // picks one settles it now, and exo's own messages aren't new requests.
 func wantsPlans(c Chat, auto, picked bool) bool {
 	return !c.ideating() && !c.Task && !auto && !picked
-}
-
-// claudeMode is the Claude Code permission mode for a chat's next turn.
-func (a *App) claudeMode(c Chat) string {
-	if c.ideating() {
-		return "plan"
-	}
-	return a.cfg.ClaudeMode
-}
-
-// opencodeAgent is OpenCode's built-in agent for the same thing.
-func opencodeAgent(c Chat) string {
-	if c.ideating() {
-		return "plan"
-	}
-	return "build"
 }
 
 // SetMode switches a chat by hand, until it's switched back. It applies from
@@ -183,13 +166,4 @@ func stopBlock(input []byte, worktree string) []byte {
 	}
 	out, _ := json.Marshal(map[string]string{"decision": "block", "reason": commitNudge})
 	return out
-}
-
-// stopHookSeconds is how long Claude Code gives the stop hook.
-const stopHookSeconds = 10
-
-// stopHookConfig is the settings entry for stopHook.
-func stopHookConfig(self, worktree string) []any {
-	return []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "timeout": stopHookSeconds,
-		"command": fmt.Sprintf("%q stop-hook %q", self, filepath.Clean(worktree))}}}}
 }

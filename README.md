@@ -44,11 +44,11 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | file | what |
 |---|---|
 | `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
-| `claude.go`, `opencode.go`, `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | agent adapters behind `Runner`; exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
+| `agent/`, `host.go` | agent adapters (Claude Code, OpenCode) behind `Runner`, and the `Host` they call back into |
+| `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
 | `usage.go`, `flows.go`, `adapters.go` | tokens, cost and quota per turn; dictation, decisions and small tasks, by provider and protocol |
-| `check.go` | language registry, checks, worktree setup |
-| `deps.go` | dependency age rule |
+| `check.go`, `deps.go` | language registry, checks, worktree setup; dependency age rule |
 | `loc.go`, `plot.go`, `graph.go` | LOC per commit, what counts as code, the `loc.svg` chart, branch lanes |
 | `readme.go`, `context.go` | README rules and stack, stale warnings, the context tray and file map |
 | `logs.go`, `redact.go`, `search.go` | logs branch, transcripts, secret redaction; keyword search over ended chats |

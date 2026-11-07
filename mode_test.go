@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"exocortex/agent"
 )
 
 // sendRunner records what the agent was sent.
@@ -14,7 +16,7 @@ type sendRunner struct {
 	sent chan string
 }
 
-func (r sendRunner) Send(_ Chat, _ []Msg, text string, _ []Image) (string, error) {
+func (r sendRunner) Send(_ agent.Chat, _ []Msg, text string, _ []Image) (string, error) {
 	r.sent <- text
 	return "", nil
 }

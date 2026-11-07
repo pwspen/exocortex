@@ -17,16 +17,6 @@ import (
 	"strings"
 )
 
-// ContextItem is one attachment. Kind is "map", a symbol map of the project's
-// code, or "file", whose Path is relative to the repo root.
-type ContextItem struct {
-	Kind   string `json:"kind"`
-	Path   string `json:"path,omitempty"`
-	Label  string `json:"label,omitempty"`
-	Tokens int    `json:"tokens,omitempty"`
-	Err    string `json:"err,omitempty"`
-}
-
 const (
 	maxAttachedFile = 200 << 10
 	// maxMapLine is the longest source line the file map reads past.

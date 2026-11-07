@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"exocortex/agent"
 )
 
 const (
@@ -182,7 +184,7 @@ func (a *App) SetProviderOverride(flowID, id string, o ProviderOverride) error {
 		return fmt.Errorf("%s has no URL to change", p.Name)
 	}
 	if o.Model != "" {
-		if err := validateModel(o.Model); err != nil {
+		if err := agent.ValidModel(o.Model); err != nil {
 			return err
 		}
 	}

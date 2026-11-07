@@ -10,22 +10,8 @@ import (
 	"slices"
 )
 
-type effortRunner interface {
-	Efforts(model, directory string) ([]string, error)
-}
-
-func intersectEfforts(a, b []string) []string {
-	out := []string{}
-	for _, level := range a {
-		if slices.Contains(b, level) {
-			out = append(out, level)
-		}
-	}
-	return out
-}
-
 func (a *App) effortLevels(c Chat, directory string) ([]string, error) {
-	r, ok := a.runners[c.Agent].(effortRunner)
+	r, ok := a.runners[c.Agent]
 	if !ok {
 		return []string{}, nil
 	}

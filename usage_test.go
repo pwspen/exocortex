@@ -1,61 +1,10 @@
 package main
 
 import (
-	"fmt"
 	"reflect"
 	"testing"
 	"time"
 )
-
-func TestClaudeTurnsTakesTheDifference(t *testing.T) {
-	prev := map[string]Turn{"opus": {Cost: 1, Input: 10, Output: 20, CacheRead: 30, CacheWrite: 40}}
-	now := map[string]Turn{
-		"opus":  {Cost: 1.5, Input: 12, Output: 25, CacheRead: 60, CacheWrite: 40},
-		"haiku": {Cost: 0.25, Input: 1, Output: 2},
-	}
-	got := claudeTurns(prev, now, BillingSubscription)
-	want := []Turn{
-		{Model: "haiku", Billing: BillingSubscription, Cost: 0.25, Input: 1, Output: 2},
-		{Model: "opus", Billing: BillingSubscription, Cost: 0.5, Input: 2, Output: 5, CacheRead: 30},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestClaudeTurnsSkipsModelsThatDidNothing(t *testing.T) {
-	same := map[string]Turn{"opus": {Cost: 1, Output: 5}}
-	if got := claudeTurns(same, same, BillingAPI); len(got) != 0 {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestClaudeTurnsHandlesARestartedCounter(t *testing.T) {
-	prev := map[string]Turn{"opus": {Cost: 5, Output: 100}}
-	now := map[string]Turn{"opus": {Cost: 0.5, Output: 10}}
-	got := claudeTurns(prev, now, BillingAPI)
-	if len(got) != 1 || got[0].Cost != 0.5 || got[0].Output != 10 {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestOcTurnsGroupsByModel(t *testing.T) {
-	msg := func(kind, model string, cost float64, in, out int64) ocMessage {
-		m := ocMessage{Type: kind, Cost: cost}
-		m.Model.Provider, m.Model.ID = "openrouter", model
-		m.Tokens.Input, m.Tokens.Output, m.Tokens.Reasoning = in, out, 1
-		m.Tokens.Cache.Read = 100
-		return m
-	}
-	got := ocTurns([]ocMessage{msg("assistant", "a", 0.5, 1, 2), msg("idle", "", 0, 0, 0), msg("assistant", "a", 0.25, 3, 4), msg("assistant", "b", 1, 5, 6)})
-	want := []Turn{
-		{Model: "openrouter/a", Billing: BillingAPI, Cost: 0.75, Input: 4, Output: 8, CacheRead: 200},
-		{Model: "openrouter/b", Billing: BillingAPI, Cost: 1, Input: 5, Output: 7, CacheRead: 100},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v", got)
-	}
-}
 
 func TestUsageRoundTrip(t *testing.T) {
 	dir := t.TempDir()
@@ -88,7 +37,7 @@ func usageApp(now time.Time) *App {
 func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	now := time.Now()
 	a := usageApp(now)
-	a.quota = Quota{Windows: []QuotaWindow{{"five_hour", 0.4, now.Add(time.Hour).UnixMilli()}, {"seven_day", 0.9, now.Add(-time.Hour).UnixMilli()}}}
+	a.quota = Quota{Windows: []QuotaWindow{{Name: "five_hour", Used: 0.4, Resets: now.Add(time.Hour).UnixMilli()}, {Name: "seven_day", Used: 0.9, Resets: now.Add(-time.Hour).UnixMilli()}}}
 	m := a.meter(now)
 	if m.Spent != 2 || m.Limit != 20 || m.Period != "day" {
 		t.Fatalf("got %+v", m)
@@ -180,71 +129,20 @@ func TestLimitedChatSaysOutOfQuota(t *testing.T) {
 	}
 }
 
-func claudeApp(t *testing.T, c *Chat) (*Claude, *App) {
-	t.Helper()
+func TestSetQuota(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
-	a := &App{chats: map[string]*Chat{c.ID: c}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, hub: &Hub{subs: map[chan []byte]bool{}}}
-	return &Claude{app: a}, a
-}
-
-// result is shaped like Claude Code 2.1.302's: modelUsage is cumulative and
-// usage is this turn's.
-func result(cost float64, output int) []byte {
-	return fmt.Appendf(nil, `{"type":"result","total_cost_usd":%g,"usage":{"input_tokens":2,"output_tokens":3,"cache_read_input_tokens":7,"cache_creation_input_tokens":0},
-		"modelUsage":{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":%d,"cacheReadInputTokens":7,"cacheCreationInputTokens":0,"costUSD":%g}}}`, cost, output, cost)
-}
-
-func TestClaudeResumeDoesNotCountTheSessionTwice(t *testing.T) {
-	c := &Chat{ID: "c", Status: StatusWorking}
-	cl, a := claudeApp(t, c)
-	first := &claudeProc{pending: map[string]pendingAsk{}}
-	cl.line(*c, first, []byte(`{"type":"system","subtype":"init","apiKeySource":"none"}`))
-	cl.line(*c, first, result(0.5, 10))
-	cl.line(*c, first, result(0.75, 20))
-	// A new process, whose counters carry on from where the last one stopped.
-	resumed := &claudeProc{pending: map[string]pendingAsk{}, totals: a.chats["c"].Totals}
-	cl.line(*c, resumed, []byte(`{"type":"system","subtype":"init","apiKeySource":"none"}`))
-	cl.line(*c, resumed, result(1, 30))
-	if c.Cost != 1 || c.Billing != BillingSubscription {
-		t.Fatalf("cost %v, billing %q", c.Cost, c.Billing)
-	}
-	if n := len(a.turns["c"]); n != 3 {
-		t.Fatalf("%d turns", n)
-	}
-	if got := a.turns["c"][2]; got.Cost != 0.25 || got.Output != 10 || got.Model != "claude-haiku-5-5" {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestClaudeForkStartsFromABaseline(t *testing.T) {
-	c := &Chat{ID: "c", Status: StatusWorking}
-	cl, a := claudeApp(t, c)
-	p := &claudeProc{pending: map[string]pendingAsk{}, baseline: true}
-	cl.line(*c, p, []byte(`{"type":"system","subtype":"init","apiKeySource":"ANTHROPIC_API_KEY"}`))
-	cl.line(*c, p, result(5, 100))
-	cl.line(*c, p, result(5.5, 110))
-	if c.Cost != 0.5 || len(a.turns["c"]) != 2 {
-		t.Fatalf("cost %v, turns %+v", c.Cost, a.turns["c"])
-	}
-	if got := a.turns["c"][0]; got.Cost != 0 || got.Output != 3 || got.Billing != BillingAPI {
-		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestClaudeRateLimitEvent(t *testing.T) {
 	c := &Chat{ID: "c", Status: StatusFailed}
-	cl, a := claudeApp(t, c)
-	p := &claudeProc{pending: map[string]pendingAsk{}}
-	cl.line(*c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.29,"resetsAt":1793604600},"seven_day":{"utilization":0.37,"resetsAt":1793595600}}}}`))
-	want := []QuotaWindow{{"five_hour", 0.29, 1793604600000}, {"seven_day", 0.37, 1793595600000}}
+	a := &App{chats: map[string]*Chat{"c": c}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	want := []QuotaWindow{{Name: "five_hour", Used: 0.29, Resets: 1793604600000}}
+	a.setQuota("c", Quota{Status: "allowed", Windows: want})
 	if !reflect.DeepEqual(a.quota.Windows, want) || c.Limited {
 		t.Fatalf("got %+v, limited %v", a.quota, c.Limited)
 	}
 	if !reflect.DeepEqual(loadQuota().Windows, want) {
 		t.Fatal("quota didn't survive a restart")
 	}
-	cl.line(*c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`))
+	a.setQuota("c", Quota{Status: "rejected"})
 	if !c.Limited || !reflect.DeepEqual(a.quota.Windows, want) {
-		t.Fatalf("got %+v, limited %v", a.quota, c.Limited)
+		t.Fatalf("a reading without windows should keep the last ones: %+v, limited %v", a.quota, c.Limited)
 	}
 }

@@ -18,6 +18,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"exocortex/agent"
 )
 
 // wav16k encodes 16 kHz mono samples as 16-bit WAV, which every speech API takes.
@@ -195,7 +197,7 @@ func openaiWrite(ctx context.Context, p Provider, key, system, prompt string) (s
 func claudeWrite(ctx context.Context, p Provider, _, system, prompt string) (string, Turn, error) {
 	cmd := exec.CommandContext(ctx, "claude", "-p", "--model", p.Model, "--no-session-persistence",
 		"--tools", "", "--setting-sources", "", "--output-format", "json", "--system-prompt", system)
-	cmd.Dir, cmd.Env = os.TempDir(), agentEnv()
+	cmd.Dir, cmd.Env = os.TempDir(), agent.Env()
 	cmd.Stdin = strings.NewReader(prompt)
 	out, err := cmd.Output()
 	if err != nil {

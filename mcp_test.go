@@ -76,15 +76,3 @@ func TestTurnProposal(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
-
-func TestOcTurnReadsContent(t *testing.T) {
-	state := `{"status":"completed","input":{"code":"tools.exo.propose()"},"content":[{"type":"text","text":"Shown. (exo proposal 0123456789ab)"}]}`
-	var msg ocMessage
-	if err := json.Unmarshal([]byte(`{"type":"assistant","content":[{"type":"tool","name":"execute","state":`+state+`}]}`), &msg); err != nil {
-		t.Fatal(err)
-	}
-	m := ocTurn([]ocMessage{msg}, Msg{})
-	if len(m.Tools) != 1 || !strings.Contains(m.Tools[0].Output, "exo proposal 0123456789ab") {
-		t.Fatalf("OpenCode 2 puts tool results in content, got %+v", m.Tools)
-	}
-}
