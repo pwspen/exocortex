@@ -20,13 +20,14 @@ const hooks = `
   }
   export const useRef = current => ({ current });
   export const useEffect = fn => effects?.push(fn);
+  export const useLayoutEffect = fn => effects?.push(fn);
   export const useCallback = fn => fn;
   export const useMemo = fn => fn();
 `;
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, runState, screenshots } from "./src/chat";
+      export { ChatView, runState, screenshots, atBottom, heldOnUpdate } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
       export * from "./src/hotkey";
@@ -57,7 +58,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -72,8 +73,8 @@ globalThis.localStorage = {
 // order, so each component's order lives here and nowhere else.
 const composerState = ({ items = [], text = "", images = [], drag = false, busy = false, effortBusy = false,
   finishing = false, plans = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing, plans];
-const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [] }) =>
-  [chat, msgs, tab, diff, busy, picks];
+const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
+  [chat, msgs, tab, diff, busy, picks, held];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 
 function nodes(node, predicate) {
@@ -81,6 +82,23 @@ function nodes(node, predicate) {
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
+
+test("scrolled-up chats hold what's on screen until the person returns to the bottom", () => {
+  assert.equal(atBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 }), true);
+  assert.equal(atBottom({ scrollHeight: 1000, scrollTop: 590, clientHeight: 400 }), false);
+  const shown = [{ role: "user", text: "go", time: 1 }];
+  assert.equal(heldOnUpdate(true, null, shown), null);
+  assert.equal(heldOnUpdate(true, shown, shown), null);
+  assert.equal(heldOnUpdate(false, null, shown), shown);
+  const older = [];
+  assert.equal(heldOnUpdate(false, older, shown), older);
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "working", cost: 0 };
+  const live = [...shown, { role: "assistant", text: "new", time: 2 }];
+  snapshot(chatState({ chat, msgs: live, held: shown }));
+  const tree = ChatView({ id: "c" });
+  assert.equal(nodes(tree, n => n.props?.m).length, 1);
+  assert.equal(nodes(tree, n => n.props?.class === "btn new-output").length, 1);
+});
 
 test("look's screenshots are found by the reference in its output", () => {
   const out = "http://127.0.0.1:5000/\nexo\n\n(exo screenshot 0123456789abcdef.png)";
