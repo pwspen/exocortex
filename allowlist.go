@@ -63,14 +63,20 @@ func claudeAllow(list []string) []string {
 // opencodeConfig is inline config for the OpenCode server. OpenCode runs shell
 // commands without asking by default, so the "*" rule is what makes the list
 // mean anything. The last matching rule wins and json sorts map keys, which
-// puts "*" first. exo's MCP tools replace OpenCode's own question tool.
-func opencodeConfig(list []string, listen string) string {
+// puts "*" first. exo's MCP tools replace OpenCode's own question tool, and
+// tools maps each of them to whether it runs without asking, after a catch-all
+// that asks for any tool turned on later.
+func opencodeConfig(list []string, listen string, tools map[string]bool) string {
 	bash := map[string]string{"*": "ask"}
 	for _, c := range list {
 		bash[c], bash[c+" *"] = "allow", "allow"
 	}
+	permission := map[string]any{"bash": bash, "question": "deny", mcpServer + "_*": "ask"}
+	for name, ok := range tools {
+		permission[mcpServer+"_"+name] = map[bool]string{true: "allow", false: "ask"}[ok]
+	}
 	b, err := json.Marshal(map[string]any{
-		"permission": map[string]any{"bash": bash, "question": "deny", mcpServer + "_*": "allow"},
+		"permission": permission,
 		"mcp":        map[string]any{"servers": map[string]any{mcpServer: map[string]any{"type": "remote", "url": mcpURL(listen)}}},
 	})
 	if err != nil {

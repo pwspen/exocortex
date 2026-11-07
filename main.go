@@ -56,6 +56,11 @@ func main() {
 		stopHook(os.Args[2])
 		return
 	}
+	// ssh's ProxyCommand for a rented pod. See runpod.go.
+	if os.Args[1] == "pod-proxy" && len(os.Args) == 3 {
+		podProxy(os.Args[2])
+		return
+	}
 	a, err := newApp()
 	if err != nil {
 		log.Fatal("exo: ", err)
@@ -71,6 +76,7 @@ func main() {
 		a.loadChats()
 		a.startRestarts()
 		a.startExpiry()
+		a.startRunPod()
 		err = a.serve()
 	case "add":
 		if len(args) == 0 {

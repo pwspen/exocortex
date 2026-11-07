@@ -51,11 +51,14 @@ func TestClaudeAllow(t *testing.T) {
 }
 
 func TestOpenCodeConfig(t *testing.T) {
-	raw := opencodeConfig([]string{"go"}, "127.0.0.1:7777")
+	raw := opencodeConfig([]string{"go"}, "127.0.0.1:7777", map[string]bool{"ask": true, "runpod_rent": false})
 	var cfg struct {
 		Permission struct {
 			Bash     map[string]string `json:"bash"`
 			Question string            `json:"question"`
+			Any      string            `json:"exo_*"`
+			Ask      string            `json:"exo_ask"`
+			Rent     string            `json:"exo_runpod_rent"`
 		} `json:"permission"`
 		MCP struct {
 			Servers map[string]struct {
@@ -73,8 +76,11 @@ func TestOpenCodeConfig(t *testing.T) {
 	if cfg.Permission.Question != "deny" || cfg.MCP.Servers["exo"].URL != "http://127.0.0.1:7777/mcp" {
 		t.Fatalf("exo's tools should replace OpenCode's question tool: %s", raw)
 	}
-	// The last matching rule wins, so the catch-all has to come first.
-	if !strings.Contains(raw, `"bash":{"*":"ask",`) {
+	if p := cfg.Permission; p.Any != "ask" || p.Ask != "allow" || p.Rent != "ask" {
+		t.Fatalf("exo's tools should follow their policies, asking for unknown ones: %s", raw)
+	}
+	// The last matching rule wins, so each catch-all has to come first.
+	if !strings.Contains(raw, `"bash":{"*":"ask",`) || strings.Index(raw, `"exo_*"`) > strings.Index(raw, `"exo_ask"`) {
 		t.Fatalf("catch-all is not first: %s", raw)
 	}
 }

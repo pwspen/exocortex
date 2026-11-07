@@ -92,7 +92,7 @@ func TestOpenCodeEfforts(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen)}
+	o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen, a.harnessAllowed())}
 	got, err := o.Efforts("openai/gpt#high", directory)
 	if err != nil || !reflect.DeepEqual(got, []string{"low", "high", "xhigh"}) {
 		t.Fatalf("got %v, %v", got, err)
@@ -133,7 +133,7 @@ func TestOpenCodeSendsEffortBeforePrompt(t *testing.T) {
 					_, _ = w.Write([]byte(`{"data":[],"cursor":{}}`))
 				}
 			}))
-			o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen)}
+			o := &OpenCode{app: a, url: srv.URL, config: opencodeConfig(a.allowed(), a.cfg.Listen, a.harnessAllowed())}
 			_, err := o.Send(c, nil, "hello", nil)
 			srv.Close()
 			if err == nil || !strings.Contains(err.Error(), "test prompt") {

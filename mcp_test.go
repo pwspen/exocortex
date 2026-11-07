@@ -11,8 +11,8 @@ import (
 func mcpPost(t *testing.T, body string) (int, map[string]any) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	var ps proposals
-	ps.serveMCP(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(body)))
+	t.Setenv("EXO_HOME", t.TempDir())
+	(&App{}).serveMCP(w, httptest.NewRequest("POST", "/mcp", strings.NewReader(body)))
 	var out map[string]any
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
@@ -54,7 +54,7 @@ func TestMCP(t *testing.T) {
 }
 
 func TestTurnProposal(t *testing.T) {
-	var ps proposals
+	var ps pending[Proposal]
 	first := ps.add(Proposal{Options: []Option{{Label: "A"}}})
 	last := ps.add(Proposal{Plan: true, Options: []Option{{Label: "B"}}})
 	m := Msg{Tools: []Tool{
@@ -62,11 +62,11 @@ func TestTurnProposal(t *testing.T) {
 		{Name: "mcp__exo__propose", Output: "Shown. (exo proposal " + last + ")"},
 		{Name: "Read", Output: "(exo proposal 000000000000)"},
 	}}
-	p := ps.turnProposal(m)
+	p := turnProposal(&ps, m)
 	if p == nil || !p.Plan || p.Options[0].Label != "B" {
 		t.Fatalf("the turn's last proposal should win, got %+v", p)
 	}
-	if ps.turnProposal(m) != nil {
+	if turnProposal(&ps, m) != nil {
 		t.Fatal("a proposal is claimed once")
 	}
 	if got := toolInput("Read", json.RawMessage(`{"file_path":"a.go"}`)); got != "a.go" {

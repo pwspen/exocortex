@@ -8,6 +8,8 @@ package main
 // however the harness wraps the call: OpenCode runs MCP tools from inside its
 // own execute tool, so the transcript never has the input itself. The person's
 // picks arrive as the next message, along with anything they write.
+//
+// The same server is the gateway to outside services: see gateway.go.
 
 import (
 	"crypto/rand"
@@ -16,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -125,42 +128,63 @@ func exoTool(name string) (string, bool) {
 	return "", false
 }
 
-// proposals holds what calls offered until their turn ends and claims them.
-// One a stopped turn never claims is dropped after a day.
-type proposals struct {
+// pending holds what calls offered or held until their turn ends and claims
+// them. One a stopped turn never claims is dropped after a day.
+type pending[T any] struct {
 	mu sync.Mutex
-	m  map[string]proposed
+	m  map[string]pendingItem[T]
 }
 
-type proposed struct {
-	p  Proposal
+type pendingItem[T any] struct {
+	v  T
 	at time.Time
 }
 
-func (ps *proposals) add(p Proposal) string {
+func pendingID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	id := hex.EncodeToString(b)
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
-	if ps.m == nil {
-		ps.m = map[string]proposed{}
-	}
-	for k, v := range ps.m {
-		if time.Since(v.at) > 24*time.Hour {
-			delete(ps.m, k)
-		}
-	}
-	ps.m[id] = proposed{p, time.Now()}
+	return hex.EncodeToString(b)
+}
+
+func (ps *pending[T]) add(v T) string {
+	id := pendingID()
+	ps.put(id, v)
 	return id
 }
 
-func (ps *proposals) take(id string) (Proposal, bool) {
+func (ps *pending[T]) put(id string, v T) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if ps.m == nil {
+		ps.m = map[string]pendingItem[T]{}
+	}
+	for k, old := range ps.m {
+		if time.Since(old.at) > 24*time.Hour {
+			delete(ps.m, k)
+		}
+	}
+	ps.m[id] = pendingItem[T]{v, time.Now()}
+}
+
+func (ps *pending[T]) take(id string) (T, bool) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	v, ok := ps.m[id]
 	delete(ps.m, id)
-	return v.p, ok
+	return v.v, ok
+}
+
+// claim takes everything a finished turn's tools refer to, in order.
+func (ps *pending[T]) claim(m Msg, ref *regexp.Regexp) []T {
+	var found []T
+	for _, t := range m.Tools {
+		for _, r := range ref.FindAllStringSubmatch(t.Output, -1) {
+			if v, ok := ps.take(r[1]); ok {
+				found = append(found, v)
+			}
+		}
+	}
+	return found
 }
 
 var proposalRef = regexp.MustCompile(`\(exo proposal ([0-9a-f]{12})\)`)
@@ -175,16 +199,12 @@ func toolInput(name string, input json.RawMessage) string {
 }
 
 // turnProposal is the last proposal a finished turn's tools made, if any.
-func (ps *proposals) turnProposal(m Msg) *Proposal {
-	var found *Proposal
-	for _, t := range m.Tools {
-		for _, ref := range proposalRef.FindAllStringSubmatch(t.Output, -1) {
-			if p, ok := ps.take(ref[1]); ok {
-				found = &p
-			}
-		}
+func turnProposal(ps *pending[Proposal], m Msg) *Proposal {
+	found := ps.claim(m, proposalRef)
+	if len(found) == 0 {
+		return nil
 	}
-	return found
+	return &found[len(found)-1]
 }
 
 // pickedText is what the agent receives for the person's picks, before their own text.
@@ -208,7 +228,7 @@ func mcpURL(listen string) string { return "http://" + listen + "/mcp" }
 
 // serveMCP is a minimal streamable-HTTP MCP server. Every reply is a single
 // JSON response, which the spec allows in place of a stream.
-func (ps *proposals) serveMCP(w http.ResponseWriter, r *http.Request) {
+func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "MCP takes POST", http.StatusMethodNotAllowed)
@@ -227,7 +247,7 @@ func (ps *proposals) serveMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	result, rpcErr := ps.call(req.Method, req.Params)
+	result, rpcErr := a.mcpCall(req.Method, req.Params)
 	out := map[string]any{"jsonrpc": "2.0", "id": req.ID}
 	if rpcErr != nil {
 		out["error"] = rpcErr
@@ -238,7 +258,7 @@ func (ps *proposals) serveMCP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-func (ps *proposals) call(method string, params json.RawMessage) (any, map[string]any) {
+func (a *App) mcpCall(method string, params json.RawMessage) (any, map[string]any) {
 	switch method {
 	case "initialize":
 		var p struct {
@@ -253,19 +273,28 @@ func (ps *proposals) call(method string, params json.RawMessage) (any, map[strin
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": mcpTools}, nil
+		return map[string]any{"tools": append(slices.Clone(mcpTools), a.gatewayList()...)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(params, &p)
+		if p.Name != toolPropose && p.Name != toolAsk {
+			return toolResult(a.callGateway(p.Name, p.Arguments)), nil
+		}
 		prop, err := parseProposal(p.Name, p.Arguments)
 		if err != nil {
-			return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}, nil
+			return toolResult("", err), nil
 		}
-		text := fmt.Sprintf("%s (exo proposal %s)", mcpDone, ps.add(prop))
-		return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": false}, nil
+		return toolResult(fmt.Sprintf("%s (exo proposal %s)", mcpDone, a.proposed.add(prop)), nil), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + method}
+}
+
+func toolResult(text string, err error) map[string]any {
+	if err != nil {
+		text = err.Error()
+	}
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": err != nil}
 }

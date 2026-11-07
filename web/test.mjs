@@ -29,6 +29,7 @@ const { outputFiles } = await build({
       export { ChatView, runState } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
+      export { runpodBar } from "./src/util";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -57,7 +58,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, EffortSlider, laneRows, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, EffortSlider, laneRows, runpodBar, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -80,6 +81,15 @@ function nodes(node, predicate) {
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
   return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
 }
+
+test("the RunPod bar shows spending, burn, and what most needs a look", () => {
+  const meter = { today: 3.5, cap: 20, burn: 0.69, pods: 1, orphans: 0 };
+  assert.deepEqual(runpodBar(meter), { spent: "$3.50 of $20.00", pods: "1 pod · $0.69/h", warn: "" });
+  assert.equal(runpodBar({ ...meter, pods: 0, burn: 0 }).pods, "No pods");
+  assert.equal(runpodBar({ ...meter, orphans: 1 }).warn, "1 from ended chats");
+  assert.equal(runpodBar({ ...meter, today: 25 }).warn, "Over the daily cap");
+  assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "Can't reach RunPod");
+});
 
 test("chat actions stay in the footer in both conversation and Changes views", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };

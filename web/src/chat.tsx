@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Ask, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "./api";
+import type { Ask, Call, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "./api";
 import { api, closeChat, post } from "./api";
 import { Composer, cacheExpired } from "./composer";
 import { Checks } from "./project";
@@ -31,6 +31,34 @@ export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
 }
 
 const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }));
+
+// CallCard is a gateway call the agent held for approval, like a rental that
+// costs money. The agent hears back once every held call is decided.
+export function CallCard({ chat, call, waiting }: { chat: string; call: Call; waiting: number }) {
+  const decide = (approve: boolean) =>
+    post(`/api/chats/${chat}/decide`, { call: call.id, approve }).catch(fail);
+  return (
+    <div class="ask call">
+      <b>Approve {call.title}?</b>
+      {call.detail && <div class="md" dangerouslySetInnerHTML={{ __html: md(call.detail) }} />}
+      {call.decision ? (
+        <div class="hint">
+          {call.decision === "approve" ? "Approved" : "Declined"}
+          {waiting > 1 ? ". The agent hears back once you decide the rest." : "."}
+        </div>
+      ) : (
+        <div class="row">
+          <button type="button" class="btn primary" onClick={() => decide(true)}>
+            Approve
+          </button>
+          <button type="button" class="btn danger" onClick={() => decide(false)}>
+            Decline
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ProposalCard shows the options a turn ended on. Picks are sent from the
 // composer, along with anything typed there.
@@ -461,6 +489,11 @@ export function ChatView({ id, onClose }: { id: string; onClose?: () => void }) 
               {chat.asks?.map((a) => (
                 <AskCard key={a.id} chat={id} ask={a} />
               ))}
+              {open &&
+                !live &&
+                chat.calls?.map((c) => (
+                  <CallCard key={c.id} chat={id} call={c} waiting={chat.calls?.length ?? 0} />
+                ))}
               {open && !live && chat.proposal && (
                 <ProposalCard proposal={chat.proposal} picks={picks} setPicks={setPicks} />
               )}

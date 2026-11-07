@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { AllowlistInfo, ModelInfo, Slot } from "./api";
+import type { AllowlistInfo, ModelInfo, Policy, RunPodSettings as RunPodSettingsInfo, Slot } from "./api";
 import { api } from "./api";
 import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "./hotkey";
 import { type Backend, backendChoice, downloaded, forgetModel, loadEngine, setBackendChoice } from "./stt";
@@ -278,6 +278,184 @@ function ChatSettings() {
   );
 }
 
+const policyLabels: Record<Policy, string> = {
+  allow: "Runs without asking",
+  prompt: "Agent's harness asks",
+  approve: "Approved in exo",
+  hidden: "Hidden from agents",
+};
+
+// RunPodSettings holds the key, the limits on renting, how each gateway tool
+// runs, and the pods exo has rented. The key is never sent back to the page.
+function RunPodSettings() {
+  const [info, setInfo] = useState<RunPodSettingsInfo | null>(null);
+  const [key, setKey] = useState("");
+  const [draft, setDraft] = useState({ hours: "", cap: "", image: "" });
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const s = await api<RunPodSettingsInfo>("/api/runpod");
+    setInfo(s);
+    setDraft({ hours: String(s.config.max_hours), cap: String(s.config.daily_cap), image: s.config.image });
+  }, []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!info) return <p class="sub">Loading RunPod settings</p>;
+  const run = async (f: () => Promise<unknown>, done = "Saved") => {
+    setBusy(true);
+    try {
+      await f();
+      await load();
+      showToast(done);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const config = { max_hours: Number(draft.hours), daily_cap: Number(draft.cap), image: draft.image.trim() };
+  const changed =
+    config.max_hours !== info.config.max_hours ||
+    config.daily_cap !== info.config.daily_cap ||
+    config.image !== info.config.image;
+  return (
+    <>
+      <p class="sub">
+        Agents can list GPUs, rent a pod once you approve it, reach it over ssh and stop it. exo keeps the key
+        and makes every RunPod call itself, so agents never see it.
+      </p>
+      <div class="row">
+        <input
+          class="field"
+          type="password"
+          autocomplete="off"
+          placeholder={info.key_hint ? `Saved key ending ${info.key_hint}` : "RunPod API key"}
+          value={key}
+          onInput={(e) => setKey(e.currentTarget.value)}
+        />
+        <button
+          type="button"
+          class="btn primary"
+          disabled={busy || key.trim() === ""}
+          onClick={() =>
+            run(async () => {
+              await api("/api/runpod/key", "PUT", { key });
+              setKey("");
+            }, "Key checked and saved")
+          }
+        >
+          Save key
+        </button>
+        {info.key_hint && (
+          <button
+            type="button"
+            class="btn danger"
+            disabled={busy}
+            onClick={() => run(() => api("/api/runpod/key", "PUT", { key: "" }), "Key removed")}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      <p class="sub">
+        Pods get exo's own ssh key, and the alias for each is in <code>~/.exo/ssh/config</code>, which exo
+        adds to <code>~/.ssh/config</code> the first time it rents one.
+      </p>
+      <h2>Limits</h2>
+      <div class="row runpod-limits">
+        <label class="row">
+          Longest rental, hours
+          <input
+            class="field"
+            type="number"
+            min="0"
+            step="0.5"
+            value={draft.hours}
+            onInput={(e) => setDraft({ ...draft, hours: e.currentTarget.value })}
+          />
+        </label>
+        <label class="row">
+          Daily cap, $
+          <input
+            class="field"
+            type="number"
+            min="0"
+            step="1"
+            value={draft.cap}
+            onInput={(e) => setDraft({ ...draft, cap: e.currentTarget.value })}
+          />
+        </label>
+      </div>
+      <label class="row">
+        Default image
+        <input
+          class="field runpod-image"
+          value={draft.image}
+          onInput={(e) => setDraft({ ...draft, image: e.currentTarget.value })}
+        />
+      </label>
+      <p class="sub">
+        exo terminates a pod when its hours are up, and refuses a rental if today's spending plus the most it
+        could cost would pass the cap.
+      </p>
+      <div class="row">
+        <button
+          type="button"
+          class="btn primary"
+          disabled={busy || !changed || !(config.max_hours > 0) || !(config.daily_cap > 0) || !config.image}
+          onClick={() => run(() => api("/api/runpod/config", "PUT", config))}
+        >
+          {busy ? "Saving" : "Save limits"}
+        </button>
+      </div>
+      <h2>Tools</h2>
+      <p class="sub">
+        New chats get changes right away. Open Claude Code chats keep their rules until their agent next
+        starts.
+      </p>
+      {info.tools.map((t) => (
+        <label key={t.name} class="row runpod-tool">
+          <span>
+            <code>{t.name}</code> {t.description}
+          </span>
+          <select
+            class="field"
+            value={t.policy}
+            disabled={busy}
+            onChange={(e) => run(() => api(`/api/tools/${t.name}`, "PUT", { policy: e.currentTarget.value }))}
+          >
+            {(Object.keys(policyLabels) as Policy[]).map((p) => (
+              <option key={p} value={p}>
+                {policyLabels[p]}
+                {p === t.default ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <h2>Pods</h2>
+      {info.pods.length === 0 && <p class="sub">exo has no pods rented.</p>}
+      {info.pods.map((p) => (
+        <div key={p.id} class="row runpod-pod">
+          <span>
+            <code>ssh {p.alias}</code> {p.count}× {p.gpu}, {(p.status ?? "starting").toLowerCase()}, $
+            {p.rate.toFixed(2)}/h, ends {new Date(p.ends).toLocaleTimeString([], { timeStyle: "short" })}
+            {p.chat_title ? `, from ${p.chat_title}${p.chat_open ? "" : " (ended)"}` : ""}
+          </span>
+          <button
+            type="button"
+            class="btn danger"
+            disabled={busy}
+            onClick={() => run(() => api(`/api/runpod/pods/${p.id}/stop`, "POST", {}), "Pod stopped")}
+          >
+            Stop
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 const backendLabels: Record<Backend, string> = {
   auto: "Auto: WebGPU if the GPU does fp16, else wasm",
   webgpu: "WebGPU, fp16 encoder (1.2 GB download)",
@@ -398,6 +576,7 @@ const settingsSections = [
   firstSection,
   { id: "approval", label: "Command approval", View: ApprovalSettings },
   { id: "chats", label: "Chats", View: ChatSettings },
+  { id: "runpod", label: "RunPod", View: RunPodSettings },
   { id: "dictation", label: "Dictation", View: DictationSettings },
 ];
 

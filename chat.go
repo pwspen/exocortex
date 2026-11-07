@@ -136,6 +136,8 @@ type Chat struct {
 	Asks  []Ask `json:"asks,omitempty"`
 	// Proposal is the options the last turn ended on, until the person replies.
 	Proposal *Proposal `json:"proposal,omitempty"`
+	// Calls are gateway tool calls held for the person to approve. See gateway.go.
+	Calls []Call `json:"calls,omitempty"`
 	// Source is the Claude Code session an imported chat came from, and Origin
 	// its git branch. Fork makes the next run a copy, leaving that session alone.
 	Source string `json:"source,omitempty"`
@@ -226,8 +228,11 @@ type App struct {
 	setups   sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
-	// proposed holds options from exo's tools until their turn ends. See mcp.go.
-	proposed proposals
+	// proposed holds options from exo's tools until their turn ends, and held
+	// the gateway calls waiting for approval. See mcp.go and gateway.go.
+	proposed pending[Proposal]
+	held     pending[Call]
+	runpod   runpodState
 	restart  restartState
 	boot     int64
 }
@@ -412,6 +417,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if r.Plans || wantsPlans(c, auto, len(r.Picks) > 0) {
 		attached += plansPrompt + "\n\n"
 	}
+	attached += unansweredCalls(c.Calls)
 	if len(r.Picks) > 0 {
 		attached += pickedText(*c.Proposal, r.Picks)
 		for _, i := range r.Picks {
@@ -438,7 +444,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if live.Proposal != nil && live.Proposal.Plan && len(m.Picked) > 0 && live.ideating() {
 		live.Mode, live.Task, live.Stray = ModeImplement, true, false
 	}
-	live.Proposal = nil
+	live.Proposal, live.Calls = nil, nil
 	live.set(StatusWorking)
 	if !auto {
 		live.AutoFixes = 0
@@ -524,7 +530,8 @@ func (a *App) event(id string, e Event) {
 		default:
 			c.set(StatusIdle)
 			if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
-				c.Proposal = a.proposed.turnProposal(ms[len(ms)-1])
+				c.Proposal = turnProposal(&a.proposed, ms[len(ms)-1])
+				c.Calls = append(c.Calls, a.held.claim(ms[len(ms)-1], callRef)...)
 			}
 		}
 	}
@@ -764,7 +771,8 @@ func (a *App) staleChats(now int64) []string {
 	var stale []string
 	for id, c := range a.chats {
 		waiting := c.Status == StatusIdle || c.Status == StatusInterrupted
-		if c.open() && waiting && !c.Unseen && len(c.Asks) == 0 && c.SeenAt > 0 && now-c.SeenAt > lifetime {
+		// A chat stays open while a pod it rented runs, so the pod keeps an owner.
+		if c.open() && waiting && !c.Unseen && len(c.Asks) == 0 && c.SeenAt > 0 && now-c.SeenAt > lifetime && !a.runpod.renting(id) {
 			stale = append(stale, id)
 		}
 	}
@@ -871,7 +879,7 @@ func (a *App) finish(id, status, commit string) {
 	c := a.chats[id]
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
 	c.set(status)
-	c.Asks, c.Proposal = nil, nil
+	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	run := a.runners[c.Agent]
 	a.mu.Unlock()
 	run.Forget(id)
@@ -944,6 +952,8 @@ func attention(c *Chat) (int, string) {
 	switch {
 	case c.Status == StatusBlocked:
 		return 0, "Needs an answer"
+	case c.Status == StatusIdle && len(c.Calls) > 0:
+		return 0, "Waiting on your approval"
 	case c.Status == StatusIdle && c.Proposal != nil:
 		return 0, "Waiting on your pick"
 	case c.Status == StatusFailed && c.Limited:

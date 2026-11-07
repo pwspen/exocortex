@@ -27,13 +27,13 @@ keys exported only in your shell won't reach the service.
 
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
 - Each chat runs in its own worktree, lands through a checked merge, and closes once read and idle.
-- One attention queue covers every project.
-- Every language gets a formatter, linter and type checker, enforced automatically.
-- Locked dependencies must be at least a week old.
+- One attention queue covers every project, including approvals for anything that costs money.
+- Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Tokens, API cost and Claude quota are tracked per chat, with a budget bar across the top.
 - LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
+- exo's MCP server holds outside services' keys. Agents rent RunPod GPUs once you approve, over SSH.
 - Repos can host their own pages, on a separate origin from the app.
 - Dictation in the composer, transcribed in the browser by Parakeet, with no audio leaving the machine.
 
@@ -44,7 +44,8 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | file | what |
 |---|---|
 | `chat.go`, `mode.go`, `effort.go` | chats, events, merge; modes and per-chat reasoning effort |
-| `claude.go`, `opencode.go`, `mcp.go` | agent adapters behind the `Runner` interface; exo's `propose` and `ask` tools for both |
+| `claude.go`, `opencode.go`, `mcp.go` | agent adapters behind `Runner`; exo's MCP server and its `propose` and `ask` tools |
+| `gateway.go`, `runpod.go` | outside services behind that server, with per-tool policies; RunPod GPUs over SSH |
 | `allowlist.go`, `allowlist.json` | commands agents run without asking |
 | `usage.go` | tokens, cost and quota per turn, and their totals |
 | `check.go` | language registry, checks, worktree setup |

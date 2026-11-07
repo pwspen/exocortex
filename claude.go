@@ -16,9 +16,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -104,16 +106,22 @@ func claudeTitle(text string) (string, error) {
 	return line, nil
 }
 
-// chatSettings adds the per-chat hook that delivers deeper READMEs and exo's
-// allowlist. Passing them on the command line leaves the user's and the repo's
-// settings alone.
-func chatSettings(worktree string, allow []string) (string, error) {
+// chatSettings adds the per-chat hook that delivers deeper READMEs, exo's
+// allowlist, and the MCP tools that run without asking. Passing them on the
+// command line leaves the user's and the repo's settings alone.
+func chatSettings(worktree string, allow []string, tools map[string]bool) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
+	rules := claudeAllow(allow)
+	for _, name := range slices.Sorted(maps.Keys(tools)) {
+		if tools[name] {
+			rules = append(rules, "mcp__"+mcpServer+"__"+name)
+		}
+	}
 	b, err := json.Marshal(map[string]any{
-		"permissions": map[string]any{"allow": append(claudeAllow(allow), "mcp__"+mcpServer)},
+		"permissions": map[string]any{"allow": rules},
 		"hooks": map[string]any{"PreToolUse": []any{map[string]any{
 			"matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
 			"hooks": []any{map[string]any{"type": "command", "timeout": 5,
@@ -219,7 +227,7 @@ func claudeEffortEnv(env []string, effort string) []string {
 }
 
 func (cl *Claude) start(c Chat, project Project, session string, resume bool) (*claudeProc, error) {
-	settings, err := chatSettings(c.Worktree, cl.app.allowed())
+	settings, err := chatSettings(c.Worktree, cl.app.allowed(), cl.app.harnessAllowed())
 	if err != nil {
 		return nil, err
 	}

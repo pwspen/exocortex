@@ -2,9 +2,9 @@ import "./base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AddProject } from "./add";
-import type { AppState, ChatEvent, Meter, OpenChat, TokenCounts } from "./api";
+import type { AppState, ChatEvent, Meter, OpenChat, RunPodMeter, TokenCounts } from "./api";
 import { api, closeChat } from "./api";
-import { AskCard, ChatView } from "./chat";
+import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
 import { SettingsPage } from "./settings";
 import { UsagePage } from "./usage";
@@ -22,6 +22,7 @@ import {
   projectDot,
   quotaName,
   type Route,
+  runpodBar,
   shownChats,
   showToast,
   sidebarOrder,
@@ -124,7 +125,27 @@ function TokenLine({ tokens }: { tokens?: TokenCounts }) {
   );
 }
 
-function TopBar({ meter }: { meter: Meter }) {
+function RunPodColumn({ meter }: { meter: RunPodMeter }) {
+  const bar = runpodBar(meter);
+  return (
+    <div class="topbar-col">
+      <span class="topbar-wide">RunPod</span>
+      <span class="topbar-meter">
+        <span>
+          {bar.spent}
+          <span class="topbar-wide"> today</span>
+        </span>
+        <Gauge used={meter.today / meter.cap} />
+      </span>
+      <span class="topbar-meter">
+        {bar.pods}
+        {bar.warn && <b>{bar.warn}</b>}
+      </span>
+    </div>
+  );
+}
+
+function TopBar({ meter, runpod }: { meter: Meter; runpod?: RunPodMeter }) {
   const claude = meter.tokens.claude;
   return (
     <a class="topbar" href="#/usage">
@@ -155,6 +176,7 @@ function TopBar({ meter }: { meter: Meter }) {
         <TokenLine tokens={meter.tokens.opencode} />
         {meter.spent >= meter.limit && <b class="topbar-wide">Over budget</b>}
       </div>
+      {runpod && <RunPodColumn meter={runpod} />}
     </a>
   );
 }
@@ -179,6 +201,10 @@ function ChatCard({ chat }: { chat: OpenChat }) {
       {chat.asks?.map((a) => (
         <AskCard key={a.id} chat={chat.id} ask={a} />
       ))}
+      {chat.status === "idle" &&
+        chat.calls?.map((c) => (
+          <CallCard key={c.id} chat={chat.id} call={c} waiting={chat.calls?.length ?? 0} />
+        ))}
     </div>
   );
 }
@@ -349,7 +375,7 @@ function App() {
   }, [state]);
   return (
     <div class="shell">
-      {state && <TopBar meter={state.meter} />}
+      {state && <TopBar meter={state.meter} runpod={state.runpod} />}
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}

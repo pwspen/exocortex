@@ -140,7 +140,8 @@ func (a *App) state(r *http.Request) map[string]any {
 	for i := range views {
 		views[i].Site = a.siteURL(r, views[i].Project)
 	}
-	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()), "boot": a.boot, "restart": a.restartStatus()}
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "meter": a.meter(time.Now()),
+		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus()}
 }
 
 func (a *App) chatsFor(slug string) []Chat {
@@ -173,7 +174,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
-	mux.HandleFunc("/mcp", a.proposed.serveMCP)
+	mux.HandleFunc("/mcp", a.serveMCP)
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
 	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -231,6 +232,43 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		reply(w, nil, a.SetAllowlist(b.Bash))
+	})
+	mux.HandleFunc("PUT /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Policy string `json:"policy"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetToolPolicy(r.PathValue("name"), b.Policy))
+	})
+	mux.HandleFunc("GET /api/runpod", func(w http.ResponseWriter, r *http.Request) { reply(w, a.runpodSettings(), nil) })
+	mux.HandleFunc("PUT /api/runpod/key", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key string `json:"key"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetRunPodKey(b.Key))
+	})
+	mux.HandleFunc("PUT /api/runpod/config", func(w http.ResponseWriter, r *http.Request) {
+		var b RunPodConfig
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetRunPodConfig(b))
+	})
+	mux.HandleFunc("POST /api/runpod/pods/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.StopPod(r.PathValue("id")))
+	})
+	// pod-proxy asks here where a pod is. It sends no Origin, like any non-browser client.
+	mux.HandleFunc("GET /api/runpod/pods/{id}/ssh", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.podSSH(r.PathValue("id"))
+		reply(w, v, err)
 	})
 	mux.HandleFunc("GET /api/scan", func(w http.ResponseWriter, r *http.Request) { reply(w, a.scan(), nil) })
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
@@ -471,6 +509,16 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetEffort(id, b.Effort)
 	})
+	act("decide", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Call    string `json:"call"`
+			Approve bool   `json:"approve"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.Decide(id, b.Call, b.Approve)
+	})
 	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
@@ -503,6 +551,12 @@ func (a *App) guard(app http.Handler) http.Handler {
 		// Refusing other hostnames stops DNS rebinding from reaching the API.
 		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
 			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		// Agents' MCP clients send no Origin and browsers always do, so no web
+		// page can call the gateway, whose tools spend money.
+		if r.URL.Path == "/mcp" && r.Header.Get("Origin") != "" {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
 		if o := r.Header.Get("Origin"); strings.HasPrefix(r.URL.Path, "/api/") && o != "" && o != "http://"+r.Host {
