@@ -316,6 +316,7 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	a.mu.Lock()
+	c.AutoApprove = a.cfg.AutoApproveDefault
 	a.chats[id] = c
 	a.mu.Unlock()
 	kind := agent.Kinds[s.Agent]

@@ -21,6 +21,27 @@ type section struct {
 }
 
 var sections = map[string]section{
+	"approval": {
+		Section: fields.Section{Fields: []fields.Field{
+			{Key: "run_classifier", Label: "Run approval classifier by default", Kind: fields.Bool,
+				Help: "Applies to new chats only. When off, shell commands run without asking. Each chat can override this."},
+		}},
+		get: func(a *App) any {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			return map[string]bool{"run_classifier": !a.cfg.AutoApproveDefault}
+		},
+		set: func(a *App, v map[string]any) error {
+			off := !v["run_classifier"].(bool)
+			if err := updateConfig(func(c *Config) { c.AutoApproveDefault = off }); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			a.cfg.AutoApproveDefault = off
+			a.mu.Unlock()
+			return nil
+		},
+	},
 	"limits": {
 		Section: fields.Section{
 			Help: "How long exo's own work may take before it gives up, and how much it keeps or shows. A check step " +

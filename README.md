@@ -24,7 +24,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
 - Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
   Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
-- One attention queue covers every project, including approvals for anything that costs money.
+- One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
 - LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.

@@ -43,12 +43,13 @@ type Budget struct {
 }
 
 type Config struct {
-	Listen       string   `json:"listen"`
-	Roster       []Slot   `json:"roster"`
-	ScanDirs     []string `json:"scan_dirs"`
-	OpenCodePort int      `json:"opencode_port"`
-	ClaudeMode   string   `json:"claude_permission_mode"`
-	IdleMinutes  int      `json:"idle_minutes"`
+	AutoApproveDefault bool     `json:"auto_approve_default,omitempty"`
+	Listen             string   `json:"listen"`
+	Roster             []Slot   `json:"roster"`
+	ScanDirs           []string `json:"scan_dirs"`
+	OpenCodePort       int      `json:"opencode_port"`
+	ClaudeMode         string   `json:"claude_permission_mode"`
+	IdleMinutes        int      `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
 	// before asking a person. 0 turns it off.
 	AutoFixRounds int `json:"auto_fix_rounds"`

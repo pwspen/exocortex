@@ -191,8 +191,10 @@ function ApprovalSettings() {
   };
   return (
     <>
+      <FieldsSection id="approval" />
       <p class="sub">
-        Shell commands agents run without asking, one per line. Anything else stops at an approval card.
+        Shell commands agents run without asking when the approval classifier is on, one per line. Anything
+        else stops at an approval card.
       </p>
       <p class="sub">
         Each line is a prefix, so <code>git</code> would also allow <code>git push</code>. List subcommands

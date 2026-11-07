@@ -63,3 +63,20 @@ func TestAgentSettings(t *testing.T) {
 		t.Fatal("OpenCode has no fields of its own")
 	}
 }
+
+func TestApprovalDefault(t *testing.T) {
+	a := settingsApp(t)
+	view, err := a.Settings("approval")
+	if err != nil || view.Values["run_classifier"] != true {
+		t.Fatalf("default: %+v, %v", view, err)
+	}
+	for _, enabled := range []bool{false, true} {
+		if err := a.SaveSettings("approval", map[string]any{"run_classifier": enabled}); err != nil {
+			t.Fatal(err)
+		}
+		again, err := loadConfig()
+		if err != nil || again.AutoApproveDefault != !enabled || a.cfg.AutoApproveDefault != !enabled {
+			t.Fatalf("not persisted: %+v, %v", again, err)
+		}
+	}
+}
