@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, runState, screenshots, atBottom, heldOnUpdate } from "./src/chat";
+      export { ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { laneRows } from "./src/project";
       export { runpodBar } from "./src/util";
@@ -59,7 +59,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, EffortSlider, laneRows, runpodBar, snapshot, captureEffects, mountEffects, TestDictation,
+const { Composer, canSend, ChatView, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, laneRows, runpodBar, snapshot, captureEffects, mountEffects, TestDictation,
   dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -108,6 +108,12 @@ test("scrolled-up chats hold what's on screen until the person returns to the bo
   const tree = ChatView({ id: "c" });
   assert.equal(nodes(tree, n => n.props?.m).length, 1);
   assert.equal(nodes(tree, n => n.props?.class === "btn new-output").length, 1);
+});
+
+test("a message's time shows the date only when it isn't today", () => {
+  const sent = new Date(2026, 10, 7, 14, 32).getTime();
+  assert.doesNotMatch(sentAt(sent, new Date(2026, 10, 7, 20, 0).getTime()), /Nov/);
+  assert.match(sentAt(sent, new Date(2026, 10, 9, 9, 0).getTime()), /Nov/);
 });
 
 test("look's screenshots are found by the reference in its output", () => {

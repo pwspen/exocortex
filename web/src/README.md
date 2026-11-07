@@ -40,6 +40,8 @@ not when `mode` exists; Think is ideating and Build is `implement`. Its track ma
 buttons. Effort changes apply between turns and must not interrupt a running agent.
 There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
 shows what the agent is doing, with the turn's run time at its top right.
+Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with
+an accent rail, and the agent's reply starts with an "Agent" label.
 Messages follow new output only while scrolled to the bottom. Scrolled up, the pane holds the messages
 already on screen, so streaming never moves or re-renders them, and a New output pill brings it back.
 The messages get the pane's full height. A chat's title, facts, actions, notices and commits live in a
