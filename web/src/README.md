@@ -1,6 +1,6 @@
 # src
 
-One file per view, each with a sibling stylesheet, so an agent only reads the part it changes:
+Sidebar handles and move buttons reorder projects globally; arrow keys on handles also work. Overview and number shortcuts follow that order. One file per view, with a sibling stylesheet:
 
 | file           | what                                                                          |
 | -------------- | ----------------------------------------------------------------------------- |

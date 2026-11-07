@@ -329,3 +329,31 @@ main {
     flex: none;
   }
 }
+
+.nav-project-row.insert-before {
+  box-shadow: 0 -2px var(--accent);
+}
+.nav-project-row.insert-after {
+  box-shadow: 0 2px var(--accent);
+}
+.nav-project-row .project-grip {
+  cursor: grab;
+}
+.nav-project-row .project-grip,
+.nav-project-row .project-moves button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  padding: 2px;
+}
+.nav-project-row .project-moves {
+  display: flex;
+  flex-direction: column;
+}
+.nav-project-row .project-moves button {
+  font-size: 10px;
+  line-height: 12px;
+}
+.nav-project-row .project-moves button:disabled {
+  opacity: 0.25;
+}

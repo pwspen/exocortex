@@ -407,6 +407,21 @@ func (a *App) routes() http.Handler {
 		repos, err := githubRepos()
 		reply(w, repos, err)
 	})
+	mux.HandleFunc("POST /api/projects/reorder", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Slug   string
+			Before string
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		err := a.ReorderProject(b.Slug, b.Before)
+		if err == nil {
+			a.hub.send([]byte(`{"projects":true}`))
+		}
+		reply(w, nil, err)
+	})
 	mux.HandleFunc("DELETE /api/projects/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.RemoveProject(r.PathValue("slug")))
 	})
@@ -985,6 +1000,35 @@ func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
 	a.projects[i].Base, a.projects[i].Grace = base, grace
 	a.projects[i].AutoRestart = autoRestart && isExoRepo(a.projects[i])
 	return saveProjects(a.projects)
+}
+
+// ReorderProject moves a project before another, or last when before is empty.
+func (a *App) ReorderProject(slug, before string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	from := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug })
+	if from < 0 {
+		return errors.New("no such project")
+	}
+	if before != "" && !slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == before }) {
+		return errors.New("no such destination project")
+	}
+	if slug == before {
+		return nil
+	}
+	ps := slices.Clone(a.projects)
+	p := ps[from]
+	ps = slices.Delete(ps, from, from+1)
+	to := len(ps)
+	if before != "" {
+		to = slices.IndexFunc(ps, func(p Project) bool { return p.Slug == before })
+	}
+	ps = slices.Insert(ps, to, p)
+	if err := saveProjects(ps); err != nil {
+		return err
+	}
+	a.projects = ps
+	return nil
 }
 
 // RemoveProject only forgets the registration. The repo and its logs stay.
