@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, ProposalCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
+      export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
       export { taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
@@ -61,7 +61,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -644,4 +644,12 @@ test("workflow actions require a selection to approve", () => {
  assert.ok(workflowActions({proposal: {plan: true}}, []).every(a => a.disabled));
  assert.ok(workflowActions({proposal: {plan: true}}, [0]).every(a => !a.disabled));
  assert.deepEqual(workflowActions({mode: "implement"}, []), []);
+});
+
+test("follow-up cards only expose unapproved exploration", () => {
+ const reload = async () => {};
+ assert.equal(FollowupCard({chat: {status: "merged", followup_state: "done", followups: []}, reload}), null);
+ const tree = FollowupCard({chat: {id: "c", status: "merged", followup_state: "done", followups: [{id: "f", title: "Future idea", detail: "Discuss first"}]}, reload});
+ assert.deepEqual(nodes(tree, n => n.type === "button").map(n => n.props.children), ["Explore", "Plan this"]);
+ assert.equal(FollowupCard({chat: {status: "idle", followup_state: "done"}, reload}), null);
 });

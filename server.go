@@ -595,6 +595,29 @@ func (a *App) routes() http.Handler {
 		}
 		return a.Send(id, b)
 	})
+	act("followup", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Idea   string `json:"idea"`
+			Action string `json:"action"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return a.openFollowup(id, b.Idea, b.Action)
+	})
+	act("retry-followups", func(id string, _ *http.Request) (any, error) {
+		a.mu.Lock()
+		c := a.chats[id]
+		if c == nil || c.Status != StatusMerged || c.FollowupState != "failed" {
+			a.mu.Unlock()
+			return nil, errors.New("no failed follow-up scan")
+		}
+		c.FollowupState = "pending"
+		a.mu.Unlock()
+		a.persist(id, "retry follow-up suggestions")
+		go a.suggestFollowups(id)
+		return nil, nil
+	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Ask string `json:"ask"`
