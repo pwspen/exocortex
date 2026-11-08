@@ -192,3 +192,23 @@ func TestTaskAutoMergeUsesCheckedMerge(t *testing.T) {
 	}
 	a.persist(next.ID, "test")
 }
+
+func TestArchivedProjectDoesNotDispatch(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, run, _ := mergeSetup(t)
+	c.Status = StatusClosed
+	a.cfg.ParallelAgents = 1
+	a.cfg.Roster = []Slot{{Name: "test", Agent: "fake"}}
+	a.projects[0].Archived = true
+	a.tasks.Items = []QueueTask{{ID: "t", Project: "p", Text: "Preserved task", State: "ready"}}
+	a.taskTick(1000)
+	if a.tasks.Items[0].Chat != "" || len(run.sent) != 0 {
+		t.Fatal("archived task dispatched")
+	}
+	a.projects[0].Archived = false
+	a.taskTick(2000)
+	if a.tasks.Items[0].Chat == "" {
+		t.Fatal("reactivated task did not dispatch")
+	}
+	<-run.sent
+}

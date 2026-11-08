@@ -1,6 +1,6 @@
 # src
-Agent Markdown image destinations use the chat image API; local files are captured by the server.
-Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh. Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
+Agent Markdown image destinations use the chat image API; local files are captured by the server. Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh. Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
+Archived projects stay out of sidebar, number shortcuts and active Overview groups; Overview offers reactivation.
 One file per view, with a sibling stylesheet:
 | file           | what                                                                            |
 | -------------- | ------------------------------------------------------------------------------- |

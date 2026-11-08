@@ -30,7 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
-      export { taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
+      export { activeProjects, sidebarOrder, taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export { taskActions } from "./src/tasks";
       export * from "./src/hotkey";
@@ -61,7 +61,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -653,3 +653,12 @@ test("follow-up cards only expose unapproved exploration", () => {
  assert.deepEqual(nodes(tree, n => n.type === "button").map(n => n.props.children), ["Explore", "Plan this"]);
  assert.equal(FollowupCard({chat: {status: "idle", followup_state: "done"}, reload}), null);
 });
+
+ test("archived projects are excluded from navigation without changing state", () => {
+ const state = { projects: [{ slug: "a" }, { slug: "b", archived: true }, { slug: "c" }], chats: [{ id: "1", project: "a" }, { id: "2", project: "b" }, { id: "3", project: "c" }] };
+ assert.deepEqual(activeProjects(state).map(p => p.slug), ["a", "c"]);
+ assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "3"]);
+ assert.equal(state.projects.length, 3);
+ state.projects[1].archived = false;
+ assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "2", "3"]);
+ });

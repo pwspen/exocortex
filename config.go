@@ -129,11 +129,12 @@ func (c Config) allowed() []string {
 // Project is a repo plus a path, so one repo per project and folders of a
 // monorepo are the same thing. Path is "." for a whole repo.
 type Project struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Repo string `json:"repo"`
-	Path string `json:"path"`
-	Base string `json:"base"`
+	Archived bool   `json:"archived,omitempty"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Repo     string `json:"repo"`
+	Path     string `json:"path"`
+	Base     string `json:"base"`
 	// Grace means checks show failures but don't block commits or merges yet, so
 	// importing a repo doesn't stop work in it. It ends at the first full pass.
 	Grace bool `json:"grace,omitempty"`

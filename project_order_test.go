@@ -42,3 +42,35 @@ func TestReorderProject(t *testing.T) {
 		}
 	}
 }
+
+func TestArchiveProjectPreservesRegistrationAndChats(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{projects: []Project{{Slug: "a"}, {Slug: "b", Base: "main"}}, chats: map[string]*Chat{"c": {ID: "c", Project: "b", Status: StatusIdle}}}
+	original := a.chats["c"]
+	for _, archived := range []bool{true, false} {
+		if err := a.SetProjectArchived("b", archived); err != nil {
+			t.Fatal(err)
+		}
+		ps, err := loadProjects()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ps) != 2 || ps[1].Slug != "b" || ps[1].Base != "main" || ps[1].Archived != archived || a.chats["c"] != original {
+			t.Fatalf("state lost: %+v", ps)
+		}
+	}
+	if a.SetProjectArchived("missing", true) == nil {
+		t.Fatal("accepted missing project")
+	}
+}
+
+func TestArchivedProjectChatsDoNotExpire(t *testing.T) {
+	a := &App{cfg: Config{ChatLifetimeMinutes: 1}, projects: []Project{{Slug: "p", Archived: true}}, chats: map[string]*Chat{"c": {ID: "c", Project: "p", Status: StatusIdle, SeenAt: 1}}}
+	if got := a.staleChats(120001); len(got) != 0 {
+		t.Fatalf("archived chat expired: %v", got)
+	}
+	a.projects[0].Archived = false
+	if got := a.staleChats(120001); len(got) != 1 {
+		t.Fatalf("expiry did not resume: %v", got)
+	}
+}

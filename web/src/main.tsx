@@ -11,6 +11,7 @@ import { SettingsPage } from "./settings";
 import { TasksPage } from "./tasks";
 import { UsagePage } from "./usage";
 import {
+  activeProjects,
   agentTokens,
   chatDot,
   chatListeners,
@@ -44,6 +45,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
     setTarget("");
     post("/api/projects/reorder", { slug, before }).catch(fail);
   };
+  const projects = state ? activeProjects(state) : [];
   const n = waiting(state);
   const shown = shownChats(route);
   return (
@@ -65,13 +67,13 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <kbd>/</kbd>
       </a>
       <div class="section">Projects</div>
-      {state?.projects.map((p, i) => (
+      {projects.map((p, i) => (
         <Fragment key={p.slug}>
           {/* biome-ignore lint/a11y/useSemanticElements: project navigation groups contain drag targets and separate keyboard move controls. */}
           <div
             role="group"
             aria-label={p.name}
-            class={`nav-project-row ${target === p.slug ? "insert-before" : target === "end" && i === state.projects.length - 1 ? "insert-after" : ""}`}
+            class={`nav-project-row ${target === p.slug ? "insert-before" : target === "end" && i === projects.length - 1 ? "insert-after" : ""}`}
             onDragOver={(e) => {
               if (dragging) {
                 e.preventDefault();
@@ -79,7 +81,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
                   e.clientY >
                     e.currentTarget.getBoundingClientRect().top +
                       e.currentTarget.getBoundingClientRect().height / 2
-                    ? (state.projects[i + 1]?.slug ?? "end")
+                    ? (projects[i + 1]?.slug ?? "end")
                     : p.slug,
                 );
               }
@@ -106,11 +108,11 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" && i > 0) {
                   e.preventDefault();
-                  move(p.slug, state.projects[i - 1]?.slug);
+                  move(p.slug, projects[i - 1]?.slug);
                 }
-                if (e.key === "ArrowDown" && i < state.projects.length - 1) {
+                if (e.key === "ArrowDown" && i < projects.length - 1) {
                   e.preventDefault();
-                  move(p.slug, state.projects[i + 2]?.slug);
+                  move(p.slug, projects[i + 2]?.slug);
                 }
               }}
             >
@@ -121,15 +123,15 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
                 type="button"
                 aria-label={`Move ${p.name} up`}
                 disabled={i === 0}
-                onClick={() => move(p.slug, state.projects[i - 1]?.slug)}
+                onClick={() => move(p.slug, projects[i - 1]?.slug)}
               >
                 ↑
               </button>
               <button
                 type="button"
                 aria-label={`Move ${p.name} down`}
-                disabled={i === state.projects.length - 1}
-                onClick={() => move(p.slug, state.projects[i + 2]?.slug)}
+                disabled={i === projects.length - 1}
+                onClick={() => move(p.slug, projects[i + 2]?.slug)}
               >
                 ↓
               </button>
@@ -152,7 +154,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
               +
             </a>
           </div>
-          {state.chats
+          {state?.chats
             .filter((c) => c.project === p.slug)
             .map((c) => (
               <div key={c.id} class="nav-chat-row">
@@ -316,10 +318,11 @@ function Overview({ state }: { state: AppState | null }) {
       </div>
     );
   }
-  const working = state.chats.filter((c) => c.status === "working").length;
-  const n = waiting(state);
+  const chats = sidebarOrder(state);
+  const working = chats.filter((c) => c.status === "working").length;
+  const n = chats.filter((c) => c.rank >= 0).length;
   const summary = [
-    `${state.chats.length} open`,
+    `${chats.length} open`,
     working > 0 ? `${working} working` : "",
     n > 0 ? `${n} need${n === 1 ? "s" : ""} you` : "",
   ].filter(Boolean);
@@ -341,8 +344,8 @@ function Overview({ state }: { state: AppState | null }) {
         {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
         open it beside the others.
       </p>
-      {state.chats.length === 0 && <div class="empty">No open chats. Start one from a project.</div>}
-      {state.projects.map((p) => {
+      {chats.length === 0 && <div class="empty">No open chats. Start one from a project.</div>}
+      {activeProjects(state).map((p) => {
         const chats = state.chats.filter((c) => c.project === p.slug);
         if (chats.length === 0) return null;
         return (
@@ -360,6 +363,28 @@ function Overview({ state }: { state: AppState | null }) {
           </section>
         );
       })}
+      {state.projects.some((p) => p.archived) && (
+        <section>
+          <h2>Archived projects</h2>
+          <p class="sub">Everything is preserved. Reactivate to resume queued work.</p>
+          {state.projects
+            .filter((p) => p.archived)
+            .map((p) => (
+              <div class="row" key={p.slug}>
+                <a class="plain" href={`#/p/${p.slug}`}>
+                  {p.name}
+                </a>
+                <button
+                  type="button"
+                  class="btn"
+                  onClick={() => post(`/api/projects/${p.slug}/archive`, { archived: false }).catch(fail)}
+                >
+                  Reactivate
+                </button>
+              </div>
+            ))}
+        </section>
+      )}
     </div>
   );
 }
@@ -462,7 +487,7 @@ function App() {
       // physical key, since Option turns the digit into a symbol on a Mac.
       const digit = /^Digit([1-9])$/.exec(e.code);
       if (e.altKey && digit && !e.metaKey && !e.ctrlKey) {
-        const p = state?.projects[Number(digit[1]) - 1];
+        const p = state ? activeProjects(state)[Number(digit[1]) - 1] : undefined;
         if (p) {
           e.preventDefault();
           location.hash = `#/p/${p.slug}/new`;
@@ -470,7 +495,7 @@ function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
-      const p = state?.projects[Number(e.key) - 1];
+      const p = state ? activeProjects(state)[Number(e.key) - 1] : undefined;
       if (p) location.hash = `#/p/${p.slug}`;
       if (e.key === "0") location.hash = "#/";
       if (e.key === "/") {

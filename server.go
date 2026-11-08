@@ -432,6 +432,18 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, err)
 	})
+	mux.HandleFunc("POST /api/projects/{slug}/archive", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Archived bool }
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		err := a.SetProjectArchived(r.PathValue("slug"), b.Archived)
+		if err == nil {
+			a.hub.send([]byte(`{"projects":true}`))
+		}
+		reply(w, nil, err)
+	})
 	mux.HandleFunc("DELETE /api/projects/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.RemoveProject(r.PathValue("slug")))
 	})
@@ -1128,4 +1140,21 @@ func (a *App) serve() error {
 	srv := &http.Server{Addr: a.cfg.Listen, Handler: a.routes(), BaseContext: func(net.Listener) context.Context { return context.Background() }}
 	log.Printf("exo: http://%s", a.cfg.Listen)
 	return srv.ListenAndServe()
+}
+
+// SetProjectArchived preserves all state and the registration position.
+func (a *App) SetProjectArchived(slug string, archived bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug })
+	if i < 0 {
+		return errors.New("no such project")
+	}
+	ps := slices.Clone(a.projects)
+	ps[i].Archived = archived
+	if err := saveProjects(ps); err != nil {
+		return err
+	}
+	a.projects = ps
+	return nil
 }

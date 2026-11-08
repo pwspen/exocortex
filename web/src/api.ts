@@ -23,6 +23,7 @@ export interface AllowlistInfo {
   defaults: string[];
 }
 export interface Project {
+  archived?: boolean;
   slug: string;
   name: string;
   repo: string;

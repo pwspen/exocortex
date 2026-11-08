@@ -633,6 +633,14 @@ export function ProjectView({
       fail(e);
     }
   };
+  const archive = async () => {
+    try {
+      await post(`/api/projects/${slug}/archive`, { archived: !d.project.archived });
+      location.hash = "#/";
+    } catch (e) {
+      fail(e);
+    }
+  };
   const remove = async () => {
     if (!confirm(`Remove ${d.project.name} from exo? The repository and chat logs will not be deleted.`))
       return;
@@ -815,6 +823,9 @@ export function ProjectView({
           <a class="btn" href={`#/p/${slug}/import`}>
             Import Claude Code chats
           </a>
+          <button type="button" class="btn" onClick={archive}>
+            {d.project.archived ? "Reactivate project" : "Archive project"}
+          </button>
           <button type="button" class="btn danger" onClick={remove}>
             Remove project
           </button>

@@ -304,6 +304,9 @@ func (a *App) taskTick(now int64) {
 			}
 			continue
 		}
+		if p, ok := a.project(t.Project); ok && p.Archived {
+			continue
+		}
 		if c.Limited {
 			if t.State == "needs_you" {
 				continue
@@ -365,6 +368,9 @@ func (a *App) taskTick(now int64) {
 	slot, slotErr := autoSlot(roster, a.quotaSnapshot(), now)
 	ready := []int{}
 	for i, t := range q.Items {
+		if p, ok := a.project(t.Project); ok && p.Archived {
+			continue
+		}
 		if taskReady(t, q.Items) {
 			if t.Chat != "" {
 				c, ok := a.chat(t.Chat)

@@ -999,6 +999,9 @@ func (a *App) staleChats(now int64) []string {
 		if c.QueueTask != "" {
 			continue
 		}
+		if slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == c.Project && p.Archived }) {
+			continue
+		}
 		waiting := c.Status == StatusIdle || c.Status == StatusInterrupted
 		// A chat stays open while a pod it rented runs, so the pod keeps an owner.
 		if c.open() && waiting && !c.Unseen && len(c.Asks) == 0 && c.SeenAt > 0 && now-c.SeenAt > lifetime && !a.runpod.renting(id) {
