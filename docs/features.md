@@ -1,0 +1,21 @@
+# Features
+
+
+- Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
+- Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
+  Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
+- Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.
+- Think and Build share permission policies. One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
+- Approve plans in chat with Do now or Save for later; the task queue resumes approved chats when quota permits. Post-merge suggestions open linked chats for unexplored ideas. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
+- Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
+- Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.
+- Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
+- LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
+- Redacted transcripts live on a separate `exo/logs` branch and support resume.
+- Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
+- exo's MCP server holds outside services' keys. Agents rent RunPod GPUs once you approve, over SSH.
+- Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.
+- Dictation, decisions and small tasks each pick a provider in the browser, on the machine or in the cloud. All harnesses name chats through Small tasks; unnamed history is backfilled serially at startup.
+
+
+See [the guide](guide.md) for usage and configuration.

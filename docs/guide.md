@@ -163,8 +163,11 @@ with a long public README.
 
 They double as agent context. An agent gets the README of every folder from the repo root down to
 where it's working, general to specific, read from its own worktree. Keep them short: what the folder
-is and the rules that apply there. Links can point to longer docs. When a chat changes 100 lines or
-more of code in a folder and leaves its README alone, the attention queue warns that it may be stale.
+is and the rules that apply there. Link to separate topic documents for feature behavior and read only the relevant topics.
+Links are relative to their README and are not expanded into context automatically. Update a README
+only when its purpose, boundaries or rules change; code volume does not imply stale guidance.
+Use the generated file map for inventories. Group source, tests and documentation by responsibility;
+extract a folder or package when it has a clear boundary and dependency direction.
 
 - Claude Code gets the stack in its system prompt, and a per-chat hook adds deeper READMEs the first
   time it touches a folder with a file tool. Shell commands don't trigger the hook.

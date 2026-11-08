@@ -2,7 +2,7 @@ package main
 
 // READMEs double as agent context: an agent working in a folder gets the README
 // of every folder from the repo root down to it, general to specific. That only
-// works if they exist, stay short and stay current, so all three are checked.
+// works if they exist and stay short; feature details belong in linked topic docs.
 
 import (
 	"bytes"
@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -24,9 +23,6 @@ const (
 	defaultReadmeMaxLines = 60
 	// readmeHardCap protects the prompt from a repo that raised its own limit.
 	readmeHardCap = 300
-	// staleLines is how much code can change in a folder before its README
-	// probably should have changed too.
-	staleLines = 100
 )
 
 func lineCount(b []byte) int {
@@ -118,7 +114,7 @@ func readmeStack(top, rel string, seen map[string]string) (string, map[string]st
 	if b.Len() == 0 {
 		return "", next
 	}
-	return "Context from the README of each folder, root first. Treat it as guidance for working there, but the user's instructions come first.\n" + b.String(), next
+	return "Context from the README of each folder, root first. Treat it as guidance for working there, but the user's instructions come first. Read linked topic documents only when relevant to the task; links are relative to their README and are not expanded automatically.\n" + b.String(), next
 }
 
 var sessionRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -238,43 +234,4 @@ func linkAgentsFiles(repo, worktree string) error {
 		}
 	}
 	return os.WriteFile(info, append(b, add.String()...), 0o644)
-}
-
-// staleReadmes warns about folders where a chat changed a lot of code but left
-// the README alone. It compares against the base branch, including uncommitted
-// edits, and only warns: plenty of large changes don't affect a README.
-func staleReadmes(dir, base string) []string {
-	mb, err := gitLine(dir, "merge-base", base, "HEAD")
-	if err != nil {
-		return nil
-	}
-	_, _ = git(dir, "add", "-N", ".")
-	out, err := git(dir, "diff", "--numstat", "--no-renames", "--relative", mb)
-	if err != nil {
-		return nil
-	}
-	changed := map[string]int{}
-	touched := map[string]bool{}
-	for line := range strings.Lines(out) {
-		f := strings.SplitN(strings.TrimRight(line, "\n"), "\t", 3)
-		if len(f) != 3 {
-			continue
-		}
-		folder := path.Dir(f[2])
-		if path.Base(f[2]) == "README.md" {
-			touched[folder] = true
-		} else if countsAsCode(f[2]) != "" {
-			added, _ := strconv.Atoi(f[0])
-			removed, _ := strconv.Atoi(f[1])
-			changed[folder] += added + removed
-		}
-	}
-	var warn []string
-	for folder, n := range changed {
-		if n >= staleLines && !touched[folder] {
-			warn = append(warn, fmt.Sprintf("%d lines changed in %s but its README didn't. Check that it's still accurate.", n, folder))
-		}
-	}
-	slices.Sort(warn)
-	return warn
 }

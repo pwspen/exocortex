@@ -1,0 +1,20 @@
+# Chat behavior
+
+Agent Markdown image destinations use the chat image API; local files are captured by the server.
+
+Ideating chats omit `mode` from JSON. Chat controls request 1–3 plans or authorize the best idea. Plans progress from focused fixes to broader structural improvements. Do now starts approved work; Save for later queues the same chat without starting a turn. Approval scope remains visible in chat metadata. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
+Effort changes apply between turns and must not interrupt a running agent. The slider shows the adapter-reported default or Unknown; only actual levels occupy steps.
+There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
+shows what the agent is doing, with the turn's run time at its top right.
+Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with
+an accent rail, and the agent's reply starts with an "Agent" label.
+Messages follow new output only while scrolled to the bottom. Scrolled up, the pane holds the messages
+already on screen, so streaming never moves or re-renders them, and a New output pill brings it back.
+The messages get the pane's full height. A chat's title, facts, actions, notices and commits live in a
+side column on the right, and a pane under 760px folds that column into a strip across the top. Keep
+the actions there in the Changes view too, so the Chat button stays in the same place. The usage
+gauges live at the foot of the sidebar, not in a bar across the top. An open proposal gets its own
+scrolling column right of the messages at any width, never the footer.
+Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
+(Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
+Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.

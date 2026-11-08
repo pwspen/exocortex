@@ -111,7 +111,6 @@ for small lookups.
   context until a file tool touches it.
 - The OpenCode links exist from chat start, so a README an agent creates or a repo's own
   `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
-- The stale warning is a simple line count. It says nothing about whether the README is wrong.
 
 ## LOC plot
 
