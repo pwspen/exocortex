@@ -572,6 +572,7 @@ func (a *App) afterTurn(id string) {
 			result.Steps = append(result.Steps, CheckStep{"", "setup", false, setupErr})
 		}
 		result.Warnings = staleReadmes(dir, p.Base)
+		result.Warnings = append(result.Warnings, commitDescriptionWarnings(c.Worktree, p.Base)...)
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
 			live.Checks = &result
@@ -1121,6 +1122,7 @@ func attention(c *Chat) (int, string) {
 func agentGuide(p Project) string {
 	return "Earlier chats for this project are in " + logsDir(p.Repo) + ". Formatting, linting and type checks run automatically after each turn. " +
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
+		commitDescriptionGuidance + " " +
 		"Every folder with files needs a short README.md saying what it is and the rules that apply there. Keep them current, because agents receive them as context: the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +

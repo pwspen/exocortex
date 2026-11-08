@@ -27,6 +27,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
 - Tasks capture ideas, then run human-authorized Ready work with a serial-first Go scheduler and optional checked auto-merge. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
+- Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
 - LOC is tracked per commit, counting only code you wrote, and its chart can stay current in your README.
 - Redacted transcripts live on a separate `exo/logs` branch and support resume.

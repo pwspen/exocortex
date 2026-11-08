@@ -9,13 +9,38 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
+	"strings"
 )
 
 const ModeImplement = "implement"
 
 const commitNudge = "You're implementing, so commit your work before ending the turn. " +
-	"The commit runs exo's checks; fix anything they report rather than skipping them."
+	"The commit runs exo's checks; fix anything they report rather than skipping them. " +
+	commitDescriptionGuidance
+
+const commitDescriptionGuidance = "Scale commit description detail roughly with log(added + deleted lines): small edits can use a subject alone; larger changes should explain behavior, reasoning and validation without filler."
+
+// Warnings are advisory: message length cannot establish explanation quality.
+func commitDescriptionWarnings(dir, base string) []string {
+	var warnings []string
+	for _, c := range chatCommits(dir, base) {
+		edits := c.Adds + c.Dels
+		if edits < 100 {
+			continue
+		}
+		message, err := git(dir, "show", "-s", "--format=%B", c.SHA)
+		if err != nil {
+			continue
+		}
+		minimum := int(10 * math.Log10(float64(edits)))
+		if len(strings.Fields(message)) < minimum {
+			warnings = append(warnings, fmt.Sprintf("Commit %.8s changes %d lines but has a terse description; consider about %d words covering behavior, reasoning and validation, without filler.", c.SHA, edits, minimum))
+		}
+	}
+	return warnings
+}
 
 func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
 
