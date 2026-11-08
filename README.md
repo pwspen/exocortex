@@ -9,16 +9,12 @@ make                  # builds the UI and the Go binary
 ```
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
 [OpenCode](https://opencode.ai), or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
-
 To run it at login and restart it after a crash on macOS:
-
 ```bash
 ./setup-service.sh              # also updates it after a rebuild
 ./setup-service.sh --uninstall
 ```
-
 Run that from a normal terminal: it records your PATH. Keys exported only in your shell won't reach it.
-
 ## What it does
 
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
@@ -58,3 +54,6 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `web/src/` | the UI: Preact and TypeScript, embedded in the binary |
 
 See [NOTES.md](NOTES.md) for deferred work. `exo preview snapshot` refreshes this repo’s private `.exo/preview.json` (never commit it; excludes credentials, settings, sessions and attachments). `exo preview serve` seeds it on first use and serves read-only display data over an independent clone, with tasks paused and no background workers. The repo’s headless `look` preview uses this automatically.
+
+Agent Markdown images inside a chat worktree are captured into its saved image store; reads reject
+paths and symlinks outside that worktree. Supported raster images are limited to 20 MiB each.

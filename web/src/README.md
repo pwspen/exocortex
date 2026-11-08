@@ -1,5 +1,5 @@
 # src
-
+Agent Markdown image destinations use the chat image API; local files are captured by the server.
 Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh. Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
 One file per view, with a sibling stylesheet:
 | file           | what                                                                            |
@@ -24,12 +24,10 @@ One file per view, with a sibling stylesheet:
 | `api.ts`       | API types and fetch helpers                                                     |
 | `base.css`     | color tokens, resets, and classes shared across views (`.row`, `.btn`, …)       |
 | `<view>.css`   | that view's styles, imported at the top of `<view>.tsx`                         |
-
 Quota windows carry agent IDs; show separate limits, unknown prices, recovery notices and consistent
 durations (5h, 7d). Below the API bar, show its next rolling-window expiry when counted usage exists.
 Styles go beside their `.tsx`; shared classes belong in `base.css`. Nest view selectors under their own
 class (`.runbar .doing`, not `.doing`). esbuild bundles imported files into `dist/app.css` in import order, base first.
-
 Put derived state, like what the run bar shows or whether a draft can send, in an exported pure
 function (`runState`, `canSend`) and test that function directly in `test.mjs`. Tests that render a
 component pass hook state through the named helpers there (`composerState`, …), which own the hook order.

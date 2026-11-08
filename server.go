@@ -555,6 +555,13 @@ func (a *App) routes() http.Handler {
 		if msgs == nil {
 			msgs = []Msg{}
 		}
+		if p, ok := a.project(c.Project); ok {
+			for i := range msgs {
+				if msgs[i].Role == "assistant" {
+					msgs[i].Text = captureMessageImages(c, chatLogDir(p, c.ID), msgs[i].Text)
+				}
+			}
+		}
 		reply(w, map[string]any{"chat": c, "messages": msgs}, nil)
 	})
 	mux.HandleFunc("GET /api/chats/{id}/diff", func(w http.ResponseWriter, r *http.Request) {
@@ -566,6 +573,24 @@ func (a *App) routes() http.Handler {
 		p, _ := a.project(c.Project)
 		d, err := diffAgainstBase(c.Worktree, p.Base)
 		reply(w, map[string]string{"diff": d}, err)
+	})
+	mux.HandleFunc("GET /api/chats/{id}/local-image", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := a.chat(r.PathValue("id"))
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		p, ok := a.project(c.Project)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		name, err := captureImage(c.Worktree, chatLogDir(p, c.ID), r.URL.Query().Get("path"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/api/chats/"+c.ID+"/images/"+name, http.StatusFound)
 	})
 	mux.HandleFunc("GET /api/chats/{id}/images/{name}", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := a.chat(r.PathValue("id"))

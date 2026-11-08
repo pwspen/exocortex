@@ -90,6 +90,9 @@ func writeChat(p Project, c Chat, msgs []Msg, r *Redactor) error {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	for _, m := range msgs {
+		if m.Role == "assistant" {
+			m.Text = captureMessageImages(c, dir, m.Text)
+		}
 		m.Text = r.Clean(m.Text)
 		m.Tools = append([]Tool(nil), m.Tools...)
 		for i := range m.Tools {

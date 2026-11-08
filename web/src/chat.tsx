@@ -30,7 +30,18 @@ export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
   );
 }
 
-const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }));
+export function imageSource(chatId: string, source: string) {
+  if (/^(https?:|data:|\/api\/)/i.test(source)) return source;
+  return `/api/chats/${chatId}/local-image?path=${encodeURIComponent(source)}`;
+}
+const md = (text: string, chatId = "") => {
+  const renderer = new marked.Renderer();
+  renderer.image = ({ href, text }) => {
+    const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    return `<img src="${escapeAttr(chatId ? imageSource(chatId, href) : href)}" alt="${escapeAttr(text)} (image unavailable if missing)">`;
+  };
+  return DOMPurify.sanitize(marked.parse(text, { async: false, renderer }));
+};
 
 export function workflowActions(chat: Chat, picks: number[]) {
   if (chat.proposal?.plan)
@@ -319,7 +330,7 @@ export function sentAt(time: number, now: number): string {
 // person's, which gets the "Agent" label that opens its reply.
 function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean }) {
   const fall = useWaterfall(m.tools);
-  const html = useMemo(() => (m.role === "assistant" ? md(m.text) : ""), [m.role, m.text]);
+  const html = useMemo(() => (m.role === "assistant" ? md(m.text, chatId) : ""), [m.role, m.text, chatId]);
   if (m.auto) {
     return (
       <div class="msg" data-time={m.time}>

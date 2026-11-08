@@ -857,6 +857,18 @@ func (a *App) persist(id, why string) {
 	a.mu.RUnlock()
 	r := a.redactor(p, c.Worktree)
 	dir := chatLogDir(p, id)
+	for i := range msgs {
+		if msgs[i].Role != "assistant" {
+			continue
+		}
+		original := msgs[i].Text
+		msgs[i].Text = captureMessageImages(c, dir, original)
+		a.mu.Lock()
+		if i < len(a.msgs[id]) && a.msgs[id][i].Text == original {
+			a.msgs[id][i].Text = msgs[i].Text
+		}
+		a.mu.Unlock()
+	}
 	if err := writeChat(p, c, msgs, r); err != nil {
 		log.Printf("log %s: %v", id, err)
 		return
