@@ -30,7 +30,7 @@ var Kinds = map[string]Kind{
 				"subagent's own default. Running agents pick it up when they next start."}},
 		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
 		CheckModel: func(string) error { return nil },
-		Sandboxed:  true, NamesChats: true, Billing: BillingSubscription,
+		Sandboxed:  true, Billing: BillingSubscription,
 	},
 	"opencode": {
 		Name: "OpenCode", ModelHint: "provider/model",
@@ -65,9 +65,6 @@ type Kind struct {
 	CheckModel func(model string) error
 	// Sandboxed means chats can run in a sandbox other than this machine.
 	Sandboxed bool
-	// NamesChats means a chat's first message may go to Claude for a short name.
-	// An agent that may run a local model keeps its prompts on the machine.
-	NamesChats bool
 	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
 	AgentsFile bool
 	// Billing is how a chat logged before billing was recorded paid.

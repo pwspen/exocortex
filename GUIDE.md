@@ -351,6 +351,11 @@ run from exo's process, outside the agent's sandbox. The first look installs `pl
 `~/.exo/tools` under the dependency age rule, along with the headless Chromium that version pins.
 Screenshots are saved with the chat's images and shown under the tool call.
 
+Chat naming uses the selected **Small tasks** provider for every harness, including local agents.
+The first message remains the title until naming succeeds. Naming tries at most twice; on startup,
+unnamed historical chats are processed serially using their first nonempty human message.
+Existing names stay intact. Select a local Small tasks provider to keep naming prompts on this machine.
+
 **Model flows.** Besides agent turns, exo calls models for three transformations: speech to text
 (dictation), context to a decision, and text to short text (small tasks, like naming a chat). Each is
 one interface in `flows.go` with providers in three tiers: in the browser, on this machine, or a cloud

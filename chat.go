@@ -344,7 +344,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if taskID != "" {
 		a.persist(id, "queued task")
 	}
-	if kind.NamesChats && strings.TrimSpace(r.Text) != "" {
+	if strings.TrimSpace(r.Text) != "" {
 		go a.nameChat(id, r.Text)
 	}
 	return a.Send(id, r)
@@ -352,18 +352,49 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 
 // nameChat asks the small-tasks flow for a few-word name for a chat's task.
 func (a *App) nameChat(id, text string) {
-	short, _, err := a.taskName(context.Background(), "", text)
-	if err != nil || short == "" {
+	var short string
+	var err error
+	for range 2 {
+		short, _, err = a.taskName(context.Background(), "", text)
+		if err == nil && short != "" {
+			break
+		}
+		if err == nil {
+			err = errors.New("empty chat name")
+		}
+	}
+	if err != nil {
 		log.Printf("name %s: %v", id, err)
 		return
 	}
 	a.mu.Lock()
-	if c := a.chats[id]; c != nil {
+	if c := a.chats[id]; c != nil && c.Short == "" {
 		c.Short = short
 	}
 	a.mu.Unlock()
 	a.publish(id)
 	a.persist(id, "named")
+}
+
+// backfillChatNames processes history serially so startup never floods the provider.
+func (a *App) backfillChatNames() {
+	a.mu.RLock()
+	pending := map[string]string{}
+	for id, c := range a.chats {
+		if c.Short != "" {
+			continue
+		}
+		for _, m := range a.msgs[id] {
+			if m.Role == "user" && !m.Auto && strings.TrimSpace(m.Text) != "" {
+				pending[id] = m.Text
+				break
+			}
+		}
+	}
+	a.mu.RUnlock()
+	for id, text := range pending {
+		a.nameChat(id, text)
+	}
 }
 
 func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn, error) {

@@ -34,7 +34,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
 - exo's MCP server holds outside services' keys. Agents rent RunPod GPUs once you approve, over SSH.
 - Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.
-- Dictation, decisions and small tasks each pick a provider in the browser, on the machine or in the cloud.
+- Dictation, decisions and small tasks each pick a provider in the browser, on the machine or in the cloud. All harnesses name chats through Small tasks; unnamed history is backfilled serially at startup.
 
 See [GUIDE.md](GUIDE.md) for how each part works.
 

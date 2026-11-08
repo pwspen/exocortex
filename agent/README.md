@@ -32,3 +32,5 @@ Fixtures run this test binary as a fake app-server and never invoke a real agent
 Native sandbox approval requests reach the attention queue; the exo command allowlist is not enforced.
 
 `DefaultEffort` reports the effective default when discoverable, or empty when unknown; never guess a level.
+
+Chat naming belongs to the core and uses the configured Small Tasks flow for every adapter.

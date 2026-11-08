@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,78 @@ import (
 
 	"exocortex/agent"
 )
+
+func TestChatNamingAcrossHarnesses(t *testing.T) {
+	for kind := range agent.Kinds {
+		t.Run(kind, func(t *testing.T) {
+			for _, result := range []string{"success", "error", "empty", "exhaust"} {
+				t.Run(result, func(t *testing.T) {
+					a := flowApp(t)
+					a.hub = &Hub{subs: map[chan []byte]bool{}}
+					a.chats["chat"] = &Chat{ID: "chat", Agent: kind, Title: "original message"}
+					old := writers["claude"]
+					t.Cleanup(func() { writers["claude"] = old })
+					calls := 0
+					writers["claude"] = func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error) {
+						calls++
+						if result == "exhaust" || result == "error" && calls == 1 {
+							return "", Turn{}, os.ErrDeadlineExceeded
+						}
+						if result == "empty" && calls == 1 {
+							return "", Turn{}, nil
+						}
+						return "Fix chat naming", Turn{}, nil
+					}
+					a.nameChat("chat", "original message")
+					want, attempts := "Fix chat naming", 2
+					if result == "success" {
+						attempts = 1
+					}
+					if result == "exhaust" {
+						want = ""
+					}
+					if c := a.chats["chat"]; c.Short != want || c.Title != "original message" || calls != attempts {
+						t.Fatalf("chat=%+v calls=%d, want short=%q calls=%d", c, calls, want, attempts)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestBackfillChatNames(t *testing.T) {
+	a := flowApp(t)
+	a.hub = &Hub{subs: map[chan []byte]bool{}}
+	a.msgs = map[string][]Msg{}
+	for kind := range agent.Kinds {
+		a.chats[kind] = &Chat{ID: kind, Agent: kind, Status: StatusClosed}
+		a.msgs[kind] = []Msg{{Role: "assistant", Text: "skip"}, {Role: "user", Text: "automatic", Auto: true}, {Role: "user", Text: "  "}, {Role: "user", Text: kind}, {Role: "user", Text: "later"}}
+	}
+	a.chats["named"] = &Chat{ID: "named", Short: "Existing name"}
+	a.msgs["named"] = []Msg{{Role: "user", Text: "do not rename"}}
+	a.chats["image"] = &Chat{ID: "image", Title: "Image"}
+	old := writers["claude"]
+	t.Cleanup(func() { writers["claude"] = old })
+	calls := 0
+	writers["claude"] = func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error) {
+		calls++
+		_, text, _ := strings.Cut(prompt, "\n\nTask:\n")
+		if _, ok := agent.Kinds[text]; !ok {
+			t.Fatalf("unexpected naming input %q", text)
+		}
+		return "Named " + text, Turn{}, nil
+	}
+	a.backfillChatNames()
+	a.backfillChatNames()
+	if calls != len(agent.Kinds) || a.chats["named"].Short != "Existing name" || a.chats["image"].Short != "" {
+		t.Fatalf("calls=%d chats=%+v", calls, a.chats)
+	}
+	for kind := range agent.Kinds {
+		if a.chats[kind].Short != "Named "+kind {
+			t.Fatalf("not named: %+v", a.chats[kind])
+		}
+	}
+}
 
 func TestOpenChatsKeepStartOrder(t *testing.T) {
 	a := &App{chats: map[string]*Chat{
