@@ -30,10 +30,13 @@ type Option struct {
 
 // Reply is a message from the person. Picks index the chat's Proposal.
 type Reply struct {
-	Text    string        `json:"text"`
-	Images  []Image       `json:"images"`
-	Context []ContextItem `json:"context"`
-	Picks   []int         `json:"picks"`
+	origin           string
+	dispatchApproval string
+	Action           string        `json:"action,omitempty"`
+	Text             string        `json:"text"`
+	Images           []Image       `json:"images"`
+	Context          []ContextItem `json:"context"`
+	Picks            []int         `json:"picks"`
 }
 
 // Chat statuses. "idle" with Unseen set is the "finished, not looked at" state.
@@ -49,6 +52,11 @@ const (
 )
 
 type Chat struct {
+	Parent          string     `json:"parent,omitempty"`
+	Followups       []Followup `json:"followups,omitempty"`
+	FollowupState   string     `json:"followup_state,omitempty"`
+	FollowupBase    string     `json:"followup_base,omitempty"`
+	Deferred        bool       `json:"deferred,omitempty"`
 	Approval        *Approval  `json:"approval,omitempty"`
 	ApprovalHistory []Approval `json:"approval_history,omitempty"`
 	QueueTask       string     `json:"queue_task,omitempty"`
@@ -150,16 +158,18 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
-	tasks     taskQueue
-	finishing sync.Map // chats whose end-of-turn checks are still running
-	cfg       Config
-	mu        sync.RWMutex
-	projects  []Project
-	chats     map[string]*Chat
-	msgs      map[string][]Msg
-	turns     map[string][]Turn
-	quota     Quota
-	runners   map[string]Runner
+	followupRuns  sync.Map
+	followupLinks sync.Map
+	tasks         taskQueue
+	finishing     sync.Map // chats whose end-of-turn checks are still running
+	cfg           Config
+	mu            sync.RWMutex
+	projects      []Project
+	chats         map[string]*Chat
+	msgs          map[string][]Msg
+	turns         map[string][]Turn
+	quota         Quota
+	runners       map[string]Runner
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
 	sandboxes map[string]Sandbox
 	hub       *Hub
@@ -325,7 +335,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if slotName == "auto" {
 		notice = "Auto selected " + s.Name + ": " + autoReason(s, a.quotaSnapshot(), now) + ". " + notice
 	}
-	c := &Chat{Notice: notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	c := &Chat{Parent: r.origin, Notice: notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	if taskID != "" {
@@ -437,6 +447,31 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if len(r.Picks) > 0 && c.Proposal == nil {
 		return c, errors.New("there are no options to pick from")
 	}
+	if r.Action != "" && r.Action != "propose" && r.Action != "implement" && r.Action != "now" && r.Action != "later" {
+		return c, errors.New("unknown chat action")
+	}
+	for _, i := range r.Picks {
+		if i < 0 || i >= len(c.Proposal.Options) {
+			return c, errors.New("invalid proposal selection")
+		}
+	}
+	if (r.Action == "now" || r.Action == "later") && (c.Proposal == nil || !c.Proposal.Plan || len(r.Picks) == 0) {
+		return c, errors.New("choose a plan to approve")
+	}
+	if (r.Action == "propose" || r.Action == "implement") && len(r.Picks) > 0 {
+		return c, errors.New("choose either a proposal or a chat action")
+	}
+	deferWork := r.Action == "later"
+	if !auto && (r.Action == "implement" || (c.Proposal != nil && c.Proposal.Plan && len(r.Picks) > 0)) {
+		_, _, blocked := shortQuota(a.quotaSnapshot().ByAgent[c.Agent], nowMs())
+		deferWork = deferWork || blocked
+	}
+	if r.Action == "propose" {
+		r.Text = "Propose 1–3 concrete plans now. Order them from a focused short-term change to progressively broader structural improvements; later options should subsume earlier ones where useful. Explain edit cost and tradeoffs, and identify your recommendation. Call exo propose and end the turn.\n\n" + r.Text
+	}
+	if r.Action == "implement" {
+		r.Text = "Implement your best understanding of what I want, using your judgment. Commit your work.\n\n" + r.Text
+	}
 	p, _ := a.project(c.Project)
 	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto}
 	attached := ""
@@ -460,25 +495,100 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		}
 		m.Images = append(m.Images, name)
 	}
+	q := &a.tasks
+	q.mu.Lock()
 	a.mu.Lock()
+	if a.chats[id].Status != c.Status || a.chats[id].Proposal != c.Proposal {
+		a.mu.Unlock()
+		q.mu.Unlock()
+		return c, errors.New("chat changed; refresh before sending")
+	}
 	prior := append([]Msg(nil), a.msgs[id]...)
+	oldTasks := slices.Clone(q.Items)
+	old := *a.chats[id]
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
+	if r.dispatchApproval != "" {
+		valid := live.Deferred && live.approved() && live.Approval.ID == r.dispatchApproval && slices.ContainsFunc(q.Items, func(t QueueTask) bool {
+			return t.ID == live.QueueTask && t.State == "running" && t.ApprovalID == r.dispatchApproval
+		})
+		if !valid {
+			a.msgs[id] = prior
+			a.mu.Unlock()
+			q.mu.Unlock()
+			return c, errors.New("queued approval changed before dispatch")
+		}
+		live.Mode, live.Task, live.Deferred = ModeImplement, true, false
+	}
+	queueChanged := false
+	if !auto && live.Deferred {
+		for i := range q.Items {
+			if q.Items[i].ID == live.QueueTask {
+				q.Items[i].State = "cancelled"
+				queueChanged = true
+			}
+		}
+		live.QueueTask, live.Deferred = "", false
+		if live.approved() {
+			done := *live.Approval
+			done.Revoked = nowMs()
+			live.Approval = &done
+		}
+	}
+	if r.Action == "propose" {
+		live.Mode, live.Task = "", false
+		if live.approved() {
+			done := *live.Approval
+			done.Revoked = nowMs()
+			live.Approval = &done
+		}
+	}
+	if r.Action == "implement" {
+		live.recordApproval(approval("best-idea", attached+r.Text))
+		live.Approval.Images = append([]string(nil), m.Images...)
+		live.Mode, live.Task, live.Stray = ModeImplement, true, false
+	}
 	live.Error, live.Unseen, live.Limited, live.Updated = "", false, false, nowMs()
 	live.SeenAt = 0
 	// Picking a plan while ideating starts implementing it, from this turn.
-	if live.Proposal != nil && live.Proposal.Plan && len(m.Picked) > 0 && live.ideating() {
+	if live.Proposal != nil && live.Proposal.Plan && len(m.Picked) > 0 {
 		live.Mode, live.Task, live.Stray = ModeImplement, true, false
 		live.recordApproval(approval("proposal", attached+r.Text))
+		live.Approval.Images = append([]string(nil), m.Images...)
 	}
 	live.Proposal, live.Calls = nil, nil
 	live.set(StatusWorking)
+	if deferWork {
+		live.Mode, live.Task, live.Deferred = "", false, true
+		live.QueueTask = live.Approval.ID
+		live.set(StatusIdle)
+		q.Items = append(q.Items, QueueTask{ID: live.QueueTask, Project: live.Project, Text: live.Approval.Scope, State: "ready", Chat: id, ApprovalID: live.Approval.ID, Dependencies: []string{}})
+		queueChanged = true
+	}
 	if !auto {
 		live.AutoFixes, live.MergeRetry = 0, false
 	}
 	snap := *live
+	if queueChanged {
+		if err := q.save(); err != nil {
+			*live, a.msgs[id], q.Items = old, prior, oldTasks
+			a.mu.Unlock()
+			q.mu.Unlock()
+			return c, err
+		}
+	}
 	a.mu.Unlock()
+	if queueChanged {
+		a.persist(id, "scheduled approval")
+	}
+	q.mu.Unlock()
+	if queueChanged {
+		a.hub.send([]byte(`{"tasks":true}`))
+	}
 	a.publish(id)
+	if deferWork {
+		return snap, nil
+	}
 	if snap.ideating() && snap.Worktree != "" {
 		a.turnStart.Store(id, worktreeState(snap.Worktree))
 	}
@@ -963,9 +1073,13 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	if err := advance(p.Repo, p.Base, sha); err != nil {
 		return fail(err)
 	}
+	a.mu.Lock()
+	a.chats[id].FollowupBase, a.chats[id].FollowupState = from, "pending"
+	a.mu.Unlock()
 	a.finish(id, StatusMerged, sha)
 	removeWorktree(p.Repo, c.Worktree, c.Branch)
 	a.restartOnMerge(p, from, sha)
+	go a.suggestFollowups(id)
 	c, _ = a.chat(id)
 	return c, nil
 }
@@ -1027,6 +1141,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	a.mu.Lock()
 	live := a.chats[id]
 	live.Worktree = dir
+	live.QueueTask, live.Deferred = "", false
 	if live.Status == StatusMerged {
 		live.Commit, live.Commits = "", nil
 	}
@@ -1058,6 +1173,17 @@ func (a *App) finish(id, status, commit string) {
 	c := a.chats[id]
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
 	c.set(status)
+	c.Mode, c.Task = "", false
+	c.Deferred = false
+	if c.approved() {
+		done := *c.Approval
+		if status == StatusMerged {
+			done.Completed = nowMs()
+		} else {
+			done.Revoked = nowMs()
+		}
+		c.Approval = &done
+	}
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	run, sb := a.runners[c.Agent], a.sandbox(*c)
 	a.mu.Unlock()
@@ -1165,7 +1291,7 @@ func agentGuide(p Project) string {
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
 		"To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser.\n\n" +
 		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
-		"Don't use your harness's own question or plan-approval tools. Give 1-5 options, recommended first, and only as many as are really distinct. " +
+		"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +
 		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +
 		"End your turn right after the call. The person's picks arrive as your next message, maybe with a note; where the note and an option disagree, follow the note."
 }

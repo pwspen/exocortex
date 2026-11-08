@@ -90,9 +90,11 @@ func TestTaskAuthorizationDependenciesAndOrder(t *testing.T) {
 	if err := a.editTask(taskEdit{Action: "edit", ID: first, Project: "p", Text: "first", Dependencies: []string{second}}); err == nil {
 		t.Fatal("cycle accepted")
 	}
-	if err := a.editTask(taskEdit{Action: "ready", ID: second}); err != nil {
-		t.Fatal(err)
+	if err := a.editTask(taskEdit{Action: "ready", ID: second}); err == nil {
+		t.Fatal("unapproved inbox ideas must not be authorized through Ready")
 	}
+	// Existing authorized tasks retain their dependency semantics.
+	a.tasks.Items[1].State = "ready"
 	if taskReady(a.tasks.Items[1], a.tasks.Items) {
 		t.Fatal("unmerged dependency dispatched")
 	}

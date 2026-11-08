@@ -15,6 +15,7 @@ import (
 )
 
 type QueueTask struct {
+	ApprovalID   string   `json:"approval_id,omitempty"`
 	ID           string   `json:"id"`
 	Project      string   `json:"project"`
 	Text         string   `json:"text"`
@@ -121,13 +122,7 @@ func (a *App) editTask(e taskEdit) error {
 		t := &q.Items[idx]
 		switch e.Action {
 		case "ready":
-			if t.State != "inbox" && t.State != "paused" && t.State != "needs_you" {
-				return errors.New("task cannot be readied")
-			}
-			if t.Chat != "" {
-				return errors.New("continue or merge the linked chat; tasks are never dispatched twice")
-			}
-			t.State, t.Note = "ready", ""
+			return errors.New("approve a plan in its chat before scheduling work")
 		case "edit":
 			if t.Chat != "" {
 				return errors.New("task already dispatched")
@@ -168,7 +163,12 @@ func (a *App) editTask(e taskEdit) error {
 			if t.State != "paused" || t.Chat == "" {
 				return errors.New("task is not paused")
 			}
-			t.State, t.Note = "running", ""
+			c, _ := a.chat(t.Chat)
+			if c.Deferred {
+				t.State, t.Note = "ready", ""
+			} else {
+				t.State, t.Note = "running", ""
+			}
 		case "move":
 			item := *t
 			q.Items = slices.Delete(q.Items, idx, idx+1)
@@ -184,6 +184,23 @@ func (a *App) editTask(e taskEdit) error {
 	if err := q.save(); err != nil {
 		q.Items, q.Paused = old, paused
 		return err
+	}
+	if e.Action == "cancel" && idx >= 0 {
+		a.mu.Lock()
+		c := a.chats[q.Items[idx].Chat]
+		if c != nil && c.Deferred && c.QueueTask == e.ID {
+			c.Deferred, c.QueueTask = false, ""
+			if c.approved() {
+				done := *c.Approval
+				done.Revoked = nowMs()
+				c.Approval = &done
+			}
+		}
+		a.mu.Unlock()
+		if c != nil {
+			a.publish(c.ID)
+			a.persist(c.ID, "cancelled queued approval")
+		}
 	}
 	a.hub.send([]byte(`{"tasks":true}`))
 	return nil
@@ -260,9 +277,16 @@ func (a *App) taskTick(now int64) {
 		if t.Chat == "" || t.State == "done" || t.State == "cancelled" || t.State == "paused" {
 			continue
 		}
+		if t.ApprovalID != "" && t.State == "ready" {
+			continue
+		}
 		c, ok := a.chat(t.Chat)
 		if !ok {
 			t.State, t.Note = "needs_you", "Chat missing; inspect before retrying."
+			continue
+		}
+		if t.ApprovalID != "" && (!c.approved() || c.Approval.ID != t.ApprovalID) && c.Status != StatusMerged {
+			t.State, t.Note = "needs_you", "Approval changed; inspect the linked chat"
 			continue
 		}
 		if c.Status == StatusMerged {
@@ -342,6 +366,18 @@ func (a *App) taskTick(now int64) {
 	ready := []int{}
 	for i, t := range q.Items {
 		if taskReady(t, q.Items) {
+			if t.Chat != "" {
+				c, ok := a.chat(t.Chat)
+				if !ok || !c.Deferred || !c.approved() || c.Approval.ID != t.ApprovalID || c.Status != StatusIdle {
+					q.Items[i].State, q.Items[i].Note = "needs_you", "Approval changed; inspect the linked chat"
+					continue
+				}
+				_, _, blocked := shortQuota(a.quotaSnapshot().ByAgent[c.Agent], now)
+				if blocked {
+					q.Items[i].Note = "Waiting for quota recovery"
+					continue
+				}
+			}
 			ready = append(ready, i)
 		}
 	}
@@ -374,7 +410,10 @@ func (a *App) taskTick(now int64) {
 	var launch *QueueTask
 	if !q.Paused && slotErr == nil && len(ready) > 0 && running < capacity && mergeID == "" && resumeID == "" {
 		t := &q.Items[ready[0]]
-		t.State, t.Chat, t.Note = "running", newID(), ""
+		t.State, t.Note = "running", ""
+		if t.Chat == "" {
+			t.Chat = newID()
+		}
 		copy := *t
 		launch = &copy
 	}
@@ -405,6 +444,23 @@ func (a *App) taskTick(now int64) {
 		}
 	}
 	if launch != nil {
+		if launch.ApprovalID != "" {
+			c, ok := a.chat(launch.Chat)
+			valid := ok && c.Status == StatusIdle && c.Deferred && c.approved() && c.Approval.ID == launch.ApprovalID
+			if !valid {
+				a.taskNote(launch.Chat, "Approval changed before dispatch")
+				return
+			}
+			images, err := a.approvalImages(c)
+			if err != nil {
+				a.taskNote(launch.Chat, "Cannot read approved attachments: "+err.Error())
+				return
+			}
+			if _, err := a.send(launch.Chat, Reply{dispatchApproval: launch.ApprovalID, Images: images, Text: "Implement the approved plan below. Keep its scope and the person's note. Commit your work.\n\n" + launch.Text}, true); err != nil {
+				a.taskNote(launch.Chat, err.Error())
+			}
+			return
+		}
 		prompt := "Implement this human-authorized queued task. Do not invent additional tasks. Ask the person if a decision is needed. Commit your work before ending.\n\n" + launch.Text
 		q.mu.Lock()
 		for _, id := range launch.Dependencies {

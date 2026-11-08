@@ -25,7 +25,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
   Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
-- Tasks capture ideas, then run human-authorized Ready work with a serial-first Go scheduler and optional checked auto-merge. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
+- Approve plans in chat with Do now or Save for later; the task queue resumes approved chats when quota permits. Post-merge suggestions open linked chats for unexplored ideas. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
@@ -42,7 +42,7 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 
 | file | what |
 |---|---|
-| `chat.go`, `mode.go`, `effort.go`, `routing.go` | chats, events, merge; modes and per-chat reasoning effort |
+| `chat.go`, `approval.go`, `mode.go`, `followups.go`, `effort.go`, `routing.go` | chats, authorization, merge, follow-up ideas; modes and reasoning effort |
 | `tasks.go` | persistent human task queue and deterministic fractional-concurrency scheduler |
 | `agent/`, `host.go` | agent adapters (Claude Code, OpenCode, Codex) behind `Runner`, and the `Host` they call back into |
 | `mcp.go`, `look.go`, `gateway.go`, `runpod.go` | exo's MCP server with `propose`, `ask`, `look`, and RunPod GPUs over SSH under per-tool policies |
