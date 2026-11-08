@@ -54,6 +54,11 @@ func (a *App) finishTask(id, worktree string) {
 	done := c != nil && c.Task && c.QueueTask == "" && c.Status == StatusIdle
 	if done {
 		c.Mode, c.Task = "", false
+		if c.approved() {
+			done := *c.Approval
+			done.Completed = nowMs()
+			c.Approval = &done
+		}
 	}
 	a.mu.Unlock()
 	if done {

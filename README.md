@@ -23,7 +23,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 
 - Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
 - Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
-  Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
+  Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
 - Tasks capture ideas, then run human-authorized Ready work with a serial-first Go scheduler and optional checked auto-merge. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.

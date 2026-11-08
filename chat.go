@@ -49,9 +49,11 @@ const (
 )
 
 type Chat struct {
-	QueueTask string `json:"queue_task,omitempty"`
-	ID        string `json:"id"`
-	Title     string `json:"title"`
+	Approval        *Approval  `json:"approval,omitempty"`
+	ApprovalHistory []Approval `json:"approval_history,omitempty"`
+	QueueTask       string     `json:"queue_task,omitempty"`
+	ID              string     `json:"id"`
+	Title           string     `json:"title"`
 	// Short is a few-word name for the sidebar, generated after the chat starts.
 	Short    string `json:"short,omitempty"`
 	Project  string `json:"project"`
@@ -236,6 +238,7 @@ func (a *App) loadChats() {
 				c.Unseen = true
 				c.set(StatusInterrupted)
 			}
+			c.migrateApproval()
 			msgs, err := readMessages(filepath.Dir(path))
 			if err != nil {
 				log.Print(err)
@@ -327,6 +330,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		Created: now, Updated: now, Since: now}
 	if taskID != "" {
 		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true
+		c.Approval = approval("legacy-task", r.Text)
 	}
 	a.mu.Lock()
 	c.AutoApprove = a.cfg.AutoApproveDefault
@@ -465,6 +469,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	// Picking a plan while ideating starts implementing it, from this turn.
 	if live.Proposal != nil && live.Proposal.Plan && len(m.Picked) > 0 && live.ideating() {
 		live.Mode, live.Task, live.Stray = ModeImplement, true, false
+		live.recordApproval(approval("proposal", attached+r.Text))
 	}
 	live.Proposal, live.Calls = nil, nil
 	live.set(StatusWorking)
@@ -681,6 +686,7 @@ func (a *App) mergeFix(id, text string) {
 	live.MergeRetry = true
 	if live.ideating() {
 		live.Mode, live.Task, live.Stray = ModeImplement, true, false
+		live.recordApproval(approval("merge-repair", text))
 	}
 	a.mu.Unlock()
 	if _, err := a.send(id, Reply{Text: text}, true); err != nil {
