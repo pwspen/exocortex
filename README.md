@@ -57,4 +57,4 @@ See [GUIDE.md](GUIDE.md) for how each part works.
 | `server.go`, `auth.go`, `sandbox.go`, `podman.go` | HTTP API, hosted pages, sign-in and MCP tokens; chats on the host or in a Podman container each |
 | `web/src/` | the UI: Preact and TypeScript, embedded in the binary |
 
-See [NOTES.md](NOTES.md) for what's deferred and why.
+See [NOTES.md](NOTES.md) for deferred work. `exo preview snapshot` refreshes this repo’s private `.exo/preview.json` (never commit it; excludes credentials, settings, sessions and attachments). `exo preview serve` seeds it on first use and serves read-only display data over an independent clone, with tasks paused and no background workers. The repo’s headless `look` preview uses this automatically.

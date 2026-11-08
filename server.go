@@ -719,6 +719,10 @@ func (a *App) guard(app http.Handler) http.Handler {
 		if !strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/mcp" && signIn(w, r) {
 			return
 		}
+		if a.previewMode && (r.URL.Path == "/mcp" || (r.Method != "GET" && r.Method != "HEAD")) {
+			http.Error(w, "snapshot preview is read-only", http.StatusForbidden)
+			return
+		}
 		app.ServeHTTP(w, r)
 	})
 }

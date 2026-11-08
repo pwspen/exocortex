@@ -158,6 +158,7 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
+	previewMode   bool
 	followupRuns  sync.Map
 	followupLinks sync.Map
 	tasks         taskQueue

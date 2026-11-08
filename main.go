@@ -32,6 +32,7 @@ func newApp() (*App, error) {
 
 const usage = `exo: run coding agents across your repos from a local website
 
+  exo preview snapshot|serve    capture or preview this repository
   exo serve                     start the app
   exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
@@ -61,6 +62,12 @@ func main() {
 	// ssh's ProxyCommand for a rented pod. See runpod.go.
 	if os.Args[1] == "pod-proxy" && len(os.Args) == 3 {
 		podProxy(os.Args[2])
+		return
+	}
+	if os.Args[1] == "preview" {
+		if err := previewCommand(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	a, err := newApp()
