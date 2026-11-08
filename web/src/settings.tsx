@@ -723,6 +723,7 @@ const settingsSections = [
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
+  { id: "scheduler", group: "Rules", label: "Task scheduler", View: () => <FieldsSection id="scheduler" /> },
   { id: "chats", group: "Rules", label: "Chats", View: () => <FieldsSection id="chats" /> },
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },

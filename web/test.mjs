@@ -32,6 +32,7 @@ const { outputFiles } = await build({
       export { CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
       export { EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
+      export { taskActions } from "./src/tasks";
       export * from "./src/hotkey";
       export { Dictation as TestDictation } from "./src/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -61,7 +62,7 @@ const { outputFiles } = await build({
   }],
 });
 const { EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
-  dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
+  taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const storage = new Map();
@@ -78,6 +79,17 @@ const composerState = ({ items = [], text = "", images = [], drag = false, busy 
 const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
   [chat, msgs, tab, diff, busy, picks, held];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
+
+test("task actions keep Inbox authorization explicit and never redispatch a linked chat", () => {
+  assert.deepEqual(taskActions({ state: "inbox" }), ["ready", "cancel"]);
+  assert.deepEqual(taskActions({ state: "ready" }), ["pause", "cancel"]);
+  assert.deepEqual(taskActions({ state: "needs_you", chat: "c" }), ["pause", "cancel"]);
+  assert.deepEqual(taskActions({ state: "paused", chat: "c" }), ["resume", "cancel"]);
+  assert.deepEqual(taskActions({ state: "done", chat: "c" }), []);
+  const fields = [{ key: "parallel_agents", kind: "decimal", min: 1, max: 32 }];
+  assert.equal(draftValues(fields, { parallel_agents: 1 }, { parallel_agents: "1.5" }).valid, true);
+  assert.equal(draftValues(fields, { parallel_agents: 1 }, { parallel_agents: "Infinity" }).valid, false);
+});
 
 function nodes(node, predicate) {
   if (!node || typeof node !== "object") return [];

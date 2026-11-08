@@ -21,6 +21,24 @@ type section struct {
 }
 
 var sections = map[string]section{
+	"scheduler": {
+		Section: fields.Section{Help: "A Go scheduler runs human-readied tasks. Fractional targets duty-cycle an extra worker at task boundaries; 1.5 averages one worker plus a second half the time when work and quota permit.", Fields: []fields.Field{{Key: "parallel_agents", Label: "Parallel agents", Kind: fields.Decimal, Min: 1, Max: 32}}},
+		get: func(a *App) any {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			return map[string]float64{"parallel_agents": a.cfg.ParallelAgents}
+		},
+		set: func(a *App, v map[string]any) error {
+			n := v["parallel_agents"].(float64)
+			if err := updateConfig(func(c *Config) { c.ParallelAgents = n }); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			a.cfg.ParallelAgents = n
+			a.mu.Unlock()
+			return nil
+		},
+	},
 	"approval": {
 		Section: fields.Section{Fields: []fields.Field{
 			{Key: "run_classifier", Label: "Run approval classifier by default", Kind: fields.Bool,

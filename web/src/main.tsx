@@ -8,6 +8,7 @@ import { AskCard, CallCard, ChatView } from "./chat";
 import { ImportSessions, ProjectView } from "./project";
 import { SearchPage } from "./search";
 import { SettingsPage } from "./settings";
+import { TasksPage } from "./tasks";
 import { UsagePage } from "./usage";
 import {
   agentTokens,
@@ -47,6 +48,9 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   return (
     <aside>
       <div class="brand">exo</div>
+      <a class={`nav ${route.view === "tasks" ? "on" : ""}`} href="#/tasks">
+        Tasks
+      </a>
       <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
         <span class="name">Overview</span>
         {n > 0 && <span class="count hot">{n}</span>}
@@ -531,6 +535,7 @@ function App() {
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}
+        {route.view === "tasks" && <TasksPage state={state} tick={tick} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}

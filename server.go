@@ -189,6 +189,15 @@ func (a *App) chatsFor(slug string) []Chat {
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) { reply(w, a.taskView(), nil) })
+	mux.HandleFunc("POST /api/tasks", func(w http.ResponseWriter, r *http.Request) {
+		var e taskEdit
+		if err := readBody(r, &e); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.editTask(e))
+	})
 	// The token comes from ~/.exo/token or `exo open`; see auth.go.
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

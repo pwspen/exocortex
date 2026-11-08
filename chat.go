@@ -49,8 +49,9 @@ const (
 )
 
 type Chat struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	QueueTask string `json:"queue_task,omitempty"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
 	// Short is a few-word name for the sidebar, generated after the chat starts.
 	Short    string `json:"short,omitempty"`
 	Project  string `json:"project"`
@@ -147,14 +148,16 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
-	cfg      Config
-	mu       sync.RWMutex
-	projects []Project
-	chats    map[string]*Chat
-	msgs     map[string][]Msg
-	turns    map[string][]Turn
-	quota    Quota
-	runners  map[string]Runner
+	tasks     taskQueue
+	finishing sync.Map // chats whose end-of-turn checks are still running
+	cfg       Config
+	mu        sync.RWMutex
+	projects  []Project
+	chats     map[string]*Chat
+	msgs      map[string][]Msg
+	turns     map[string][]Turn
+	quota     Quota
+	runners   map[string]Runner
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
 	sandboxes map[string]Sandbox
 	hub       *Hub
@@ -291,6 +294,10 @@ func title(text string) string {
 }
 
 func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
+	return a.newChat(project, slotName, effort, r, "", "")
+}
+
+func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID string) (Chat, error) {
 	p, ok := a.project(project)
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
@@ -303,6 +310,9 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 		return Chat{}, err
 	}
 	id := newID()
+	if chatID != "" {
+		id = chatID
+	}
 	branch, dir, err := createWorktree(p, id, p.Base)
 	if err != nil {
 		return Chat{}, err
@@ -315,6 +325,9 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	c := &Chat{Notice: notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
+	if taskID != "" {
+		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true
+	}
 	a.mu.Lock()
 	c.AutoApprove = a.cfg.AutoApproveDefault
 	a.chats[id] = c
@@ -327,6 +340,10 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 	}
 	// Worktrees start without node_modules or a venv.
 	a.startSetup(id, p, filepath.Join(dir, p.Path))
+	// Persist identity before dispatch so recovery never launches a duplicate task.
+	if taskID != "" {
+		a.persist(id, "queued task")
+	}
 	if kind.NamesChats && strings.TrimSpace(r.Text) != "" {
 		go a.nameChat(id, r.Text)
 	}
@@ -483,6 +500,7 @@ func (a *App) event(id string, e Event) {
 			c.set(StatusWorking)
 		}
 	case "end":
+		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
 			t.Time = c.Updated
@@ -522,6 +540,7 @@ func (a *App) event(id string, e Event) {
 
 // afterTurn formats and checks what the agent changed, then records the turn.
 func (a *App) afterTurn(id string) {
+	defer a.finishing.Delete(id)
 	c, _ := a.chat(id)
 	p, ok := a.project(c.Project)
 	if !ok {
@@ -816,6 +835,9 @@ func (a *App) staleChats(now int64) []string {
 	}
 	var stale []string
 	for id, c := range a.chats {
+		if c.QueueTask != "" {
+			continue
+		}
 		waiting := c.Status == StatusIdle || c.Status == StatusInterrupted
 		// A chat stays open while a pod it rented runs, so the pod keeps an owner.
 		if c.open() && waiting && !c.Unseen && len(c.Asks) == 0 && c.SeenAt > 0 && now-c.SeenAt > lifetime && !a.runpod.renting(id) {

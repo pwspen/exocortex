@@ -18,14 +18,19 @@ export function fieldDraft(fields: Field[], values: Record<string, unknown>): Dr
 
 function fieldValue(f: Field, raw: string | boolean | undefined): unknown {
   if (f.kind === "bool") return raw === true;
-  if (f.kind === "number") return Number(raw);
+  if (f.kind === "number" || f.kind === "decimal") return Number(raw);
   return String(raw ?? "").trim();
 }
 
 function fieldValid(f: Field, v: unknown): boolean {
-  if (f.kind !== "number") return true;
+  if (f.kind !== "number" && f.kind !== "decimal") return true;
   const n = v as number;
-  return Number.isInteger(n) && n >= f.min && (!f.max || n <= f.max);
+  return (
+    Number.isFinite(n) &&
+    (f.kind === "decimal" || Number.isInteger(n)) &&
+    n >= f.min &&
+    (!f.max || n <= f.max)
+  );
 }
 
 // draftValues is what Save sends, whether every field can be saved, and
@@ -71,7 +76,7 @@ function Input({
       </select>
     );
   }
-  if (f.kind === "number") {
+  if (f.kind === "number" || f.kind === "decimal") {
     return (
       <input
         id={id}
@@ -79,7 +84,7 @@ function Input({
         type="number"
         min={f.min}
         max={f.max || undefined}
-        step={1}
+        step={f.kind === "decimal" ? "any" : 1}
         value={String(value)}
         onInput={(e) => set(e.currentTarget.value)}
       />

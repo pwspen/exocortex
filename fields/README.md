@@ -6,6 +6,8 @@ bool) and its bounds. The server sends a `Section` to the settings page, which d
 
 Rules:
 
+- `number` accepts whole numbers; `decimal` accepts finite fractional numbers with the same bounds.
+
 - A settings section made only of such fields is descriptors, not a new component. Register it in
   `settings.go`. An agent declares its own in its `agent.Kind`.
 - Keys match the json tags of the config struct the section fills, so `Values` and `Into` convert.

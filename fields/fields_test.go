@@ -2,8 +2,21 @@ package fields
 
 import (
 	"errors"
+	"math"
 	"testing"
 )
+
+func TestDecimal(t *testing.T) {
+	f := Field{Kind: Decimal, Min: 1, Max: 32}
+	if got, err := f.check(1.5); err != nil || got != 1.5 {
+		t.Fatalf("fraction rejected: %v %v", got, err)
+	}
+	for _, n := range []float64{0, 33, math.NaN(), math.Inf(1)} {
+		if _, err := f.check(n); err == nil {
+			t.Fatalf("accepted %v", n)
+		}
+	}
+}
 
 func TestCheck(t *testing.T) {
 	s := Section{Fields: []Field{

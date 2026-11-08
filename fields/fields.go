@@ -11,12 +11,13 @@ import (
 	"strings"
 )
 
-// The kinds of field. A number is a whole number.
+// The kinds of field. Number is whole; Decimal also accepts finite fractions.
 const (
-	Number = "number"
-	Text   = "text"
-	Choice = "choice"
-	Bool   = "bool"
+	Number  = "number"
+	Decimal = "decimal"
+	Text    = "text"
+	Choice  = "choice"
+	Bool    = "bool"
 )
 
 type Option struct {
@@ -72,12 +73,15 @@ func (s Section) Check(values map[string]any) (map[string]any, error) {
 
 func (f Field) check(v any) (any, error) {
 	switch f.Kind {
-	case Number:
+	case Number, Decimal:
 		n, ok := v.(float64)
 		if i, isInt := v.(int); isInt {
 			n, ok = float64(i), true
 		}
-		if !ok || n != math.Trunc(n) {
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+			return nil, fmt.Errorf("%s needs a finite number", f.Label)
+		}
+		if f.Kind == Number && n != math.Trunc(n) {
 			return nil, fmt.Errorf("%s needs a whole number", f.Label)
 		}
 		if n < float64(f.Min) || (f.Max > 0 && n > float64(f.Max)) {
@@ -85,6 +89,9 @@ func (f Field) check(v any) (any, error) {
 				return nil, fmt.Errorf("%s needs to be from %d to %d", f.Label, f.Min, f.Max)
 			}
 			return nil, fmt.Errorf("%s needs to be at least %d", f.Label, f.Min)
+		}
+		if f.Kind == Decimal {
+			return n, nil
 		}
 		return int(n), nil
 	case Text:
@@ -129,7 +136,7 @@ func (s Section) Values(v any) map[string]any {
 			continue
 		}
 		switch f.Kind {
-		case Number:
+		case Number, Decimal:
 			out[f.Key] = f.Min
 		case Bool:
 			out[f.Key] = false

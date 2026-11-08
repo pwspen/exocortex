@@ -17,6 +17,7 @@ One file per view, with a sibling stylesheet:
 | `usage.tsx`    | the usage page                                                                  |
 | `search.tsx`   | keyword search over ended chats; results link to the matching message           |
 | `tray.tsx`     | the context tray                                                                |
+| `tasks.tsx`    | idea capture, task priority/dependencies, readiness and scheduler status        |
 | `stt.ts`       | dictation: mic, voice detection, the `Engine` of the chosen speech provider     |
 | `hotkey.ts`    | browser-local dictation shortcut storage, recording, matching and labels        |
 | `parakeet.ts`  | the in-browser Parakeet engine, loaded with `import()` as its own chunk         |
@@ -26,9 +27,8 @@ One file per view, with a sibling stylesheet:
 
 Quota windows carry agent IDs; show separate limits, unknown prices, recovery notices and consistent
 durations (5h, 7d). Below the API bar, show its next rolling-window expiry when counted usage exists.
-Styles go beside their `.tsx`; shared classes belong in `base.css`. Nest view selectors under their
-own class (`.runbar .doing`, not `.doing`). esbuild bundles every imported file into `dist/app.css`,
-in import order, with `base.css` first.
+Styles go beside their `.tsx`; shared classes belong in `base.css`. Nest view selectors under their own
+class (`.runbar .doing`, not `.doing`). esbuild bundles imported files into `dist/app.css` in import order, base first.
 
 Put derived state, like what the run bar shows or whether a draft can send, in an exported pure
 function (`runState`, `canSend`) and test that function directly in `test.mjs`. Tests that render a

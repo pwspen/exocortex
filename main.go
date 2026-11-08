@@ -84,6 +84,9 @@ func main() {
 			}
 		}
 		a.loadChats()
+		if err := a.startTasks(); err != nil {
+			log.Fatal("task queue: ", err)
+		}
 		// Built now so the first search doesn't wait for it.
 		go a.syncSearch()
 		go a.sweepSandboxes()

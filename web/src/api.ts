@@ -242,7 +242,7 @@ export interface Field {
   key: string;
   label: string;
   help?: string;
-  kind: "number" | "text" | "choice" | "bool";
+  kind: "number" | "decimal" | "text" | "choice" | "bool";
   min: number;
   max?: number;
   choices?: { value: string; label: string }[];

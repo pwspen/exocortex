@@ -1,5 +1,36 @@
 # How exo works
 
+## Task queue
+
+Tasks is a persistent, machine-local queue in `~/.exo/tasks.json`. Add ideas to Inbox, edit their
+project, auto-merge permission and dependencies, then click **Ready — authorize work**. Editing a
+task returns it to Inbox. Move tasks up/down to set priority. Dependencies unblock only once their
+linked chats have merged. Tasks link to the normal chat, checks and commits; questions, approvals,
+failures and work awaiting review use the existing attention queue. Stop a live chat before pausing
+or cancelling its task. Resume a paused dispatched task through its linked chat when needed.
+
+The scheduler is Go code, with no LLM deciding what to do. It runs only human-created Ready tasks,
+using a fresh short Build chat per task. At **Parallel agents = 1**, it finishes checks and an
+authorized merge before starting the next task from the current base. A task without auto-merge
+waits for your review while other independent work may proceed. Existing per-repo merge locks,
+rebases and checks govern landing; failed merges retain the normal bounded repair path.
+
+Settings → Rules → Task scheduler accepts a decimal target, default **1.0**. At **1.5**, one worker
+runs continuously and a second runs roughly half the eligible time. Workers start and retire at
+task boundaries; a long task can temporarily overshoot. Human-started chats count toward this
+global target. Independent repos are preferred for additional workers. Achieved concurrency is
+measured since server start, excluding periods without enough Ready work or available quota.
+Idle time earns no credit, positive credit is capped, and overshoot is repaid before another extra
+worker starts. This targets active agent time, rather than a particular dollar spend.
+
+Pausing the scheduler prevents new dispatches, quota resumes and automatic merges; live turns and
+already-started operations finish. Subscription cutoffs wait for the reported reset (at least a
+minute) and retry the same chat at most three times. A server restart reconciles merged tasks and
+leaves interrupted or uncertain claims in Needs you with their existing chat identity, so work is
+never silently dispatched twice. Resume those chats explicitly. Native permissions still apply.
+
+## Using exo
+
 **As an app.** To keep exo out of your browser tabs, install it: Chrome's Install app button in the
 address bar, or Safari's File → Add to Dock. It gets its own window and Cmd-Tab entry, and its Dock
 icon counts the chats that need you. Firefox can't install sites on macOS without the PWAsForFirefox

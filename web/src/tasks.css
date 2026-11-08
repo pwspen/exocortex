@@ -1,0 +1,40 @@
+.tasks-page {
+  padding: 24px;
+  max-width: 1000px;
+  margin: 0 auto;
+  overflow-y: auto;
+  height: 100%;
+}
+.tasks-page header {
+  flex-wrap: wrap;
+}
+.tasks-page form {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+.tasks-page textarea {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  margin-top: 8px;
+}
+.tasks-page .task-list {
+  padding-left: 24px;
+}
+.tasks-page .task-list li {
+  padding: 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tasks-page .task-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tasks-page .row {
+  flex-wrap: wrap;
+}
+.tasks-page .dependency {
+  display: block;
+}
