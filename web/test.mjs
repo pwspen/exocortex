@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
+      export { ChatView, ProposalCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
       export { taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
@@ -61,7 +61,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -81,7 +81,7 @@ const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks 
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 
 test("task actions keep Inbox authorization explicit and never redispatch a linked chat", () => {
-  assert.deepEqual(taskActions({ state: "inbox" }), ["ready", "cancel"]);
+  assert.deepEqual(taskActions({ state: "inbox" }), ["cancel"]);
   assert.deepEqual(taskActions({ state: "ready" }), ["pause", "cancel"]);
   assert.deepEqual(taskActions({ state: "needs_you", chat: "c" }), ["pause", "cancel"]);
   assert.deepEqual(taskActions({ state: "paused", chat: "c" }), ["resume", "cancel"]);
@@ -638,3 +638,10 @@ test("history spacing and hover share commit and elapsed-time positions", () => 
    assert.deepEqual(await historyRows(page,90),commits);
    await assert.rejects(historyRows(async () => { throw Error("offline"); },30), /offline/);
  });
+
+test("workflow actions require a selection to approve", () => {
+ assert.deepEqual(workflowActions({}, []).map(a => a.value), ["propose", "implement"]);
+ assert.ok(workflowActions({proposal: {plan: true}}, []).every(a => a.disabled));
+ assert.ok(workflowActions({proposal: {plan: true}}, [0]).every(a => !a.disabled));
+ assert.deepEqual(workflowActions({mode: "implement"}, []), []);
+});

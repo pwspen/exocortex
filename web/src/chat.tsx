@@ -32,6 +32,20 @@ export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
 
 const md = (text: string) => DOMPurify.sanitize(marked.parse(text, { async: false }));
 
+export function workflowActions(chat: Chat, picks: number[]) {
+  if (chat.proposal?.plan)
+    return [
+      { label: "Do now", value: "now", disabled: !picks.length },
+      { label: "Save for later", value: "later", disabled: !picks.length },
+    ];
+  return chat.mode || chat.proposal
+    ? []
+    : [
+        { label: "Propose plans", value: "propose" },
+        { label: "Implement best idea", value: "implement" },
+      ];
+}
+
 // CallCard is a gateway call the agent held for approval, like a rental that
 // costs money. The agent hears back once every held call is decided.
 export function CallCard({ chat, call, waiting }: { chat: string; call: Call; waiting: number }) {
@@ -81,7 +95,7 @@ export function ProposalCard({
     <div class="ask proposal">
       <b>{proposal.question || (proposal.plan ? "Pick a plan" : "Pick an option")}</b>
       <div class="hint">
-        {proposal.plan ? "Picking a plan switches to Build for it. " : ""}
+        {proposal.plan ? "Approve with Do now or Save for later below. Enter starts now. " : ""}
         {proposal.multi ? "Pick any number" : "Pick one"}, add a note below if you like, and send.
       </div>
       {proposal.options.map((o, i) => (
@@ -554,6 +568,15 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             <a href={`#/p/${chat.project}`}>{chat.project}</a>
             <span>{chat.slot}</span>
             <span>{statusText(chat)}</span>
+            {chat.approval && (
+              <span title={chat.approval.scope}>
+                {chat.deferred
+                  ? "Plan approved · queued"
+                  : chat.approval.completed
+                    ? "Approved work completed"
+                    : "Plan approved"}
+              </span>
+            )}
             {chat.tokens ? <span title={tokenSplit(chat.counts)}>{compact(chat.tokens)} tokens</span> : null}
             {(chat.cost > 0 || chat.cost_unknown) && (
               <span>
@@ -699,12 +722,14 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                   }}
                   tray={{ project: chat.project, chat: id, defaults: [] }}
                   picked={chat.proposal ? picks.length : 0}
-                  onSend={async (text, images, context) => {
+                  actions={workflowActions(chat, picks)}
+                  onSend={async (text, images, context, action) => {
                     toBottom();
                     await post(`/api/chats/${id}/send`, {
                       text,
                       images,
                       context,
+                      action,
                       picks: chat.proposal ? picks : [],
                     });
                     setPicks([]);

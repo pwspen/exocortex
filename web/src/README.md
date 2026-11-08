@@ -1,6 +1,6 @@
 # src
-Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh.
-Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
+
+Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh. Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
 One file per view, with a sibling stylesheet:
 | file           | what                                                                            |
 | -------------- | ------------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ If you add or reorder a `useState` call, update its helper.
 Keep colors as the tokens at the top of `base.css` so dark mode keeps working. A flat settings section is
 descriptors in `settings.go` (see `fields/`) and a `FieldsSection` entry in `settingsSections`, not
 a new component. Only a section that needs its own interaction gets a component and endpoint.
-Ideating chats omit `mode` from JSON. Approving a proposal enters Build for that task; there are no manual mode or Plans controls. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
+Ideating chats omit `mode` from JSON. Chat controls request 1–3 plans or authorize the best idea. Plans progress from focused fixes to broader structural improvements. Do now starts approved work; Save for later queues the same chat without starting a turn. Approval scope remains visible in chat metadata. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
 Effort changes apply between turns and must not interrupt a running agent. The slider shows the adapter-reported default or Unknown; only actual levels occupy steps.
 There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
 shows what the agent is doing, with the turn's run time at its top right.

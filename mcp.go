@@ -44,7 +44,7 @@ type Proposal struct {
 var mcpTools = []map[string]any{
 	{
 		"name": toolPropose,
-		"description": "Offer the person 1-5 plans to implement and end your turn. Picking one or more switches the chat to implementing. " +
+		"description": "Offer the person 1-3 plans, ordered from a focused fix to broader structural improvements, to implement and end your turn. Picking one or more switches the chat to implementing. " +
 			"Their pick, and any note, arrives as your next message.",
 		"inputSchema": optionSchema("plans", "title"),
 		"annotations": map[string]any{"readOnlyHint": true},
@@ -65,7 +65,7 @@ func optionSchema(list, name string) map[string]any {
 		"properties": map[string]any{
 			"question": map[string]any{"type": "string", "description": "What the person is choosing."},
 			"multi":    map[string]any{"type": "boolean", "description": "Let the person pick more than one."},
-			list: map[string]any{"type": "array", "minItems": 1, "maxItems": maxOptions, "items": map[string]any{
+			list: map[string]any{"type": "array", "minItems": 1, "maxItems": map[bool]int{true: 3, false: maxOptions}[list == "plans"], "items": map[string]any{
 				"type": "object", "required": []string{name, "detail"},
 				"properties": map[string]any{
 					name:     map[string]any{"type": "string", "description": "A few words."},
@@ -106,8 +106,12 @@ func parseProposal(tool string, input []byte) (Proposal, error) {
 	default:
 		return Proposal{}, fmt.Errorf("unknown tool %q", tool)
 	}
-	if len(p.Options) == 0 || len(p.Options) > maxOptions {
-		return Proposal{}, fmt.Errorf("give 1-%d options, not %d", maxOptions, len(p.Options))
+	limit := maxOptions
+	if p.Plan {
+		limit = 3
+	}
+	if len(p.Options) == 0 || len(p.Options) > limit {
+		return Proposal{}, fmt.Errorf("give 1-%d options, not %d", limit, len(p.Options))
 	}
 	for i, o := range p.Options {
 		if strings.TrimSpace(o.Label) == "" {

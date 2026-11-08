@@ -77,6 +77,9 @@ export interface Call {
   decision?: "approve" | "decline";
 }
 export interface Chat {
+  approval?: { id: string; source: string; scope: string; at: number; completed?: number };
+  queue_task?: string;
+  deferred?: boolean;
   id: string;
   title: string;
   short?: string;

@@ -45,6 +45,10 @@ func TestMCP(t *testing.T) {
 		t.Fatal("no plans should be an error")
 	}
 	six := `{"plans":[` + strings.Repeat(`{"title":"x","detail":"y"},`, 5) + `{"title":"x","detail":"y"}]}`
+	four := `{"plans":[` + strings.Repeat(`{"title":"x","detail":"y"},`, 3) + `{"title":"x","detail":"y"}]}`
+	if res := call(four); res["isError"] != true {
+		t.Fatal("plans must stop at three")
+	}
 	if res := call(six); res["isError"] != true {
 		t.Fatal("six plans should be an error")
 	}

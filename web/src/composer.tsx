@@ -150,7 +150,8 @@ export function Composer(props: {
   picked?: number;
   // focus moves the cursor into the box each time it changes to a new truthy value.
   focus?: unknown;
-  onSend: (text: string, images: Attachment[], context: ContextItem[]) => Promise<void>;
+  actions?: { label: string; value: string; disabled?: boolean }[];
+  onSend: (text: string, images: Attachment[], context: ContextItem[], action?: string) => Promise<void>;
 }) {
   const key = `exo.draft.${props.draft}`;
   const ctxKey = `exo.ctx.${props.draft}`;
@@ -212,12 +213,13 @@ export function Composer(props: {
     setImages((cur) => [...cur, ...read]);
   };
   // There's no send button: Enter sends, and so does the dictation shortcut.
-  const send = async () => {
+  const send = async (action?: string) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
-    if (!canSend({ ...draft, saving: busy || effortBusy })) return;
+    if (!canSend({ ...draft, picked: action ? 1 : draft.picked, saving: busy || effortBusy })) return;
     setBusy(true);
     try {
-      await props.onSend(draftText.current, images, props.tray ? items : []);
+      if (action) await props.onSend(draftText.current, images, props.tray ? items : [], action);
+      else await props.onSend(draftText.current, images, props.tray ? items : []);
       // Sending can navigate away, and an unmounted composer can't clear these through state.
       localStorage.removeItem(key);
       localStorage.removeItem(ctxKey);
@@ -311,6 +313,17 @@ export function Composer(props: {
             onBusy={setEffortBusy}
           />
         )}
+        {props.actions?.map((action) => (
+          <button
+            type="button"
+            class="btn"
+            key={action.value}
+            disabled={busy || effortBusy || !!props.status || action.disabled}
+            onClick={() => void send(action.value)}
+          >
+            {action.label}
+          </button>
+        ))}
         <span class="spacer" />
         <MicButton onText={dictate} onSend={send} onFinishing={setFinishing} composer={composer} />
         {props.onStop && (
