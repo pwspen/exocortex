@@ -2,15 +2,22 @@
 
 ## Task queue
 
-Tasks is a persistent, machine-local queue in `~/.exo/tasks.json`. Add ideas to Inbox, edit their
-project, auto-merge permission and dependencies, then click **Ready — authorize work**. Editing a
-task returns it to Inbox. Move tasks up/down to set priority. Dependencies unblock only once their
-linked chats have merged. Tasks link to the normal chat, checks and commits; questions, approvals,
-failures and work awaiting review use the existing attention queue. Stop a live chat before pausing
-or cancelling its task. Resume a paused dispatched task through its linked chat when needed.
+Work enters the queue from a chat, not a form. Approving a plan with **Save for later** records the
+approval on the chat without starting a turn, and adds an entry to `~/.exo/tasks.json`. **Do now**
+approves the same way but starts at once, waiting if quota is exhausted. Sending a new message to a
+chat with queued work replaces that entry. The Tasks page manages what's queued: move entries up/down
+to set priority, or pause, resume and cancel them. Dependencies unblock only once their linked chats
+have merged. Questions, approvals, failures and work awaiting review use the existing attention
+queue. Stop a live chat before pausing or cancelling its task.
 
-The scheduler is Go code, with no LLM deciding what to do. It runs only human-created Ready tasks,
-using a fresh short Build chat per task. At **Parallel agents = 1**, it finishes checks and an
+After a merge, exo looks through the conversation for up to three ideas that were discussed but not
+implemented and lists them on the chat. **Explore** or **Plan this** opens one linked ideating chat
+per idea. Suggestions never authorize anything: the new chat needs its own approval before it can run
+or be queued.
+
+The scheduler is Go code, with no LLM deciding what to do. It runs only approvals a person gave,
+resuming the original chat so the approved scope and discussion stay with the work, and checks the
+approval again before dispatch. At **Parallel agents = 1**, it finishes checks and an
 authorized merge before starting the next task from the current base. A task without auto-merge
 waits for your review while other independent work may proceed. Existing per-repo merge locks,
 rebases and checks govern landing; failed merges retain the normal bounded repair path.
@@ -266,6 +273,9 @@ Other tools still stop at a card. It takes effect at once, without restarting th
 
 **Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
 OpenCode uses its `plan` agent, so the agent reads and discusses but does not edit. Approving a proposed plan enters Build for that task, then completion returns to Think.
+Two buttons beside the reply box steer this: **Propose plans** asks for 1–3 approaches now, spread
+from a focused fix to a structural improvement, and **Implement best idea** authorizes the agent to
+go ahead on its own judgment. Either way the approval and its scope are recorded on the chat.
 
 New chats default to **Auto**, choosing the roster agent with the most reported short-term quota remaining. Exhausted limits exclude an agent; unknown or expired readings fall back to roster order. The chat notice explains the selection, which stays fixed for that chat.
 
