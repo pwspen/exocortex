@@ -1,5 +1,5 @@
 # src
-
+Task events refresh only tasks; history retains rows and depth, accepting only its newest refresh.
 Sidebar handles, move buttons and arrow keys reorder projects globally; overview and number shortcuts follow.
 One file per view, with a sibling stylesheet:
 | file           | what                                                                            |

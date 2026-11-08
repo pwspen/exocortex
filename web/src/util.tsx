@@ -200,3 +200,7 @@ export function EditBars({ adds, dels }: { adds: number; dels: number }) {
     </span>
   );
 }
+
+export function taskOnlyEvent(event: object): boolean {
+  return "tasks" in event && Object.keys(event).length === 1;
+}

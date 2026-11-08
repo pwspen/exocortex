@@ -483,6 +483,24 @@ export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & 
     </details>
   );
 }
+// Fetch the displayed depth plus one sentinel from fixed-size API pages.
+export async function historyRows(
+  page: (skip: number) => Promise<Commit[]>,
+  limit: number,
+): Promise<Commit[]> {
+  const rows: Commit[] = [];
+  while (rows.length < limit) {
+    const next = await page(rows.length);
+    rows.push(...next.slice(0, 30));
+    if (next.length <= 30) break;
+    if (rows.length >= limit) {
+      rows.push(...next.slice(30, 31));
+      break;
+    }
+  }
+  return rows;
+}
+
 function CommitHistory({
   slug,
   base,
@@ -494,37 +512,35 @@ function CommitHistory({
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    setCommits([]);
-    setMore(false);
-    setError("");
-    api<Commit[]>(`/api/projects/${slug}/history`)
-      .then((rows) => {
-        if (active) {
-          setCommits(rows.slice(0, 30));
-          setMore(rows.length > 30);
-        }
-      })
-      .catch((e) => {
-        if (active) setError(String(e));
-      });
-    return () => {
-      active = false;
-    };
-  }, [slug, base, tick]);
-  const load = async () => {
+  const depth = useRef(30);
+  const request = useRef(0);
+  const refresh = async (limit: number) => {
+    const version = ++request.current;
     setLoading(true);
     setError("");
     try {
-      const rows = await api<Commit[]>(`/api/projects/${slug}/history?skip=${commits.length}`);
-      setCommits([...commits, ...rows.slice(0, 30)]);
-      setMore(rows.length > 30);
+      const rows = await historyRows(
+        (skip) => api<Commit[]>(`/api/projects/${slug}/history?skip=${skip}`),
+        limit,
+      );
+      if (version !== request.current) return;
+      setCommits(rows.slice(0, limit));
+      setMore(rows.length > limit);
     } catch (e) {
-      setError(String(e));
+      if (version === request.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
+  };
+  useEffect(() => {
+    void refresh(depth.current);
+    return () => {
+      request.current++;
+    };
+  }, [slug, base, tick]);
+  const load = () => {
+    depth.current += 30;
+    void refresh(depth.current);
   };
   return (
     <section class="project-history" aria-label="Recent commits">

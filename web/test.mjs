@@ -29,8 +29,8 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/composer";
       export { ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
       export { EffortSlider } from "./src/effort";
-      export { CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
-      export { EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
+      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
+      export { taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
       export { fieldDraft, draftValues } from "./src/fields";
       export { taskActions } from "./src/tasks";
       export * from "./src/hotkey";
@@ -61,7 +61,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -623,3 +623,18 @@ test("history spacing and hover share commit and elapsed-time positions", () => 
   assert.deepEqual(historyPositions([{time: 1}, {time: 1}], "time"), historyPositions([{time: 1}, {time: 1}], "commits"));
   assert.deepEqual(historyPositions([], "time"), []);
 });
+
+ test("task heartbeats do not invalidate project data", () => {
+   assert.equal(taskOnlyEvent({tasks:true}), true);
+   assert.equal(taskOnlyEvent({chat:{}}), false);
+   assert.equal(taskOnlyEvent({tasks:true, projects:true}), false);
+ });
+ test("history refresh preserves loaded depth and pagination sentinel", async () => {
+   const commits = Array.from({length:75}, (_, i) => ({sha:String(i)}));
+   const calls = [];
+   const page = async skip => { calls.push(skip); return commits.slice(skip, skip+31); };
+   assert.deepEqual(await historyRows(page,60), commits.slice(0,61));
+   assert.deepEqual(calls,[0,30]);
+   assert.deepEqual(await historyRows(page,90),commits);
+   await assert.rejects(historyRows(async () => { throw Error("offline"); },30), /offline/);
+ });

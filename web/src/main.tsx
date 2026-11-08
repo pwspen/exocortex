@@ -30,6 +30,7 @@ import {
   sidebarOrder,
   splitClick,
   statusText,
+  taskOnlyEvent,
   untilShort,
   waiting,
 } from "./util";
@@ -413,6 +414,7 @@ function App() {
   const [route, setRoute] = useState<Route>(parseRoute);
   const [state, setState] = useState<AppState | null>(null);
   const [tick, setTick] = useState(0);
+  const [taskTick, setTaskTick] = useState(0);
   const [toast, setToast] = useState("");
   const timer = useRef(0);
   onToast((msg) => {
@@ -428,7 +430,11 @@ function App() {
     addEventListener("hashchange", onHash);
     const es = new EventSource("/api/events");
     es.onmessage = (e) => {
-      const ev = JSON.parse(e.data) as ChatEvent | { restart: true };
+      const ev = JSON.parse(e.data) as ChatEvent | { restart: true } | { tasks: true };
+      if (taskOnlyEvent(ev)) {
+        setTaskTick((t) => t + 1);
+        return;
+      }
       if ("chat" in ev) for (const listen of chatListeners) listen(ev);
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
@@ -436,7 +442,10 @@ function App() {
         setTick((t) => t + 1);
       }, 250);
     };
-    es.onopen = reload;
+    es.onopen = () => {
+      reload();
+      setTick((t) => t + 1);
+    };
     return () => {
       removeEventListener("hashchange", onHash);
       es.close();
@@ -535,7 +544,7 @@ function App() {
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}
-        {route.view === "tasks" && <TasksPage state={state} tick={tick} />}
+        {route.view === "tasks" && <TasksPage state={state} tick={tick + taskTick} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
