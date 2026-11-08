@@ -3,7 +3,6 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -16,24 +15,23 @@ func TestCodexNativeApprovals(t *testing.T) {
 	buf := &codexBuffer{}
 	p := &codexProc{owner: cx, id: "chat", chat: Chat{ID: "chat"}, stdin: buf, pending: map[string]codexApproval{}, approved: map[string]bool{}}
 	cx.procs = map[string]*codexProc{"chat": p}
-	for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval"} {
-		p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"permissions":{"network":{"enabled":true}}}`)}, "curl example.test", "network")
-		if len(p.pending) != 1 {
-			t.Fatal("not queued")
+	for _, ideating := range []bool{false, true} {
+		p.chat.Ideating = ideating
+		for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval"} {
+			p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"permissions":{"network":{"enabled":true}}}`)}, "curl example.test", "network")
+			if len(p.pending) != 1 {
+				t.Fatal("not queued")
+			}
+			if err := cx.Answer(Chat{ID: "chat"}, `"approval"`, Answer{Decision: "deny"}); err != nil {
+				t.Fatal(err)
+			}
+			var response map[string]any
+			if json.Unmarshal(buf.Bytes(), &response) != nil {
+				t.Fatal(buf.String())
+			}
+			buf.Reset()
 		}
-		if err := cx.Answer(Chat{ID: "chat"}, `"approval"`, Answer{Decision: "deny"}); err != nil {
-			t.Fatal(err)
-		}
-		var response map[string]any
-		if json.Unmarshal(buf.Bytes(), &response) != nil {
-			t.Fatal(buf.String())
-		}
-		buf.Reset()
-	}
-	p.chat.Ideating = true
-	p.request(codexRPC{ID: json.RawMessage(`1`), Method: "item/commandExecution/requestApproval"}, "write", "escalate")
-	if len(p.pending) != 0 || !strings.Contains(buf.String(), "decline") {
-		t.Fatal("ideating escalated")
+
 	}
 }
 

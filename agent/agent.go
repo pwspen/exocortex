@@ -110,7 +110,7 @@ type Chat struct {
 	Logs string
 	// Fork makes the next run a copy of Session, leaving that one alone.
 	Fork bool
-	// Ideating means the agent reads and talks but doesn't edit.
+	// Ideating is workflow guidance; it does not change tool permissions.
 	Ideating bool
 	// Totals is the last reading of Claude Code's per-model counters.
 	Totals map[string]Turn
@@ -153,7 +153,7 @@ type Settings struct {
 	Home string
 	// IdleMinutes is how long an agent process waits for a follow-up.
 	IdleMinutes int
-	// ClaudeMode is Claude Code's permission mode while implementing.
+	// ClaudeMode is Claude Code's permission mode for every turn.
 	ClaudeMode   string
 	OpenCodePort int
 	// Values are the agent's own settings, by the keys of its Kind's Fields.

@@ -27,7 +27,7 @@ func (cx *Codex) processConfig(p *codexProc, run codexRun) ([]string, []string, 
 }
 
 // codexPolicy is a turn's sandbox. On this machine, Codex's own sandbox keeps
-// ideating turns read-only and implementing ones to the worktree. Its Linux
+// all host turns confined to the worktree. Its Linux
 // sandbox can't run inside exo's containers (bubblewrap can't mount there),
 // so a contained chat's container is its only boundary, ideating or not.
 // Approvals beyond it stay Codex's own.
@@ -35,8 +35,6 @@ func codexPolicy(c Chat, contained bool) map[string]any {
 	switch {
 	case contained:
 		return map[string]any{"type": "externalSandbox", "networkAccess": "enabled"}
-	case c.Ideating:
-		return map[string]any{"type": "readOnly", "networkAccess": false}
 	}
 	return map[string]any{"type": "workspaceWrite", "writableRoots": []string{c.Worktree}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
 }

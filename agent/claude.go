@@ -202,9 +202,6 @@ func claudeEffortEnv(env []string, effort string) []string {
 
 // mode is the Claude Code permission mode for a chat's next turn.
 func (cl *Claude) mode(c Chat) string {
-	if c.Ideating {
-		return "plan"
-	}
 	return cl.host.Settings("claude").ClaudeMode
 }
 

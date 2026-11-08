@@ -323,7 +323,7 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 		if err != nil {
 			return "", err
 		}
-		mode := "read-only"
+		mode := "workspace-write"
 		if p.contained {
 			// The container is the boundary: Codex's own sandbox can't run in it.
 			mode = "danger-full-access"
@@ -742,14 +742,6 @@ func (p *codexProc) request(m codexRPC, command, reason string) {
 		tool = "Permissions"
 	default:
 		_ = p.write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "Unsupported approval; denied by exo"}})
-		return
-	}
-	if p.chat.Ideating {
-		if tool == "Permissions" {
-			_ = p.write(map[string]any{"id": m.ID, "result": map[string]any{"permissions": map[string]any{}, "scope": "turn"}})
-			return
-		}
-		_ = p.write(map[string]any{"id": m.ID, "result": map[string]string{"decision": "decline"}})
 		return
 	}
 	id := p.askID(m.ID)

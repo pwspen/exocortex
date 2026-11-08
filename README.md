@@ -21,7 +21,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 - Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
   Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.
-- One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
+- Think and Build share permission policies. One attention queue covers every project, including paid approvals; Command approval sets new chats' classifier default.
 - Approve plans in chat with Do now or Save for later; the task queue resumes approved chats when quota permits. Post-merge suggestions open linked chats for unexplored ideas. Parallel agents defaults to 1; fractional targets duty-cycle an extra worker.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.

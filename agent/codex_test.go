@@ -191,7 +191,7 @@ func TestCodexLoginRequirements(t *testing.T) {
 
 func TestCodexPolicy(t *testing.T) {
 	c := Chat{Worktree: "/w", Ideating: true}
-	if codexPolicy(c, false)["type"] != "readOnly" || codexPolicy(Chat{Worktree: "/w"}, false)["type"] != "workspaceWrite" {
+	if codexPolicy(c, false)["type"] != "workspaceWrite" || codexPolicy(Chat{Worktree: "/w"}, false)["type"] != "workspaceWrite" {
 		t.Fatal("host chats keep Codex's own sandbox")
 	}
 	for _, ideating := range []bool{true, false} {

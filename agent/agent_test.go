@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"sync"
+	"testing"
 )
 
 // fakeHost records what adapters report and runs commands on this machine.
@@ -89,3 +90,14 @@ func (localSandbox) ClaudeEnv() ([]string, error) { return nil, nil }
 func (localSandbox) ClaudeHome() string           { return "" }
 func (s localSandbox) CodexHome() string          { return s.codexHome }
 func (s localSandbox) Contained() bool            { return s.contained }
+
+func TestWorkflowModeDoesNotChangePermissions(t *testing.T) {
+	h := &fakeHost{}
+	cl := &Claude{host: h}
+	if cl.mode(Chat{Ideating: true}) != cl.mode(Chat{}) {
+		t.Fatal("Claude permissions depend on workflow")
+	}
+	if opencodeAgent(Chat{Ideating: true}) != opencodeAgent(Chat{}) {
+		t.Fatal("OpenCode agent depends on workflow")
+	}
+}

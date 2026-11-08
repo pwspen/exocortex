@@ -588,9 +588,6 @@ func opencodeConfig(list []string, mcp, token string, tools map[string]bool) str
 
 // opencodeAgent is OpenCode's built-in agent for the chat's mode.
 func opencodeAgent(c Chat) string {
-	if c.Ideating {
-		return "plan"
-	}
 	return "build"
 }
 

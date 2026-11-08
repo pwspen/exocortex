@@ -37,3 +37,6 @@ Native sandbox approval requests reach the attention queue; the exo command allo
 `DefaultEffort` reports the effective default when discoverable, or empty when unknown; never guess a level.
 
 Chat naming belongs to the core and uses the configured Small Tasks flow for every adapter.
+
+Think and Build are workflow states only: permissions, sandbox boundaries and approval prompts
+use the same configured policy in both modes.

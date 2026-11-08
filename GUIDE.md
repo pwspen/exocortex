@@ -410,14 +410,12 @@ origins.
 Codex uses bidirectional app-server JSONL over stdio, with one process per active chat, idle shutdown,
 interrupt, native thread resume and explicit forks. Close/reopen retains the thread ID. Personal
 Codex configuration is unchanged; MCP authentication uses child environment variables.
-On this machine, ideation uses read-only permissions on every turn and rejects write escalation;
-implementation uses workspace-write. In a container, both use the container as the boundary (see Sandboxes). exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
+On this machine, every workflow mode uses workspace-write. In a container, both use the container as the boundary (see Sandboxes). exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
 
 Codex currently uses native sandbox approvals, not exo's command-prefix allowlist. In-sandbox
 commands can run without a card, and this limitation is shown on every Codex chat. Native command,
 file and network requests use the attention queue. Always remembers an exact command or permission
-request only in the current process; file-change approvals remain single-use. Ideation rejects
-sandbox/write escalation even when auto-approve is enabled. The core still enforces bounded commit
+request only in the current process; file-change approvals remain single-use. Think and Build use the same approval behavior. The core still enforces bounded commit
 nudges, checks and checked merges. Current README guidance is supplied before every turn.
 
 Raw thread exports pass through the existing redactor, with inline images stored separately. If native
