@@ -158,7 +158,7 @@ folders that no longer exist only match if they were inside the repo's path.
 
 ## Dictation
 
-- Next is an online engine like Deepgram, as a second `Engine` in `web/src/stt.ts`. Streaming would
+- Next is an online engine like Deepgram, as a second `Engine` in `web/src/speech/stt.ts`. Streaming would
   show words while you speak, which per-clip transcription can't.
 - Voice detection is a level threshold over a tracked noise floor. Silero VAD would ignore keyboards
   and fans better, at a few MB of wasm.

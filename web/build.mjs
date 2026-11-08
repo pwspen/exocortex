@@ -20,7 +20,7 @@ for (const f of ["index.html", "manifest.json", "icon.svg", "icon-192.png", "ico
 }
 
 await build({
-  entryPoints: { app: "src/main.tsx" },
+  entryPoints: { app: "src/app/main.tsx" },
   outdir: "dist",
   bundle: true,
   splitting: true,

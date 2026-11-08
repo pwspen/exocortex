@@ -12,7 +12,7 @@ Rules:
 - Adding an agent means a new file here and an entry in `Kinds`. The UI gets the agents, their names
   and model hints from the API, so it needs no change.
 - An adapter gets an `agent.Chat`, not the core's chat: only what driving the agent needs.
-- Claude Code's session import (`sessions.go`) reads Claude's own files, so it uses
+- Claude Code's session import (`internal/app/sessions.go`) reads Claude's own files, so it uses
   `ClaudeTranscript` and `ToolText` from here.
 - Tests use `fakeHost` in `agent_test.go`, and never start a real agent.
 

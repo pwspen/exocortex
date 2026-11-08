@@ -263,7 +263,7 @@ waits for a pod to boot sit with RunPod's other limits. A limit left at 0 in `co
 default.
 
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
-Command approval**. It's built into the binary from `allowlist.json` until you change it, then kept
+Command approval**. It's built into the binary from `internal/app/allowlist.json` until you change it, then kept
 as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates
 to exo again. exo hands it to Claude Code through `--settings` and to OpenCode through
 `OPENCODE_CONFIG_CONTENT`, so your own settings files aren't touched. Anything else stops at an

@@ -29,5 +29,5 @@ Use the generated file map to locate code instead of maintaining file inventorie
 - [Deferred work](docs/notes.md): future work.
 - [Preview and image handling](docs/preview.md): headless checks and chat images.
 
-The Go application owns orchestration; adapters in `agent/` reach it only through `Host`.
-Shared settings descriptors live in `fields/`; the Preact UI lives in `web/src/`.
+The root command calls orchestration in internal/app; adapters in `agent/` reach it only through `Host`.
+Standalone backend mechanisms live in sibling internal packages. Shared settings descriptors live in `fields/`; the Preact UI lives in `web/src/`.

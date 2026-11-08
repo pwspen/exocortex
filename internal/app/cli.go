@@ -1,0 +1,292 @@
+// exo is a local web app for running coding agents across your repos. See
+// README.md.
+package app
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"exocortex/agent"
+	"exocortex/internal/deps"
+)
+
+func newApp() (*App, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	ps, err := loadProjects()
+	if err != nil {
+		return nil, err
+	}
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
+		hub: &Hub{subs: map[chan []byte]bool{}}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
+	a.sandboxes = newSandboxes()
+	a.runners = agent.New(host{a})
+	a.loadFlowUsage()
+	return a, nil
+}
+
+const usage = `exo: run coding agents across your repos from a local website
+
+  exo preview snapshot|serve    capture or preview this repository
+  exo serve                     start the app
+  exo open                      sign this machine's browser in to exo
+  exo add <path> [--monorepo]   add a repo, or each top-level folder of one
+                [--enforce]     block on failed checks from the start
+  exo new <name>                start an empty repo in the first scan folder and add it
+  exo projects                  list projects
+  exo check [--format]          run the checks for the current directory
+  exo loc                       print LOC per commit for the current project
+  exo plot                      draw loc.svg for the current project
+`
+
+// Main dispatches the exo command using the process arguments and environment.
+func Main() {
+	log.SetFlags(0)
+	if len(os.Args) < 2 {
+		fmt.Print(usage)
+		return
+	}
+	// Runs on every agent file access, so it skips all app setup.
+	if os.Args[1] == "readme-hook" && len(os.Args) == 3 {
+		readmeHook(os.Args[2])
+		return
+	}
+	if os.Args[1] == "stop-hook" && len(os.Args) == 3 {
+		stopHook(os.Args[2])
+		return
+	}
+	// ssh's ProxyCommand for a rented pod. See runpod.go.
+	if os.Args[1] == "pod-proxy" && len(os.Args) == 3 {
+		podProxy(os.Args[2])
+		return
+	}
+	if os.Args[1] == "preview" {
+		if err := previewCommand(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	a, err := newApp()
+	if err != nil {
+		log.Fatal("exo: ", err)
+	}
+	args := os.Args[2:]
+	switch os.Args[1] {
+	case "serve":
+		// Secrets, tokens and transcripts live here, so only this account may look.
+		if err := os.Chmod(exoHome(), 0o700); err != nil {
+			log.Printf("exo: %v", err)
+		}
+		if _, err := apiToken(); err != nil {
+			log.Fatal("exo: ", err)
+		}
+		log.Print("exo: run exo open to sign a browser in")
+		for _, p := range a.projects {
+			if err := prepareRepo(p.Repo); err != nil {
+				log.Printf("exo: %s: %v", p.Name, err)
+			}
+		}
+		a.loadChats()
+		go a.resumeFollowups()
+		go a.backfillChatNames()
+		if err := a.startTasks(); err != nil {
+			log.Fatal("task queue: ", err)
+		}
+		// Built now so the first search doesn't wait for it.
+		go a.syncSearch()
+		go a.sweepSandboxes()
+		a.startRestarts()
+		a.startExpiry()
+		a.startRunPod()
+		err = a.serve()
+	case "add":
+		if len(args) == 0 {
+			log.Fatal("usage: exo add <path> [--monorepo] [--enforce]")
+		}
+		var ps []Project
+		ps, err = a.AddProject(args[0], AddOptions{Monorepo: slices.Contains(args, "--monorepo"), Grace: !slices.Contains(args, "--enforce")})
+		for _, p := range ps {
+			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	case "new":
+		if len(args) == 0 {
+			log.Fatal("usage: exo new <name>")
+		}
+		var ps []Project
+		ps, err = a.CreateProject(args[0])
+		for _, p := range ps {
+			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	case "open":
+		err = openCommand(a.cfg.Listen)
+	case "projects":
+		for _, p := range a.projects {
+			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	// Run by exo inside a chat's container. See sandbox.go.
+	case "sandbox-check":
+		err = a.sandboxCheckCommand(args)
+	case "sandbox-setup":
+		if len(args) == 1 {
+			fmt.Print(setupWorktree(args[0]))
+		}
+	case "check":
+		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))
+	case "loc":
+		err = a.locCommand()
+	case "plot":
+		err = a.plotCommand()
+	default:
+		fmt.Print(usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		log.Fatal("exo: ", err)
+	}
+}
+
+// projectsHere finds the registered projects that a directory belongs to.
+func (a *App) projectsHere(dir string) ([]Project, string, error) {
+	repo, err := repoRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	top, err := gitLine(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, "", err
+	}
+	var out []Project
+	for _, p := range a.projects {
+		if p.Repo == repo {
+			out = append(out, p)
+		}
+	}
+	return out, top, nil
+}
+
+// checkCommand backs both `exo check` and the pre-commit hook. The hook covers
+// only projects with staged files, so a monorepo commit checks what it touches.
+func (a *App) checkCommand(format, hook bool) error {
+	index := os.Getenv("GIT_INDEX_FILE")
+	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"} {
+		_ = os.Unsetenv(k)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	staged := ""
+	if hook {
+		staged, _ = gitEnv(top, indexEnv(index), "diff", "--cached", "--name-only")
+		// git runs the hook even for an empty commit, which it then refuses.
+		if staged == "" {
+			return nil
+		}
+	}
+	failed := false
+	var touched []Project
+	for _, p := range ps {
+		prefix := ""
+		if p.Path != "." {
+			prefix = p.Path + "/"
+		}
+		if hook && !slices.ContainsFunc(strings.Split(strings.TrimSpace(staged), "\n"), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
+			continue
+		}
+		touched = append(touched, p)
+		res := a.runChecks(p, filepath.Join(top, p.Path), format)
+		if hook && p.Grace && !res.OK {
+			fmt.Printf("exo: %s is in its grace period, so this commit isn't blocked.\n", p.Name)
+		}
+		for _, s := range res.Steps {
+			if !s.OK {
+				failed = failed || !hook || !p.Grace
+				fmt.Printf("✕ %s %s %s\n%s\n", p.Name, s.Lang, s.Step, s.Output)
+			} else if !hook {
+				fmt.Printf("✓ %s %s %s\n", p.Name, s.Lang, s.Step)
+			}
+		}
+	}
+	if failed {
+		os.Exit(1)
+	}
+	if hook {
+		for _, p := range touched {
+			// A plot problem shouldn't stop a commit that passed its checks.
+			if err := a.plotOnCommit(p, top, index); err != nil {
+				fmt.Fprintf(os.Stderr, "exo: LOC plot for %s: %v\n", p.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// plotCommand redraws the plot for the current folder's projects, for a repo
+// that only just opted in. It leaves the file for the next commit to pick up.
+func (a *App) plotCommand() error {
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		dir := filepath.Join(top, p.Path)
+		if !strings.HasPrefix(wd+"/", dir+"/") {
+			continue
+		}
+		if !wantsPlot(dir) {
+			fmt.Printf("%s: add ![Lines of code](%s) to its README first\n", p.Name, plotFile)
+			continue
+		}
+		sha, err := gitLine(top, "rev-parse", "HEAD")
+		if err != nil {
+			return err
+		}
+		pts, err := a.loc.SeriesAt(p, sha)
+		if err != nil {
+			return err
+		}
+		if _, err := writePlot(p, dir, pts); err != nil {
+			return err
+		}
+		fmt.Println(filepath.Join(dir, plotFile))
+	}
+	return nil
+}
+
+func (a *App) locCommand() error {
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	ps, top, err := a.projectsHere(wd)
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		if !strings.HasPrefix(wd+"/", filepath.Join(top, p.Path)+"/") {
+			continue
+		}
+		pts, err := a.loc.Series(p)
+		if err != nil {
+			return err
+		}
+		for _, pt := range pts {
+			fmt.Printf("%s %d %v\n", pt.Commit[:8], pt.Total, pt.ByLang)
+		}
+	}
+	return nil
+}

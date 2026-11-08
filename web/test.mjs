@@ -26,15 +26,18 @@ const hooks = `
 `;
 const { outputFiles } = await build({
   stdin: {
-     contents: `export { Composer, canSend } from "./src/composer";
-      export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat";
-      export { EffortSlider } from "./src/effort";
-      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/project";
-      export { activeProjects, sidebarOrder, taskOnlyEvent, EditBars, editWidth, runpodBar, untilShort, quotaName, parseRoute, agentTokens } from "./src/util";
-      export { fieldDraft, draftValues } from "./src/fields";
-      export { taskActions } from "./src/tasks";
-      export * from "./src/hotkey";
-      export { Dictation as TestDictation } from "./src/stt";
+     contents: `export { Composer, canSend } from "./src/chat/composer";
+      export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { EffortSlider } from "./src/chat/effort";
+      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
+      export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
+      export { taskOnlyEvent } from "./src/shared/events";
+      export { EditBars, editWidth } from "./src/shared/components";
+      export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
+      export { fieldDraft, draftValues } from "./src/settings/fields";
+      export { taskActions } from "./src/tasks/tasks";
+      export * from "./src/speech/hotkey";
+      export { Dictation as TestDictation } from "./src/speech/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -48,7 +51,7 @@ const { outputFiles } = await build({
     setup(b) {
       b.onResolve({ filter: /^preact\/hooks$/ }, () => ({ path: "hooks", namespace: "snapshot" }));
       // Dictation isn't exercised here; keep its browser-only runtime out.
-      b.onResolve({ filter: /^\.\/(?:src\/)?stt$/ }, () => ({ path: "stt", namespace: "snapshot" }));
+      b.onResolve({ filter: /(?:^|\/)stt$/ }, () => ({ path: "stt", namespace: "snapshot" }));
       b.onLoad({ filter: /.*/, namespace: "snapshot" }, ({ path }) => ({
         contents: path === "hooks" ? hooks : `export class Dictation {
           static instances = [];
@@ -474,7 +477,7 @@ test("sending remains disabled while the shortcut finishes transcription", async
 });
 
 const sttBuild = await build({
-  stdin: { contents: 'export { Dictation } from "./src/stt";', resolveDir: import.meta.dirname },
+  stdin: { contents: 'export { Dictation } from "./src/speech/stt";', resolveDir: import.meta.dirname },
   bundle: true, write: false, platform: "node", format: "esm",
   plugins: [{
     name: "speech-engine",
