@@ -146,6 +146,8 @@ func (b boundSandbox) Command(dir string, env []string, args ...string) (*exec.C
 func (b boundSandbox) Exo() (string, error)         { return b.sb.Exo() }
 func (b boundSandbox) ClaudeEnv() ([]string, error) { return b.sb.ClaudeEnv() }
 func (b boundSandbox) ClaudeHome() string           { return b.sb.ClaudeHome(b.c) }
+func (b boundSandbox) CodexHome() string            { return b.sb.CodexHome(b.c) }
+func (b boundSandbox) Contained() bool              { return b.sb.Contained() }
 
 // Rules refreshes tracked folder guidance before each turn, including edits
 // since the stable briefing. Native AGENTS links also deliver deeper folders.

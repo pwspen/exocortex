@@ -11,8 +11,9 @@ package main
 //     files that point git elsewhere. So an agent can't plant a hook or a
 //     config that runs a command when exo runs git out here;
 //   - a Linux build of exo, for Claude Code's hooks and exo's checks;
-//   - a private EXO_HOME holding only this repo's projects, the README cache
-//     and Claude Code's sessions;
+//   - a private EXO_HOME holding only this repo's projects, the README cache,
+//     Claude Code's sessions and Codex's state, but never your Codex login;
+//   - a private /tmp in memory, for temp files and per-run caches;
 //   - a shared volume for Go, uv and npm caches, which lives in the container
 //     VM, not on your disk.
 //
@@ -256,6 +257,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		"-v", home + ":/exo-home",
 		"-v", readmes + ":/exo-home/cache/readmes",
 		"-v", cacheVolume + ":/cache",
+		"--tmpfs", "/tmp:rw,mode=1777",
 		"-p", "127.0.0.1::" + strconv.Itoa(previewInside),
 	}
 	if _, err := os.Stat(filepath.Join(common, "packed-refs")); err == nil {
@@ -272,8 +274,10 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 // prepareHome writes the private EXO_HOME: the projects in this repo, so the
 // pre-commit hook knows which checks apply, and a link to the image's JS tools.
 func (o *ociSandbox) prepareHome(home string, p Project) error {
-	if err := os.MkdirAll(filepath.Join(home, "claude"), 0o700); err != nil {
-		return err
+	for _, d := range []string{"claude", "codex"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
+			return err
+		}
 	}
 	all, err := loadProjects()
 	if err != nil {
@@ -375,6 +379,8 @@ func (o *ociSandbox) ClaudeEnv() ([]string, error) {
 }
 
 func (o *ociSandbox) ClaudeHome(c Chat) string { return filepath.Join(sandboxDir(), c.ID, "claude") }
+
+func (o *ociSandbox) CodexHome(c Chat) string { return filepath.Join(sandboxDir(), c.ID, "codex") }
 
 func (o *ociSandbox) Contained() bool { return true }
 

@@ -5,4 +5,7 @@ embedded in the binary and tagged by its content hash, so editing it makes new c
 
 Pin every base image by digest and every tool by version, none newer than a week when picked, and
 keep checksums for downloads. It holds the toolchains exo's checks know (Go, Python through uv,
-TypeScript, Rust) and Claude Code. Per-repo toolchain images come later.
+TypeScript, Rust), Claude Code and Codex. Per-repo toolchain images come later.
+
+Exception: Codex is pinned at 0.167.0, published 2026-11-06, a day before it was picked, because exo's
+app-server protocol needs 0.167 or newer. Move it only to a release at least a week old.

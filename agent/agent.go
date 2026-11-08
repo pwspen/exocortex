@@ -20,7 +20,7 @@ import (
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"codex": {
-		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Host only; requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, AgentsFile: true, Billing: BillingSubscription},
+		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, Sandboxed: true, AgentsFile: true, Billing: BillingSubscription},
 	"claude": {
 		Name: "Claude Code", ModelHint: "haiku",
 		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
@@ -179,6 +179,11 @@ type Sandbox interface {
 	ClaudeEnv() ([]string, error)
 	// ClaudeHome is the folder here holding the chat's Claude Code sessions.
 	ClaudeHome() string
+	// CodexHome is the folder here holding the chat's private Codex state, or
+	// "" when Codex uses the person's own.
+	CodexHome() string
+	// Contained is whether commands run apart from this machine.
+	Contained() bool
 }
 
 // Event is how an adapter reports. Msg replaces the current assistant message.

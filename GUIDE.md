@@ -104,7 +104,7 @@ with. The agent decides the login:
 | agent | login |
 |---|---|
 | `claude` | Your Claude Code sign-in (subscription or API key). exo runs the unmodified binary and never touches credentials. |
-| `codex` | Your existing `codex login`, subscription or API. Requires CLI 0.167+; one host app-server per active chat. |
+| `codex` | Your existing `codex login`, subscription or API. Requires CLI 0.167+; one app-server per active chat, here or in its container. |
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
 Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
@@ -335,7 +335,7 @@ Programs and agents on the same machine are on loopback too, so this, not the ad
 them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
 `~/.exo` is readable only by your account.
 
-**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code chats run. On
+**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code and Codex chats run. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.
 The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
@@ -346,8 +346,17 @@ reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandb
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
 its container goes when the chat merges or closes. Previews inside must listen on `$HOST` (0.0.0.0).
-OpenCode and Codex chats run on this machine whatever the setting. Codex Podman support needs
-separate binary, native state and login wiring; it never receives Claude credentials.
+OpenCode chats run on this machine whatever the setting.
+
+Codex in a container uses the image's pinned Codex and a Codex home of its own,
+`~/.exo/sandbox/<chat>/codex`, which keeps its threads for a reopened chat. It never sees your
+`~/.codex`: exo refreshes your own ChatGPT login here and hands the container only short-lived access
+tokens, through the app-server's `chatgptAuthTokens` login, which CLI 0.167 marks unstable and for
+OpenAI's internal use, so a later CLI may break it. An API key or keyring login can't be passed in.
+Codex's own sandbox can't run inside the container (bubblewrap can't mount there), so every turn,
+ideating or not, runs with the container as its only boundary: commands reach the network, can write
+the repo's shared git objects and refs, and run without a card unless Codex asks to go further.
+`/tmp` is private to each container.
 
 **Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
 Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`
@@ -401,8 +410,8 @@ origins.
 Codex uses bidirectional app-server JSONL over stdio, with one process per active chat, idle shutdown,
 interrupt, native thread resume and explicit forks. Close/reopen retains the thread ID. Personal
 Codex configuration is unchanged; MCP authentication uses child environment variables.
-Ideation uses read-only permissions on every turn and rejects write escalation; implementation uses
-workspace-write. exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
+On this machine, ideation uses read-only permissions on every turn and rejects write escalation;
+implementation uses workspace-write. In a container, both use the container as the boundary (see Sandboxes). exo retains its checked commits, bounded nudges, auto-fixes and checked merge flow.
 
 Codex currently uses native sandbox approvals, not exo's command-prefix allowlist. In-sandbox
 commands can run without a card, and this limitation is shown on every Codex chat. Native command,

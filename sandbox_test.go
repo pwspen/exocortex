@@ -71,8 +71,11 @@ func TestSandboxChoice(t *testing.T) {
 		t.Fatal("only catalog entries can be chosen")
 	}
 	a.cfg.Sandbox = SandboxPodman
-	if a.newChatSandbox("opencode") != SandboxHost || a.newChatSandbox("claude") != SandboxPodman {
-		t.Fatal("new Claude Code chats take the setting and OpenCode stays on the host")
+	if a.newChatSandbox("opencode") != SandboxHost || a.newChatSandbox("claude") != SandboxPodman || a.newChatSandbox("codex") != SandboxPodman {
+		t.Fatal("new Claude Code and Codex chats take the setting and OpenCode stays on the host")
+	}
+	if !a.sandbox(Chat{Agent: "codex", Sandbox: SandboxPodman}).Contained() {
+		t.Fatal("a podman Codex chat is contained")
 	}
 	if !a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).Contained() {
 		t.Fatal("a podman chat is contained")
@@ -88,5 +91,18 @@ func TestSandboxChoice(t *testing.T) {
 	}
 	if env, err := a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).ClaudeEnv(); err != nil || env[0] != "CLAUDE_CODE_OAUTH_TOKEN=tok" {
 		t.Fatalf("got %v, %v", env, err)
+	}
+}
+
+func TestPrepareHomeHasAgentFolders(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	home := t.TempDir()
+	if err := newOCI("podman").prepareHome(home, Project{Repo: "/r"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"claude", "codex"} {
+		if st, err := os.Stat(filepath.Join(home, d)); err != nil || !st.IsDir() {
+			t.Fatal("missing", d)
+		}
 	}
 }

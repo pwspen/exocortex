@@ -12,6 +12,8 @@ type fakeHost struct {
 	settings Settings
 	events   []Event
 	quotas   []Quota
+	// sandbox replaces the default localSandbox.
+	sandbox Sandbox
 }
 
 func (h *fakeHost) Event(_ string, e Event) {
@@ -20,7 +22,12 @@ func (h *fakeHost) Event(_ string, e Event) {
 	h.events = append(h.events, e)
 }
 
-func (h *fakeHost) Sandbox(string) (Sandbox, error) { return localSandbox{}, nil }
+func (h *fakeHost) Sandbox(string) (Sandbox, error) {
+	if h.sandbox != nil {
+		return h.sandbox, nil
+	}
+	return localSandbox{}, nil
+}
 
 func (h *fakeHost) Prompt(string, string, bool) (string, error) { return "prompt", nil }
 
@@ -59,11 +66,19 @@ func (h *fakeHost) turns() []Turn {
 	return out
 }
 
-type localSandbox struct{}
+// localSandbox runs commands here. contained marks them for the fake Codex,
+// which then behaves as one in a container.
+type localSandbox struct {
+	contained bool
+	codexHome string
+}
 
 func (localSandbox) Start() error { return nil }
 
-func (localSandbox) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
+func (s localSandbox) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
+	if s.contained {
+		env = append(env, "EXO_FAKE_CONTAINED=1")
+	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir, cmd.Env = dir, append(Env(), env...)
 	return cmd, nil
@@ -72,3 +87,5 @@ func (localSandbox) Command(dir string, env []string, args ...string) (*exec.Cmd
 func (localSandbox) Exo() (string, error)         { return "exo", nil }
 func (localSandbox) ClaudeEnv() ([]string, error) { return nil, nil }
 func (localSandbox) ClaudeHome() string           { return "" }
+func (s localSandbox) CodexHome() string          { return s.codexHome }
+func (s localSandbox) Contained() bool            { return s.contained }

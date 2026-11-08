@@ -1,4 +1,4 @@
-# exo's default sandbox image: the toolchains its checks know, and Claude Code.
+# exo's default sandbox image: the toolchains its checks know, Claude Code and Codex.
 # Every version is pinned, and none was newer than a week when picked.
 FROM docker.io/library/node:24.14.1-bookworm-slim@sha256:b506e7321f176aae77317f99d67a24b272c1f09f1d10f1761f2773447d8da26c
 
@@ -27,7 +27,7 @@ RUN mkdir -p /opt/exo/tools && cd /opt/exo/tools \
   && printf 'save-exact=true\nignore-scripts=true\n' > .npmrc \
   && echo '{"private":true}' > package.json \
   && npm install -D @biomejs/biome@2.6.3 typescript@7.0.2 \
-  && npm install -g @anthropic-ai/claude-code@2.1.302
+  && npm install -g @anthropic-ai/claude-code@2.1.302 @openai/codex@0.167.0
 
 # git in the container uses exo's hook, since the repo's hooks name exo's path on the host.
 RUN mkdir -p /opt/exo/hooks \
@@ -37,6 +37,7 @@ RUN mkdir -p /opt/exo/hooks \
 ENV PATH=/usr/local/go/bin:/usr/local/cargo/bin:/root/go/bin:$PATH \
   EXO_HOME=/exo-home \
   CLAUDE_CONFIG_DIR=/exo-home/claude \
+  CODEX_HOME=/exo-home/codex \
   GOMODCACHE=/cache/go/mod GOCACHE=/cache/go/build UV_CACHE_DIR=/cache/uv \
   npm_config_cache=/cache/npm \
   GIT_CONFIG_COUNT=2 \

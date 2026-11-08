@@ -229,7 +229,7 @@ function ApprovalSettings() {
   );
 }
 
-// SandboxSettings picks where new Claude Code chats run. A chat keeps the
+// SandboxSettings picks where new Claude Code and Codex chats run. A chat keeps the
 // sandbox it started in.
 function SandboxSettings() {
   const [info, setInfo] = useState<SandboxSettingsInfo | null>(null);
@@ -261,8 +261,8 @@ function SandboxSettings() {
   return (
     <>
       <p class="sub">
-        Where new Claude Code chats run. Open chats keep theirs. OpenCode chats share one server, so they run
-        on this machine for now.
+        Where new Claude Code and Codex chats run. Open chats keep theirs. OpenCode chats share one server, so
+        they run on this machine for now.
       </p>
       {info.catalog.map((s) => (
         <label key={s.id} class="choice">
@@ -285,6 +285,8 @@ function SandboxSettings() {
           <p class="sub">
             Containers can't use your own Claude sign-in. Run <code>claude setup-token</code> in a terminal
             and paste the token here. exo passes it to each container's Claude Code and redacts it from logs.
+            Codex chats need no token: exo refreshes your own <code>codex login</code> here and passes each
+            container only short-lived access tokens.
           </p>
           <div class="row">
             <input

@@ -1,7 +1,9 @@
 package agent
 
-// Codex uses one app-server per chat. Credentials and native threads remain in
-// the person's Codex home; exo only supplies process-local configuration.
+// Codex uses one app-server per chat. On this machine, credentials and native
+// threads remain in the person's Codex home and exo only supplies
+// process-local configuration. In a container, the chat has its own Codex home
+// and signs in with access tokens only (see codex_auth.go).
 import (
 	"bufio"
 	"encoding/json"
@@ -71,6 +73,10 @@ type codexProc struct {
 	baseline               bool
 	approved               map[string]bool
 	cleanup                func()
+	// contained means the app-server runs in the chat's container, where
+	// the container is the only boundary. access is the token it was given.
+	contained bool
+	access    string
 }
 
 const codexTimeout = 30 * time.Second
@@ -110,19 +116,54 @@ func (p *codexProc) call(method string, params any, out any) error {
 	}
 }
 func (*codexProc) nextID(id string) json.RawMessage { return json.RawMessage(id) }
+
+// codexRun is where an app-server runs: a chat's sandbox, or this machine for
+// the model catalog and the person's own login.
+type codexRun interface {
+	Start() error
+	Command(dir string, env []string, args ...string) (*exec.Cmd, error)
+	Contained() bool
+}
+
+type hostCodex struct{}
+
+func (hostCodex) Start() error    { return nil }
+func (hostCodex) Contained() bool { return false }
+func (hostCodex) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir, cmd.Env = dir, append(Env(), env...)
+	return cmd, nil
+}
+
+// launch starts an app-server for a chat in its sandbox, or with no chat ID,
+// on this machine.
 func (cx *Codex) launch(c Chat) (*codexProc, error) {
-	if _, err := exec.LookPath("codex"); err != nil {
+	var run codexRun = hostCodex{}
+	if c.ID != "" {
+		sb, err := cx.host.Sandbox(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		run = sb
+	}
+	if run.Contained() {
+		if err := run.Start(); err != nil {
+			return nil, err
+		}
+	} else if _, err := exec.LookPath("codex"); err != nil {
 		return nil, errors.New("Codex binary not found: install Codex CLI and ensure codex is on exo's PATH, then run codex login")
 	}
-	p := &codexProc{owner: cx, id: c.ID, approvalPrefix: newUUID(), chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, approved: map[string]bool{}}
-	args, env, cleanup, err := cx.processConfig(p)
+	p := &codexProc{owner: cx, id: c.ID, approvalPrefix: newUUID(), chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, approved: map[string]bool{}, contained: run.Contained()}
+	args, env, cleanup, err := cx.processConfig(p, run)
 	if err != nil {
 		return nil, err
 	}
 	p.cleanup = cleanup
-	cmd := exec.Command("codex", args...)
-	cmd.Dir = c.Dir
-	cmd.Env = append(Env(), env...)
+	cmd, err := run.Command(c.Dir, env, append([]string{"codex"}, args...)...)
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cleanup()
@@ -148,6 +189,12 @@ func (cx *Codex) launch(c Chat) (*codexProc, error) {
 	if err != nil {
 		p.close()
 		return nil, fmt.Errorf("Codex app-server initialization failed; upgrade Codex CLI: %w", err)
+	}
+	if p.contained {
+		if err = p.signIn(); err != nil {
+			p.close()
+			return nil, err
+		}
 	}
 
 	var account struct {
@@ -276,7 +323,12 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 		if err != nil {
 			return "", err
 		}
-		params := map[string]any{"model": c.Model, "cwd": c.Dir, "approvalPolicy": "on-request", "sandbox": "read-only", "developerInstructions": prompt}
+		mode := "read-only"
+		if p.contained {
+			// The container is the boundary: Codex's own sandbox can't run in it.
+			mode = "danger-full-access"
+		}
+		params := map[string]any{"model": c.Model, "cwd": c.Dir, "approvalPolicy": "on-request", "sandbox": mode, "developerInstructions": prompt}
 		method := "thread/start"
 		if c.Session != "" {
 			method = "thread/resume"
@@ -338,10 +390,7 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 	for _, img := range images {
 		input = append(input, map[string]any{"type": "image", "url": "data:" + img.Mime + ";base64," + img.Data})
 	}
-	sandbox := map[string]any{"type": "readOnly", "networkAccess": false}
-	if !c.Ideating {
-		sandbox = map[string]any{"type": "workspaceWrite", "writableRoots": []string{c.Worktree}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
-	}
+	sandbox := codexPolicy(c, p.contained)
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Model: c.Model, Time: nowMs()}
 	p.texts = map[string]string{}
@@ -400,6 +449,11 @@ func (cx *Codex) Raw(c Chat) (string, []byte, error) {
 	}
 	temporary := false
 	if p == nil {
+		// A contained chat's container may be gone, but its threads are on disk.
+		if sb, err := cx.host.Sandbox(c.ID); err == nil && sb.CodexHome() != "" {
+			data, err := codexRollout(sb.CodexHome(), c.Session)
+			return "codex-rollout.jsonl", data, err
+		}
 		var err error
 		rawChat := c
 		if _, statErr := os.Stat(rawChat.Dir); statErr != nil {
@@ -515,6 +569,11 @@ func (p *codexProc) handle(m codexRPC) {
 		} `json:"tokenUsage"`
 	}
 	_ = json.Unmarshal(m.Params, &v)
+	if m.Method == "account/chatgptAuthTokens/refresh" {
+		// Refreshing can start an app-server here, so not under p.mu.
+		go p.refreshAuth(m.ID)
+		return
+	}
 	if len(m.ID) > 0 {
 		p.request(m, v.Command, v.Reason)
 		return

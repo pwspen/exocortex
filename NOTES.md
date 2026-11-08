@@ -185,6 +185,9 @@ folders that no longer exist only match if they were inside the repo's path.
 - Only Podman is tested, on macOS. Docker needs `docker` as the tool and `--user` in place of
   `--userns=keep-id`. On Linux, `--userns=keep-id` is set but untested. Windows would go through WSL2.
 - An OS sandbox (macOS `sandbox-exec`, Linux bubblewrap) would be a third adapter in `sandbox.go`.
+- Codex in a container runs without its own sandbox, since bubblewrap can't mount in Podman's
+  containers; `use_legacy_landlock` and loosening the container were left untested. Its sign-in uses
+  an app-server login type marked internal-only; if it goes, an API key secret is the fallback.
 - OpenCode stays on the host: its one server serves every chat, so containing it means a server per
   chat or one container with every worktree.
 - One image holds every toolchain exo checks. Per-repo images, from the languages a repo uses, come

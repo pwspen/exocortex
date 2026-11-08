@@ -69,7 +69,7 @@ type Config struct {
 	// ToolPolicies overrides the policy of gateway tools by name. See gateway.go.
 	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
 	RunPod       RunPodConfig      `json:"runpod"`
-	// Sandbox is where new Claude Code chats run. See sandbox.go.
+	// Sandbox is where new Claude Code and Codex chats run. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
 	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
