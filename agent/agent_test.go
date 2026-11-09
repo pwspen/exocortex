@@ -15,6 +15,8 @@ type fakeHost struct {
 	quotas   []Quota
 	// sandbox replaces the default localSandbox.
 	sandbox Sandbox
+	// allow is the command allowlist.
+	allow []string
 }
 
 func (h *fakeHost) Event(_ string, e Event) {
@@ -36,7 +38,7 @@ func (h *fakeHost) Guide(string) (string, error) { return "guide", nil }
 
 func (h *fakeHost) Rules(string) (string, error) { return "rules", nil }
 
-func (h *fakeHost) Allowed() ([]string, map[string]bool) { return nil, nil }
+func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, nil }
 
 func (h *fakeHost) MCP(string) (string, string) { return "http://127.0.0.1:7777/mcp", "token" }
 
@@ -72,6 +74,7 @@ func (h *fakeHost) turns() []Turn {
 type localSandbox struct {
 	contained bool
 	codexHome string
+	piHome    string
 }
 
 func (localSandbox) Start() error { return nil }
@@ -89,6 +92,7 @@ func (localSandbox) Exo() (string, error)         { return "exo", nil }
 func (localSandbox) ClaudeEnv() ([]string, error) { return nil, nil }
 func (localSandbox) ClaudeHome() string           { return "" }
 func (s localSandbox) CodexHome() string          { return s.codexHome }
+func (s localSandbox) PiHome() (string, string)   { return s.piHome, s.piHome }
 func (s localSandbox) Contained() bool            { return s.contained }
 
 func TestWorkflowModeDoesNotChangePermissions(t *testing.T) {

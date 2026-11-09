@@ -105,6 +105,7 @@ with. The agent decides the login:
 |---|---|
 | `claude` | Your Claude Code sign-in (subscription or API key). exo runs the unmodified binary and never touches credentials. |
 | `codex` | Your existing `codex login`, subscription or API. Requires CLI 0.167+; one app-server per active chat, here or in its container. |
+| `pi` | Your pi login or API key; custom providers in models.json. Requires pi 1.4+. |
 | `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
 Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
@@ -338,7 +339,7 @@ Programs and agents on the same machine are on loopback too, so this, not the ad
 them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
 `~/.exo` is readable only by your account.
 
-**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code and Codex chats run. On
+**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code, Codex and pi chats run. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.
 The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
@@ -433,3 +434,7 @@ native thread survived an exo restart and close/reopen; an attached red image wa
 The Usage UI was inspected through exo look with separate agent quota fixtures. Automated tests use
 fake processes only and cover ordering, effort reset, forks, missing threads, concurrent chats,
 interruption, crashes, token baselines, redaction and legacy quota migration.
+
+## pi lifecycle
+
+See [the pi adapter](../agent/pi.md) for installation, approvals, session recovery and container credentials.

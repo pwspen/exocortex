@@ -216,7 +216,7 @@ function took(ms: number): string {
 
 function toolKind(t: Tool): string {
   if (t.error) return "err";
-  if (/^(read|grep|glob|ls|list|webfetch|websearch)$/i.test(t.name)) return "read";
+  if (/^(read|grep|glob|find|ls|list|webfetch|websearch)$/i.test(t.name)) return "read";
   if (/^(edit|write|multiedit|notebookedit|patch)$/i.test(t.name)) return "edit";
   if (/^bash$/i.test(t.name)) return "bash";
   return "other";

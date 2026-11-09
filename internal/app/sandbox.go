@@ -47,7 +47,7 @@ var sandboxCatalog = []SandboxInfo{
 		"No isolation. Agents can read anything your account can, including exo's keys, and reach its API."},
 	{SandboxPodman, "A Podman container per chat",
 		"Each chat runs in its own container with only its worktree and the repo's git objects. " +
-			"Your files, keys and exo's API stay out of reach. Claude Code and Codex chats; OpenCode stays here."},
+			"Your files, keys and exo's API stay out of reach. Claude Code, Codex and pi chats; OpenCode stays here."},
 }
 
 // Sandbox is one way to run a chat's commands. Paths inside are the same as on
@@ -70,6 +70,9 @@ type Sandbox interface {
 	// CodexHome is the folder here holding the chat's private Codex state, or
 	// "" when Codex uses your own.
 	CodexHome(c Chat) string
+	// PiHome is the folder here, and its path inside, holding the chat's
+	// private pi state, or both "" when pi uses your own.
+	PiHome(c Chat) (here, inside string)
 	// Contained is whether commands run apart from this machine, so checks and
 	// setup must run inside too.
 	Contained() bool
@@ -258,6 +261,8 @@ func (hostSandbox) ClaudeHome(Chat) string {
 
 func (hostSandbox) CodexHome(Chat) string { return "" }
 
+func (hostSandbox) PiHome(Chat) (string, string) { return "", "" }
+
 func (hostSandbox) Contained() bool { return false }
 
 func (hostSandbox) Remove(string) {}
@@ -296,7 +301,7 @@ func (a *App) SandboxView() SandboxView {
 	return v
 }
 
-// SetSandbox picks where new Claude Code and Codex chats run. Choosing a container
+// SetSandbox picks where new Claude Code, Codex and pi chats run. Choosing a container
 // builds its image in the background, which takes a few minutes once.
 func (a *App) SetSandbox(id string) error {
 	if !slices.ContainsFunc(sandboxCatalog, func(s SandboxInfo) bool { return s.ID == id }) {

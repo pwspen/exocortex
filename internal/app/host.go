@@ -147,6 +147,7 @@ func (b boundSandbox) Exo() (string, error)         { return b.sb.Exo() }
 func (b boundSandbox) ClaudeEnv() ([]string, error) { return b.sb.ClaudeEnv() }
 func (b boundSandbox) ClaudeHome() string           { return b.sb.ClaudeHome(b.c) }
 func (b boundSandbox) CodexHome() string            { return b.sb.CodexHome(b.c) }
+func (b boundSandbox) PiHome() (string, string)     { return b.sb.PiHome(b.c) }
 func (b boundSandbox) Contained() bool              { return b.sb.Contained() }
 
 // Rules refreshes tracked folder guidance before each turn, including edits

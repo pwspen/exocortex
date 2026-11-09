@@ -261,8 +261,8 @@ function SandboxSettings() {
   return (
     <>
       <p class="sub">
-        Where new Claude Code and Codex chats run. Open chats keep theirs. OpenCode chats share one server, so
-        they run on this machine for now.
+        Where new Claude Code, Codex and pi chats run. Open chats keep theirs. OpenCode chats share one
+        server, so they run on this machine for now.
       </p>
       {info.catalog.map((s) => (
         <label key={s.id} class="choice">
@@ -286,7 +286,8 @@ function SandboxSettings() {
             Containers can't use your own Claude sign-in. Run <code>claude setup-token</code> in a terminal
             and paste the token here. exo passes it to each container's Claude Code and redacts it from logs.
             Codex chats need no token: exo refreshes your own <code>codex login</code> here and passes each
-            container only short-lived access tokens.
+            container only short-lived access tokens. pi uses its own private folder and the provider key
+            resolved from your host pi login.
           </p>
           <div class="row">
             <input

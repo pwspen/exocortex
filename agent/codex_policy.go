@@ -8,7 +8,7 @@ import (
 // Codex app-server uses native sandbox approvals. Its current session hook
 // support does not reliably execute the per-command bridge; do not imply that
 // native sandbox approvals enforce exo's command-prefix allowlist.
-func (cx *Codex) processConfig(p *codexProc, run codexRun) ([]string, []string, func(), error) {
+func (cx *Codex) processConfig(p *codexProc, run procRun) ([]string, []string, func(), error) {
 	cmd, err := run.Command(p.chat.Dir, nil, "codex", "--version")
 	if err != nil {
 		return nil, nil, nil, err

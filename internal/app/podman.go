@@ -273,7 +273,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 // prepareHome writes the private EXO_HOME: the projects in this repo, so the
 // pre-commit hook knows which checks apply, and a link to the image's JS tools.
 func (o *ociSandbox) prepareHome(home string, p Project) error {
-	for _, d := range []string{"claude", "codex"} {
+	for _, d := range []string{"claude", "codex", "pi"} {
 		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
 			return err
 		}
@@ -380,6 +380,10 @@ func (o *ociSandbox) ClaudeEnv() ([]string, error) {
 func (o *ociSandbox) ClaudeHome(c Chat) string { return filepath.Join(sandboxDir(), c.ID, "claude") }
 
 func (o *ociSandbox) CodexHome(c Chat) string { return filepath.Join(sandboxDir(), c.ID, "codex") }
+
+func (o *ociSandbox) PiHome(c Chat) (string, string) {
+	return filepath.Join(sandboxDir(), c.ID, "pi"), "/exo-home/pi"
+}
 
 func (o *ociSandbox) Contained() bool { return true }
 

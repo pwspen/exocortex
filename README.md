@@ -8,7 +8,7 @@ make                  # builds the UI and the Go binary
 ./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
 ```
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
-[OpenCode](https://opencode.ai), or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
+[OpenCode](https://opencode.ai), [pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
 To run it at login and restart it after a crash on macOS:
 ```bash
 ./setup-service.sh              # also updates it after a rebuild

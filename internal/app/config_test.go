@@ -19,7 +19,7 @@ func TestValidateRoster(t *testing.T) {
 		"one slot":       good[:1],
 		"duplicate name": {{"Fast", "claude", "haiku"}, {"fast", "claude", "opus"}},
 		"blank name":     {{" ", "claude", "haiku"}, {"b", "claude", "opus"}},
-		"unknown agent":  {{"a", "pi", "x"}, {"b", "claude", "opus"}},
+		"unknown agent":  {{"a", "missing", "x"}, {"b", "claude", "opus"}},
 		"flag as model":  {{"a", "claude", "--dangerous"}, {"b", "claude", "opus"}},
 		"space in model": {{"a", "claude", "a b"}, {"b", "claude", "opus"}},
 		"no provider":    {{"a", "opencode", "qwen3"}, {"b", "claude", "opus"}},

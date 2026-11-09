@@ -44,6 +44,18 @@ var Kinds = map[string]Kind{
 		},
 		AgentsFile: true, Billing: BillingAPI,
 	},
+	"pi": {
+		Name: "pi", ModelHint: "provider/model",
+		ModelHelp: "Models from pi --list-models: providers you signed in to with pi, and local ones in its models.json.",
+		New:       func(h Host) Runner { return &Pi{host: h} },
+		CheckModel: func(m string) error {
+			if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
+				return fmt.Errorf("pi models are written provider/model, got %q", m)
+			}
+			return nil
+		},
+		Sandboxed: true, AgentsFile: true, Billing: BillingAPI,
+	},
 }
 
 // Kind is what the core knows about an agent without naming it.
@@ -182,6 +194,9 @@ type Sandbox interface {
 	// CodexHome is the folder here holding the chat's private Codex state, or
 	// "" when Codex uses the person's own.
 	CodexHome() string
+	// PiHome is the folder here, and its path inside, holding the chat's
+	// private pi state, or both "" when pi uses the person's own.
+	PiHome() (here, inside string)
 	// Contained is whether commands run apart from this machine.
 	Contained() bool
 }

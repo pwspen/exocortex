@@ -117,19 +117,19 @@ func (p *codexProc) call(method string, params any, out any) error {
 }
 func (*codexProc) nextID(id string) json.RawMessage { return json.RawMessage(id) }
 
-// codexRun is where an app-server runs: a chat's sandbox, or this machine for
-// the model catalog and the person's own login.
-type codexRun interface {
+// procRun is where an agent process runs: a chat's sandbox, or this machine
+// for catalogs and the person's own login.
+type procRun interface {
 	Start() error
 	Command(dir string, env []string, args ...string) (*exec.Cmd, error)
 	Contained() bool
 }
 
-type hostCodex struct{}
+type hostRun struct{}
 
-func (hostCodex) Start() error    { return nil }
-func (hostCodex) Contained() bool { return false }
-func (hostCodex) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
+func (hostRun) Start() error    { return nil }
+func (hostRun) Contained() bool { return false }
+func (hostRun) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir, cmd.Env = dir, append(Env(), env...)
 	return cmd, nil
@@ -138,7 +138,7 @@ func (hostCodex) Command(dir string, env []string, args ...string) (*exec.Cmd, e
 // launch starts an app-server for a chat in its sandbox, or with no chat ID,
 // on this machine.
 func (cx *Codex) launch(c Chat) (*codexProc, error) {
-	var run codexRun = hostCodex{}
+	var run procRun = hostRun{}
 	if c.ID != "" {
 		sb, err := cx.host.Sandbox(c.ID)
 		if err != nil {

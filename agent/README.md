@@ -16,6 +16,8 @@ Rules:
   `ClaudeTranscript` and `ToolText` from here.
 - Tests use `fakeHost` in `agent_test.go`, and never start a real agent.
 
+For pi protocol, approval and authentication changes, read [pi.md](pi.md).
+
 For Codex protocol, authentication and sandbox changes, read [codex.md](codex.md).
 
 `DefaultEffort` reports the effective default when discoverable, or empty when unknown; never guess a level.
