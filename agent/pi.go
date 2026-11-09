@@ -466,7 +466,7 @@ func (pi *Pi) Send(c Chat, msgs []Msg, text string, images []Image) (string, err
 	if err != nil {
 		return "", err
 	}
-	if recovered {
+	if recovered || (c.Session == "" && len(msgs) > 0) {
 		notice := "pi's session file is gone. Restored saved conversation text; tool state, reasoning and images may be missing."
 		text = transcriptPreamble(msgs) + text + "\n[Recovery: " + notice + "]"
 		pi.host.Event(c.ID, Event{Kind: "recovery", Notice: notice})

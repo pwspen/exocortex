@@ -92,7 +92,7 @@ A chat whose last reply you read but didn't answer closes on its own after `chat
 
 **Tool waterfall.** When the window is wide enough, the gutter left of a chat shows each tool call as
 a bar on its message's time axis, like a browser's network tab, with its duration. Gaps are the model
-thinking. Claude Code times are when exo saw the call and its result; OpenCode reports its own.
+thinking. Tool times are when exo saw the call and its result.
 The rail on the right is pinned: it lists the chat's commits with lines added and removed, newest at
 the bottom, and stays put while the messages scroll under it. Commits stay on the chat after it
 merges.
@@ -106,21 +106,20 @@ with. The agent decides the login:
 | `claude` | Your Claude Code sign-in (subscription or API key). exo runs the unmodified binary and never touches credentials. |
 | `codex` | Your existing `codex login`, subscription or API. Requires CLI 0.167+; one app-server per active chat, here or in its container. |
 | `pi` | Your pi login or API key; custom providers in models.json. Requires pi 1.4+. |
-| `opencode` | Whatever `opencode auth login` holds: API keys for any provider, and other logins it supports. |
 
-Local models go through OpenCode: register them as a provider in OpenCode's config, restart its
-server, and they appear in the model list. Under the roster, each agent has a block of its own
+Local models go through pi: register a provider in pi's models.json and add a provider/model roster slot.
+Check `pi --list-models` to confirm the identifier. Under the roster, each agent has a block of its own
 settings: Claude Code's sets one subagent model for all its chats, passed per process so your global
 Claude settings stay untouched. They're kept under `agents` in `config.json`.
 
 **Effort.** The composer has a stepped reasoning-effort slider for every adapter,
 before starting a chat and between turns. Its levels depend on the selected model: Claude Code's
-documented effort levels, or the effort variants in OpenCode's project-scoped catalog. Unsupported
+documented effort levels, or the levels reported by pi and Codex. Unsupported
 models show a disabled control. **Default** leaves the agent's settings (and any model variant pinned
 in the roster) alone. Explicit choices are saved per chat, not to your account. Higher effort may take
 longer and cost more; the same level isn't equivalent across models. Claude Code resumes the same
-session in a new process when effort changes; OpenCode updates the existing session's variant before
-the next turn. Provider or organization limits can still cap the effective effort. Codex discovers models, efforts and the explicit Default effort through `model/list`; clearing an
+session in a new process when effort changes. pi applies explicit levels between turns and restarts
+to restore the default when an override is cleared. Provider or organization limits can still cap the effective effort. Codex discovers models, efforts and the explicit Default effort through `model/list`; clearing an
 override resets it before the next turn.
 
 **Agents.** Each harness is an adapter in `agent/`, and the rest of exo reaches it only through the
@@ -173,7 +172,7 @@ extract a folder or package when it has a clear boundary and dependency directio
 - Claude Code gets the stack in its system prompt, and a per-chat hook adds deeper READMEs the first
   time it touches a folder with a file tool. Shell commands don't trigger the hook.
 - Codex receives a stable briefing, native README links, and current folder guidance before every turn.
-- OpenCode only reads `AGENTS.md`, so its worktrees get a link from `AGENTS.md` to each `README.md`.
+- pi and Codex read `AGENTS.md`, so their worktrees get links from `AGENTS.md` to each `README.md`.
   The links are ignored by git. A folder with its own `AGENTS.md` keeps it.
 
 **Context tray.** Above each composer, chips show what goes to the agent with the message and roughly
@@ -204,14 +203,13 @@ own when you add a repo.
 **Usage.** Each turn records its tokens and cost by model in the chat's `usage.jsonl`. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
 cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
-them apart from what Claude Code reports about its login, and counts everything through OpenCode as
-API. Codex reports its account type; unknown model prices are labelled unknown, never free.
+them apart from what Claude Code reports about its login; pi uses its provider's OAuth or API-key login type. Codex reports its account type; unknown model prices are labelled unknown, never free.
 Cache reads are shown apart from tokens, since they can outnumber everything else.
 
 The usage meter keeps Claude and Codex limits independent, with one labelled gauge per reported
 window. Existing Claude readings migrate automatically. Below them, an API gauge shows billed dollars over a rolling hour, day, week or
 month against a limit you set on the **Usage** page, or as `budget` in `config.json`. That one covers
-OpenCode and any Claude Code or Codex API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
+pi and any Claude Code or Codex API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
 
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
@@ -266,17 +264,17 @@ default.
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
 Command approval**. It's built into the binary from `internal/app/allowlist.json` until you change it, then kept
 as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates
-to exo again. exo hands it to Claude Code through `--settings` and to OpenCode through
-`OPENCODE_CONFIG_CONTENT`, so your own settings files aren't touched. Anything else stops at an
-approval card. Entries are command prefixes, so list subcommands where the bare command can do harm:
+to exo again. Claude Code receives it through `--settings`; pi checks it through the embedded
+extension on every tool call. Codex uses native sandbox approvals and does not enforce this list.
+Calls outside the configured policy stop at an approval card. Entries are command prefixes, so list subcommands where the bare command can do harm:
 `git` would allow `git push`.
 
 Each chat has a **Run approval classifier** switch in its header, on (blue) by default. Off (grey),
 exo approves every shell command in that chat as soon as it's asked, including any already waiting.
 Other tools still stop at a card. It takes effect at once, without restarting the agent.
 
-**Ideating and implementing.** Every chat starts out ideating: Claude Code runs in `plan` mode and
-OpenCode uses its `plan` agent, so the agent reads and discusses but does not edit. Approving a proposed plan enters Build for that task, then completion returns to Think.
+**Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
+Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.
 Two buttons beside the reply box steer this: **Propose plans** asks for 1–3 approaches now, spread
 from a focused fix to a structural improvement, and **Implement best idea** authorizes the agent to
 go ahead on its own judgment. Either way the approval and its scope are recorded on the chat.
@@ -294,10 +292,9 @@ message, sharing the auto-fix limit. If an ideating turn changes files anyway, t
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.
 
 New chats get a change right away. An open Claude Code chat gets it when its agent next starts, after
-`idle_minutes` idle or an exo restart. OpenCode's server has to restart to take a change, so exo does
-that on the next OpenCode message, waiting while another OpenCode chat is mid-turn. Until then a
-removed command stays allowed there. **Always** on a card isn't shared: Claude Code saves that exact
-rule to `.claude/settings.local.json`, and OpenCode keeps it for the session. Codex keeps exact
+`idle_minutes` idle or an exo restart. pi checks the current list for each tool call. **Always** on a
+card isn't shared: Claude Code saves that exact rule to `.claude/settings.local.json`; pi remembers
+the exact tool and input for the current process. Codex keeps exact
 command approvals only in the current chat process; native sandbox grants apply once (permission
 profiles last one turn), without modifying personal rules.
 
@@ -350,7 +347,6 @@ reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandb
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
 its container goes when the chat merges or closes. Previews inside must listen on `$HOST` (0.0.0.0).
-OpenCode chats run on this machine whatever the setting.
 
 Codex in a container uses the image's pinned Codex and a Codex home of its own,
 `~/.exo/sandbox/<chat>/codex`, which keeps its threads for a reopened chat. It never sees your
@@ -438,3 +434,9 @@ interruption, crashes, token baselines, redaction and legacy quota migration.
 ## pi lifecycle
 
 See [the pi adapter](../agent/pi.md) for installation, approvals, session recovery and container credentials.
+
+OpenCode is retired. Saved roster slots migrate to pi with the same provider/model; sign in to pi
+separately and adjust provider names if needed. Open chats switch to pi with saved-text recovery.
+Ended chats keep their history and migrate only when reopened. Native OpenCode sessions, effort
+variants and pending tool approvals are discarded; worktrees, saved proposals, authorization scopes
+and historical usage remain. Older OpenCode usage stays billed as API.

@@ -1,7 +1,7 @@
 package app
 
 // Config lives in ~/.exo (or $EXO_HOME). It is per-machine: the project list,
-// the model roster, the command allowlist and the OpenCode connection.
+// the model roster and the command allowlist.
 // Everything about a chat lives in its repo, on the logs branch.
 
 import (
@@ -20,7 +20,7 @@ import (
 
 // Slot is one roster position. Agent picks the adapter, which decides the
 // login: "claude" uses the unmodified Claude Code binary and its own sign-in,
-// "opencode" uses whatever `opencode auth login` holds.
+// "pi" uses its own provider logins and custom model configuration.
 const (
 	// maxSlotName is the longest roster slot name.
 	maxSlotName = 24
@@ -49,7 +49,6 @@ type Config struct {
 	Listen             string   `json:"listen"`
 	Roster             []Slot   `json:"roster"`
 	ScanDirs           []string `json:"scan_dirs"`
-	OpenCodePort       int      `json:"opencode_port"`
 	ClaudeMode         string   `json:"claude_permission_mode"`
 	IdleMinutes        int      `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
@@ -70,7 +69,7 @@ type Config struct {
 	// ToolPolicies overrides the policy of gateway tools by name. See gateway.go.
 	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
 	RunPod       RunPodConfig      `json:"runpod"`
-	// Sandbox is where new Claude Code and Codex chats run. See sandbox.go.
+	// Sandbox is where new Claude Code, Codex and pi chats run. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
 	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
@@ -176,7 +175,6 @@ func defaultConfig() Config {
 			{"best", "claude", "opus"},
 		},
 		ScanDirs:            []string{filepath.Join(home, "projects")},
-		OpenCodePort:        4097,
 		ClaudeMode:          "acceptEdits",
 		IdleMinutes:         15,
 		AutoFixRounds:       2,
@@ -210,6 +208,7 @@ func readConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	migrateOpenCodeRoster(&c)
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}

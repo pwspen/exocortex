@@ -8,11 +8,11 @@ import (
 )
 
 func TestValidateRoster(t *testing.T) {
-	good := []Slot{{"fast", "claude", "haiku"}, {"local", "opencode", "ollama/qwen3:latest"}}
+	good := []Slot{{"fast", "claude", "haiku"}, {"local", "pi", "ollama/qwen3:latest"}}
 	if err := validateRoster(good); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRoster([]Slot{{"a", "opencode", "openrouter/~anthropic/claude-haiku-latest"}, {"b", "claude", "claude-sonnet-5-5[1m]"}}); err != nil {
+	if err := validateRoster([]Slot{{"a", "pi", "openrouter/~anthropic/claude-haiku-latest"}, {"b", "claude", "claude-sonnet-5-5[1m]"}}); err != nil {
 		t.Fatal(err)
 	}
 	bad := map[string][]Slot{
@@ -22,9 +22,9 @@ func TestValidateRoster(t *testing.T) {
 		"unknown agent":  {{"a", "missing", "x"}, {"b", "claude", "opus"}},
 		"flag as model":  {{"a", "claude", "--dangerous"}, {"b", "claude", "opus"}},
 		"space in model": {{"a", "claude", "a b"}, {"b", "claude", "opus"}},
-		"no provider":    {{"a", "opencode", "qwen3"}, {"b", "claude", "opus"}},
+		"no provider":    {{"a", "pi", "qwen3"}, {"b", "claude", "opus"}},
 		"empty model":    {{"a", "claude", ""}, {"b", "claude", "opus"}},
-		"trailing slash": {{"a", "opencode", "ollama/"}, {"b", "claude", "opus"}},
+		"trailing slash": {{"a", "pi", "ollama/"}, {"b", "claude", "opus"}},
 	}
 	for name, roster := range bad {
 		if validateRoster(roster) == nil {

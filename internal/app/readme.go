@@ -197,7 +197,7 @@ func existingDir(p string) string {
 	}
 }
 
-// linkAgentsFiles gives OpenCode the same stack natively. It reads only
+// linkAgentsFiles gives agents that read AGENTS.md the same stack natively. They read
 // AGENTS.md: the chain above the working folder at the start, and deeper ones
 // on read. So each README gets a local link, ignored by git and gone with the
 // worktree. A repo's own AGENTS.md stays as it is.

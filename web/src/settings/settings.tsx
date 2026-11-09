@@ -209,8 +209,8 @@ function ApprovalSettings() {
         onInput={(e) => setText(e.currentTarget.value)}
       />
       <p class="sub">
-        New chats use this right away. Open Claude Code chats pick it up when their agent next starts, and
-        OpenCode on the next message sent while no other OpenCode chat is working.
+        New chats use this right away. Open Claude Code chats pick it up when their agent next starts; pi
+        checks the current list on every tool call.
       </p>
       <div class="row">
         <button
@@ -260,10 +260,7 @@ function SandboxSettings() {
   };
   return (
     <>
-      <p class="sub">
-        Where new Claude Code, Codex and pi chats run. Open chats keep theirs. OpenCode chats share one
-        server, so they run on this machine for now.
-      </p>
+      <p class="sub">Where new Claude Code, Codex and pi chats run. Open chats keep theirs.</p>
       {info.catalog.map((s) => (
         <label key={s.id} class="choice">
           <input

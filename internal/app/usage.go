@@ -183,9 +183,10 @@ func (a *App) meter(now time.Time) Meter {
 			if c == nil {
 				continue
 			}
-			sum := m.Tokens[c.Agent]
+			name := cmp.Or(t.Agent, c.Agent)
+			sum := m.Tokens[name]
 			sum.add(t)
-			m.Tokens[c.Agent] = sum
+			m.Tokens[name] = sum
 		}
 	}
 	// A reading from before the reset says nothing about the new window.

@@ -85,7 +85,7 @@ func (a *App) checkIdea(id, worktree, start string) {
 
 // nudgeCommit asks the agent to commit what it left, sharing auto-fix's limit.
 // Claude Code's Stop hook usually catches this inside the turn, so this is for
-// OpenCode and for a hook that let the turn go.
+// other adapters and for a hook that let the turn go.
 func (a *App) nudgeCommit(id string) bool {
 	a.mu.Lock()
 	live := a.chats[id]

@@ -47,7 +47,7 @@ var sandboxCatalog = []SandboxInfo{
 		"No isolation. Agents can read anything your account can, including exo's keys, and reach its API."},
 	{SandboxPodman, "A Podman container per chat",
 		"Each chat runs in its own container with only its worktree and the repo's git objects. " +
-			"Your files, keys and exo's API stay out of reach. Claude Code, Codex and pi chats; OpenCode stays here."},
+			"Your files, keys and exo's API stay out of reach. Claude Code, Codex and pi chats."},
 }
 
 // Sandbox is one way to run a chat's commands. Paths inside are the same as on
@@ -91,7 +91,7 @@ func newSandboxes() map[string]Sandbox {
 	return map[string]Sandbox{SandboxHost: hostSandbox{}, SandboxPodman: newOCI("podman")}
 }
 
-// sandbox is the chat's. Agents that can't be sandboxed, such as OpenCode
+// sandbox is the chat's. Agents that can't be sandboxed
 // with its one shared server, stay here.
 func (a *App) sandbox(c Chat) Sandbox {
 	if sb, ok := a.sandboxes[c.Sandbox]; ok && agent.Kinds[c.Agent].Sandboxed {

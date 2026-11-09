@@ -29,7 +29,7 @@ own session store and the live UI still have them until the chat reloads.
 
 - Claude Code: resumes natively. If its transcript is gone, the redacted copy from the logs is
   put back, so the agent sees `[REDACTED]` and image placeholders.
-- OpenCode: has no import, so a lost session starts fresh with the log pasted in. Janky, on purpose.
+- pi: a missing session starts fresh with the saved conversation text. See [adapter limits](../agent/pi.md).
 
 ## Claude Code control protocol
 
@@ -42,12 +42,9 @@ but isn't a documented public format, so test it after upgrades. The fallback is
 `propose` and `ask` don't block. They return at once with a proposal id, and exo claims the options
 from the tool output when the turn ends. Waiting inside the call would hit each harness's MCP timeout,
 lose the question on an exo restart, and mean switching modes mid-turn. The cost is one extra turn per
-answer, on a warm cache. OpenCode 2 calls MCP tools from inside its `execute` tool and reads remote
-servers from `mcp.servers`, so check both after OpenCode upgrades. A proposal nobody claims within a
-day, from a stopped turn for example, is dropped.
+answer, on a warm cache. A proposal nobody claims within a day, from a stopped turn for example, is dropped.
 
-`look` names its chat by the `dir` argument, because OpenCode shares one server, and so one MCP URL,
-across chats. Its screenshot is found by a reference in the tool output, like a proposal, since the
+`look` can identify its chat by the `dir` argument. Its screenshot is found by a reference in the tool output, like a proposal, since the
 adapters replace the streaming message wholesale. Previews run in their own process group but aren't
 tied to exo's life, so a crashed exo leaves them running until something kills them. A preview of exo
 starts empty: copying real projects into it would let steps merge or start agents on real repos.
@@ -79,16 +76,15 @@ legal and compliance page before any release.
 
 ## Local models
 
-Register a local server as an OpenCode provider and add a roster slot. The provider shows up in
-`opencode models`, but no local model has run through exo yet. OpenCode also needs a restart to
-see a new provider, because it runs detached. Plan: llama.cpp's `llama-server` first, run with
+Register a local server in pi's models.json and add a provider/model roster slot. No local model
+has run through exo yet. Plan: llama.cpp's `llama-server` first, run with
 `--jinja`, with a tested build pinned. vLLM only makes sense on a dedicated GPU machine shared by
 several agents.
 
 ## Subagent model
 
 It applies to Claude Code chats only, and uses `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, which needs
-Claude Code 2.1.257 or later. OpenCode's equivalent hasn't been checked for version 2.2.1.
+Claude Code 2.1.257 or later.
 
 Subagents start with no context, so their caching is poor: in one sample they wrote about 0.6 tokens
 to cache per token read, against 0.05 for the main agent. The agent guide asks agents not to use them
@@ -109,7 +105,7 @@ for small lookups.
 
 - Claude Code's hook only sees file tools, so a folder reached through a shell command gets no
   context until a file tool touches it.
-- The OpenCode links exist from chat start, so a README an agent creates or a repo's own
+- The AGENTS.md links exist from chat start, so a README an agent creates or a repo's own
   `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
 
 ## LOC plot
@@ -152,7 +148,7 @@ folders that no longer exist only match if they were inside the repo's path.
   They appear as one turn at the chat's last update.
 - Quota comes from `rate_limit_event`, on Claude Code 2.1.302. The `rejected` status behind "Out of
   quota" hasn't been seen for real yet. Paid overage on a subscription isn't counted as billed.
-- A ChatGPT login through OpenCode is untested. It would count as API at $0, and OpenCode shows no quota.
+- pi reports no subscription quota. Container key refresh requires restarting its process.
 - Work done in Claude Code outside exo uses the same quota. The percentages include it, the dollar
   and token totals don't.
 
@@ -187,8 +183,6 @@ folders that no longer exist only match if they were inside the repo's path.
 - Codex in a container runs without its own sandbox, since bubblewrap can't mount in Podman's
   containers; `use_legacy_landlock` and loosening the container were left untested. Its sign-in uses
   an app-server login type marked internal-only; if it goes, an API key secret is the fallback.
-- OpenCode stays on the host: its one server serves every chat, so containing it means a server per
-  chat or one container with every worktree.
 - One image holds every toolchain exo checks. Per-repo images, from the languages a repo uses, come
   next; the Containerfile is where that grows.
 - Inside, the agent can still move any branch, since `refs/` is writable for its commits. Merges

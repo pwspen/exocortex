@@ -49,7 +49,7 @@ add_path() {
   esac
 }
 add_path "$bin_dir"
-for tool in claude opencode uv node go; do
+for tool in claude codex pi uv node go; do
   if found="$(command -v "$tool")"; then
     add_path "$(dirname "$found")"
   else

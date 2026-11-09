@@ -59,8 +59,8 @@ func TestAgentSettings(t *testing.T) {
 	if again, _ := loadConfig(); again.Agents["claude"]["subagent_model"] != "haiku" {
 		t.Fatal("not saved")
 	}
-	if _, err := a.Settings("agent-opencode"); err == nil {
-		t.Fatal("OpenCode has no fields of its own")
+	if _, err := a.Settings("agent-pi"); err == nil {
+		t.Fatal("pi has no fields of its own")
 	}
 }
 

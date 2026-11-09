@@ -1,12 +1,11 @@
 package app
 
 // exo serves its own tools for offering options, the same to every harness, so
-// Claude Code and OpenCode ask in one way and the person answers in one place.
+// agents ask in one way and the person answers in one place.
 // A call doesn't wait for the person: it checks the input, keeps the options
 // under a short id and tells the agent to end its turn. The reply carries the
 // id, and exo finds it in the turn's tool output when the turn ends. That works
-// however the harness wraps the call: OpenCode runs MCP tools from inside its
-// own execute tool, so the transcript never has the input itself. The person's
+// however the harness wraps the call. The person's
 // picks arrive as the next message, along with anything they write.
 //
 // The same server is the gateway to outside services: see gateway.go.
@@ -123,7 +122,7 @@ func parseProposal(tool string, input []byte) (Proposal, error) {
 }
 
 // exoTool returns the bare name of one of exo's tools as a harness names it:
-// mcp__exo__propose in Claude Code, exo_propose in OpenCode.
+// mcp__exo__propose in Claude Code and pi.
 func exoTool(name string) (string, bool) {
 	for _, prefix := range []string{"mcp__" + mcpServer + "__", mcpServer + "_"} {
 		if bare, ok := strings.CutPrefix(name, prefix); ok && (bare == toolPropose || bare == toolAsk) {
@@ -273,8 +272,7 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-// mcpCall answers one request from the agent in chat, or from OpenCode's shared
-// server when chat is "".
+// mcpCall answers one request from an agent.
 func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[string]any) {
 	switch method {
 	case "initialize":

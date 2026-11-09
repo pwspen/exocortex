@@ -148,7 +148,7 @@ func saveImage(dir string, img Image) (string, error) {
 }
 
 // cleanRaw redacts an agent transcript and moves embedded images out of it.
-// Claude Code transcripts are JSONL; OpenCode's export is one JSON document.
+// Transcripts may be JSONL or a single JSON document.
 // Either way the result stays parseable, which is what resume needs.
 func cleanRaw(data []byte, dir string, r *redact.Redactor) []byte {
 	var out bytes.Buffer

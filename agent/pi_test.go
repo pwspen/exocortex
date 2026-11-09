@@ -63,6 +63,7 @@ func TestPiProcess(t *testing.T) {
 			reply(m, nil)
 			_ = enc.Encode(map[string]any{"type": "agent_settled", "aborted": true})
 		case "prompt":
+			_ = os.WriteFile(filepath.Join(os.Getenv("EXO_FAKE_PI_DIR"), "prompt"), []byte(fmt.Sprint(m["message"])), 0o600)
 			reply(m, map[string]any{"disposition": "started"})
 			tool = os.Getenv("EXO_FAKE_PI_TOOL")
 			call, _ := json.Marshal(map[string]any{"id": "t1", "tool": "bash", "input": map[string]string{"command": tool}})
@@ -403,5 +404,22 @@ func TestPiContainerAndDefaultEffort(t *testing.T) {
 	auth, _ = os.ReadFile(filepath.Join(home, "auth.json"))
 	if pi.get(c.ID) == old || !strings.Contains(string(auth), `"other"`) {
 		t.Fatalf("provider did not refresh: %s", auth)
+	}
+}
+
+func TestPiRecoversTextWithoutSession(t *testing.T) {
+	pi, h, dir := fakePi(t, "1.4.0")
+	h.allow = []string{"go"}
+	t.Setenv("EXO_FAKE_PI_TOOL", "go test ./...")
+	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake/m"}
+	if _, err := pi.Send(c, []Msg{{Role: "user", Text: "earlier OpenCode conversation"}}, "continue", nil); err != nil {
+		t.Fatal(err)
+	}
+	defer pi.Forget(c.ID)
+	awaitEvent(t, h, "end")
+	awaitEvent(t, h, "recovery")
+	text, err := os.ReadFile(filepath.Join(dir, "prompt"))
+	if err != nil || !strings.Contains(string(text), "earlier OpenCode conversation") || !strings.Contains(string(text), "continue") {
+		t.Fatalf("prompt %s: %v", text, err)
 	}
 }

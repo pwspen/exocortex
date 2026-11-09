@@ -94,14 +94,6 @@ func (h host) Prompt(id, session string, resume bool) (string, error) {
 	return prompt, nil
 }
 
-func (h host) Guide(id string) (string, error) {
-	_, p, err := h.chat(id)
-	if err != nil {
-		return "", err
-	}
-	return agentGuide(p), nil
-}
-
 func (h host) Allowed() ([]string, map[string]bool) { return h.a.allowed(), h.a.harnessAllowed() }
 
 func (h host) MCP(id string) (string, string) {
@@ -119,15 +111,13 @@ func (h host) ToolInput(name string, input json.RawMessage) string { return tool
 
 func (h host) SetQuota(id string, q Quota) { h.a.setQuota(id, q) }
 
-func (h host) Busy(name, except string) bool { return h.a.agentBusy(name, except) }
-
 func (h host) ClaudeHomes() []string { return claudeHomes() }
 
 func (h host) Settings(name string) agent.Settings {
 	h.a.mu.RLock()
 	defer h.a.mu.RUnlock()
 	return agent.Settings{Home: exoHome(), IdleMinutes: h.a.cfg.IdleMinutes, ClaudeMode: h.a.cfg.ClaudeMode,
-		OpenCodePort: h.a.cfg.OpenCodePort, Values: maps.Clone(h.a.cfg.Agents[name])}
+		Values: maps.Clone(h.a.cfg.Agents[name])}
 }
 
 // boundSandbox is a chat's sandbox with the chat filled in.

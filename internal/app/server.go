@@ -904,7 +904,7 @@ func (a *App) allowed() []string {
 }
 
 // SetAllowlist saves the list for agents started from now on. Claude Code reads
-// it when a chat's process starts, and OpenCode when ensure replaces its server.
+// it when a chat's process starts; pi checks it on every tool call.
 func (a *App) SetAllowlist(list []string) error {
 	list, err := normalizeAllowlist(list)
 	if err != nil {

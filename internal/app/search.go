@@ -467,8 +467,7 @@ var searchTool = map[string]any{
 	"annotations": map[string]any{"readOnlyHint": true},
 }
 
-// searchCall answers the agent in chat, or OpenCode's shared server when chat
-// is "", which dir alone places.
+// searchCall answers an agent, using dir to find the chat when needed.
 func (a *App) searchCall(chat string, args json.RawMessage) (string, error) {
 	var in struct {
 		Dir   string `json:"dir"`

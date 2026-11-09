@@ -51,7 +51,7 @@ func (a *App) validateEffort(c Chat, directory, effort string) error {
 }
 
 // EffortLevels discovers capabilities in the chat's worktree, or in the project
-// before a chat exists. OpenCode's catalog is directory-scoped.
+// before a chat exists.
 func (a *App) EffortLevels(project, slot, chat string) (EffortCatalog, error) {
 	if chat != "" {
 		c, ok := a.chat(chat)

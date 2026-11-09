@@ -136,18 +136,6 @@ type Chat struct {
 	Commits []Commit `json:"commits,omitempty"`
 }
 
-// agentBusy reports whether a chat other than except is mid-turn on this agent.
-func (a *App) agentBusy(agent, except string) bool {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	for id, c := range a.chats {
-		if id != except && c.Agent == agent && (c.Status == StatusWorking || c.Status == StatusBlocked) {
-			return true
-		}
-	}
-	return false
-}
-
 // set changes the status, and Since with it.
 func (c *Chat) set(status string) {
 	if c.Status != status {
@@ -253,6 +241,9 @@ func (a *App) loadChats() {
 				c.set(StatusInterrupted)
 			}
 			c.migrateApproval()
+			if c.Agent == "opencode" && c.Billing == "" {
+				c.Billing = BillingAPI
+			}
 			msgs, err := readMessages(filepath.Dir(path))
 			if err != nil {
 				log.Print(err)
@@ -264,6 +255,14 @@ func (a *App) loadChats() {
 			}
 			if err != nil {
 				log.Print(err)
+			}
+			for i := range turns {
+				if turns[i].Agent == "" {
+					turns[i].Agent = c.Agent
+				}
+			}
+			if c.open() {
+				c.migrateOpenCode()
 			}
 			a.turns[c.ID] = turns
 			c.Counts = Counts{}
@@ -653,7 +652,7 @@ func (a *App) event(id string, e Event) {
 		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
-			t.Time = c.Updated
+			t.Time, t.Agent = c.Updated, c.Agent
 			a.turns[id] = append(a.turns[id], t)
 			c.Cost += t.Cost
 			c.CostUnknown = c.CostUnknown || t.CostUnknown
@@ -1151,6 +1150,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if err != nil {
 		return c, err
 	}
+	c.migrateOpenCode()
 	if agent.Kinds[c.Agent].AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
@@ -1158,6 +1158,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	}
 	a.mu.Lock()
 	live := a.chats[id]
+	live.migrateOpenCode()
 	live.Worktree = dir
 	live.QueueTask, live.Deferred = "", false
 	if live.Status == StatusMerged {

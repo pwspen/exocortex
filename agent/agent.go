@@ -32,18 +32,6 @@ var Kinds = map[string]Kind{
 		CheckModel: func(string) error { return nil },
 		Sandboxed:  true, Billing: BillingSubscription,
 	},
-	"opencode": {
-		Name: "OpenCode", ModelHint: "provider/model",
-		ModelHelp: "Add providers with opencode auth login, or local models in OpenCode's config.",
-		New:       func(h Host) Runner { return &OpenCode{host: h} },
-		CheckModel: func(m string) error {
-			if provider, id, _ := strings.Cut(m, "/"); provider == "" || id == "" {
-				return fmt.Errorf("OpenCode models are written provider/model, got %q", m)
-			}
-			return nil
-		},
-		AgentsFile: true, Billing: BillingAPI,
-	},
 	"pi": {
 		Name: "pi", ModelHint: "provider/model",
 		ModelHelp: "Models from pi --list-models: providers you signed in to with pi, and local ones in its models.json.",
@@ -137,9 +125,6 @@ type Host interface {
 	// Prompt is the system prompt for a chat, fixed when it first starts so
 	// resuming keeps the cached history.
 	Prompt(chat, session string, resume bool) (string, error)
-	// Guide is the short briefing on how exo works, for agents without a
-	// system prompt of exo's.
-	Guide(chat string) (string, error)
 	// Rules supplies current folder README guidance.
 	Rules(chat string) (string, error)
 	// Allowed is the shell commands agents run without asking, and exo's MCP
@@ -151,8 +136,6 @@ type Host interface {
 	// ToolInput is what a tool row keeps of a call's input.
 	ToolInput(name string, input json.RawMessage) string
 	SetQuota(chat string, q Quota)
-	// Busy reports whether a chat other than except is mid-turn on this agent.
-	Busy(agent, except string) bool
 	// ClaudeHomes are every folder that may hold Claude Code sessions.
 	ClaudeHomes() []string
 	// Settings are for the named agent.
@@ -166,8 +149,7 @@ type Settings struct {
 	// IdleMinutes is how long an agent process waits for a follow-up.
 	IdleMinutes int
 	// ClaudeMode is Claude Code's permission mode for every turn.
-	ClaudeMode   string
-	OpenCodePort int
+	ClaudeMode string
 	// Values are the agent's own settings, by the keys of its Kind's Fields.
 	Values map[string]any
 }
@@ -284,6 +266,8 @@ const (
 
 // Turn is one model's share of one agent turn.
 type Turn struct {
+	// Agent preserves attribution when a chat moves to another adapter.
+	Agent       string  `json:"agent,omitempty"`
 	Time        int64   `json:"time,omitempty"`
 	Model       string  `json:"model,omitempty"`
 	Billing     string  `json:"billing,omitempty"`

@@ -98,21 +98,6 @@ func TestLoadConfigChecksAllowlist(t *testing.T) {
 	}
 }
 
-func TestAgentBusy(t *testing.T) {
-	a := &App{chats: map[string]*Chat{
-		"self":   {Agent: "opencode", Status: StatusWorking},
-		"idle":   {Agent: "opencode", Status: StatusIdle},
-		"claude": {Agent: "claude", Status: StatusWorking},
-	}}
-	if a.agentBusy("opencode", "self") {
-		t.Fatal("counted the sender, an idle chat or another agent")
-	}
-	a.chats["blocked"] = &Chat{Agent: "opencode", Status: StatusBlocked}
-	if !a.agentBusy("opencode", "self") {
-		t.Fatal("a chat waiting on an approval is mid-turn")
-	}
-}
-
 type answerRunner struct {
 	Runner
 	answered chan string

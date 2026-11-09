@@ -71,8 +71,8 @@ func TestSandboxChoice(t *testing.T) {
 		t.Fatal("only catalog entries can be chosen")
 	}
 	a.cfg.Sandbox = SandboxPodman
-	if a.newChatSandbox("opencode") != SandboxHost || a.newChatSandbox("claude") != SandboxPodman || a.newChatSandbox("codex") != SandboxPodman {
-		t.Fatal("new Claude Code and Codex chats take the setting and OpenCode stays on the host")
+	if a.newChatSandbox("pi") != SandboxPodman || a.newChatSandbox("claude") != SandboxPodman || a.newChatSandbox("codex") != SandboxPodman {
+		t.Fatal("all supported agents take the sandbox setting")
 	}
 	if !a.sandbox(Chat{Agent: "codex", Sandbox: SandboxPodman}).Contained() {
 		t.Fatal("a podman Codex chat is contained")
@@ -80,8 +80,8 @@ func TestSandboxChoice(t *testing.T) {
 	if !a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).Contained() {
 		t.Fatal("a podman chat is contained")
 	}
-	if a.sandbox(Chat{Agent: "opencode", Sandbox: SandboxPodman}).Contained() {
-		t.Fatal("OpenCode runs on the host")
+	if !a.sandbox(Chat{Agent: "pi", Sandbox: SandboxPodman}).Contained() {
+		t.Fatal("pi runs in its container")
 	}
 	if _, err := a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).ClaudeEnv(); err == nil {
 		t.Fatal("a container needs a saved token")

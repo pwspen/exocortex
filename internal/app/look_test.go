@@ -18,7 +18,7 @@ func lookApp(t *testing.T) (*App, Chat) {
 		t.Fatal(err)
 	}
 	c := &Chat{ID: "c1", Project: "p", Worktree: wt, Status: StatusIdle}
-	a := &App{cfg: Config{Listen: "127.0.0.1:7777", OpenCodePort: 4097}, projects: []Project{{Slug: "p", Repo: t.TempDir()}},
+	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, projects: []Project{{Slug: "p", Repo: t.TempDir()}},
 		chats: map[string]*Chat{c.ID: c}}
 	return a, *c
 }
@@ -42,7 +42,7 @@ func TestChatAtFindsTheWorktree(t *testing.T) {
 func TestLookTargetKeepsToLoopback(t *testing.T) {
 	a, c := lookApp(t)
 	p := a.projects[0]
-	for _, u := range []string{"http://example.com/", "file:///etc/passwd", "http://127.0.0.1:7777/", "http://localhost:4097/"} {
+	for _, u := range []string{"http://example.com/", "file:///etc/passwd", "http://127.0.0.1:7777/"} {
 		if _, err := a.lookTarget(c, p, lookInput{URL: u}); err == nil {
 			t.Errorf("%s should be refused", u)
 		}

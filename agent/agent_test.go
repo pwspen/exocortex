@@ -34,8 +34,6 @@ func (h *fakeHost) Sandbox(string) (Sandbox, error) {
 
 func (h *fakeHost) Prompt(string, string, bool) (string, error) { return "prompt", nil }
 
-func (h *fakeHost) Guide(string) (string, error) { return "guide", nil }
-
 func (h *fakeHost) Rules(string) (string, error) { return "rules", nil }
 
 func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, nil }
@@ -49,8 +47,6 @@ func (h *fakeHost) SetQuota(_ string, q Quota) {
 	defer h.mu.Unlock()
 	h.quotas = append(h.quotas, q)
 }
-
-func (h *fakeHost) Busy(string, string) bool { return false }
 
 func (h *fakeHost) ClaudeHomes() []string { return nil }
 
@@ -101,7 +97,5 @@ func TestWorkflowModeDoesNotChangePermissions(t *testing.T) {
 	if cl.mode(Chat{Ideating: true}) != cl.mode(Chat{}) {
 		t.Fatal("Claude permissions depend on workflow")
 	}
-	if opencodeAgent(Chat{Ideating: true}) != opencodeAgent(Chat{}) {
-		t.Fatal("OpenCode agent depends on workflow")
-	}
+
 }

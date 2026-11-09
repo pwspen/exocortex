@@ -20,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -180,7 +179,7 @@ func (a *App) lookTarget(c Chat, p Project, in lookInput) (string, error) {
 			port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 		}
 		_, exoPort, _ := net.SplitHostPort(a.cfg.Listen)
-		if port == exoPort || port == strconv.Itoa(a.cfg.OpenCodePort) {
+		if port == exoPort {
 			return "", errors.New("that's exo's own server; look at the preview instead")
 		}
 		return in.URL, nil

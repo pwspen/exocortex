@@ -133,7 +133,7 @@ func openCommand(listen string) error {
 
 // mcpToken names a chat and proves exo issued it. It is derived from the API
 // token, so it survives a restart without being stored anywhere an agent could
-// read the others. OpenCode's shared server gets the token for chat "".
+// read the others.
 func mcpToken(chat string) string {
 	tok, err := apiToken()
 	if err != nil {
