@@ -3,7 +3,7 @@ import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AskCard, CallCard, ChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
-import { MachinesPage } from "../machines/machines";
+import { Machines } from "../machines/machines";
 import { AddProject } from "../projects/add";
 import { ImportSessions, ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
@@ -56,9 +56,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       >
         <span class="name">Search</span>
         <kbd>/</kbd>
-      </a>
-      <a class={`nav ${route.view === "machines" ? "on" : ""}`} href="#/machines">
-        Machines
       </a>
       <a class="nav" href="#/chats/new">
         + New chat
@@ -385,6 +382,7 @@ function Overview({ state }: { state: AppState | null }) {
           </section>
         );
       })}
+      <Machines />
       {state.projects.some((p) => p.archived) && (
         <section>
           <h2>Archived projects</h2>
@@ -603,7 +601,6 @@ function App() {
     <div class="shell">
       <Sidebar state={state} route={route} />
       <main>
-        {route.view === "machines" && <MachinesPage />}
         {route.view === "overview" && <Overview state={state} />}
         {route.view === "chats" && <StandaloneChats state={state} focus={route.fresh ? route : undefined} />}
         {route.view === "tasks" && <TasksPage state={state} tick={tick + taskTick} />}

@@ -501,13 +501,22 @@ export interface MachineContainer {
   name: string;
   state: string;
   status: string;
-  cpu: string;
-  memory: string;
+  started: number;
+  exited: number;
+  cpu: number | null;
+  memory: MachineResource | null;
   oom: boolean;
   exit_code: number | null;
   error?: string;
   chat?: string;
   title?: string;
+}
+export interface MachineVM {
+  name: string;
+  running: boolean;
+  cpus: number;
+  memory: number;
+  disk: number;
 }
 export interface Machine {
   id: string;
@@ -520,7 +529,8 @@ export interface Machine {
   cpus: number;
   memory: MachineResource | null;
   disk: MachineResource | null;
-  limits: string;
+  vms: MachineVM[] | null;
+  native: boolean;
   containers: MachineContainer[] | null;
 }
 export interface MachinesInfo {

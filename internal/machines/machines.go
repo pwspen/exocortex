@@ -20,30 +20,44 @@ type Resource struct {
 	Total uint64 `json:"total"`
 }
 type Container struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	State    string `json:"state"`
-	Status   string `json:"status"`
-	CPU      string `json:"cpu"`
-	Memory   string `json:"memory"`
-	OOM      bool   `json:"oom"`
-	ExitCode *int   `json:"exit_code"`
-	Error    string `json:"error,omitempty"`
-	Chat     string `json:"chat,omitempty"`
-	Title    string `json:"title,omitempty"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Status string `json:"status"`
+	// Started and Exited are Unix milliseconds, zero when the runtime has none.
+	Started  int64     `json:"started"`
+	Exited   int64     `json:"exited"`
+	CPU      *float64  `json:"cpu"`
+	Memory   *Resource `json:"memory"`
+	OOM      bool      `json:"oom"`
+	ExitCode *int      `json:"exit_code"`
+	Error    string    `json:"error,omitempty"`
+	Chat     string    `json:"chat,omitempty"`
+	Title    string    `json:"title,omitempty"`
+}
+
+// VM is a Podman machine's configured size.
+type VM struct {
+	Name    string `json:"name"`
+	Running bool   `json:"running"`
+	CPUs    int    `json:"cpus"`
+	Memory  uint64 `json:"memory"`
+	Disk    uint64 `json:"disk"`
 }
 type Machine struct {
-	ID         string      `json:"id"`
-	Name       string      `json:"name"`
-	Ready      bool        `json:"ready"`
-	Checked    int64       `json:"checked"`
-	Success    int64       `json:"success"`
-	Errors     []string    `json:"errors"`
-	CPU        *float64    `json:"cpu"`
-	CPUs       int         `json:"cpus"`
-	Memory     *Resource   `json:"memory"`
-	Disk       *Resource   `json:"disk"`
-	Limits     string      `json:"limits"`
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Ready   bool      `json:"ready"`
+	Checked int64     `json:"checked"`
+	Success int64     `json:"success"`
+	Errors  []string  `json:"errors"`
+	CPU     *float64  `json:"cpu"`
+	CPUs    int       `json:"cpus"`
+	Memory  *Resource `json:"memory"`
+	Disk    *Resource `json:"disk"`
+	VMs     []VM      `json:"vms"`
+	// Native means containers run directly on the host, with no VM between.
+	Native     bool        `json:"native"`
 	Containers []Container `json:"containers"`
 }
 
@@ -107,9 +121,9 @@ func probe(ctx context.Context, run Run, m *Machine, bin string, args ...string)
 	return out
 }
 func host(ctx context.Context, run Run) Machine {
-	m := Machine{ID: "host", Name: "This Mac / host", CPUs: runtime.NumCPU()}
+	m := Machine{ID: "host", Name: "This Mac", CPUs: runtime.NumCPU()}
 	if runtime.GOOS != "darwin" {
-		m.Name = "Local host"
+		m.Name = "This computer"
 	}
 	if runtime.GOOS == "darwin" {
 		parseTop(&m, probe(ctx, run, &m, "top", "-l", "1", "-n", "0"))
@@ -190,13 +204,59 @@ func decode(m *Machine, out string, into any, label string) bool {
 	}
 	return true
 }
-func numericGiB(s string) float64 {
-	n, _ := strconv.ParseUint(s, 10, 64)
-	return float64(n) / (1 << 30)
+
+// percent reads Podman's "32.5%"; "--" and blanks mean no reading.
+func percent(s string) *float64 {
+	n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "%")), 64)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+var humanSize = regexp.MustCompile(`^([\d.]+)\s*([kKMGTP]?)(i?)B?$`)
+
+// humanBytes reads sizes like "512.3MB" (decimal) or "2GiB" (binary).
+func humanBytes(s string) (uint64, bool) {
+	v := humanSize.FindStringSubmatch(strings.TrimSpace(s))
+	if v == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(v[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	base := 1000.0
+	if v[3] != "" {
+		base = 1024
+	}
+	for i := 0; i < strings.Index("_KMGTP", strings.ToUpper(v[2])); i++ {
+		n *= base
+	}
+	return uint64(n), true
+}
+
+// usage reads Podman's "used / limit" memory column.
+func usage(s string) *Resource {
+	used, limit, ok := strings.Cut(s, "/")
+	u, ok1 := humanBytes(used)
+	t, ok2 := humanBytes(limit)
+	if !ok || !ok1 || !ok2 || t == 0 {
+		return nil
+	}
+	return &Resource{u, t}
+}
+
+// unixMs drops the runtime's zero time, which is negative in Unix seconds.
+func unixMs(sec int64) int64 {
+	if sec <= 0 {
+		return 0
+	}
+	return sec * 1000
 }
 
 func pod(ctx context.Context, bin string, run Run) Machine {
-	m := Machine{ID: "podman", Name: "Podman VM"}
+	m := Machine{ID: "podman", Name: "Podman VM", Native: runtime.GOOS == "linux"}
 	if bin == "" {
 		m.Errors = []string{"Podman is not installed or could not be found."}
 		m.Checked = time.Now().UnixMilli()
@@ -211,8 +271,12 @@ func pod(ctx context.Context, bin string, run Run) Machine {
 	}
 	if decode(&m, probe(ctx, run, &m, bin, "machine", "list", "--format", "json"), &vm, "VM configuration") {
 		for _, v := range vm {
-			m.Limits += fmt.Sprintf("%s: %d CPUs, %.1f GiB memory, %.1f GiB disk; running: %t. ", v.Name, v.CPUs, numericGiB(v.Memory), numericGiB(v.DiskSize), v.Running)
+			mem, _ := strconv.ParseUint(v.Memory, 10, 64)
+			disk, _ := strconv.ParseUint(v.DiskSize, 10, 64)
+			m.VMs = append(m.VMs, VM{v.Name, v.Running, int(v.CPUs), mem, disk})
 		}
+		// Linux can run a Podman machine too, though it normally runs natively.
+		m.Native = m.Native && len(m.VMs) == 0
 	}
 	var info struct {
 		Host struct {
@@ -236,9 +300,10 @@ func pod(ctx context.Context, bin string, run Run) Machine {
 			m.Disk = &Resource{info.Store.GraphRootUsed, info.Store.GraphRootAllocated}
 		}
 		var ps []struct {
-			ID            string
-			Names         []string
-			State, Status string
+			ID                  string
+			Names               []string
+			State, Status       string
+			StartedAt, ExitedAt int64
 		}
 		if decode(&m, probe(ctx, run, &m, bin, "ps", "-a", "--format", "json"), &ps, "Containers") {
 			for _, p := range ps {
@@ -246,7 +311,7 @@ func pod(ctx context.Context, bin string, run Run) Machine {
 				if len(p.Names) > 0 {
 					name = p.Names[0]
 				}
-				m.Containers = append(m.Containers, Container{ID: p.ID, Name: name, State: p.State, Status: p.Status})
+				m.Containers = append(m.Containers, Container{ID: p.ID, Name: name, State: p.State, Status: p.Status, Started: unixMs(p.StartedAt), Exited: unixMs(p.ExitedAt)})
 			}
 		}
 		if len(m.Containers) > 0 {
@@ -286,8 +351,8 @@ func pod(ctx context.Context, bin string, run Run) Machine {
 					c := &m.Containers[i]
 					for _, s := range stats {
 						if s.Name == c.Name || s.ContainerID == c.ID || s.ID == c.ID || len(s.ID) >= 12 && strings.HasPrefix(c.ID, s.ID) || len(s.ContainerID) >= 12 && strings.HasPrefix(c.ID, s.ContainerID) {
-							c.CPU = s.CPU
-							c.Memory = s.MemUsage
+							c.CPU = percent(s.CPU)
+							c.Memory = usage(s.MemUsage)
 						}
 					}
 				}

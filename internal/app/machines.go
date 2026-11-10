@@ -66,8 +66,8 @@ func retainMachineReadings(next, old machines.Machine) machines.Machine {
 	next.Memory = old.Memory
 	next.Disk = old.Disk
 	next.Containers = old.Containers
-	if next.Limits == "" {
-		next.Limits = old.Limits
+	if next.VMs == nil {
+		next.VMs = old.VMs
 	}
 	return next
 }

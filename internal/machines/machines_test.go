@@ -16,7 +16,7 @@ func TestPodmanReadings(t *testing.T) {
 		case "info":
 			return `{"host":{"cpus":4,"memTotal":8589934592,"memFree":2147483648,"cpuUtilization":{"idlePercent":75}},"store":{"graphRootAllocated":100000,"graphRootUsed":90000}}`, nil
 		case "ps":
-			return `[{"Id":"abcdef0123456789","Names":["exo-chat1"],"State":"exited","Status":"Exited (137)"}]`, nil
+			return `[{"Id":"abcdef0123456789","Names":["exo-chat1"],"State":"exited","Status":"Exited (137)","StartedAt":1700000000,"ExitedAt":-62135596800}]`, nil
 		case "stats":
 			return `[{"id":"abcdef012345","name":"exo-chat1","cpu_percent":"32.5%","mem_usage":"2GiB / 8GiB"}]`, nil
 		case "inspect":
@@ -28,11 +28,11 @@ func TestPodmanReadings(t *testing.T) {
 	if !m.Ready || len(m.Errors) > 0 || m.Success == 0 {
 		t.Fatalf("health: %+v", m)
 	}
-	if m.CPU == nil || *m.CPU != 25 || m.Memory.Used != 6<<30 || m.Disk.Used != 90000 || !strings.Contains(m.Limits, "8.0 GiB memory") {
+	if m.CPU == nil || *m.CPU != 25 || m.Memory.Used != 6<<30 || m.Disk.Used != 90000 || len(m.VMs) != 1 || m.VMs[0].Memory != 8<<30 || m.VMs[0].CPUs != 4 || m.Native {
 		t.Fatalf("metrics: %+v", m)
 	}
 	c := m.Containers[0]
-	if !c.OOM || c.ExitCode == nil || *c.ExitCode != 137 || c.CPU != "32.5%" || c.Memory != "2GiB / 8GiB" {
+	if !c.OOM || c.ExitCode == nil || *c.ExitCode != 137 || c.CPU == nil || *c.CPU != 32.5 || c.Memory == nil || c.Memory.Used != 2<<30 || c.Memory.Total != 8<<30 || c.Started != 1700000000000 || c.Exited != 0 {
 		t.Fatalf("container: %+v", c)
 	}
 }
@@ -113,5 +113,18 @@ func TestPartialReadings(t *testing.T) {
 	})
 	if !m.Ready || len(m.Errors) == 0 || m.Memory != nil || m.CPU != nil {
 		t.Fatalf("partial failure: %+v", m)
+	}
+}
+func TestPodmanText(t *testing.T) {
+	for in, want := range map[string]uint64{"0B": 0, "512kB": 512000, "1.5GB": 1500000000, "2GiB": 2 << 30, "3 MiB": 3 << 20} {
+		if got, ok := humanBytes(in); !ok || got != want {
+			t.Errorf("%q: got %d %t", in, got, ok)
+		}
+	}
+	if _, ok := humanBytes("--"); ok {
+		t.Error("placeholder parsed as a size")
+	}
+	if usage("0B / 0B") != nil || usage("--") != nil || percent("--") != nil {
+		t.Error("stopped container fabricated readings")
 	}
 }

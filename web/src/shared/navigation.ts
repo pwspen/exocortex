@@ -4,7 +4,6 @@ export const chatsProject = "_chats";
 
 export type Route =
   | { view: "tasks" }
-  | { view: "machines" }
   | { view: "chats"; fresh?: boolean }
   | { view: "sessions"; slug: string }
   | { view: "overview" }
@@ -19,7 +18,6 @@ export type Route =
 
 export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
-  if (kind === "machines") return { view: "machines" };
   if (kind === "chats" || (kind === "p" && id === chatsProject))
     return { view: "chats", fresh: id === "new" || sub === "new" };
   if (kind === "tasks") return { view: "tasks" };
