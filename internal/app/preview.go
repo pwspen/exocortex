@@ -148,5 +148,9 @@ func previewCommand(args []string) error {
 	}
 	a.tasks.Items = s.Tasks
 	a.tasks.Paused = true
-	return a.serve()
+	l, err := a.listen()
+	if err != nil {
+		return err
+	}
+	return a.serve(l)
 }

@@ -35,6 +35,7 @@ const usage = `exo: run coding agents across your repos from a local website
 
   exo preview snapshot|serve    capture or preview this repository
   exo serve                     start the app
+  exo status                    check the running exo: service, port, API, recent logs
   exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
                 [--enforce]     block on failed checks from the start
@@ -66,6 +67,13 @@ func Main() {
 		podProxy(os.Args[2])
 		return
 	}
+	// Loads only the config, so it still works when app state is what broke.
+	if os.Args[1] == "status" {
+		if err := statusCommand(); err != nil {
+			log.Fatal("exo: ", err)
+		}
+		return
+	}
 	if os.Args[1] == "preview" {
 		if err := previewCommand(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -79,6 +87,10 @@ func Main() {
 	args := os.Args[2:]
 	switch os.Args[1] {
 	case "serve":
+		l, lerr := a.listen()
+		if lerr != nil {
+			log.Fatal("exo: ", lerr)
+		}
 		// Secrets, tokens and transcripts live here, so only this account may look.
 		if err := os.Chmod(exoHome(), 0o700); err != nil {
 			log.Printf("exo: %v", err)
@@ -104,7 +116,7 @@ func Main() {
 		a.startRestarts()
 		a.startExpiry()
 		a.startRunPod()
-		err = a.serve()
+		err = a.serve(l)
 	case "add":
 		if len(args) == 0 {
 			log.Fatal("usage: exo add <path> [--monorepo] [--enforce]")

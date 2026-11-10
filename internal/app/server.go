@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"exocortex/agent"
@@ -1126,17 +1127,31 @@ func (a *App) RemoveProject(slug string) error {
 	return saveProjects(a.projects)
 }
 
-func (a *App) serve() error {
+// listen claims exo's address. Serving claims it before any other startup work,
+// because that work assumes this is the only exo: a second one would clear the
+// running one's rebuilt frontend and pick up its queue before finding the port taken.
+func (a *App) listen() (net.Listener, error) {
 	host, _, err := net.SplitHostPort(a.cfg.Listen)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("listen must be a loopback address until multi-machine support exists, got %s", a.cfg.Listen)
+		return nil, fmt.Errorf("listen must be a loopback address until multi-machine support exists, got %s", a.cfg.Listen)
 	}
-	srv := &http.Server{Addr: a.cfg.Listen, Handler: a.routes(), BaseContext: func(net.Listener) context.Context { return context.Background() }}
+	l, err := net.Listen("tcp", a.cfg.Listen)
+	if err != nil {
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return nil, fmt.Errorf("%s is taken, probably by exo already running (the login service, if you installed it), so this one won't start", a.cfg.Listen)
+		}
+		return nil, err
+	}
+	return l, nil
+}
+
+func (a *App) serve(l net.Listener) error {
+	srv := &http.Server{Handler: a.routes(), BaseContext: func(net.Listener) context.Context { return context.Background() }}
 	log.Printf("exo: http://%s", a.cfg.Listen)
-	return srv.ListenAndServe()
+	return srv.Serve(l)
 }
 
 // SetProjectArchived preserves all state and the registration position.
