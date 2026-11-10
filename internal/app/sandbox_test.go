@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,6 +92,37 @@ func TestSandboxChoice(t *testing.T) {
 	}
 	if env, err := a.sandbox(Chat{Agent: "claude", Sandbox: SandboxPodman}).ClaudeEnv(); err != nil || env[0] != "CLAUDE_CODE_OAUTH_TOKEN=tok" {
 		t.Fatalf("got %v, %v", env, err)
+	}
+}
+
+// A container running the old exo keeps it, and the next exec gets the new one.
+func TestReplaceFileSwapsUnderReaders(t *testing.T) {
+	src, dir := filepath.Join(t.TempDir(), "exo-linux"), t.TempDir()
+	publish := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := replaceFile(src, dir, "exo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish("old")
+	old, err := os.Open(filepath.Join(dir, "exo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	publish("new")
+	if b, _ := io.ReadAll(old); string(b) != "old" {
+		t.Fatalf("an open copy changed under its reader: %q", b)
+	}
+	st, err := os.Stat(filepath.Join(dir, "exo"))
+	if b, _ := os.ReadFile(filepath.Join(dir, "exo")); err != nil || string(b) != "new" || st.Mode()&0o111 == 0 {
+		t.Fatalf("got %q, %v", b, err)
+	}
+	if names, _ := os.ReadDir(dir); len(names) != 1 {
+		t.Fatalf("temp files were left behind: %v", names)
 	}
 }
 

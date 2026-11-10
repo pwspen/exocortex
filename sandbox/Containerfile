@@ -29,8 +29,9 @@ RUN mkdir -p /opt/exo/tools && cd /opt/exo/tools \
   && npm install -D @biomejs/biome@2.6.3 typescript@7.0.2 \
   && npm install -g @anthropic-ai/claude-code@2.1.302 @openai/codex@0.167.0 @earendil-works/pi-coding-agent@1.4.0
 
+# exo mounts a folder holding its Linux build at /opt/exo/bin, so a rebuild reaches running containers.
 # git in the container uses exo's hook, since the repo's hooks name exo's path on the host.
-RUN mkdir -p /opt/exo/hooks \
+RUN mkdir -p /opt/exo/hooks /opt/exo/bin && ln -s /opt/exo/bin/exo /opt/exo/exo \
   && printf '#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --hook\n' > /opt/exo/hooks/pre-commit \
   && chmod +x /opt/exo/hooks/pre-commit
 

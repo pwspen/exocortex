@@ -10,7 +10,8 @@ package app
 //     commits and the chat's own worktree folder writable but for the two
 //     files that point git elsewhere. So an agent can't plant a hook or a
 //     config that runs a command when exo runs git out here;
-//   - a Linux build of exo, for Claude Code's hooks and exo's checks;
+//   - a folder holding a Linux build of exo, for Claude Code's hooks and exo's
+//     checks, which a rebuild of exo can update under running containers;
 //   - a private EXO_HOME holding only this repo's projects, the README cache,
 //     Claude Code's sessions and Codex's state, but never your Codex login;
 //   - a private /tmp in memory, for temp files and per-run caches;
@@ -54,6 +55,9 @@ type ociSandbox struct {
 	imageMu  sync.Mutex
 	building bool
 	buildErr string
+
+	exoMu  sync.Mutex
+	exoBin string // the folder exoDir copied exo into, once per run
 }
 
 func newOCI(tool string) *ociSandbox {
@@ -187,6 +191,58 @@ func (o *ociSandbox) linuxExo() (string, error) {
 	return p, nil
 }
 
+// exoDir is the folder containers mount at /opt/exo/bin, where the image links
+// /opt/exo/exo. make replaces the build beside exo, and a container that
+// mounted that one file would be left with a deleted file; a file renamed into
+// a mounted folder shows through. Copying once per run keeps the containers'
+// exo the same version as the service.
+func (o *ociSandbox) exoDir() (string, error) {
+	o.exoMu.Lock()
+	defer o.exoMu.Unlock()
+	if o.exoBin != "" {
+		return o.exoBin, nil
+	}
+	src, err := o.linuxExo()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(sandboxDir(), "bin")
+	if err := replaceFile(src, dir, "exo"); err != nil {
+		return "", fmt.Errorf("copy exo for containers: %w", err)
+	}
+	o.exoBin = dir
+	return dir, nil
+}
+
+// replaceFile copies src to dir/name through a rename, so a container running
+// the old file keeps it and the next exec gets the new one.
+func replaceFile(src, dir, name string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "."+name+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, in)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o755)
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+}
+
 func (o *ociSandbox) lock(id string) func() {
 	o.mu.Lock()
 	m := o.chats[id]
@@ -223,7 +279,7 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 // createArgs is the `run` command for a chat's container. Mounting a file
 // over a writable folder makes that one file read-only.
 func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
-	exo, err := o.linuxExo()
+	exo, err := o.exoDir()
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +308,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		"-v", ro(common),
 		"-v", rw(filepath.Join(common, "objects")), "-v", rw(filepath.Join(common, "refs")), "-v", rw(filepath.Join(common, "logs")),
 		"-v", rw(admin), "-v", ro(filepath.Join(admin, "commondir")), "-v", ro(filepath.Join(admin, "gitdir")),
-		"-v", exo + ":/opt/exo/exo:ro",
+		"-v", exo + ":/opt/exo/bin:ro",
 		"-v", home + ":/exo-home",
 		"-v", readmes + ":/exo-home/cache/readmes",
 		"-v", cacheVolume + ":/cache",
