@@ -10,6 +10,34 @@ export interface EffortControl {
   onChange: (value: string) => Promise<void>;
 }
 
+const storageKey = "exo.effort.position";
+
+export function effortPosition(): number | null {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function preferredEffort(levels: string[], fallback = "", position = effortPosition()): string {
+  if (!levels.length) return "";
+  if (position === null && levels.includes(fallback)) return fallback;
+  return levels[Math.round((position ?? 0.5) * (levels.length - 1))] ?? "";
+}
+
+function rememberEffort(levels: string[], value: string) {
+  const index = levels.indexOf(value);
+  if (index < 0) return;
+  try {
+    localStorage.setItem(storageKey, String(levels.length === 1 ? 0.5 : index / (levels.length - 1)));
+  } catch {
+    // Effort still works when browser storage is unavailable.
+  }
+}
+
 const label = (value: string) => (value ? value.charAt(0).toUpperCase() + value.slice(1) : "Unknown");
 
 export function EffortSlider({
@@ -30,17 +58,26 @@ export function EffortSlider({
   useEffect(() => setDraft(value), [value, query]);
   useEffect(() => {
     let active = true;
+    onBusy(true);
     api<{ levels: string[]; default: string }>(`/api/effort?${query}`)
-      .then(({ levels, default: defaultEffort }) => {
+      .then(async ({ levels, default: defaultEffort }) => {
+        if (!active) return;
+        if (!disabled && !value && levels.length) {
+          await onChange(preferredEffort(levels, defaultEffort));
+        }
         if (active) setCatalog({ query, levels, default: defaultEffort });
       })
       .catch((e: Error) => {
         if (active) setCatalog({ query, levels: [], error: e.message });
+      })
+      .finally(() => {
+        if (active) onBusy(false);
       });
     return () => {
+      onBusy(false);
       active = false;
     };
-  }, [query]);
+  }, [query, disabled]);
   const current = catalog?.query === query ? catalog : null;
   const levels = current?.levels ?? [];
   const effective = draft || current?.default || "";
@@ -58,6 +95,7 @@ export function EffortSlider({
     onBusy(true);
     try {
       await onChange(next);
+      rememberEffort(levels, next);
     } catch (e) {
       setDraft(value);
       fail(e);

@@ -28,7 +28,7 @@ const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/chat/composer";
       export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
-      export { EffortSlider } from "./src/chat/effort";
+      export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
@@ -64,7 +64,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -268,6 +268,44 @@ test("unset effort shows the discovered level or Unknown without a default step"
     assert.equal(input.props.value, position);
     assert.equal(input.props.max, 1);
     assert.equal(input.props.disabled, false);
+  }
+});
+
+test("effort positions persist and map linearly across model level counts", async () => {
+  storage.delete("exo.effort.position");
+  assert.equal(preferredEffort(["low", "medium", "high"], "low"), "low");
+  assert.equal(preferredEffort(["low", "medium", "high"]), "medium");
+  assert.equal(preferredEffort([]), "");
+  assert.equal(preferredEffort(["only"], "", 1), "only");
+  assert.equal(preferredEffort(["a", "b", "c"], "", 0.75), "c");
+  snapshot(effortState({ catalog: { query: "chat=c", levels: ["a", "b", "c", "d", "e"] }, draft: "a" }));
+  const tree = EffortSlider({ query: "chat=c", value: "a", disabled: false, onBusy() {}, onChange: async () => {} });
+  await nodes(tree, n => n.type === "input")[0].props.onChange({ currentTarget: { value: "2" } });
+  await Promise.resolve();
+  assert.equal(effortPosition(), 0.5);
+  assert.equal(preferredEffort(["low", "medium", "high"], "high"), "medium");
+  storage.set("exo.effort.position", "broken");
+  assert.equal(effortPosition(), null);
+  storage.delete("exo.effort.position");
+});
+
+test("new-chat initialization submits the remembered effort before releasing busy", async () => {
+  const previousFetch = globalThis.fetch;
+  storage.set("exo.effort.position", "1");
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ levels: ["low", "high"], default: "low" }) });
+  const events = [];
+  try {
+    captureEffects();
+    snapshot(effortState());
+    EffortSlider({ query: "project=p", value: "", disabled: false,
+      onBusy: value => events.push(value), onChange: async value => events.push(value) });
+    const cleanup = mountEffects();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.deepEqual(events, [true, "high", false]);
+    cleanup();
+  } finally {
+    globalThis.fetch = previousFetch;
+    storage.delete("exo.effort.position");
   }
 });
 
