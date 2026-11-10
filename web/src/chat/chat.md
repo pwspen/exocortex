@@ -21,3 +21,9 @@ scrolling column right of the messages at any width, never the footer.
 Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
 (Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
+
+Standalone conversations live in Chats, a built-in managed scratch repository with reserved identity
+`_chats`. It stays outside numbered projects and cannot be archived, removed, reordered or merged.
+Add to project starts a linked destination chat with conversation text as background. Choose an
+active project or create one through the normal repository creation flow. Stop a live chat first.
+Files, attachments and agent sessions stay with the source; implementation approval does not transfer.

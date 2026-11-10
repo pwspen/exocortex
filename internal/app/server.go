@@ -188,6 +188,17 @@ func (a *App) chatsFor(slug string) []Chat {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.machineView(), nil) })
+	mux.HandleFunc("POST /api/chats/{id}/handoff", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Project string `json:"project"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		c, err := a.Handoff(r.PathValue("id"), b.Project)
+		reply(w, c, err)
+	})
 	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) { reply(w, a.taskView(), nil) })
 	mux.HandleFunc("POST /api/tasks", func(w http.ResponseWriter, r *http.Request) {
 		var e taskEdit
@@ -1053,6 +1064,9 @@ func (a *App) endGrace(slug string) {
 
 // UpdateProject changes a project's base branch, grace period or restart on merge.
 func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
+	if slug == chatsProject {
+		return errors.New("the Chats workspace is managed by exo")
+	}
 	p, ok := a.project(slug)
 	if !ok {
 		return errors.New("no such project")
@@ -1081,6 +1095,9 @@ func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
 
 // ReorderProject moves a project before another, or last when before is empty.
 func (a *App) ReorderProject(slug, before string) error {
+	if slug == chatsProject || before == chatsProject {
+		return errors.New("the Chats workspace has a fixed position")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	from := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug })
@@ -1110,6 +1127,9 @@ func (a *App) ReorderProject(slug, before string) error {
 
 // RemoveProject only forgets the registration. The repo and its logs stay.
 func (a *App) RemoveProject(slug string) error {
+	if slug == chatsProject {
+		return errors.New("the Chats workspace is managed by exo")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, c := range a.chats {
@@ -1157,6 +1177,9 @@ func (a *App) serve(l net.Listener) error {
 
 // SetProjectArchived preserves all state and the registration position.
 func (a *App) SetProjectArchived(slug string, archived bool) error {
+	if slug == chatsProject {
+		return errors.New("the Chats workspace is managed by exo")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug })

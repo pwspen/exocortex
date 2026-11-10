@@ -7,7 +7,9 @@ import { statusText } from "../shared/chat";
 import { Checks, EditBars } from "../shared/components";
 import { chatListeners, fail, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
+import { chatsProject } from "../shared/navigation";
 import { Composer, cacheExpired } from "./composer";
+import { ProjectHandoff } from "./standalone";
 import { dragPath } from "./tray";
 import "./chat.css";
 
@@ -637,7 +639,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             >
               #{chat.id.split("-").at(-1)}
             </button>
-            <a href={`#/p/${chat.project}`}>{chat.project}</a>
+            <a href={`#/p/${chat.project}`}>{chat.project === chatsProject ? "Chats" : chat.project}</a>
             <span>{chat.slot}</span>
             <span>{statusText(chat)}</span>
             {chat.approval && (
@@ -701,7 +703,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                 <button
                   type="button"
                   class="btn primary"
-                  disabled={live || !!busy}
+                  disabled={live || !!busy || chat.project === chatsProject}
                   onClick={() => act("merge")}
                 >
                   {busy === "merge" ? "Merging" : "Merge ⌥M"}
@@ -712,6 +714,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
               </>
             )}
           </div>
+          {chat.project === chatsProject && <ProjectHandoff key={id} chat={chat} />}
           {notices}
           {chat.parent && <a href={`#/c/${chat.parent}`}>Source conversation</a>}
           {chat.deferred && (

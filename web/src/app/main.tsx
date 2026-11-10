@@ -2,6 +2,7 @@ import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AskCard, CallCard, ChatView } from "../chat/chat";
+import { StandaloneChats } from "../chat/standalone";
 import { MachinesPage } from "../machines/machines";
 import { AddProject } from "../projects/add";
 import { ImportSessions, ProjectView } from "../projects/project";
@@ -15,6 +16,7 @@ import { chatListeners, fail, onToast, showToast, taskOnlyEvent } from "../share
 import { agentTokens, elapsed, money, quotaName, runpodBar, untilShort } from "../shared/format";
 import {
   activeProjects,
+  chatsProject,
   parseRoute,
   type Route,
   shownChats,
@@ -58,6 +60,34 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <a class={`nav ${route.view === "machines" ? "on" : ""}`} href="#/machines">
         Machines
       </a>
+      <a class="nav" href="#/chats/new">
+        + New chat
+      </a>
+      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
+        Chats
+      </a>
+      {state?.chats
+        .filter((c) => c.project === chatsProject)
+        .map((c) => (
+          <div key={c.id} class="nav-chat-row">
+            <a
+              class={`nav nav-chat ${shown.includes(c.id) ? "on" : ""}`}
+              href={`#/c/${c.id}`}
+              onClick={splitClick(c.id)}
+            >
+              <span class={`dot ${chatDot(c)}`} />
+              <span class="name">{chatName(c)}</span>
+            </a>
+            <button
+              type="button"
+              class="nav-close"
+              aria-label="Close chat"
+              onClick={() => closeChat(c.id).catch(fail)}
+            >
+              ×
+            </button>
+          </div>
+        ))}
       <div class="section">Projects</div>
       {projects.map((p, i) => (
         <Fragment key={p.slug}>
@@ -336,8 +366,8 @@ function Overview({ state }: { state: AppState | null }) {
         {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
         open it beside the others.
       </p>
-      {chats.length === 0 && <div class="empty">No open chats. Start one from a project.</div>}
-      {activeProjects(state).map((p) => {
+      {chats.length === 0 && <div class="empty">No open chats. Start a new chat or choose a project.</div>}
+      {[...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].map((p) => {
         const chats = state.chats.filter((c) => c.project === p.slug);
         if (chats.length === 0) return null;
         return (
@@ -562,6 +592,7 @@ function App() {
       <main>
         {route.view === "machines" && <MachinesPage />}
         {route.view === "overview" && <Overview state={state} />}
+        {route.view === "chats" && <StandaloneChats state={state} focus={route.fresh ? route : undefined} />}
         {route.view === "tasks" && <TasksPage state={state} tick={tick + taskTick} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}

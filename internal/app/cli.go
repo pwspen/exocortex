@@ -23,6 +23,11 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	p, err := ensureChatsProject()
+	if err != nil {
+		return nil, err
+	}
+	ps = append([]Project{p}, ps...)
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{subs: map[chan []byte]bool{}}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.sandboxes = newSandboxes()

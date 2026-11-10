@@ -1,8 +1,11 @@
 import type { AppState } from "./api";
 
+export const chatsProject = "_chats";
+
 export type Route =
   | { view: "tasks" }
   | { view: "machines" }
+  | { view: "chats"; fresh?: boolean }
   | { view: "sessions"; slug: string }
   | { view: "overview" }
   | { view: "add" }
@@ -17,6 +20,8 @@ export type Route =
 export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "machines") return { view: "machines" };
+  if (kind === "chats" || (kind === "p" && id === chatsProject))
+    return { view: "chats", fresh: id === "new" || sub === "new" };
   if (kind === "tasks") return { view: "tasks" };
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
@@ -45,9 +50,12 @@ export function splitClick(id: string) {
 
 // sidebarOrder is every open chat as the sidebar lists them: by project, then
 // in the order they started.
-export const activeProjects = (state: AppState) => state.projects.filter((p) => !p.archived);
+export const activeProjects = (state: AppState) =>
+  state.projects.filter((p) => !p.archived && p.slug !== chatsProject);
 
 export const sidebarOrder = (state: AppState) =>
-  activeProjects(state).flatMap((p) => state.chats.filter((c) => c.project === p.slug));
+  [...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].flatMap((p) =>
+    state.chats.filter((c) => c.project === p.slug),
+  );
 
 export const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;

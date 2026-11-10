@@ -350,7 +350,13 @@ func loadProjects() ([]Project, error) {
 }
 
 func saveProjects(ps []Project) error {
-	return jsonfile.Write(filepath.Join(exoHome(), "projects.json"), ps)
+	real := make([]Project, 0, len(ps))
+	for _, p := range ps {
+		if p.Slug != chatsProject {
+			real = append(real, p)
+		}
+	}
+	return jsonfile.Write(filepath.Join(exoHome(), "projects.json"), real)
 }
 
 func loadRepoConfig(dir string) RepoConfig {

@@ -1040,6 +1040,9 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	if c.Status == StatusWorking || c.Status == StatusBlocked {
 		return c, errors.New("stop the agent before merging")
 	}
+	if c.Project == chatsProject {
+		return c, errors.New("add this conversation to a project instead of merging the Chats workspace")
+	}
 	p, _ := a.project(c.Project)
 	l := repoLock(p.Repo)
 	l.Lock()
