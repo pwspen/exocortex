@@ -20,7 +20,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -35,61 +34,7 @@ const (
 	maxMCPBody = 1 << 20
 	// maxResponse caps an outside service's reply, and an audio clip sent to a flow.
 	maxResponse = 8 << 20
-	// hubBuffer is how many events a slow page may fall behind before it's dropped.
-	hubBuffer = 256
-	// pingEvery keeps the event stream open through idle proxies.
-	pingEvery = 25 * time.Second
 )
-
-type Hub struct {
-	mu   sync.Mutex
-	subs map[chan []byte]bool
-}
-
-func (h *Hub) add() chan []byte {
-	ch := make(chan []byte, hubBuffer)
-	h.mu.Lock()
-	h.subs[ch] = true
-	h.mu.Unlock()
-	return ch
-}
-
-func (h *Hub) drop(ch chan []byte) {
-	h.mu.Lock()
-	delete(h.subs, ch)
-	h.mu.Unlock()
-}
-
-// send drops messages for a client that fell behind. Clients treat events as
-// hints and reload state, so a gap can't leave them wrong for long.
-func (h *Hub) send(b []byte) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for ch := range h.subs {
-		select {
-		case ch <- b:
-		default:
-		}
-	}
-}
-
-func (a *App) publish(id string) {
-	a.mu.RLock()
-	c, ok := a.chats[id]
-	if !ok {
-		a.mu.RUnlock()
-		return
-	}
-	ev := map[string]any{"chat": *c}
-	if ms := a.msgs[id]; len(ms) > 0 {
-		ev["last"] = ms[len(ms)-1]
-	}
-	b, err := json.Marshal(ev)
-	a.mu.RUnlock()
-	if err == nil {
-		a.hub.send(b)
-	}
-}
 
 func reply(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json")
@@ -566,17 +511,12 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/chats/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		c, ok := a.chat(id)
+		view, ok := a.syncChat(id)
 		if !ok {
 			reply(w, nil, errors.New("no such chat"))
 			return
 		}
-		a.mu.RLock()
-		msgs := slices.Clone(a.msgs[id])
-		a.mu.RUnlock()
-		if msgs == nil {
-			msgs = []Msg{}
-		}
+		c, msgs := view.Chat, view.Messages
 		if p, ok := a.project(c.Project); ok {
 			for i := range msgs {
 				if msgs[i].Role == "assistant" {
@@ -584,7 +524,7 @@ func (a *App) routes() http.Handler {
 				}
 			}
 		}
-		reply(w, map[string]any{"chat": c, "messages": msgs}, nil)
+		reply(w, view, nil)
 	})
 	mux.HandleFunc("GET /api/chats/{id}/diff", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := a.chat(r.PathValue("id"))
@@ -802,34 +742,6 @@ func openSite(p Project) (*os.Root, error) {
 	}
 	defer proj.Close()
 	return proj.OpenRoot(cmp.Or(filepath.Clean(loadRepoConfig(p.Dir()).Site), "."))
-}
-
-func (a *App) events(w http.ResponseWriter, r *http.Request) {
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, ": connected\n\n")
-	fl.Flush()
-	ch := a.hub.add()
-	defer a.hub.drop(ch)
-	ping := time.NewTicker(pingEvery)
-	defer ping.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case b := <-ch:
-			fmt.Fprintf(w, "data: %s\n\n", b)
-			fl.Flush()
-		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
-			fl.Flush()
-		}
-	}
 }
 
 var hiddenDirRe = regexp.MustCompile(`^[._]`)

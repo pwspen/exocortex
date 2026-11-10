@@ -387,7 +387,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
 			p.mu.Lock()
 			p.msg.Text += m.Event.Delta.Text
-			snap := p.msg
+			snap := p.snap()
 			p.mu.Unlock()
 			cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 		}
@@ -413,7 +413,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		if !strings.HasSuffix(p.msg.Text, "\n\n") && p.msg.Text != "" {
 			p.msg.Text += "\n\n"
 		}
-		snap := p.msg
+		snap := p.snap()
 		p.mu.Unlock()
 		cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 	case "user":
@@ -437,7 +437,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 				}
 			}
 		}
-		snap := p.msg
+		snap := p.snap()
 		p.mu.Unlock()
 		cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
 	case "control_request":
@@ -492,6 +492,14 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 
 func (cl *Claude) idle() time.Duration {
 	return time.Duration(cl.host.Settings("claude").IdleMinutes) * time.Minute
+}
+
+// snap copies the message for the host, which keeps it while tool results
+// keep arriving. Call it holding p.mu.
+func (p *claudeProc) snap() Msg {
+	m := p.msg
+	m.Tools = slices.Clone(m.Tools)
+	return m
 }
 
 func (p *claudeProc) write(v any) error {

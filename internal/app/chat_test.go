@@ -18,7 +18,7 @@ func TestChatNamingAcrossHarnesses(t *testing.T) {
 			for _, result := range []string{"success", "error", "empty", "exhaust"} {
 				t.Run(result, func(t *testing.T) {
 					a := flowApp(t)
-					a.hub = &Hub{subs: map[chan []byte]bool{}}
+					a.hub = &Hub{}
 					a.chats["chat"] = &Chat{ID: "chat", Agent: kind, Title: "original message"}
 					old := writers["claude"]
 					t.Cleanup(func() { writers["claude"] = old })
@@ -52,7 +52,7 @@ func TestChatNamingAcrossHarnesses(t *testing.T) {
 
 func TestBackfillChatNames(t *testing.T) {
 	a := flowApp(t)
-	a.hub = &Hub{subs: map[chan []byte]bool{}}
+	a.hub = &Hub{}
 	a.msgs = map[string][]Msg{}
 	for kind := range agent.Kinds {
 		a.chats[kind] = &Chat{ID: kind, Agent: kind, Status: StatusClosed}
@@ -219,7 +219,7 @@ func TestReopenRestoresClosedChat(t *testing.T) {
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
 	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
 		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
-		hub: &Hub{subs: map[chan []byte]bool{}}}
+		hub: &Hub{}}
 	if _, err := a.Reopen("c"); err == nil {
 		t.Fatal("an open chat shouldn't reopen")
 	}
@@ -275,7 +275,7 @@ func mergeSetup(t *testing.T) (*App, *Chat, sendRunner, string) {
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle}
 	a := &App{cfg: Config{AutoFixRounds: 2}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
 		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": run},
-		hub: &Hub{subs: map[chan []byte]bool{}}}
+		hub: &Hub{}}
 	return a, c, run, repo
 }
 
@@ -379,7 +379,7 @@ func TestReopenMergedChatUsesCurrentBase(t *testing.T) {
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
 	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
 		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
-		hub: &Hub{subs: map[chan []byte]bool{}}}
+		hub: &Hub{}}
 	if _, err := a.Reopen("c"); err == nil {
 		t.Fatal("an open chat shouldn't reopen")
 	}

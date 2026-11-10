@@ -420,9 +420,21 @@ export interface ContextItem {
   tokens?: number;
   err?: string;
 }
+// ChatEvent is one change to a chat; internal/app/events.md describes the stream.
 export interface ChatEvent {
-  chat: Chat;
-  last?: Msg;
+  id: string;
+  seq: number;
+  count: number;
+  chat?: Chat;
+  activity?: string;
+  msgs?: MsgChange[];
+}
+// MsgChange is a whole message, or text and tools a message gained.
+export interface MsgChange {
+  index: number;
+  msg?: Msg;
+  append?: string;
+  tools?: (Tool & { at: number })[];
 }
 
 // signedOutEvent fires when the API refuses this browser for want of exo's token.

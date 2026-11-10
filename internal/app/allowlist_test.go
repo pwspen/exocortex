@@ -112,7 +112,7 @@ func TestAutoApprove(t *testing.T) {
 	run := answerRunner{answered: make(chan string, 4)}
 	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking}
 	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
-		hub: &Hub{subs: map[chan []byte]bool{}}}
+		hub: &Hub{}}
 
 	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "1", Kind: "permission", Tool: "Bash"}})
 	if len(c.Asks) != 1 || c.Status != StatusBlocked {

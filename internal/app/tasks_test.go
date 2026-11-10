@@ -73,7 +73,7 @@ func TestQueueFractionalTarget(t *testing.T) {
 func taskTestApp(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("EXO_HOME", t.TempDir())
-	return &App{cfg: Config{ParallelAgents: 1, Roster: []Slot{{Name: "test", Agent: "fake"}}}, projects: []Project{{Slug: "p", Repo: t.TempDir()}}, chats: map[string]*Chat{}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	return &App{cfg: Config{ParallelAgents: 1, Roster: []Slot{{Name: "test", Agent: "fake"}}}, projects: []Project{{Slug: "p", Repo: t.TempDir()}}, chats: map[string]*Chat{}, hub: &Hub{}}
 }
 func TestTaskAuthorizationDependenciesAndOrder(t *testing.T) {
 	a := taskTestApp(t)

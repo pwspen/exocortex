@@ -166,12 +166,14 @@ type App struct {
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
 	sandboxes map[string]Sandbox
 	hub       *Hub
-	loc       *LOCIndex
-	deps      *deps.Index
-	checking  map[string]bool
-	checks    map[string]*CheckResult
-	reports   map[string]*CheckResult // import reports by folder
-	setups    sync.Map                // chat id -> *worktreeSetup
+	// sent is what open pages were last sent of each chat. See events.go.
+	sent     sentChats
+	loc      *LOCIndex
+	deps     *deps.Index
+	checking map[string]bool
+	checks   map[string]*CheckResult
+	reports  map[string]*CheckResult // import reports by folder
+	setups   sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends, and held
@@ -682,7 +684,11 @@ func (a *App) event(id string, e Event) {
 		}
 	}
 	a.mu.Unlock()
-	a.publish(id)
+	if e.Kind == "update" {
+		a.streamed(id)
+	} else {
+		a.publish(id)
+	}
 	if e.Kind == "end" {
 		go a.afterTurn(id)
 	}

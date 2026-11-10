@@ -153,7 +153,7 @@ func TestLimitedChatSaysOutOfQuota(t *testing.T) {
 func TestSetQuota(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	c := &Chat{ID: "c", Status: StatusFailed}
-	a := &App{chats: map[string]*Chat{"c": c}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	a := &App{chats: map[string]*Chat{"c": c}, hub: &Hub{}}
 	want := []QuotaWindow{{Name: "five_hour", Used: 0.29, Resets: 1793604600000}}
 	a.setQuota("c", Quota{Status: "allowed", Windows: want})
 	if !reflect.DeepEqual(a.quota.Windows, want) || c.Limited {
@@ -175,7 +175,7 @@ func TestAgentScopedQuotaMigration(t *testing.T) {
 	if err := jsonfile.Write(quotaPath(), legacy); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{quota: loadQuota(), chats: map[string]*Chat{"codex": {Agent: "codex"}}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	a := &App{quota: loadQuota(), chats: map[string]*Chat{"codex": {Agent: "codex"}}, hub: &Hub{}}
 	a.setQuota("codex", Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "300m", Used: .75, Resets: now.Add(time.Hour).UnixMilli()}}})
 	if len(loadQuota().ByAgent) != 2 {
 		t.Fatal("legacy reading lost")

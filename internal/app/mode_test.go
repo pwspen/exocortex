@@ -33,7 +33,7 @@ func TestPickedPlanStartsTask(t *testing.T) {
 	run := sendRunner{sent: make(chan string, 4)}
 	c := &Chat{ID: "c", Agent: "fake", Status: StatusIdle}
 	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
-		hub: &Hub{subs: map[chan []byte]bool{}}}
+		hub: &Hub{}}
 	if !c.ideating() {
 		t.Fatal("a new chat should start out ideating")
 	}

@@ -12,7 +12,7 @@ import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } fro
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, projectDot, statusText } from "../shared/chat";
 import { Gauge } from "../shared/components";
-import { chatListeners, fail, onToast, showToast, taskOnlyEvent } from "../shared/events";
+import { chatListeners, fail, onToast, reconnectListeners, showToast, taskOnlyEvent } from "../shared/events";
 import { agentTokens, elapsed, money, quotaName, runpodBar, untilShort } from "../shared/format";
 import {
   activeProjects,
@@ -482,16 +482,29 @@ function App() {
         setTaskTick((t) => t + 1);
         return;
       }
-      if ("chat" in ev) for (const listen of chatListeners) listen(ev);
-      clearTimeout(timer.current);
+      if ("seq" in ev) {
+        for (const listen of chatListeners) listen(ev);
+        const { id, activity } = ev;
+        if (activity !== undefined)
+          setState((s) => s && { ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, activity } : c)) });
+        // An agent's output alone changes nothing else the page shows.
+        if (!ev.chat) return;
+      }
+      // Reload at most every 250ms. Waiting for a quiet moment instead never
+      // reloads while a chat streams.
+      if (timer.current) return;
       timer.current = window.setTimeout(() => {
+        timer.current = 0;
         reload();
         setTick((t) => t + 1);
       }, 250);
     };
+    let opened = false;
     es.onopen = () => {
       reload();
       setTick((t) => t + 1);
+      if (opened) for (const resync of reconnectListeners) resync();
+      opened = true;
     };
     return () => {
       removeEventListener("hashchange", onHash);

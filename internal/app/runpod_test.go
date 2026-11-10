@@ -65,7 +65,7 @@ func runpodApp(t *testing.T) (*App, *fakeRunPod, sendRunner) {
 	}
 	run := sendRunner{sent: make(chan string, 4)}
 	a := &App{cfg: defaultConfig(), chats: map[string]*Chat{"c": {ID: "c", Agent: "fake", Status: StatusIdle}},
-		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run}, hub: &Hub{subs: map[chan []byte]bool{}}}
+		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run}, hub: &Hub{}}
 	return a, fake, run
 }
 

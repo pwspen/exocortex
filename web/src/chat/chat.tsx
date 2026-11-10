@@ -5,11 +5,12 @@ import type { Ask, Call, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "..
 import { api, closeChat, post } from "../shared/api";
 import { statusText } from "../shared/chat";
 import { Checks, EditBars } from "../shared/components";
-import { chatListeners, fail, showToast } from "../shared/events";
+import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
 import { Composer, cacheExpired } from "./composer";
 import { ProjectHandoff } from "./standalone";
+import { applyChatEvent, type ChatSync } from "./sync";
 import { dragPath } from "./tray";
 import "./chat.css";
 
@@ -453,10 +454,36 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
   shownRef.current = shown;
   const following = useRef(false);
   following.current = tab === "chat";
+  // synced is the chat as of its last event. While a fetch is out, events
+  // queue for it, and one more fetch is owed if something asked meanwhile.
+  const synced = useRef<ChatSync | null>(null);
+  const queued = useRef<ChatEvent[] | null>(null);
+  const owed = useRef(false);
+  const shownId = useRef(id);
+  shownId.current = id;
   const load = useCallback(async () => {
-    const d = await api<{ chat: Chat; messages: Msg[] }>(`/api/chats/${id}`);
-    setChat(d.chat);
-    setMsgs(d.messages);
+    if (queued.current) {
+      owed.current = true;
+      return;
+    }
+    queued.current = [];
+    try {
+      for (;;) {
+        owed.current = false;
+        const d = await api<{ chat: Chat; messages: Msg[]; seq: number }>(`/api/chats/${id}`);
+        if (shownId.current !== id) return;
+        let s: ChatSync | null = { chat: d.chat, msgs: d.messages, seq: d.seq };
+        for (const ev of queued.current?.splice(0) ?? []) s = s && applyChatEvent(s, ev);
+        if (s && !owed.current) {
+          synced.current = s;
+          setChat(s.chat);
+          setMsgs(s.msgs);
+          return;
+        }
+      }
+    } finally {
+      if (shownId.current === id) queued.current = null;
+    }
   }, [id]);
   const proposalKey = JSON.stringify(chat?.proposal ?? null);
   useEffect(() => setPicks([]), [id, proposalKey]);
@@ -465,29 +492,41 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
     setTab("chat");
     setHeld(null);
     restored.current = false;
+    synced.current = queued.current = null;
     load().catch(fail);
     void post(`/api/chats/${id}/seen`);
   }, [id, load]);
   useEffect(() => {
     const listen = (event: ChatEvent) => {
-      if (event.chat.id !== id) return;
-      setChat(event.chat);
-      const last = event.last;
-      if (last) {
-        setHeld((h) => heldOnUpdate(pinned.current, h, shownRef.current));
-        setMsgs((cur) => {
-          const end = cur[cur.length - 1];
-          if (end && end.role === last.role && end.time === last.time) return [...cur.slice(0, -1), last];
-          return [...cur, last];
-        });
+      if (event.id !== id) return;
+      if (queued.current) {
+        queued.current.push(event);
+        return;
       }
-      if (event.chat.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
+      const cur = synced.current;
+      if (!cur) return;
+      const next = applyChatEvent(cur, event);
+      if (!next) {
+        load().catch(fail);
+        return;
+      }
+      if (next === cur) return;
+      synced.current = next;
+      if (next.msgs !== cur.msgs) {
+        setHeld((h) => heldOnUpdate(pinned.current, h, shownRef.current));
+        setMsgs(next.msgs);
+      }
+      setChat(next.chat);
+      if (event.chat?.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
     };
+    const reconnected = () => void load().catch(fail);
     chatListeners.add(listen);
+    reconnectListeners.add(reconnected);
     return () => {
       chatListeners.delete(listen);
+      reconnectListeners.delete(reconnected);
     };
-  }, [id]);
+  }, [id, load]);
   // Following the bottom happens before paint, so new output never shows a
   // frame at the old position, and only while the person is at the bottom.
   useLayoutEffect(() => {

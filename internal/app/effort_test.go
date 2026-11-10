@@ -28,7 +28,7 @@ func TestSetEffort(t *testing.T) {
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Model: "m", Status: StatusIdle}
 	a := &App{projects: []Project{{Slug: "p", Repo: repo}}, chats: map[string]*Chat{"c": c},
 		runners: map[string]Runner{"fake": effortStub{levels: []string{"low", "high"}}},
-		hub:     &Hub{subs: map[chan []byte]bool{}}}
+		hub:     &Hub{}}
 	if err := a.SetEffort("c", "high"); err != nil {
 		t.Fatal(err)
 	}

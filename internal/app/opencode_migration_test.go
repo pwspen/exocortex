@@ -114,7 +114,7 @@ func TestReopenOpenCodeChatWithPi(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &Chat{ID: "old", Project: "p", Agent: "opencode", Model: "ollama/qwen3:latest", Session: "old-session", Status: StatusClosed, Branch: branch, Sandbox: SandboxHost}
-	a := &App{projects: []Project{p}, chats: map[string]*Chat{c.ID: c}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"pi": quietRunner{}}, hub: &Hub{subs: map[chan []byte]bool{}}}
+	a := &App{projects: []Project{p}, chats: map[string]*Chat{c.ID: c}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"pi": quietRunner{}}, hub: &Hub{}}
 	got, err := a.Reopen(c.ID)
 	if err != nil {
 		t.Fatal(err)

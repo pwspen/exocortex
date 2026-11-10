@@ -29,6 +29,7 @@ const { outputFiles } = await build({
      contents: `export { Composer, canSend } from "./src/chat/composer";
       export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
+      export { applyChatEvent } from "./src/chat/sync";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
@@ -65,7 +66,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   machineHealth, resourceText, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -180,6 +181,36 @@ test("scrolled-up chats hold what's on screen until the person returns to the bo
   const tree = ChatView({ id: "c" });
   assert.equal(nodes(tree, n => n.props?.m).length, 1);
   assert.equal(nodes(tree, n => n.props?.class === "btn new-output").length, 1);
+});
+
+test("chat events apply in seq order, and a missed one asks for a refetch", () => {
+  const chat = { id: "c", status: "working" };
+  const tool = { name: "Bash", input: "ls" };
+  const cur = { chat, seq: 4, msgs: [{ role: "user", text: "go", time: 1 }, { role: "assistant", text: "Hel", time: 2, tools: [tool] }] };
+  const grown = applyChatEvent(cur, {
+    id: "c", seq: 5, count: 2,
+    msgs: [{ index: 1, append: "lo", tools: [{ at: 0, ...tool, output: "a.go", end: 9 }, { at: 1, name: "Read" }] }],
+  });
+  assert.equal(grown.seq, 5);
+  assert.equal(grown.chat, chat);
+  assert.equal(grown.msgs[0], cur.msgs[0]);
+  assert.deepEqual(grown.msgs[1], { role: "assistant", text: "Hello", time: 2, tools: [{ ...tool, output: "a.go", end: 9 }, { name: "Read" }] });
+  assert.equal(cur.msgs[1].text, "Hel");
+
+  assert.equal(applyChatEvent(grown, { id: "c", seq: 5, count: 2 }), grown);
+  assert.equal(applyChatEvent(grown, { id: "c", seq: 7, count: 2 }), null);
+  assert.equal(applyChatEvent(grown, { id: "c", seq: 6, count: 2, msgs: [{ index: 3, msg: { role: "user", text: "x", time: 3 } }] }), null);
+  assert.equal(applyChatEvent(grown, { id: "c", seq: 6, count: 3, msgs: [{ index: 2, append: "x" }] }), null);
+
+  const done = { ...chat, status: "idle" };
+  const ended = applyChatEvent(grown, { id: "c", seq: 6, count: 2, chat: done });
+  assert.equal(ended.chat, done);
+  assert.equal(ended.msgs, grown.msgs);
+
+  const next = applyChatEvent(ended, { id: "c", seq: 7, count: 3, msgs: [{ index: 2, msg: { role: "user", text: "more", time: 3 } }] });
+  assert.deepEqual(next.msgs.map((m) => m.text), ["go", "Hello", "more"]);
+  const back = applyChatEvent(next, { id: "c", seq: 8, count: 2, msgs: [{ index: 1, msg: { role: "assistant", text: "Hello", time: 2 } }] });
+  assert.deepEqual(back.msgs.map((m) => m.text), ["go", "Hello"]);
 });
 
 test("a message's time shows the date only when it isn't today", () => {
