@@ -5,7 +5,7 @@ import type { Ask, Call, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "..
 import { api, closeChat, post } from "../shared/api";
 import { statusText } from "../shared/chat";
 import { Checks, EditBars } from "../shared/components";
-import { chatListeners, fail } from "../shared/events";
+import { chatListeners, fail, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { Composer, cacheExpired } from "./composer";
 import { dragPath } from "./tray";
@@ -623,6 +623,20 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             )}
           </div>
           <div class="chat-facts">
+            <button
+              type="button"
+              class="chat-id"
+              title={`Copy chat ID: ${chat.id}`}
+              aria-label={`Copy chat ID: ${chat.id}`}
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(chat.id)
+                  .then(() => showToast("Chat ID copied"))
+                  .catch(fail)
+              }
+            >
+              #{chat.id.split("-").at(-1)}
+            </button>
             <a href={`#/p/${chat.project}`}>{chat.project}</a>
             <span>{chat.slot}</span>
             <span>{statusText(chat)}</span>

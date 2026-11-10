@@ -77,6 +77,20 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.chat .chat-id {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-family: monospace;
+  cursor: pointer;
+}
+.chat .chat-id:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
 .chat-side .chat-facts {
   display: flex;
   flex-direction: column;

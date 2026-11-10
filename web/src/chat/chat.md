@@ -1,5 +1,8 @@
 # Chat behavior
 
+Chat metadata shows the final segment of the stable chat ID with a # prefix. Hover or focus exposes
+the full ID in the button's title or accessible name; clicking copies the full ID and confirms with a toast.
+
 Agent Markdown image destinations use the chat image API; local files are captured by the server.
 
 Ideating chats omit `mode` from JSON. Chat controls request 1–3 plans or authorize the best idea. Plans progress from focused fixes to broader structural improvements. Do now starts approved work; Save for later queues the same chat without starting a turn. Approval scope remains visible in chat metadata. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
