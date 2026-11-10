@@ -74,9 +74,19 @@ the agent worse. That's why starting, closing, reopening and auto-closing are al
 next to each project in the sidebar, or **⌥1–9** from anywhere (even mid-draft), opens that
 project's new-chat box with the cursor in it.
 
+Startup and merge timings appear in the server log as `timing chat=… operation=… phase=… elapsed=…`.
+Creation separates agent/effort selection, checkout, guidance and first send; send separates context,
+recording, workspace state and agent startup. Setup and cleanup have separate totals because they
+run in the background. Merge separates setup wait, formatting, snapshot, rebase, validation, plot,
+base advancement and publication/persistence. Individual formatter, lint and type-check commands
+also log their duration. Timings contain identifiers and phase names, without message contents.
+
 Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards, so the
-base's history stays a line. A chat that already contains the base lands as it is. A rebase that
+base's history stays a line. Before rebasing, only formatters run; the complete checks validate the
+rebased result once. Checks run outside the repository lock against a pinned base commit. If another
+merge advances the base meanwhile, exo rebases and checks again, up to three attempts before asking
+you to retry. A chat that already contains the base lands as it is. A rebase that
 conflicts goes back to the agent with the conflicting files, told to rebase and resolve each stop,
 or to squash its commits and rebase once if that gets long. exo turns rerere on for each repo by
 creating its `rr-cache` folder, so a resolution is recorded and later rebases that hit the same
@@ -87,7 +97,9 @@ as a one-off implementing task if the chat was ideating, and Merge runs again on
 clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
-**Reopen** on a closed chat puts the worktree back on that branch and resumes the same session.
+Completion is published before background cleanup stops the agent, preview and sandbox and removes
+the worktree. **Reopen** waits for that cleanup, puts the worktree back on its branch and resumes
+the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
 (60 by default, 0 for never), set under Settings, Chats.
 

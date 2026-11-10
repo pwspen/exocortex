@@ -155,6 +155,7 @@ type App struct {
 	followupLinks sync.Map
 	tasks         taskQueue
 	finishing     sync.Map // chats whose end-of-turn checks are still running
+	cleanups      sync.Map // chat id -> completion channel for asynchronous teardown
 	cfg           Config
 	mu            sync.RWMutex
 	projects      []Project
@@ -317,6 +318,8 @@ func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
 }
 
 func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID string) (Chat, error) {
+	timing := timeLifecycle(project, "create")
+	defer timing.done()
 	p, ok := a.project(project)
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
@@ -328,14 +331,19 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if err := a.validateEffort(Chat{Agent: s.Agent, Model: s.Model}, p.Dir(), effort); err != nil {
 		return Chat{}, err
 	}
+
+	timing.phase("select-agent-and-effort")
 	id := newID()
 	if chatID != "" {
 		id = chatID
 	}
+	timing.id = id
 	branch, dir, err := createWorktree(p, id, p.Base)
 	if err != nil {
 		return Chat{}, err
 	}
+
+	timing.phase("worktree")
 	now := nowMs()
 	notice := agent.Kinds[s.Agent].Notice
 	if slotName == "auto" {
@@ -358,6 +366,8 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 			log.Printf("link AGENTS.md for %s: %v", id, err)
 		}
 	}
+
+	timing.phase("register-and-guidance")
 	// Worktrees start without node_modules or a venv.
 	a.startSetup(id, p, filepath.Join(dir, p.Path))
 	// Persist identity before dispatch so recovery never launches a duplicate task.
@@ -367,7 +377,11 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if strings.TrimSpace(r.Text) != "" {
 		go a.nameChat(id, r.Text)
 	}
-	return a.Send(id, r)
+
+	timing.phase("schedule-setup")
+	result, err := a.Send(id, r)
+	timing.phase("first-send")
+	return result, err
 }
 
 // nameChat asks the small-tasks flow for a few-word name for a chat's task.
@@ -440,6 +454,11 @@ func (a *App) Send(id string, r Reply) (Chat, error) {
 }
 
 func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
+	chatLock := repoLock("chat:" + id)
+	chatLock.Lock()
+	defer chatLock.Unlock()
+	timing := timeLifecycle(id, "send")
+	defer timing.done()
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -484,6 +503,8 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if len(r.Context) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
 	}
+
+	timing.phase("validate-and-context")
 	attached += unansweredCalls(c.Calls)
 	if len(r.Picks) > 0 {
 		attached += pickedText(*c.Proposal, r.Picks)
@@ -595,10 +616,16 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if deferWork {
 		return snap, nil
 	}
+
+	timing.phase("record-and-publish")
 	if snap.ideating() && snap.Worktree != "" {
 		a.turnStart.Store(id, worktreeState(snap.Worktree))
 	}
+
+	timing.phase("worktree-state")
 	session, err := a.runners[c.Agent].Send(a.agentChat(snap), prior, attached+r.Text, r.Images)
+
+	timing.phase("agent-start")
 	if err != nil {
 		a.event(id, Event{Kind: "end", Err: err.Error()})
 		return snap, err
@@ -1029,6 +1056,12 @@ func (a *App) Merge(id string) (Chat, error) {
 // merge is Merge, or exo retrying it after a fix when auto is set. Only the
 // person's own click restarts the auto-fix count.
 func (a *App) merge(id string, auto bool) (Chat, error) {
+	timing := timeLifecycle(id, "merge")
+	defer timing.done()
+	// Serialize operations on this chat, without blocking other chats' checks.
+	chatLock := repoLock("chat:" + id)
+	chatLock.Lock()
+	defer chatLock.Unlock()
 	if !auto {
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
@@ -1051,10 +1084,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	}
 	p, _ := a.project(c.Project)
 	l := repoLock(p.Repo)
-	l.Lock()
-	defer l.Unlock()
 	dir := filepath.Join(c.Worktree, p.Path)
-	// fix, when set, is what the agent gets told to do about the failure.
 	failFix := func(err error, fix string) (Chat, error) {
 		a.mu.Lock()
 		if live := a.chats[id]; live != nil {
@@ -1070,50 +1100,83 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return c, err
 	}
 	fail := func(err error) (Chat, error) { return failFix(err, "") }
-	a.waitSetup(id)
-	a.chatChecks(c, p, dir, true)
+	if setupErr := a.waitSetup(id); setupErr != "" {
+		return fail(errors.New(setupErr))
+	}
+	timing.phase("wait-setup")
+	a.chatCheckSteps(c, p, dir, true, true)
+	timing.phase("format")
 	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
 		return fail(err)
 	}
-	sha, err := land(p.Repo, p.Base, c.Worktree, c.Branch)
-	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
-		return failFix(err, conflictFix(p.Base, conflict.files))
+	timing.phase("snapshot")
+	// Checks run on a pinned base outside the repo lock. If another chat lands
+	// meanwhile, rebase and validate again rather than publishing stale checks.
+	for attempt := 0; attempt < 3; attempt++ {
+		l.Lock()
+		from, err := gitLine(p.Repo, "rev-parse", p.Base)
+		l.Unlock()
+		if err != nil {
+			return fail(err)
+		}
+		sha, err := land(p.Repo, from, c.Worktree, c.Branch)
+		timing.phase("rebase")
+		if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
+			return failFix(err, conflictFix(p.Base, conflict.files))
+		}
+		if err != nil {
+			return fail(err)
+		}
+		result := a.chatChecks(c, p, dir, false)
+		timing.phase("validate")
+		a.mu.Lock()
+		a.chats[id].Checks = &result
+		a.mu.Unlock()
+		if !result.OK && !p.Grace {
+			return failFix(errors.New("checks failed after rebasing, so nothing was merged"),
+				checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
+					". exo merges again when your turn ends.", result))
+		}
+		sha = a.plotOnMerge(p, c.Worktree, sha)
+		timing.phase("plot")
+		l.Lock()
+		current, err := gitLine(p.Repo, "rev-parse", p.Base)
+		if err == nil && current != from {
+			l.Unlock()
+			timing.phase("base-changed-retry")
+			continue
+		}
+		if err == nil {
+			err = advanceFrom(p.Repo, p.Base, sha, from)
+		}
+		l.Unlock()
+		timing.phase("advance")
+		if err != nil {
+			return fail(err)
+		}
+		if result.OK {
+			a.endGrace(p.Slug)
+		}
+		a.noteCommits(id, c.Worktree, from)
+		a.mu.Lock()
+		a.chats[id].FollowupBase, a.chats[id].FollowupState = from, "pending"
+		a.mu.Unlock()
+		a.finish(id, StatusMerged, sha)
+		timing.phase("publish-and-persist")
+		a.restartOnMerge(p, from, sha)
+		go a.suggestFollowups(id)
+		c, _ = a.chat(id)
+		return c, nil
 	}
-	if err != nil {
-		return fail(err)
-	}
-	result := a.chatChecks(c, p, dir, false)
-	a.mu.Lock()
-	a.chats[id].Checks = &result
-	a.mu.Unlock()
-	if !result.OK && !p.Grace {
-		return failFix(errors.New("checks failed after rebasing, so nothing was merged"),
-			checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
-				". exo merges again when your turn ends.", result))
-	}
-	if result.OK {
-		a.endGrace(p.Slug)
-	}
-	sha = a.plotOnMerge(p, c.Worktree, sha)
-	a.noteCommits(id, c.Worktree, p.Base)
-	from, _ := gitLine(p.Repo, "rev-parse", p.Base)
-	if err := advance(p.Repo, p.Base, sha); err != nil {
-		return fail(err)
-	}
-	a.mu.Lock()
-	a.chats[id].FollowupBase, a.chats[id].FollowupState = from, "pending"
-	a.mu.Unlock()
-	a.finish(id, StatusMerged, sha)
-	removeWorktree(p.Repo, c.Worktree, c.Branch)
-	a.restartOnMerge(p, from, sha)
-	go a.suggestFollowups(id)
-	c, _ = a.chat(id)
-	return c, nil
+	return fail(errors.New("the base changed during merge checks three times; retry Merge"))
 }
 
 // Close ends a chat without merging. The branch stays, so the work is
 // recoverable and Reopen can bring it back; only the worktree goes.
 func (a *App) Close(id string) error {
+	chatLock := repoLock("chat:" + id)
+	chatLock.Lock()
+	defer chatLock.Unlock()
 	c, ok := a.chat(id)
 	if !ok {
 		return errors.New("no such chat")
@@ -1128,15 +1191,16 @@ func (a *App) Close(id string) error {
 	}
 	a.noteCommits(id, c.Worktree, p.Base)
 	a.finish(id, StatusClosed, "")
-	if _, err := git(p.Repo, "worktree", "remove", "--force", c.Worktree); err != nil {
-		return err
-	}
 	return nil
 }
 
 // Reopen brings a closed chat back on the branch Close kept. The worktree
 // returns to the same path, so the agent resumes its session there.
 func (a *App) Reopen(id string) (Chat, error) {
+	chatLock := repoLock("chat:" + id)
+	chatLock.Lock()
+	defer chatLock.Unlock()
+	a.waitCleanup(id)
 	c, ok := a.chat(id)
 	if !ok {
 		return c, errors.New("no such chat")
@@ -1198,6 +1262,8 @@ func (a *App) noteCommits(id, dir, base string) {
 }
 
 func (a *App) finish(id, status, commit string) {
+	done := make(chan struct{})
+	a.cleanups.Store(id, done)
 	a.mu.Lock()
 	c := a.chats[id]
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
@@ -1214,13 +1280,31 @@ func (a *App) finish(id, status, commit string) {
 		c.Approval = &done
 	}
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
-	run, sb := a.runners[c.Agent], a.sandbox(*c)
+	snap := *c
+	run, sb := a.runners[c.Agent], a.sandbox(snap)
 	a.mu.Unlock()
-	run.Forget(id)
-	a.previews.stop(id)
-	sb.Remove(id)
 	a.publish(id)
+	// Capture images and raw transcripts before teardown removes their source.
 	a.persist(id, status)
+	go func() {
+		defer close(done)
+		timing := timeLifecycle(id, "cleanup")
+		defer timing.done()
+		// Dependency setup can still be using the workspace when a chat closes.
+		a.waitSetup(id)
+		run.Forget(id)
+		a.previews.stop(id)
+		sb.Remove(id)
+		timing.phase("agent-preview-sandbox")
+		if p, ok := a.project(snap.Project); ok && snap.Worktree != "" {
+			if status == StatusMerged {
+				removeWorktree(p.Repo, snap.Worktree, snap.Branch)
+			} else if _, err := git(p.Repo, "worktree", "remove", "--force", snap.Worktree); err != nil {
+				log.Printf("cleanup chat=%s: %v", id, err)
+			}
+		}
+		timing.phase("worktree")
+	}()
 }
 
 // ChatView is an open chat as the sidebar and overview show it. Rank is its

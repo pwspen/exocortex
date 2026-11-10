@@ -226,6 +226,7 @@ func TestReopenRestoresClosedChat(t *testing.T) {
 	if err := a.Close("c"); err != nil {
 		t.Fatal(err)
 	}
+	a.waitCleanup("c")
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("close should remove the worktree")
 	}
@@ -276,6 +277,9 @@ func mergeSetup(t *testing.T) (*App, *Chat, sendRunner, string) {
 	a := &App{cfg: Config{AutoFixRounds: 2}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
 		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": run},
 		hub: &Hub{}}
+	t.Cleanup(func() {
+		a.cleanups.Range(func(_, done any) bool { <-done.(chan struct{}); return true })
+	})
 	return a, c, run, repo
 }
 
@@ -384,7 +388,7 @@ func TestReopenMergedChatUsesCurrentBase(t *testing.T) {
 		t.Fatal("an open chat shouldn't reopen")
 	}
 	a.finish("c", StatusMerged, "old")
-	removeWorktree(repo, dir, branch)
+	a.waitCleanup("c")
 	if err := os.WriteFile(filepath.Join(repo, "new.txt"), []byte("new base\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"os/exec"
@@ -320,6 +321,12 @@ func runStep(root string, c command, timeout time.Duration) (bool, string) {
 // runChecks is the same list everywhere: after each turn, in the pre-commit
 // hook and before a merge. Failures show as attention, never a silent pass.
 func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
+	return a.runCheckSteps(p, dir, format, false)
+}
+
+// formatOnly prepares a merge without repeating lint, types and policy checks.
+// The complete read-only pipeline still validates the final rebased tree.
+func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) CheckResult {
 	res := CheckResult{OK: true, Time: nowMs()}
 	timeout := time.Duration(a.limits().CheckStepMinutes) * time.Minute
 	add := func(s CheckStep) {
@@ -342,13 +349,15 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 			unsupported = append(unsupported, f)
 		}
 	}
-	if len(unsupported) > 0 {
+	if !formatOnly && len(unsupported) > 0 {
 		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), listedFiles)], "\n")})
 	}
-	if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
-		add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")})
-	} else {
-		add(CheckStep{"", "readme", true, ""})
+	if !formatOnly {
+		if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
+			add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")})
+		} else {
+			add(CheckStep{"", "readme", true, ""})
+		}
 	}
 	for _, l := range languages {
 		fs := byLang[l.Name]
@@ -362,12 +371,20 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 			}
 		}
 		for _, c := range l.Steps(dir, files, format) {
+			if formatOnly && c.step != "format" {
+				continue
+			}
+			started := time.Now()
 			ok, out := runStep(dir, c, timeout)
 			if rel, err := filepath.Rel(dir, c.dir); err == nil && rel != "." {
 				out = strings.TrimSpace(rel + "\n" + out)
 			}
+			log.Printf("timing operation=checks language=%s phase=%s elapsed=%s", l.Name, c.step, time.Since(started).Round(time.Millisecond))
 			add(CheckStep{l.Name, c.step, ok, out})
 		}
+	}
+	if formatOnly {
+		return res
 	}
 	if v := a.deps.Check(dir, files, rc.AllowDeps); v != "" {
 		add(CheckStep{"", "dependencies", false, v})

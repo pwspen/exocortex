@@ -320,12 +320,31 @@ func rebasing(dir string) bool {
 }
 
 func advance(repo, base, sha string) error {
+	return advanceFrom(repo, base, sha, "")
+}
+
+// A non-checked-out base needs a compare-and-swap: external Git commands do
+// not participate in exo's repository lock.
+func advanceFrom(repo, base, sha, expected string) error {
 	if cur, _ := gitLine(repo, "symbolic-ref", "--short", "HEAD"); cur == base {
 		_, err := git(repo, "merge", "-q", "--ff-only", sha)
 		if err != nil {
 			return errors.New("the main checkout has local changes in the way: " + tail(err.Error(), serviceTail))
 		}
 		return nil
+	}
+	if expected != "" {
+		worktrees, err := git(repo, "worktree", "list", "--porcelain")
+		if err != nil {
+			return err
+		}
+		for _, line := range strings.Split(worktrees, "\n") {
+			if line == "branch refs/heads/"+base {
+				return fmt.Errorf("base branch %s is checked out in another worktree", base)
+			}
+		}
+		_, err = git(repo, "update-ref", "refs/heads/"+base, sha, expected)
+		return err
 	}
 	_, err := git(repo, "branch", "-f", base, sha)
 	return err

@@ -167,3 +167,26 @@ func TestProjectHistory(t *testing.T) {
 		t.Fatalf("page: %+v %v", rows, err)
 	}
 }
+
+func TestAdvanceFromRejectsStaleBase(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	write(t, repo, "f.txt", "base\n")
+	commitAll(t, repo, "base")
+	old, _ := gitLine(repo, "rev-parse", "HEAD")
+	write(t, repo, "f.txt", "advanced\n")
+	commitAll(t, repo, "advanced")
+	current, _ := gitLine(repo, "rev-parse", "HEAD")
+	if _, err := git(repo, "checkout", "-q", "-b", "elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+	if err := advanceFrom(repo, "main", old, old); err == nil {
+		t.Fatal("overwrote an externally advanced base")
+	}
+	if got, _ := gitLine(repo, "rev-parse", "main"); got != current {
+		t.Fatal("changed the base despite stale validation")
+	}
+	if err := advanceFrom(repo, "main", current, current); err != nil {
+		t.Fatal(err)
+	}
+}

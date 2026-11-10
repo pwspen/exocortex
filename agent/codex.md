@@ -9,3 +9,8 @@ boundary, runs as `externalSandbox`.
 Fixtures run this test binary as a fake app-server and never invoke a real agent.
 Native sandbox approval requests reach the attention queue; the exo command allowlist is not enforced.
 
+
+Successful model catalogs are shared for five minutes across model, effort-level and default-effort
+queries, including creation-time validation. Concurrent discovery shares one app-server launch;
+failed discovery is retried on the next request. Chat sessions still start their own app-server and
+read its current catalog.

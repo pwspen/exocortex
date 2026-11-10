@@ -120,6 +120,8 @@ func (a *App) startSetup(id string, p Project, dir string) {
 	setup := &worktreeSetup{done: make(chan struct{})}
 	a.setups.Store(id, setup)
 	go func() {
+		timing := timeLifecycle(id, "setup")
+		defer timing.done()
 		defer close(setup.done)
 		c, _ := a.chat(id)
 		sb := a.sandbox(c)
@@ -127,6 +129,8 @@ func (a *App) startSetup(id string, p Project, dir string) {
 			setup.err = err.Error()
 			return
 		}
+
+		timing.phase("sandbox")
 		if !sb.Contained() {
 			setup.err = setupWorktree(dir)
 			return
@@ -157,8 +161,12 @@ func (a *App) exoInside(c Chat, dir string, args ...string) (*exec.Cmd, error) {
 // chatChecks runs the checks where the chat's agent runs, so a contained
 // chat's code never builds or runs on this machine.
 func (a *App) chatChecks(c Chat, p Project, dir string, format bool) CheckResult {
+	return a.chatCheckSteps(c, p, dir, format, false)
+}
+
+func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly bool) CheckResult {
 	if !a.sandbox(c).Contained() {
-		return a.runChecks(p, dir, format)
+		return a.runCheckSteps(p, dir, format, formatOnly)
 	}
 	fail := func(err error) CheckResult {
 		return CheckResult{Time: nowMs(), Steps: []CheckStep{{"", "sandbox", false, err.Error()}}}
@@ -167,7 +175,9 @@ func (a *App) chatChecks(c Chat, p Project, dir string, format bool) CheckResult
 		return fail(err)
 	}
 	args := []string{"sandbox-check", dir}
-	if format {
+	if formatOnly {
+		args = append(args, "--format-only")
+	} else if format {
 		args = append(args, "--format")
 	}
 	cmd, err := a.exoInside(c, dir, args...)
@@ -204,7 +214,7 @@ func (a *App) sandboxCheckCommand(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: exo sandbox-check <dir> [--format]")
 	}
-	return json.NewEncoder(os.Stdout).Encode(a.runChecks(Project{}, args[0], slices.Contains(args, "--format")))
+	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(Project{}, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
 }
 
 // hostSandbox runs everything directly, as you.

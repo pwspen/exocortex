@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -72,6 +73,14 @@ func TestCodexProcess(t *testing.T) {
 			}
 			result = map[string]any{"account": map[string]string{"type": "chatgpt"}}
 		case "model/list":
+			if file := os.Getenv("EXO_FAKE_CATALOG_CALLS"); file != "" {
+				f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+				if err != nil {
+					os.Exit(30)
+				}
+				_, _ = f.WriteString("discovery\n")
+				_ = f.Close()
+			}
 			if _, ok := params["cursor"]; ok && params["cursor"] == "" {
 				os.Exit(11)
 			}
@@ -370,4 +379,39 @@ func TestCodexConcurrentCancellationAndCrash(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("crash did not end turn")
+}
+
+func TestCodexCatalogSharesDiscoveryAndExpires(t *testing.T) {
+	cx := fakeCodex(t)
+	calls := filepath.Join(t.TempDir(), "catalog-calls")
+	t.Setenv("EXO_FAKE_CATALOG_CALLS", calls)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := cx.Efforts("fake-model", ""); err != nil {
+				t.Error(err)
+			}
+			if level, err := cx.DefaultEffort("fake-model", ""); err != nil || level != "medium" {
+				t.Errorf("default %q: %v", level, err)
+			}
+		})
+	}
+	wg.Wait()
+	if _, err := cx.Models(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(calls)
+	if err != nil || string(data) != "discovery\n" {
+		t.Fatalf("want one discovery, got %q: %v", data, err)
+	}
+	cx.catalogMu.Lock()
+	cx.modelsUntil = time.Time{}
+	cx.catalogMu.Unlock()
+	if _, err := cx.Models(); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(calls)
+	if err != nil || string(data) != "discovery\ndiscovery\n" {
+		t.Fatalf("want a fresh discovery after expiry, got %q: %v", data, err)
+	}
 }

@@ -19,9 +19,12 @@ import (
 )
 
 type Codex struct {
-	host  Host
-	mu    sync.Mutex
-	procs map[string]*codexProc
+	host        Host
+	mu          sync.Mutex
+	procs       map[string]*codexProc
+	catalogMu   sync.Mutex
+	models      []codexModel
+	modelsUntil time.Time
 }
 type codexRPC struct {
 	ID     json.RawMessage `json:"id,omitempty"`
@@ -473,12 +476,22 @@ func (cx *Codex) Raw(c Chat) (string, []byte, error) {
 	return "codex.jsonl", append(raw, '\n'), err
 }
 func (cx *Codex) catalog() ([]codexModel, error) {
+	// The effort control asks for levels and a default separately; creation
+	// validates the chosen level again. Share discovery rather than starting
+	// another app-server for each question. Failed discovery is never cached.
+	cx.catalogMu.Lock()
+	defer cx.catalogMu.Unlock()
+	if time.Now().Before(cx.modelsUntil) {
+		return cx.models, nil
+	}
 	p, err := cx.launch(Chat{Dir: os.TempDir()})
 	if err != nil {
 		return nil, err
 	}
 	defer p.close()
-	return p.catalog, nil
+	cx.models = p.catalog
+	cx.modelsUntil = time.Now().Add(5 * time.Minute)
+	return cx.models, nil
 }
 func (cx *Codex) Models() ([]string, error) {
 	ms, err := cx.catalog()
