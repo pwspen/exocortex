@@ -1,0 +1,53 @@
+.machines-page {
+  padding: 24px;
+  max-width: 1250px;
+  .machine-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 20px;
+    margin: 20px 0;
+  }
+  .machine-default {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .machine-error {
+    color: var(--bad);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .machine-metrics {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+  }
+  dt {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  dd {
+    margin: 4px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .machine-table {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+  }
+  th,
+  td {
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  small {
+    display: block;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+}

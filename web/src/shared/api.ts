@@ -478,3 +478,39 @@ export function readImage(file: File): Promise<Attachment> {
     reader.readAsDataURL(file);
   });
 }
+
+export interface MachineResource {
+  used: number;
+  total: number;
+}
+export interface MachineContainer {
+  id: string;
+  name: string;
+  state: string;
+  status: string;
+  cpu: string;
+  memory: string;
+  oom: boolean;
+  exit_code: number | null;
+  error?: string;
+  chat?: string;
+  title?: string;
+}
+export interface Machine {
+  id: string;
+  name: string;
+  ready: boolean;
+  checked: number;
+  success: number;
+  errors: string[] | null;
+  cpu: number | null;
+  cpus: number;
+  memory: MachineResource | null;
+  disk: MachineResource | null;
+  limits: string;
+  containers: MachineContainer[] | null;
+}
+export interface MachinesInfo {
+  default: string;
+  items: Machine[];
+}

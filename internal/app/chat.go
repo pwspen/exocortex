@@ -149,6 +149,7 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
+	machines      machineState
 	previewMode   bool
 	followupRuns  sync.Map
 	followupLinks sync.Map

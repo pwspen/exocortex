@@ -2,6 +2,7 @@ import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AskCard, CallCard, ChatView } from "../chat/chat";
+import { MachinesPage } from "../machines/machines";
 import { AddProject } from "../projects/add";
 import { ImportSessions, ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
@@ -53,6 +54,9 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       >
         <span class="name">Search</span>
         <kbd>/</kbd>
+      </a>
+      <a class={`nav ${route.view === "machines" ? "on" : ""}`} href="#/machines">
+        Machines
       </a>
       <div class="section">Projects</div>
       {projects.map((p, i) => (
@@ -556,6 +560,7 @@ function App() {
     <div class="shell">
       <Sidebar state={state} route={route} />
       <main>
+        {route.view === "machines" && <MachinesPage />}
         {route.view === "overview" && <Overview state={state} />}
         {route.view === "tasks" && <TasksPage state={state} tick={tick + taskTick} />}
         {route.view === "add" && <AddProject onAdded={reload} />}

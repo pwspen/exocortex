@@ -35,6 +35,7 @@ const { outputFiles } = await build({
       export { EditBars, editWidth } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
+      export { machineHealth, resourceText } from "./src/machines/machines";
       export { taskActions } from "./src/tasks/tasks";
       export * from "./src/speech/hotkey";
       export { Dictation as TestDictation } from "./src/speech/stt";
@@ -65,7 +66,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
-  taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
+  machineHealth, resourceText, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const storage = new Map();
@@ -703,3 +704,14 @@ test("follow-up cards only expose unapproved exploration", () => {
  state.projects[1].archived = false;
  assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "2", "3"]);
  });
+
+test("machine health distinguishes stale and partial readings", () => {
+  assert.equal(machineHealth({ ready: false, success: 10 }), "Unreachable · stale readings");
+  assert.equal(machineHealth({ ready: false, success: 0 }), "Unreachable");
+  assert.equal(machineHealth({ ready: true, errors: ["stats timed out"] }), "Connected · incomplete readings");
+  assert.equal(machineHealth({ ready: true, errors: null }), "Connected");
+  assert.equal(resourceText(null), "Unavailable");
+  assert.equal(resourceText({ used: 2 ** 30, total: 2 ** 31 }), "1.0 GiB / 2.0 GiB (50%)");
+  globalThis.location = { hash: "#/machines" };
+  assert.deepEqual(parseRoute(), { view: "machines" });
+});

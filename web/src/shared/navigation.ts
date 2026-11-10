@@ -2,6 +2,7 @@ import type { AppState } from "./api";
 
 export type Route =
   | { view: "tasks" }
+  | { view: "machines" }
   | { view: "sessions"; slug: string }
   | { view: "overview" }
   | { view: "add" }
@@ -15,6 +16,7 @@ export type Route =
 
 export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
+  if (kind === "machines") return { view: "machines" };
   if (kind === "tasks") return { view: "tasks" };
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
