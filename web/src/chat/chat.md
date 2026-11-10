@@ -7,7 +7,9 @@ Agent Markdown image destinations use the chat image API; local files are captur
 
 Ideating chats omit `mode` from JSON. Chat controls request 1–3 plans or authorize the best idea. Plans progress from focused fixes to broader structural improvements. Do now starts approved work; Save for later queues the same chat without starting a turn. Approval scope remains visible in chat metadata. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
 Effort changes apply between turns and must not interrupt a running agent. New chats start at the last browser-local effort position, mapped to the nearest level with each model’s levels evenly spaced from 0 to 1. Without a saved position, use the adapter default or the middle supported level. Initialization submits that actual level before sending is enabled. Existing chats retain their explicit effort; unset chats initialize between turns with the same preference; successful slider changes update the remembered position. Models without effort controls remain unavailable.
-There is no send button: Enter sends. While a turn is live, a pulsing run bar above the reply box
+There is no send button: Enter sends. The draft clears the moment it sends, and a failed send puts it
+back unless a new draft was started. One send is in flight at a time, so a quick second Enter sends
+nothing. While a turn is live, a pulsing run bar above the reply box
 shows what the agent is doing, with the turn's run time at its top right.
 Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with
 an accent rail, and the agent's reply starts with an "Agent" label.

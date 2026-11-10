@@ -212,24 +212,47 @@ export function Composer(props: {
     const read = await Promise.all(pics.map(readImage));
     setImages((cur) => [...cur, ...read]);
   };
+  // sending is set the moment a send starts. State would only show it after a
+  // render, and a second Enter can land before that.
+  const sending = useRef(false);
   // There's no send button: Enter sends, and so does the dictation shortcut.
+  // The draft clears at once rather than when the server answers, and comes
+  // back if the send fails.
   const send = async (action?: string) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
-    if (!canSend({ ...draft, picked: action ? 1 : draft.picked, saving: busy || effortBusy })) return;
+    if (
+      sending.current ||
+      !canSend({ ...draft, picked: action ? 1 : draft.picked, saving: busy || effortBusy })
+    )
+      return;
+    sending.current = true;
     setBusy(true);
+    const context = props.tray ? items : [];
+    // Sending can navigate away, and an unmounted composer can't clear these through state.
+    localStorage.removeItem(key);
+    localStorage.removeItem(ctxKey);
+    draftImages.delete(key);
+    updateText("");
+    setImages([]);
+    setItems(defaults);
     try {
-      if (action) await props.onSend(draftText.current, images, props.tray ? items : [], action);
-      else await props.onSend(draftText.current, images, props.tray ? items : []);
-      // Sending can navigate away, and an unmounted composer can't clear these through state.
-      localStorage.removeItem(key);
-      localStorage.removeItem(ctxKey);
-      draftImages.delete(key);
-      updateText("");
-      setImages([]);
-      setItems(defaults);
+      if (action) await props.onSend(draft.text, draft.images, context, action);
+      else await props.onSend(draft.text, draft.images, context);
     } catch (e) {
       fail(e);
+      // Restored where nothing new was started meanwhile, through storage too
+      // in case the composer is gone.
+      if (!draftText.current && draft.text) {
+        updateText(draft.text);
+        localStorage.setItem(key, draft.text);
+      }
+      if (!draftImages.get(key)?.length && draft.images.length > 0) {
+        setImages(draft.images);
+        draftImages.set(key, draft.images);
+      }
+      if (!localStorage.getItem(ctxKey)) setItems(items);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };

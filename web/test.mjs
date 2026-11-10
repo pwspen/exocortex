@@ -358,6 +358,26 @@ test("the composer has no send button, and Enter sends", async () => {
   assert.equal(await pressEnter({ text: "hello" }), true);
 });
 
+test("Enter clears the draft at once, sends once, and a failed send restores it", async () => {
+  let finish;
+  const sent = [];
+  snapshot(composerState({ text: "hello" }));
+  const tree = Composer({ draft: "once", placeholder: "Reply",
+    onSend: (text) => { sent.push(text); return new Promise((_, reject) => { finish = reject; }); } });
+  const box = nodes(tree, n => n.type === "textarea")[0];
+  localStorage.setItem("exo.draft.once", "hello");
+  box.props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
+  assert.equal(localStorage.getItem("exo.draft.once"), null);
+  box.props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
+  assert.deepEqual(sent, ["hello"]);
+  finish(new Error("offline"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(localStorage.getItem("exo.draft.once"), "hello");
+  box.props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
+  assert.deepEqual(sent, ["hello", "hello"]);
+  localStorage.removeItem("exo.draft.once");
+});
+
 test("a draft sends only with content, no live turn, and nothing saving", () => {
   const draft = { text: "hello", images: [], picked: 0, saving: false };
   assert.equal(canSend(draft), true);
