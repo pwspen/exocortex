@@ -406,7 +406,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
-				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Input: cl.host.ToolInput(b.Name, b.Input), Start: nowMs()})
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Description: toolDescription(b.Input), Input: cl.host.ToolInput(b.Name, b.Input), Start: nowMs()})
 			}
 		}
 		// Separate paragraphs from separate model calls within one turn.

@@ -568,7 +568,7 @@ func (p *piProc) handle(m piLine) {
 		}
 		p.update()
 	case "tool_execution_start":
-		p.msg.Tools = append(p.msg.Tools, Tool{ID: m.ToolCallID, Name: m.ToolName,
+		p.msg.Tools = append(p.msg.Tools, Tool{ID: m.ToolCallID, Name: m.ToolName, Description: toolDescription(m.Args),
 			Input: p.owner.host.ToolInput(m.ToolName, m.Args), Start: nowMs()})
 		p.update()
 	case "tool_execution_end":

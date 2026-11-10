@@ -24,6 +24,12 @@
   text-overflow: ellipsis;
   animation: runpulse 1.4s infinite;
 }
+.runbar .tool-activity {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Only the tint pulses, so the text stays readable. */
 @keyframes runpulse {
   50% {

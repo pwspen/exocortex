@@ -273,15 +273,24 @@ function clock(ms: number): string {
 // waiting on the person, and when the turn started (the last user message).
 export function runState(chat: Chat, msgs: Msg[], now: number) {
   const start = msgs.findLast((m) => m.role === "user")?.time ?? chat.since ?? now;
-  const last = msgs[msgs.length - 1];
-  const tool = last?.role === "assistant" ? last.tools?.findLast((t) => t.start && !t.end) : undefined;
+  const turn = msgs.slice(msgs.findLastIndex((m) => m.role === "user") + 1);
+  const tools = turn
+    .flatMap((m) => (m.role === "assistant" ? (m.tools ?? []) : []))
+    .filter((t) => t.start && !t.end);
+  const commentary = turn
+    .filter((m) => m.role === "assistant")
+    .flatMap((m) => m.text.split("\n"))
+    .map((line) => line.replace(/^[#*\->` ]+/, "").trim())
+    .findLast((line) => line.length > 0);
   const blocked = chat.status === "blocked";
-  const doing = blocked
-    ? "Waiting on you"
-    : tool
-      ? (`${tool.name} ${tool.input ?? ""}`.split("\n")[0]?.trim() ?? "")
-      : "Thinking";
-  return { doing, blocked, start };
+  const details = blocked
+    ? []
+    : tools.map((t) => ({
+        label: (t.description || `${t.name} ${t.input ?? ""}`).split("\n")[0]?.trim() ?? t.name,
+        elapsed: clock(now - (t.start ?? now)),
+      }));
+  const doing = blocked ? "Waiting on you" : commentary || (details.length ? "Running tools" : "Working");
+  return { doing, details, blocked, start };
 }
 
 // RunBar sits above the reply box while a turn is live, with the turn's run time.
@@ -291,12 +300,17 @@ function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
-  const { doing, blocked, start } = runState(chat, msgs, now);
+  const { doing, details, blocked, start } = runState(chat, msgs, now);
   return (
     <div class={`runbar ${blocked ? "blocked" : "working"}`} role="status" aria-live="polite">
       <div class="runtime">Running {clock(now - start)}</div>
       <div class="doing" title={doing}>
         {doing}
+        {details.map((detail) => (
+          <div class="tool-activity" title={detail.label}>
+            {detail.label} · {detail.elapsed}
+          </div>
+        ))}
       </div>
     </div>
   );

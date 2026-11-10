@@ -132,6 +132,7 @@ export interface Commit {
   time: number;
 }
 export interface Tool {
+  description?: string;
   name: string;
   input?: string;
   output?: string;

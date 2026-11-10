@@ -200,11 +200,12 @@ type Event struct {
 }
 
 type Tool struct {
-	ID     string `json:"id,omitempty"`
-	Name   string `json:"name"`
-	Input  string `json:"input,omitempty"`
-	Output string `json:"output,omitempty"`
-	Error  bool   `json:"error,omitempty"`
+	Description string `json:"description,omitempty"`
+	ID          string `json:"id,omitempty"`
+	Name        string `json:"name"`
+	Input       string `json:"input,omitempty"`
+	Output      string `json:"output,omitempty"`
+	Error       bool   `json:"error,omitempty"`
 	// Start and End are when the tool ran, in ms. Either is 0 if unknown.
 	Start int64 `json:"start,omitempty"`
 	End   int64 `json:"end,omitempty"`
@@ -336,6 +337,15 @@ func Summarize(input json.RawMessage) string {
 		}
 	}
 	return tail(string(input), inputTail)
+}
+
+// toolDescription retains a human-readable purpose alongside the executable input.
+func toolDescription(input json.RawMessage) string {
+	var v struct {
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(input, &v)
+	return v.Description
 }
 
 // ToolText is a tool result's text, given as a string or as content parts.

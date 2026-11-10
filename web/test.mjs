@@ -404,16 +404,27 @@ test("LOC lines: languages reaching 2% of the peak, largest now first, the rest 
   assert.deepEqual(langLines([pt({ Go: 5 }), pt({ Go: 9 })]), []);
 });
 
-test("the run bar shows the live tool, Thinking, or Waiting on you, timed from the last user message", () => {
+test("the run bar combines current-turn commentary with concurrent tools", () => {
   const chat = { id: "c", status: "working", since: 1 };
   const user = { role: "user", text: "go", time: 100 };
   const tool = (name, input, end) => ({ name, input, start: 110, end });
-  const reply = tools => ({ role: "assistant", text: "", tools });
-  assert.deepEqual(runState(chat, [user], 500), { doing: "Thinking", blocked: false, start: 100 });
-  const live = [user, reply([tool("Read", "a.go", 120), tool("Bash", "make\n&& test")])];
-  assert.equal(runState(chat, live, 500).doing, "Bash make");
-  assert.equal(runState(chat, [user, reply([tool("Read", "a.go", 120)])], 500).doing, "Thinking");
-  assert.deepEqual(runState({ ...chat, status: "blocked" }, live, 500), { doing: "Waiting on you", blocked: true, start: 100 });
+  const reply = (tools, text = "") => ({ role: "assistant", text, tools });
+  assert.deepEqual(runState(chat, [user], 500), { doing: "Working", details: [], blocked: false, start: 100 });
+  const live = [reply([], "Old turn"), user,
+    reply([tool("Read", "a.go", 120), tool("Bash", "make\n&& test")], "Investigating.\n\nChecking tests"),
+    reply([{ ...tool("Bash", "go test"), description: "Run authentication tests" }])];
+  const state = runState(chat, live, 2110);
+  assert.equal(state.doing, "Checking tests");
+  assert.deepEqual(state.details, [
+    { label: "Bash make", elapsed: "2s" },
+    { label: "Run authentication tests", elapsed: "2s" },
+  ]);
+  assert.equal(runState(chat, [user, reply([tool("Read", "a.go", 120)])], 500).doing, "Working");
+  assert.equal(runState(chat, [user, reply([tool("Bash", "make")])], 500).doing, "Running tools");
+  assert.deepEqual(runState({ ...chat, status: "blocked" }, live, 500), {
+    doing: "Waiting on you", details: [], blocked: true, start: 100,
+  });
+  assert.equal(runState(chat, [...live, { ...user, time: 600 }], 700).doing, "Working");
   assert.equal(runState(chat, [], 500).start, 1);
 });
 

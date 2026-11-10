@@ -1269,7 +1269,7 @@ func activity(c *Chat, msgs []Msg) string {
 		}
 	}
 	line := text
-	if (c.Status == StatusWorking && tool != "") || line == "" {
+	if line == "" {
 		line = tool
 	}
 	line, _, _ = strings.Cut(line, "\n")

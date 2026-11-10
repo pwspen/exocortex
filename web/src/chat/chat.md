@@ -10,7 +10,7 @@ Effort changes apply between turns and must not interrupt a running agent. New c
 There is no send button: Enter sends. The draft clears the moment it sends, and a failed send puts it
 back unless a new draft was started. One send is in flight at a time, so a quick second Enter sends
 nothing. While a turn is live, a pulsing run bar above the reply box
-shows what the agent is doing, with the turn's run time at its top right.
+shows the latest nonempty line of agent commentary from the current turn, with the turn's run time at its top right. Running tools appear underneath with their description (when supplied), otherwise their name and input, and elapsed time. All concurrent tools remain visible. Without commentary the headline is Running tools or Working; blocked chats show Waiting on you. Commentary is the agent's last stated activity and can remain visible between tool calls.
 Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with
 an accent rail, and the agent's reply starts with an "Agent" label.
 Messages follow new output only while scrolled to the bottom. Scrolled up, the pane holds the messages
