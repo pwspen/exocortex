@@ -357,3 +357,57 @@ main {
 .nav-project-row .project-moves button:disabled {
   opacity: 0.25;
 }
+
+/* Installed in Chrome with its title bar hidden, the window controls float
+   over the page. The brand row sits beside the traffic lights and drags the
+   window; views in main keep their top edge clear of Chrome's menu, top
+   right. Chat panes pad their own side column with --titlebar instead, so
+   the messages still reach the top. */
+@media (display-mode: window-controls-overlay) {
+  aside {
+    padding-top: 0;
+  }
+  aside .brand {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: env(titlebar-area-height, 32px);
+    margin: 0 -8px 4px;
+    padding: 0 18px 0 max(18px, calc(env(titlebar-area-x, 0px) + 8px));
+    background: var(--panel);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  main {
+    --titlebar: env(titlebar-area-height, 0px);
+  }
+  main:not(:has(> .panes)) {
+    padding-top: var(--titlebar);
+  }
+}
+/* Narrow windows stack the sidebar on top, so it alone clears the controls
+   and a strip over its padding drags the window. */
+@media (display-mode: window-controls-overlay) and (max-width: 720px) {
+  aside {
+    padding-top: calc(6px + env(titlebar-area-height, 0px));
+  }
+  aside .brand {
+    display: none;
+  }
+  main {
+    --titlebar: 0px;
+  }
+  .shell::before {
+    content: "";
+    position: fixed;
+    top: env(titlebar-area-y, 0px);
+    left: env(titlebar-area-x, 0px);
+    width: env(titlebar-area-width, 0px);
+    height: env(titlebar-area-height, 0px);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+}
