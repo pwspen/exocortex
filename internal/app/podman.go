@@ -22,6 +22,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -442,6 +443,22 @@ func (o *ociSandbox) PiHome(c Chat) (string, string) {
 }
 
 func (o *ociSandbox) Contained() bool { return true }
+
+// Stop keeps the container's writable layer and mounts for the next Start.
+func (o *ociSandbox) Stop(id string) error {
+	defer o.lock(id)()
+	bin, err := o.bin()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "stop", "--ignore", "-t", "2", containerName(id)).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s stop: %w: %s", o.tool, err, tail(string(out), 600))
+	}
+	return nil
+}
 
 // Remove keeps the chat's folder under ~/.exo/sandbox, whose sessions let a
 // reopened chat resume.

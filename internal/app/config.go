@@ -50,7 +50,8 @@ type Config struct {
 	Roster             []Slot   `json:"roster"`
 	ScanDirs           []string `json:"scan_dirs"`
 	ClaudeMode         string   `json:"claude_permission_mode"`
-	IdleMinutes        int      `json:"idle_minutes"`
+	// IdleMinutes releases idle agent processes and their containers without closing chats.
+	IdleMinutes int `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
 	// before asking a person. 0 turns it off.
 	AutoFixRounds int `json:"auto_fix_rounds"`

@@ -54,7 +54,7 @@ func TestCheckCommandsDoNotProvision(t *testing.T) {
 	if err := os.WriteFile(hook, script, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"check"}, {"check", "--hook"}, {"sandbox-check", repo}, {"preview", "snapshot"}} {
+	for _, args := range [][]string{{"check"}, {"check", "--hook"}, {"sandbox-check", repo}, {"sandbox-setup", repo}, {"preview", "snapshot"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Setenv("EXO_HOME", t.TempDir())
 			if err := saveProjects([]Project{{Slug: "fixture", Repo: repo, Path: ".", Base: "main"}}); err != nil {

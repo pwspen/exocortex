@@ -56,6 +56,9 @@ var sandboxCatalog = []SandboxInfo{
 type Sandbox interface {
 	// Start gets the chat's sandbox ready. The first time can take minutes.
 	Start(c Chat, p Project) error
+	// Stop releases running processes but keeps the container and saved sessions.
+	// Start resumes it when another operation needs it.
+	Stop(chatID string) error
 	// Command runs args in dir inside the sandbox. env adds to the sandbox's own.
 	Command(c Chat, dir string, env []string, args ...string) (*exec.Cmd, error)
 	// Serve runs a long-lived shell command on a port this machine can reach.
@@ -124,9 +127,10 @@ func (a *App) startSetup(id string, p Project, dir string) {
 }
 
 func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
+	defer close(setup.done)
+	defer a.useSandbox(id)()
 	timing := timeLifecycle(id, "setup")
 	defer timing.done()
-	defer close(setup.done)
 	c, _ := a.chat(id)
 	sb := a.sandbox(c)
 	if err := sb.Start(c, p); err != nil {
@@ -204,6 +208,7 @@ func (a *App) chatChecks(c Chat, p Project, dir string, format bool) CheckResult
 }
 
 func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly bool) CheckResult {
+	defer a.useSandbox(c.ID)()
 	if !a.sandbox(c).Contained() {
 		return a.runCheckSteps(p, dir, format, formatOnly)
 	}
@@ -314,7 +319,8 @@ func (hostSandbox) PiHome(Chat) (string, string) { return "", "" }
 
 func (hostSandbox) Contained() bool { return false }
 
-func (hostSandbox) Remove(string) {}
+func (hostSandbox) Stop(string) error { return nil }
+func (hostSandbox) Remove(string)     {}
 
 // claudeHomes are every folder that may hold Claude Code sessions: yours, and
 // each contained chat's.

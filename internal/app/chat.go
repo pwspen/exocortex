@@ -165,8 +165,9 @@ type App struct {
 	quota         Quota
 	runners       map[string]Runner
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
-	sandboxes map[string]Sandbox
-	hub       *Hub
+	sandboxes   map[string]Sandbox
+	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
+	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
 	sent     sentChats
 	loc      *LOCIndex
@@ -623,6 +624,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	}
 
 	timing.phase("worktree-state")
+	defer a.useSandbox(id)()
 	session, err := a.runners[c.Agent].Send(a.agentChat(snap), prior, attached+r.Text, r.Images)
 
 	timing.phase("agent-start")
@@ -724,6 +726,7 @@ func (a *App) event(id string, e Event) {
 // afterTurn formats and checks what the agent changed, then records the turn.
 func (a *App) afterTurn(id string) {
 	defer a.finishing.Delete(id)
+	defer a.useSandbox(id)()
 	c, _ := a.chat(id)
 	p, ok := a.project(c.Project)
 	if !ok {
@@ -998,6 +1001,7 @@ func (a *App) startExpiry() {
 		for range time.Tick(expiryEvery) {
 			a.expireChats(nowMs())
 			a.previews.stopIdle(time.Now())
+			a.stopIdleSandboxes(time.Now())
 		}
 	}()
 }

@@ -365,7 +365,15 @@ all run inside, through a Linux build of exo that `make` puts beside `exo`. From
 reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
-its container goes when the chat merges or closes. Previews inside must listen on `$HOST` (0.0.0.0).
+its container goes when the chat merges or closes. `idle_minutes` (15 by default) also stops idle
+containers, using the same timeout as agent processes. Setup, checks, screenshots and live agent
+approvals keep the container awake; the idle interval starts again when work finishes. exo checks
+once a minute. The chat stays open, and the next message, check or preview starts the same container
+and resumes saved agent sessions when needed, without rebuilding the image or reinstalling dependencies.
+Worktree files, the container's writable layer and saved sessions stay; background servers,
+in-memory state and `/tmp` do not. On macOS, the shared Podman VM stays running.
+This is separate from `chat_lifetime_minutes`, which closes read, unanswered chats.
+Previews inside must listen on `$HOST` (0.0.0.0).
 
 Codex in a container uses the image's pinned Codex and a Codex home of its own,
 `~/.exo/sandbox/<chat>/codex`, which keeps its threads for a reopened chat. It never sees your

@@ -110,6 +110,7 @@ func (a *App) look(chat string, args json.RawMessage) map[string]any {
 	if !ok || (chat != "" && c.ID != chat) {
 		return mcpError(errors.New("dir isn't your chat's worktree; pass your working directory"))
 	}
+	defer a.useSandbox(c.ID)()
 	target, err := a.lookTarget(c, p, in)
 	if err != nil {
 		return mcpError(err)
@@ -215,6 +216,9 @@ func (ps *previews) ensure(sb Sandbox, c Chat, p Project) (int, error) {
 	command := loadRepoConfig(dir).Preview
 	if command == "" {
 		return 0, errors.New(`this repo has no preview command. Add one to exo.json, like {"preview": "npm run dev -- --port $PORT"}, or pass a url you started`)
+	}
+	if err := sb.Start(c, p); err != nil {
+		return 0, err
 	}
 	state := worktreeState(c.Worktree)
 	ps.mu.Lock()
