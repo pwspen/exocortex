@@ -169,6 +169,12 @@ HTML and CSS by default. Repos extend it in `exo.json`:
 }
 ```
 
+Check commands do not create the managed Chats workspace or install Git hooks. The workspace is
+provisioned when the server starts; its initial commit skips hooks. Pre-commit checks use the caller's
+index explicitly, including the temporary index Git uses for a commit of named paths.
+Checks and merges retry a failed dependency setup once, then report the current failure including
+the setup process's stderr. Successful setup is reused without reinstalling dependencies.
+
 **READMEs.** Every folder that directly holds files needs a `README.md` of at most 60 lines. Folders
 that only hold subfolders, dot-folders, `testdata`, `fixtures` and vendored or generated code are
 skipped. Add `"folder/"` to `exempt` to skip others, or set `readme_max_lines` in `exo.json` for a repo

@@ -129,12 +129,13 @@ func previewCommand(args []string) error {
 		return err
 	}
 	a.previewMode = true
-	managed := a.projects[0]
 	a.projects = s.Projects
 	for i := range a.projects {
 		a.projects[i].Repo = clone
 	}
-	a.projects = append([]Project{managed}, a.projects...)
+	if err := a.prepareChats(); err != nil {
+		return err
+	}
 	for _, v := range s.Chats {
 		c := &Chat{ID: v.ID, Project: v.Project, Title: v.Title, Short: v.Short, Agent: v.Agent, Model: v.Model, Status: v.Status, Created: v.Created, Updated: v.Updated, Worktree: clone, Commits: v.Commits}
 		if c.Status == StatusWorking || c.Status == StatusBlocked {

@@ -14,6 +14,8 @@ import (
 	"exocortex/internal/deps"
 )
 
+// newApp loads state and assembles dependencies without creating workspaces or
+// installing hooks. Commands provision repositories explicitly.
 func newApp() (*App, error) {
 	cfg, err := loadConfig()
 	if err != nil {
@@ -23,11 +25,6 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := ensureChatsProject()
-	if err != nil {
-		return nil, err
-	}
-	ps = append([]Project{p}, ps...)
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.sandboxes = newSandboxes()
@@ -79,6 +76,7 @@ func Main() {
 		}
 		return
 	}
+	index := clearGitEnv()
 	if os.Args[1] == "preview" {
 		if err := previewCommand(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -108,6 +106,9 @@ func Main() {
 			if err := prepareRepo(p.Repo); err != nil {
 				log.Printf("exo: %s: %v", p.Name, err)
 			}
+		}
+		if err := a.prepareChats(); err != nil {
+			log.Fatal("exo: ", err)
 		}
 		a.loadChats()
 		go a.resumeFollowups()
@@ -154,7 +155,7 @@ func Main() {
 			fmt.Print(setupWorktree(args[0]))
 		}
 	case "check":
-		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"))
+		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"), index)
 	case "loc":
 		err = a.locCommand()
 	case "plot":
@@ -189,11 +190,7 @@ func (a *App) projectsHere(dir string) ([]Project, string, error) {
 
 // checkCommand backs both `exo check` and the pre-commit hook. The hook covers
 // only projects with staged files, so a monorepo commit checks what it touches.
-func (a *App) checkCommand(format, hook bool) error {
-	index := os.Getenv("GIT_INDEX_FILE")
-	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"} {
-		_ = os.Unsetenv(k)
-	}
+func (a *App) checkCommand(format, hook bool, index string) error {
 	wd, err := os.Getwd()
 	if err != nil {
 		return err

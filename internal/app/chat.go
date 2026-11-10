@@ -792,15 +792,6 @@ func (a *App) retryMerge(id string) {
 	}
 }
 
-func (a *App) waitSetup(id string) string {
-	if v, ok := a.setups.Load(id); ok {
-		s := v.(*worktreeSetup)
-		<-s.done
-		return s.err
-	}
-	return ""
-}
-
 // autoFix hands failed checks back to the agent, a limited number of times so
 // two agents' worth of disagreement can't loop forever. Grace-period projects
 // skip this: their failures are older than the chat, and aren't its job.

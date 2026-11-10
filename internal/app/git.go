@@ -41,6 +41,18 @@ func gitEnv(dir string, env []string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// clearGitEnv detaches CLI startup from the caller's repository, including when
+// git launched us as a hook. Keep configuration (notably sandbox hooksPath) and
+// return the caller's index for explicit staged reads and writes in the hook.
+func clearGitEnv() string {
+	index := os.Getenv("GIT_INDEX_FILE")
+	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE"} {
+		_ = os.Unsetenv(k)
+	}
+	return index
+}
+
 var chatWorktreeRe = regexp.MustCompile(`^(.*/\.exo/wt/[0-9]{10}-[0-9a-f]{8})(/|$)`)
 
 // pinWorktree names a chat worktree's git folder outright. Otherwise git finds

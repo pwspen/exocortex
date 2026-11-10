@@ -17,10 +17,20 @@ func isolatedGitHooks(t *testing.T) {
 func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 	isolatedGitHooks(t)
 	t.Setenv("EXO_HOME", t.TempDir())
-	p, err := ensureChatsProject()
-	if err != nil {
+	// A container supplies its hooks globally, including in a brand new repo.
+	hook := filepath.Join(os.Getenv("GIT_CONFIG_VALUE_0"), "pre-commit")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho unexpected bootstrap hook >&2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	real := Project{Slug: "real"}
+	app := &App{projects: []Project{real}}
+	if err := app.prepareChats(); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.projects) != 2 || app.projects[0].Slug != chatsProject || app.projects[1] != real {
+		t.Fatalf("managed project not registered at startup: %+v", app.projects)
+	}
+	p := app.projects[0]
 	head, _ := gitLine(p.Repo, "rev-parse", "HEAD")
 	again, err := ensureChatsProject()
 	if err != nil || again != p {
@@ -37,7 +47,6 @@ func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "README.md")); err != nil {
 		t.Fatal(err)
 	}
-	real := Project{Slug: "real"}
 	if err := saveProjects([]Project{p, real}); err != nil {
 		t.Fatal(err)
 	}

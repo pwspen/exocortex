@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -119,33 +120,71 @@ func (a *App) newChatSandboxLocked(name string) string {
 func (a *App) startSetup(id string, p Project, dir string) {
 	setup := &worktreeSetup{done: make(chan struct{})}
 	a.setups.Store(id, setup)
-	go func() {
-		timing := timeLifecycle(id, "setup")
-		defer timing.done()
-		defer close(setup.done)
-		c, _ := a.chat(id)
-		sb := a.sandbox(c)
-		if err := sb.Start(c, p); err != nil {
-			setup.err = err.Error()
-			return
-		}
+	go a.runSetup(id, p, dir, setup)
+}
 
-		timing.phase("sandbox")
-		if !sb.Contained() {
-			setup.err = setupWorktree(dir)
-			return
+func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
+	timing := timeLifecycle(id, "setup")
+	defer timing.done()
+	defer close(setup.done)
+	c, _ := a.chat(id)
+	sb := a.sandbox(c)
+	if err := sb.Start(c, p); err != nil {
+		setup.err = err.Error()
+		return
+	}
+
+	timing.phase("sandbox")
+	if !sb.Contained() {
+		setup.err = setupWorktree(dir)
+		return
+	}
+	cmd, err := a.exoInside(c, dir, "sandbox-setup", dir)
+	if err != nil {
+		setup.err = err.Error()
+		return
+	}
+	var stderr limitedBuffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	setup.err = string(out)
+	if err != nil {
+		setup.err = strings.TrimSpace(fmt.Sprintf("%v\n%s\n%s", err, out, tail(stderr.String(), outputTail)))
+	}
+}
+
+// waitSetup reuses successful installs but retries a failed setup once per
+// validation. Concurrent waiters share a retry instead of replacing each other.
+func (a *App) waitSetup(id string) string {
+	v, ok := a.setups.Load(id)
+	if !ok {
+		return ""
+	}
+	setup := v.(*worktreeSetup)
+	<-setup.done
+	if setup.err == "" {
+		return ""
+	}
+	c, ok := a.chat(id)
+	if !ok || c.Worktree == "" {
+		return setup.err
+	}
+	p, ok := a.project(c.Project)
+	if !ok {
+		return setup.err
+	}
+	retry := &worktreeSetup{done: make(chan struct{})}
+	if a.setups.CompareAndSwap(id, setup, retry) {
+		go a.runSetup(id, p, filepath.Join(c.Worktree, p.Path), retry)
+	} else {
+		v, ok := a.setups.Load(id)
+		if !ok {
+			return setup.err
 		}
-		cmd, err := a.exoInside(c, dir, "sandbox-setup", dir)
-		if err != nil {
-			setup.err = err.Error()
-			return
-		}
-		out, err := cmd.Output()
-		setup.err = string(out)
-		if err != nil && setup.err == "" {
-			setup.err = err.Error()
-		}
-	}()
+		retry = v.(*worktreeSetup)
+	}
+	<-retry.done
+	return retry.err
 }
 
 // exoInside runs exo's own Linux build inside a contained sandbox.

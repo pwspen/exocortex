@@ -11,6 +11,17 @@ import (
 // Reserved independently of display names and user-generated slugs.
 const chatsProject = "_chats"
 
+// prepareChats provisions and registers the managed workspace during server
+// startup, including preview servers. Loading an App alone never provisions it.
+func (a *App) prepareChats() error {
+	p, err := ensureChatsProject()
+	if err != nil {
+		return err
+	}
+	a.projects = append([]Project{p}, a.projects...)
+	return nil
+}
+
 func ensureChatsProject() (Project, error) {
 	dir := filepath.Join(exoHome(), "chats")
 	lock := repoLock(dir)
@@ -27,7 +38,9 @@ func ensureChatsProject() (Project, error) {
 		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Chats\n\nA managed scratch workspace for conversations outside a project.\nDo not assume a target repository. Ask the person to add the conversation to a project before working on that repository.\n"), 0o600); err != nil {
 			return p, err
 		}
-		for _, args := range [][]string{{"add", "README.md"}, {"-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-qm", "Start Chats workspace"}} {
+		// This internal bootstrap must not run a global pre-commit hook, which
+		// could invoke exo again before this first commit has completed.
+		for _, args := range [][]string{{"add", "README.md"}, {"-c", "core.hooksPath=/dev/null", "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-qm", "Start Chats workspace"}} {
 			if _, err := git(dir, args...); err != nil {
 				return p, err
 			}

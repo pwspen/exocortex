@@ -1,13 +1,69 @@
 package app
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+type setupTestSandbox struct {
+	hostSandbox
+	failures int32
+	calls    atomic.Int32
+}
+
+func (*setupTestSandbox) Contained() bool { return true }
+
+func (s *setupTestSandbox) Command(_ Chat, dir string, _ []string, _ ...string) (*exec.Cmd, error) {
+	script := "echo setup progress >&2"
+	if s.calls.Add(1) <= s.failures {
+		script = "echo install output; echo bootstrap failed >&2; exit 1"
+	}
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Dir = dir
+	return cmd, nil
+}
+
+func TestFailedSetupCanRecover(t *testing.T) {
+	for _, failures := range []int32{0, 1, 2} {
+		t.Run(fmt.Sprint(failures), func(t *testing.T) {
+			sb := &setupTestSandbox{failures: failures}
+			p := Project{Slug: "p", Path: "."}
+			c := &Chat{ID: "c", Project: p.Slug, Agent: "claude", Sandbox: "fixture", Worktree: t.TempDir()}
+			a := &App{projects: []Project{p}, chats: map[string]*Chat{c.ID: c}, sandboxes: map[string]Sandbox{"fixture": sb}}
+			a.startSetup(c.ID, p, c.Worktree)
+			got := a.waitSetup(c.ID)
+			if failures < 2 {
+				if got != "" {
+					t.Fatalf("setup did not recover: %s", got)
+				}
+			} else {
+				for _, want := range []string{"exit status 1", "install output", "bootstrap failed"} {
+					if !strings.Contains(got, want) {
+						t.Fatalf("setup failure lost %q: %s", want, got)
+					}
+				}
+			}
+			if want := min(failures+1, 2); sb.calls.Load() != want {
+				t.Fatalf("setup ran %d times, want %d", sb.calls.Load(), want)
+			}
+			// A later validation can recover a persistent failure; once setup
+			// passes, subsequent validations must leave dependencies alone.
+			if got := a.waitSetup(c.ID); got != "" {
+				t.Fatalf("later validation did not recover: %s", got)
+			}
+			if got := a.waitSetup(c.ID); got != "" || sb.calls.Load() != failures+1 {
+				t.Fatalf("successful setup reran: %d calls, %s", sb.calls.Load(), got)
+			}
+		})
+	}
+}
 
 // A .git an agent writes in a subfolder, or in place of the worktree's own,
 // mustn't steer exo's git to its config.
