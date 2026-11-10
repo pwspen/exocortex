@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/chat/composer";
-      export { ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
@@ -66,7 +66,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   machineHealth, resourceText, uptime, containerGroups, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -241,6 +241,25 @@ test("chat actions stay in the side column in both conversation and Changes view
     assert.deepEqual(labels, [tab === "chat" ? "Changes ⌥D" : "Chat ⌥D", "Run approval classifier", "Merge ⌥M", "Close ⌥W"]);
     const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
+  }
+});
+
+test("Merge requires commits and keeps its existing restrictions", () => {
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
+  const commits = [{ sha: "abc1234", title: "x", adds: 1, dels: 0 }];
+  for (const [changes, enabled] of [
+    [{}, false], [{ commits: [] }, false], [{ commits }, true],
+    ...["working", "blocked", "closed", "merged", "imported"].map(status => [{ commits, status }, false]),
+    [{ commits, project: "_chats" }, false],
+  ]) {
+    const current = { ...chat, ...changes };
+    assert.equal(canMerge(current), enabled);
+    for (const tab of ["chat", "changes"]) {
+      snapshot(chatState({ chat: current, tab }));
+      const tree = ChatView({ id: "c" });
+      const merge = nodes(tree, n => n.type === "button" && n.props.children === "Merge ⌥M")[0];
+      if (merge) assert.equal(merge.props.disabled, !enabled);
+    }
   }
 });
 

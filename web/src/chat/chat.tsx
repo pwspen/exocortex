@@ -442,6 +442,14 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
   return pinned ? null : (held ?? shown);
 }
 
+export function canMerge(chat: Chat) {
+  return (
+    !!chat.commits?.length &&
+    chat.project !== chatsProject &&
+    !["working", "blocked", "closed", "merged", "imported"].includes(chat.status)
+  );
+}
+
 // at is a message's time to scroll to and mark, as search links to it.
 let focusedChatPane = "";
 export function chatShortcut(
@@ -608,7 +616,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
         else setTab("chat");
       } else if (
         (action === "close" && open) ||
-        (action === "merge" && open && !["working", "blocked"].includes(chat.status)) ||
+        (action === "merge" && canMerge(chat)) ||
         (action === "reopen" && ["closed", "merged"].includes(chat.status))
       ) {
         e.preventDefault();
@@ -756,7 +764,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                 <button
                   type="button"
                   class="btn primary"
-                  disabled={live || !!busy || chat.project === chatsProject}
+                  disabled={!canMerge(chat) || !!busy}
                   onClick={() => act("merge")}
                 >
                   {busy === "merge" ? "Merging" : "Merge ⌥M"}

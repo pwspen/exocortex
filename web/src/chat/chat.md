@@ -22,6 +22,7 @@ gauges live at the foot of the sidebar, not in a bar across the top. An open pro
 scrolling column right of the messages at any width, never the footer.
 Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
 (Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
+Merge and Option+M require at least one commit in the chat; keep Merge disabled until then.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
 
 Standalone conversations live in Chats, a built-in managed scratch repository with reserved identity

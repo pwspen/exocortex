@@ -94,7 +94,8 @@ conflict finish without asking. Only a chat that merged the base by hand gets th
 instead, since rebasing would replay its commits alone and lose what that merge resolved. If anything
 fails, the base branch doesn't move. A conflict, or checks that fail after rebasing, go to the agent to fix,
 as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
-clean. This shares the auto-fix limit. Stopping the agent or writing to it cancels the retry. Other
+clean. Merge repair can restart failed or interrupted chats too. This shares the auto-fix limit.
+Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
 Completion is published before background cleanup stops the agent, preview and sandbox and removes

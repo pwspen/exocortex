@@ -336,6 +336,33 @@ func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
 	}
 }
 
+func TestMergeConflictRestartsFailedOrInterruptedAgent(t *testing.T) {
+	for _, status := range []string{StatusFailed, StatusInterrupted} {
+		t.Run(status, func(t *testing.T) {
+			t.Setenv("EXO_HOME", t.TempDir())
+			a, c, run, repo := mergeSetup(t)
+			c.Status = status
+			write(t, repo, "f.txt", "main\n")
+			commitAll(t, repo, "main change")
+			if _, err := a.Merge("c"); err == nil {
+				t.Fatal("a conflict should fail the merge")
+			}
+			select {
+			case prompt := <-run.sent:
+				if !strings.Contains(prompt, "git rebase main") {
+					t.Fatalf("missing repair instructions: %q", prompt)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("merge conflict did not restart the agent")
+			}
+			got, _ := a.chat("c")
+			if got.Status != StatusWorking || !got.MergeRetry || got.AutoFixes != 1 {
+				t.Fatalf("repair did not start with a bounded retry: %+v", got)
+			}
+		})
+	}
+}
+
 func TestMergeCheckFailureGoesToAgent(t *testing.T) {
 	a, _, run, repo := mergeSetup(t)
 	write(t, repo, "x.zzz", "no toolchain\n")

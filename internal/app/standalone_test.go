@@ -14,6 +14,27 @@ func isolatedGitHooks(t *testing.T) {
 	t.Setenv("GIT_CONFIG_VALUE_0", t.TempDir())
 }
 
+func TestChatsWorkspaceBootstrapSkipsCommitHooks(t *testing.T) {
+	isolatedGitHooks(t)
+	t.Setenv("EXO_HOME", t.TempDir())
+	hook := filepath.Join(os.Getenv("GIT_CONFIG_VALUE_0"), "pre-commit")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho bootstrap-hook-ran >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, err := ensureChatsProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasCommits(p.Repo) {
+		t.Fatal("bootstrap did not create the initial commit")
+	}
+	// Only the managed bootstrap skips hooks; ordinary commits still run them.
+	_, err = git(p.Repo, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "--allow-empty", "-qm", "Check hooks")
+	if err == nil || !strings.Contains(err.Error(), "bootstrap-hook-ran") {
+		t.Fatalf("ordinary commit did not run the hook: %v", err)
+	}
+}
+
 func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 	isolatedGitHooks(t)
 	t.Setenv("EXO_HOME", t.TempDir())

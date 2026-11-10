@@ -818,7 +818,7 @@ func (a *App) autoFix(id string, result CheckResult) {
 func (a *App) mergeFix(id, text string) {
 	a.mu.Lock()
 	live := a.chats[id]
-	if live == nil || !live.open() || live.Status != StatusIdle || live.AutoFixes >= a.cfg.AutoFixRounds {
+	if live == nil || !live.open() || live.Status == StatusWorking || live.Status == StatusBlocked || live.AutoFixes >= a.cfg.AutoFixRounds {
 		a.mu.Unlock()
 		return
 	}
