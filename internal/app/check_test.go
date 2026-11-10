@@ -6,7 +6,19 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
+
+// A login shell can drop Go from PATH, and that must not read as unformatted code.
+func TestMissingGofmt(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	root := t.TempDir()
+	ok, out := runStep(root, command{"format", root, []string{"exo-gofmt-check"}}, time.Minute)
+	if ok || out != "gofmt is not installed" {
+		t.Fatalf("got %v %q", ok, out)
+	}
+}
 
 func TestMissingReadmes(t *testing.T) {
 	root := t.TempDir()

@@ -45,4 +45,7 @@ ENV PATH=/usr/local/go/bin:/usr/local/cargo/bin:/root/go/bin:$PATH \
   GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/opt/exo/hooks \
   GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1=*
 
+# Login shells, like Codex's bash -lc, reset PATH in /etc/profile; this puts the toolchains back.
+RUN printf 'PATH="%s"\nexport PATH\n' "$PATH" > /etc/profile.d/exo-path.sh
+
 CMD ["sleep", "infinity"]

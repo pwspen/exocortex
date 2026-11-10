@@ -287,19 +287,26 @@ func lookPath(name string, env []string) (string, bool) {
 func runStep(root string, c command, timeout time.Duration) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	env := toolEnv(root)
+	name := c.args[0]
+	if name == "exo-gofmt-check" {
+		name = "gofmt"
+	}
+	path, ok := lookPath(name, env)
+	if !ok {
+		return false, name + " is not installed"
+	}
 	if c.args[0] == "exo-gofmt-check" {
-		cmd := exec.CommandContext(ctx, "gofmt", "-l", ".")
-		cmd.Dir, cmd.Env = c.dir, toolEnv(root)
+		cmd := exec.CommandContext(ctx, path, "-l", ".")
+		cmd.Dir, cmd.Env = c.dir, env
 		out, err := cmd.CombinedOutput()
-		if err != nil || len(bytes.TrimSpace(out)) > 0 {
+		if err != nil {
+			return false, tail(string(out), checkTail)
+		}
+		if len(bytes.TrimSpace(out)) > 0 {
 			return false, "Not gofmt-formatted:\n" + string(out)
 		}
 		return true, ""
-	}
-	env := toolEnv(root)
-	path, ok := lookPath(c.args[0], env)
-	if !ok {
-		return false, c.args[0] + " is not installed"
 	}
 	cmd := exec.CommandContext(ctx, path, c.args[1:]...)
 	cmd.Dir, cmd.Env = c.dir, env
