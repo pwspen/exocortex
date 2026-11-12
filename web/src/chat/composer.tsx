@@ -1,5 +1,5 @@
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Attachment, Chat, ContextItem, Slot } from "../shared/api";
 import { readImage } from "../shared/api";
 import { fail } from "../shared/events";
@@ -189,6 +189,28 @@ export function Composer(props: {
     if (focused) requestAnimationFrame(() => el?.setSelectionRange(at + ins.length, at + ins.length));
     updateText(before + ins + after);
   };
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const resize = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resize();
+    // Wrapping changes when the pane changes width, even without a text edit.
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    addEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      removeEventListener("resize", resize);
+    };
+  }, [text]);
   useEffect(() => {
     if (text) localStorage.setItem(key, text);
     else localStorage.removeItem(key);

@@ -81,6 +81,8 @@
   resize: none;
   background: none;
   min-height: 44px;
+  max-height: 50dvh;
+  overflow-y: auto;
   display: block;
 }
 .thumbs {
