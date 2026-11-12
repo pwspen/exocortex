@@ -126,6 +126,11 @@ Check `pi --list-models` to confirm the identifier. Under the roster, each agent
 settings: Claude Code's sets one subagent model for all its chats, passed per process so your global
 Claude settings stay untouched. They're kept under `agents` in `config.json`.
 
+**Claude Code crashes.** A failed agent process reports its exit status and the final 64 KiB of
+stderr in the chat error, including any Bun crash banner, runtime version and stack trace it emits.
+Earlier diagnostics are marked as omitted when the limit is exceeded. exo drains stderr before
+reporting the failure; saved chat errors pass through the normal secret redaction.
+
 **Effort.** The composer has a stepped reasoning-effort slider for every adapter,
 before starting a chat and between turns. Its levels depend on the selected model: Claude Code's
 documented effort levels, or the levels reported by pi and Codex. Unsupported

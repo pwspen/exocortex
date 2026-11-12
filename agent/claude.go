@@ -68,7 +68,38 @@ const (
 	stopGrace = 5 * time.Second
 	// maxLine is the longest line read from Claude Code's output.
 	maxLine = 64 << 20
+	// claudeStderrLimit keeps crash banners and stacks without unbounded logs.
+	claudeStderrLimit = 64 << 10
 )
+
+// claudeStderr retains the most recent diagnostics while continuing to drain
+// stderr, including lines longer than a Scanner token.
+type claudeStderr struct {
+	data      []byte
+	truncated bool
+}
+
+func (b *claudeStderr) Write(p []byte) (int, error) {
+	n := len(p)
+	if n > claudeStderrLimit {
+		p = p[n-claudeStderrLimit:]
+		b.truncated = true
+	}
+	if drop := len(b.data) + len(p) - claudeStderrLimit; drop > 0 {
+		b.data = b.data[:copy(b.data, b.data[drop:])]
+		b.truncated = true
+	}
+	b.data = append(b.data, p...)
+	return n, nil
+}
+
+func (b *claudeStderr) String() string {
+	detail := strings.ToValidUTF8(string(b.data), "")
+	if b.truncated {
+		return "[earlier stderr omitted]\n" + detail
+	}
+	return detail
+}
 
 func newUUID() string {
 	b := make([]byte, 16)
@@ -263,35 +294,26 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err != nil {
 		return nil, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
+	var stderr claudeStderr
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
 	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: mode, effort: c.Effort,
 		done: make(chan struct{}), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
-	var errTail strings.Builder
-	go func() {
-		sc := bufio.NewScanner(stderr)
-		for sc.Scan() {
-			if errTail.Len() < msgTail {
-				errTail.WriteString(sc.Text() + "\n")
-			}
-		}
-	}()
-	go cl.read(c, p, stdout, &errTail)
+	go cl.read(c, p, stdout, &stderr)
 	return p, nil
 }
 
-func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings.Builder) {
+func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, stderr *claudeStderr) {
 	defer close(p.done)
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), maxLine)
 	for sc.Scan() {
 		cl.line(c, p, sc.Bytes())
 	}
+	// Wait also joins exec's stderr copier, so the report is complete and no
+	// writer can race with the buffer read below.
 	err := p.cmd.Wait()
 	cl.mu.Lock()
 	if cl.procs[c.ID] == p {
@@ -311,7 +333,10 @@ func (cl *Claude) read(c Chat, p *claudeProc, stdout io.Reader, errTail *strings
 	}
 	msg := "the agent exited"
 	if err != nil {
-		msg = strings.TrimSpace(err.Error() + " " + tail(errTail.String(), 400))
+		msg = err.Error()
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			msg += "\n" + detail
+		}
 	}
 	cl.host.Event(c.ID, Event{Kind: "end", Err: msg})
 }

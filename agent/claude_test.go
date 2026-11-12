@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -140,6 +141,55 @@ func TestClaudeEffortChangeResumesSession(t *testing.T) {
 	}
 	if cl.procs[c.ID].effort != "" {
 		t.Fatal("clearing effort kept the old override")
+	}
+}
+
+func TestClaudeCrashReport(t *testing.T) {
+	report := "Bun v1.3.0 (Linux arm64)\nMemory: 512 MB | Machine: 3.78 GB\n" +
+		"panic(main thread): abort() called\n" + strings.Repeat("    at crash_frame (runtime:123)\n", 40) +
+		"oh no: Bun has crashed. This indicates a bug in Bun, not your code."
+	for _, tc := range []struct {
+		name, output, want string
+	}{
+		{"banner after startup diagnostics", strings.Repeat("startup warning\n", 200) + report,
+			"exit status 134\n" + strings.Repeat("startup warning\n", 200) + report},
+		{"long line before crash", strings.Repeat("x", 128<<10) + "\n" + report,
+			"exit status 134\n[earlier stderr omitted]\n" + strings.Repeat("x", (64<<10)-1-len(report)) + "\n" + report},
+		{"no diagnostics", "", "exit status 134"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for name, data := range map[string]string{
+				// Close stdout first to exercise stderr draining after its EOF.
+				"claude":    "#!/bin/sh\nexec 1>&-\ncat crash.txt >&2\nexit 134\n",
+				"crash.txt": tc.output,
+			} {
+				if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+			cl, h := claudeHost()
+			p, err := cl.start(Chat{ID: "crash", Model: "opus", Dir: root, Worktree: root}, "session", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.cmd.Process.Kill() })
+			select {
+			case <-p.done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("fake Claude did not exit; stderr may not have been drained")
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if len(h.events) != 1 || h.events[0].Kind != "end" {
+				t.Fatalf("expected one failure event, got %+v", h.events)
+			}
+			if got := h.events[0].Err; got != tc.want {
+				t.Fatalf("crash report differs: got %d bytes, want %d; includes banner: %t; includes final line: %t",
+					len(got), len(tc.want), strings.Contains(got, "Bun v1.3.0"), strings.HasSuffix(got, report))
+			}
+		})
 	}
 }
 
