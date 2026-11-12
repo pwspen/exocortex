@@ -182,6 +182,93 @@ func TestReplaceFileSwapsUnderReaders(t *testing.T) {
 	}
 }
 
+func TestExistingContainerRefreshesChecker(t *testing.T) {
+	for _, running := range []string{"true", "false"} {
+		t.Run("running="+running, func(t *testing.T) {
+			t.Setenv("EXO_HOME", t.TempDir())
+			root := t.TempDir()
+			gitInit(t, root)
+			const source = "package fixture\nfunc untouched( ) { missing() }\n"
+			write(t, root, "go.mod", "module fixture\n\ngo 1.23\n")
+			write(t, root, "main.go", source)
+			p := Project{Slug: "p", Repo: root, Path: ".", CheckPolicy: CheckPolicy{Disabled: slices.Clone(checkNames)}}
+			if err := saveProjects([]Project{p}); err != nil {
+				t.Fatal(err)
+			}
+			c := Chat{ID: "existing", Agent: "claude", Sandbox: SandboxPodman, Worktree: root}
+			home := filepath.Join(sandboxDir(), c.ID)
+			o := newOCI(filepath.Join(t.TempDir(), "podman-fixture"))
+			if err := o.prepareHome(home, p); err != nil {
+				t.Fatal(err)
+			}
+			mounted := filepath.Join(sandboxDir(), "bin", "exo")
+			if err := os.MkdirAll(filepath.Dir(mounted), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// The old service left a checker that ignores the saved policy.
+			write(t, filepath.Dir(mounted), "exo", "#!/bin/sh\nprintf 'stale formatter ran' > main.go\necho '{\"ok\":false}'\n")
+			if err := os.Chmod(mounted, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Supply this service's CLI beside its executable, as make does.
+			self, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			arch := "refresh-test-" + running
+			companion := self + "-linux-" + arch
+			if err := os.Symlink(self, companion); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Remove(companion) })
+			t.Setenv("EXO_REFRESH_TEST_ARCH", arch)
+			t.Setenv("EXO_REFRESH_TEST_RUNNING", running)
+			t.Setenv("EXO_REFRESH_TEST_BIN", mounted)
+			t.Setenv("EXO_REFRESH_TEST_HOME", home)
+			// Simulate an existing container and its mounted binary. Unexpected
+			// image builds or container creation fail instead of using Podman.
+			script := `#!/bin/sh
+case "$1" in
+  info) echo "$EXO_REFRESH_TEST_ARCH" ;;
+  container) echo "$EXO_REFRESH_TEST_RUNNING" ;;
+  start) test "$EXO_REFRESH_TEST_RUNNING" = false ;;
+  exec)
+    shift 2
+    cd "$2" || exit 1
+    shift 3
+    test "$1" = /opt/exo/exo || exit 2
+    shift
+    EXO_HOME="$EXO_REFRESH_TEST_HOME" EXO_TEST_CLI=1 exec "$EXO_REFRESH_TEST_BIN" "$@"
+    ;;
+  *) exit 42 ;;
+esac
+`
+			if err := os.WriteFile(o.tool, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			a := &App{projects: []Project{p}, sandboxes: map[string]Sandbox{SandboxPodman: o}}
+			for _, formatOnly := range []bool{false, true} {
+				result := a.chatCheckSteps(c, p, root, true, formatOnly)
+				want := len(checkNames)
+				if formatOnly {
+					want = 1
+				}
+				if !result.OK || len(result.Steps) != want {
+					t.Fatalf("existing container used stale checker (formatOnly=%v): %+v", formatOnly, result)
+				}
+				for _, step := range result.Steps {
+					if !step.Skipped {
+						t.Fatalf("disabled check ran: %+v", step)
+					}
+				}
+			}
+			if got, _ := os.ReadFile(filepath.Join(root, "main.go")); string(got) != source {
+				t.Fatalf("disabled formatter changed source: %q", got)
+			}
+		})
+	}
+}
+
 func TestPrepareHomeHasAgentFolders(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	home := t.TempDir()

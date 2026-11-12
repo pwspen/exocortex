@@ -258,6 +258,11 @@ func (o *ociSandbox) lock(id string) func() {
 
 func (o *ociSandbox) Start(c Chat, p Project) error {
 	defer o.lock(c.ID)()
+	// Existing containers keep the shared binary mount across service restarts.
+	// Refresh it before either reuse path, not just when creating a container.
+	if _, err := o.exoDir(); err != nil {
+		return err
+	}
 	name := containerName(c.ID)
 	switch running, err := o.run("container", "inspect", "--format", "{{.State.Running}}", name); {
 	case err == nil && running == "true":

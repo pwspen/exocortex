@@ -11,6 +11,9 @@ pass. Container project settings are refreshed when a policy changes. Different 
 projects within a monorepo can have different policies. Changing a policy clears the project's
 previous check result; the next run reports the new policy.
 
+On first use after a backend restart, existing containers refresh their shared exo binary before
+running agents, hooks or checks, so they use the updated checker without needing a new chat.
+
 The README line limit accepts 1–10,000 lines. Blank inherits `readme_max_lines` from `exo.json`
 (default 60). Disabling the length check preserves the chosen limit for re-enabling it.
 Existing `exempt` paths and `allow_deps` exceptions in `exo.json` still apply.

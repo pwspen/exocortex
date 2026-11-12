@@ -262,6 +262,7 @@ esac
 		t.Fatal(err)
 	}
 	o := newOCI(bin)
+	o.exoBin = dir // Already refreshed; this test exercises stop/start only.
 	if err := o.Stop("c"); err != nil {
 		t.Fatal(err)
 	}
