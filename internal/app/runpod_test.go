@@ -160,7 +160,7 @@ func TestDecideWaitsForEveryCall(t *testing.T) {
 	if err := a.Decide("c", "2", false); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-run.sent; got != "The person declined a.\n\nThe person declined b." {
+	if got := <-run.sent; !strings.HasSuffix(got, "\n\nThe person declined a.\n\nThe person declined b.") {
 		t.Fatalf("got %q", got)
 	}
 	if c, _ := a.chat("c"); len(c.Calls) != 0 {

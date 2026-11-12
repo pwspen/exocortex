@@ -23,6 +23,7 @@ export interface AllowlistInfo {
   defaults: string[];
 }
 export interface Project {
+  check_policy?: CheckPolicy;
   archived?: boolean;
   slug: string;
   name: string;
@@ -37,11 +38,16 @@ export interface Project {
   grace?: boolean;
   auto_restart?: boolean;
 }
+export interface CheckPolicy {
+  disabled?: string[];
+  readme_max_lines?: number;
+}
 export interface CheckStep {
   lang: string;
   step: string;
   ok: boolean;
   output?: string;
+  skipped?: boolean;
 }
 export interface CheckResult {
   ok: boolean;
@@ -378,6 +384,7 @@ export interface Lane {
   end?: number;
 }
 export interface ProjectDetail {
+  readme_default_limit: number;
   project: Project;
   chats: Chat[];
   loc: LOCPoint[];

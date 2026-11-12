@@ -33,7 +33,8 @@ const { outputFiles } = await build({
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
-      export { EditBars, editWidth } from "./src/shared/components";
+      export { ProjectChecks, toggleCheck } from "./src/projects/checks";
+      export { EditBars, editWidth, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { machineHealth, resourceText, uptime, containerGroups } from "./src/machines/machines";
@@ -66,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   machineHealth, resourceText, uptime, containerGroups, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -83,6 +84,7 @@ const composerState = ({ items = [], text = "", images = [], drag = false, busy 
   finishing = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing];
 const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
   [chat, msgs, tab, diff, busy, picks, held];
+const projectChecksState = ({ saving = false, limit = "" } = {}) => [saving, limit];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 
 test("task actions keep Inbox authorization explicit and never redispatch a linked chat", () => {
@@ -812,4 +814,44 @@ test("container uptime and grouping", () => {
   ]);
   assert.deepEqual(running.map(c => c.id), ["c", "a"]);
   assert.deepEqual(stopped.map(c => c.id), ["b", "d"]);
+});
+
+
+test("project checks default on, preserve independent choices and mark skipped results", async () => {
+  const original = { disabled: ["readme"], readme_max_lines: 90 };
+  assert.deepEqual(toggleCheck(original, "readme_length", false), {
+    disabled: ["readme", "readme_length"], readme_max_lines: 90,
+  });
+  assert.deepEqual(toggleCheck(original, "readme", true), { disabled: [], readme_max_lines: 90 });
+  assert.deepEqual(original.disabled, ["readme"]);
+  const changes = [];
+  const props = {
+    project: { slug: "p", base: "main" }, branches: ["main"], defaultLimit: 60,
+    running: false, onRun: async () => {}, onFix: async () => {}, onSettings: async () => {},
+    onPolicy: async policy => changes.push(policy),
+  };
+  snapshot(projectChecksState());
+  const view = ProjectChecks(props);
+  const toggles = nodes(view, n => n.type === "input" && n.props.type === "checkbox");
+  assert.equal(toggles.length, 8); // Seven checks plus grace period.
+  assert.ok(toggles.slice(0, 7).every(n => n.props.checked));
+  await toggles[0].props.onChange({ currentTarget: { checked: false } });
+  assert.deepEqual(changes, [{ disabled: ["format"] }]);
+
+  snapshot(projectChecksState({ limit: "120" }));
+  const modified = ProjectChecks({ ...props, project: { ...props.project, check_policy: original } });
+  const checks = nodes(modified, n => n.type === "input" && n.props.type === "checkbox");
+  assert.equal(checks[4].props.checked, false);
+  assert.equal(checks[5].props.checked, true);
+  const limit = nodes(modified, n => n.type === "input" && n.props.type === "number")[0];
+  limit.props.onBlur({ currentTarget: { reportValidity: () => true } });
+  assert.deepEqual(changes.at(-1), { ...original, readme_max_lines: 120 });
+  snapshot(projectChecksState({ saving: true }));
+  const pending = ProjectChecks(props);
+  assert.equal(nodes(pending, n => n.type === "fieldset")[0].props.disabled, true);
+  assert.equal(nodes(pending, n => n.type === "button")[0].props.disabled, true);
+  const result = Checks({ result: { steps: [{ step: "format", ok: true, skipped: true }] } });
+  const text = nodes(result, n => n.type === "b")[0].props.children.flat().join("");
+  assert.match(text, /skipped/);
+  assert.ok(!text.includes("✓"));
 });

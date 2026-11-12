@@ -213,12 +213,12 @@ func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly b
 		return a.runCheckSteps(p, dir, format, formatOnly)
 	}
 	fail := func(err error) CheckResult {
-		return CheckResult{Time: nowMs(), Steps: []CheckStep{{"", "sandbox", false, err.Error()}}}
+		return CheckResult{Time: nowMs(), Steps: []CheckStep{{Step: "sandbox", Output: err.Error()}}}
 	}
 	if err := a.sandbox(c).Start(c, p); err != nil {
 		return fail(err)
 	}
-	args := []string{"sandbox-check", dir}
+	args := []string{"sandbox-check", dir, "--project", p.Slug}
 	if formatOnly {
 		args = append(args, "--format-only")
 	} else if format {
@@ -258,7 +258,17 @@ func (a *App) sandboxCheckCommand(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: exo sandbox-check <dir> [--format]")
 	}
-	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(Project{}, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
+	p := Project{}
+	if i := slices.Index(args, "--project"); i >= 0 {
+		if i+1 >= len(args) {
+			return errors.New("--project needs a project slug")
+		}
+		var ok bool
+		if p, ok = a.project(args[i+1]); !ok {
+			return errors.New("no such project")
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(p, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
 }
 
 // hostSandbox runs everything directly, as you.

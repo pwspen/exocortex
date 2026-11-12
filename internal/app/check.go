@@ -22,10 +22,11 @@ import (
 )
 
 type CheckStep struct {
-	Lang   string `json:"lang"`
-	Step   string `json:"step"`
-	OK     bool   `json:"ok"`
-	Output string `json:"output,omitempty"`
+	Lang    string `json:"lang"`
+	Step    string `json:"step"`
+	OK      bool   `json:"ok"`
+	Output  string `json:"output,omitempty"`
+	Skipped bool   `json:"skipped,omitempty"`
 }
 
 type CheckResult struct {
@@ -327,15 +328,28 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 // formatOnly prepares a merge without repeating lint, types and policy checks.
 // The complete read-only pipeline still validates the final rebased tree.
 func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) CheckResult {
+	// A turn may have started before the person changed this project's policy.
+	if current, ok := a.project(p.Slug); ok {
+		p.CheckPolicy = current.CheckPolicy
+	}
+	return a.runPolicyChecks(p.CheckPolicy, dir, format, formatOnly)
+}
+
+func (a *App) runPolicyChecks(policy CheckPolicy, dir string, format, formatOnly bool) CheckResult {
 	res := CheckResult{OK: true, Time: nowMs()}
 	timeout := time.Duration(a.limits().CheckStepMinutes) * time.Minute
 	add := func(s CheckStep) {
 		res.Steps = append(res.Steps, s)
 		res.OK = res.OK && s.OK
 	}
+	for _, name := range checkNames {
+		if !policy.enabled(name) && (!formatOnly || name == "format") {
+			add(CheckStep{Step: name, OK: true, Skipped: true})
+		}
+	}
 	files, err := listFiles(dir)
 	if err != nil {
-		add(CheckStep{"", "files", false, err.Error()})
+		add(CheckStep{Step: "files", Output: err.Error()})
 		return res
 	}
 	rc := loadRepoConfig(dir)
@@ -349,14 +363,25 @@ func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) Chec
 			unsupported = append(unsupported, f)
 		}
 	}
-	if !formatOnly && len(unsupported) > 0 {
-		add(CheckStep{"", "language", false, "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), listedFiles)], "\n")})
+	if !formatOnly && policy.enabled("language") && len(unsupported) > 0 {
+		add(CheckStep{Step: "language", Output: "No toolchain for these files. Add them to \"exempt\" in exo.json if that's intended:\n" + strings.Join(unsupported[:min(len(unsupported), listedFiles)], "\n")})
 	}
 	if !formatOnly {
-		if problems := readmeProblems(dir, files, rc); len(problems) > 0 {
-			add(CheckStep{"", "readme", false, "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")})
-		} else {
-			add(CheckStep{"", "readme", true, ""})
+		for _, name := range []string{"readme", "readme_length"} {
+			if !policy.enabled(name) {
+				continue
+			}
+			config := rc
+			config.ReadmeMaxLines = 0
+			if name == "readme_length" {
+				config.ReadmeMaxLines = policy.readmeLimit(rc)
+			}
+			problems := readmePolicyProblems(dir, files, config, name == "readme")
+			output := ""
+			if len(problems) > 0 {
+				output = "Add \"folder/\" to \"exempt\" in exo.json to skip a folder:\n" + strings.Join(problems[:min(len(problems), listedFiles)], "\n")
+			}
+			add(CheckStep{Step: name, OK: len(problems) == 0, Output: output})
 		}
 	}
 	for _, l := range languages {
@@ -364,14 +389,17 @@ func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) Chec
 		if len(fs) == 0 {
 			continue
 		}
+		if !policy.enabled("format") && (formatOnly || !policy.enabled("lint") && !policy.enabled("types")) {
+			continue
+		}
 		if l.Name == "TypeScript" {
 			if err := ensureTools(); err != nil {
-				add(CheckStep{l.Name, "tools", false, err.Error()})
+				add(CheckStep{Lang: l.Name, Step: "tools", Output: err.Error()})
 				continue
 			}
 		}
 		for _, c := range l.Steps(dir, files, format) {
-			if formatOnly && c.step != "format" {
+			if !policy.enabled(c.step) || formatOnly && c.step != "format" {
 				continue
 			}
 			started := time.Now()
@@ -380,16 +408,18 @@ func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) Chec
 				out = strings.TrimSpace(rel + "\n" + out)
 			}
 			log.Printf("timing operation=checks language=%s phase=%s elapsed=%s", l.Name, c.step, time.Since(started).Round(time.Millisecond))
-			add(CheckStep{l.Name, c.step, ok, out})
+			add(CheckStep{Lang: l.Name, Step: c.step, OK: ok, Output: out})
 		}
 	}
 	if formatOnly {
 		return res
 	}
-	if v := a.deps.Check(dir, files, rc.AllowDeps); v != "" {
-		add(CheckStep{"", "dependencies", false, v})
-	} else if len(files) > 0 {
-		add(CheckStep{"", "dependencies", true, ""})
+	if policy.enabled("dependencies") {
+		if v := a.deps.Check(dir, files, rc.AllowDeps); v != "" {
+			add(CheckStep{Step: "dependencies", Output: v})
+		} else if len(files) > 0 {
+			add(CheckStep{Step: "dependencies", OK: true})
+		}
 	}
 	return res
 }

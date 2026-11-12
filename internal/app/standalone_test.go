@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -48,13 +49,13 @@ func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 	if err := app.prepareChats(); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.projects) != 2 || app.projects[0].Slug != chatsProject || app.projects[1] != real {
+	if len(app.projects) != 2 || app.projects[0].Slug != chatsProject || !reflect.DeepEqual(app.projects[1], real) {
 		t.Fatalf("managed project not registered at startup: %+v", app.projects)
 	}
 	p := app.projects[0]
 	head, _ := gitLine(p.Repo, "rev-parse", "HEAD")
 	again, err := ensureChatsProject()
-	if err != nil || again != p {
+	if err != nil || !reflect.DeepEqual(again, p) {
 		t.Fatalf("%+v %v", again, err)
 	}
 	next, _ := gitLine(p.Repo, "rev-parse", "HEAD")
@@ -72,7 +73,7 @@ func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps, err := loadProjects()
-	if err != nil || len(ps) != 1 || ps[0] != real {
+	if err != nil || len(ps) != 1 || !reflect.DeepEqual(ps[0], real) {
 		t.Fatalf("%+v %v", ps, err)
 	}
 	a := &App{projects: []Project{p}, chats: map[string]*Chat{}}

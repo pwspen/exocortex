@@ -370,7 +370,7 @@ func TestMergeCheckFailureGoesToAgent(t *testing.T) {
 	if _, err := a.Merge("c"); err == nil {
 		t.Fatal("failing checks should fail the merge")
 	}
-	if got := <-run.sent; !strings.HasPrefix(got, "Merging this chat failed: exo's checks failed") || !strings.Contains(got, "x.zzz") {
+	if got := <-run.sent; !strings.Contains(got, "\n\nMerging this chat failed: exo's checks failed") || !strings.Contains(got, "x.zzz") {
 		t.Fatalf("got %q", got)
 	}
 }

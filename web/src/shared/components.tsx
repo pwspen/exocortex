@@ -48,7 +48,8 @@ export function Checks({ result }: { result: CheckResult }) {
       {result.steps.map((s) => (
         <div key={`${s.lang}-${s.step}`} class={`check ${s.ok ? "" : "bad"}`} style={{ display: "block" }}>
           <b>
-            {s.ok ? "✓" : "✕"} {[s.lang, s.step].filter(Boolean).join(" ")}
+            {s.skipped ? "–" : s.ok ? "✓" : "✕"} {[s.lang, s.step].filter(Boolean).join(" ")}
+            {s.skipped && " (skipped)"}
           </b>
           {s.output && <pre>{s.output}</pre>}
         </div>

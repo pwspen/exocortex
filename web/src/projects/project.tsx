@@ -5,6 +5,7 @@ import type {
   AppState,
   Attachment,
   Chat,
+  CheckPolicy,
   CheckResult,
   Commit,
   ContextItem,
@@ -15,8 +16,9 @@ import type {
 } from "../shared/api";
 import { api, post } from "../shared/api";
 import { chatDot } from "../shared/chat";
-import { ChatRow, Checks, EditBars } from "../shared/components";
+import { ChatRow, EditBars } from "../shared/components";
 import { fail, showToast } from "../shared/events";
+import { ProjectChecks } from "./checks";
 import "./project.css";
 
 // The LOC chart and branch lanes share the selected horizontal scale.
@@ -600,7 +602,14 @@ export function ProjectView({
     setRunning(true);
     try {
       const res = await post<CheckResult>(`/api/projects/${slug}/check`);
-      setD({ ...d, checks: res });
+      setD(
+        (current) =>
+          current && {
+            ...current,
+            checks: res,
+            project: { ...current.project, grace: res.ok ? false : current.project.grace },
+          },
+      );
     } catch (e) {
       fail(e);
     } finally {
@@ -615,7 +624,7 @@ export function ProjectView({
         auto_restart: !!d.project.auto_restart,
         ...patch,
       });
-      setD({ ...d, project: { ...d.project, ...patch } });
+      setD((current) => current && { ...current, project: { ...current.project, ...patch } });
     } catch (e) {
       fail(e);
     }
@@ -721,6 +730,28 @@ export function ProjectView({
             </>
           )}
         </p>
+        <ProjectChecks
+          key={`checks.${slug}`}
+          project={d.project}
+          branches={d.branches}
+          defaultLimit={d.readme_default_limit}
+          result={d.checks}
+          running={running}
+          onRun={check}
+          onFix={fixThese}
+          onSettings={settings}
+          onPolicy={async (policy: CheckPolicy) => {
+            await post(`/api/projects/${slug}/check-policy`, policy);
+            setD(
+              (current) =>
+                current && {
+                  ...current,
+                  checks: undefined,
+                  project: { ...current.project, check_policy: policy },
+                },
+            );
+          }}
+        />
         <Composer
           key={slug}
           draft={`project.${slug}`}
@@ -756,48 +787,6 @@ export function ProjectView({
           hovered={hovered}
           onHover={setHovered}
         />
-        <h2 class="row">
-          Checks
-          <span class="spacer" />
-          <button type="button" class="btn" disabled={running} onClick={check}>
-            {running ? "Running" : "Run checks"}
-          </button>
-        </h2>
-        <div class="row" style={{ marginBottom: 8 }}>
-          <label class="row">
-            Base branch
-            <select
-              class="field"
-              style={{ width: "auto" }}
-              value={d.project.base}
-              onChange={(e) => settings({ base: e.currentTarget.value })}
-            >
-              {d.branches.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="row">
-            <input
-              type="checkbox"
-              checked={!!d.project.grace}
-              onChange={(e) => settings({ grace: e.currentTarget.checked })}
-            />
-            Grace period: failed checks warn but don't block
-          </label>
-        </div>
-        {d.checks && !d.checks.ok && (
-          <button type="button" class="btn primary" style={{ marginBottom: 8 }} onClick={fixThese}>
-            Fix these
-          </button>
-        )}
-        {d.checks ? (
-          <Checks result={d.checks} />
-        ) : (
-          <div class="sub">Run them on {d.project.base} to see the result.</div>
-        )}
         {done.length > 0 && <h2>Finished chats</h2>}
         {done.slice(0, 20).map((c) => (
           <ChatRow key={c.id} chat={c} dot="" />

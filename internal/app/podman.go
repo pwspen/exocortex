@@ -330,6 +330,8 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 // prepareHome writes the private EXO_HOME: the projects in this repo, so the
 // pre-commit hook knows which checks apply, and a link to the image's JS tools.
 func (o *ociSandbox) prepareHome(home string, p Project) error {
+	projectHomesMu.Lock()
+	defer projectHomesMu.Unlock()
 	for _, d := range []string{"claude", "codex", "pi"} {
 		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
 			return err

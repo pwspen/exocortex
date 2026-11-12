@@ -48,7 +48,7 @@ func TestPickedPlanStartsTask(t *testing.T) {
 	if _, err := a.Send("c", Reply{Text: "go on", Picks: []int{1}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-run.sent; !strings.HasPrefix(got, "Picked: B\nb\n\n") || !strings.HasSuffix(got, "go on") {
+	if got := <-run.sent; !strings.Contains(got, "\n\nPicked: B\nb\n\n") || !strings.HasSuffix(got, "go on") {
 		t.Fatalf("got %q", got)
 	}
 	if !c.ideating() || c.Proposal != nil {

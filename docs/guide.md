@@ -158,8 +158,13 @@ needs you, and `⌥1`–`⌥9` to start a chat in that project.
 | TypeScript, JavaScript | Biome | Biome | tsc |
 | Rust | rustfmt | clippy | cargo check |
 
-They run after every agent turn, in a pre-commit hook and before every merge. A file in any other
-language fails the check unless it matches the exempt list, which covers docs, config, shell, SQL,
+By default they run after every agent turn, in a pre-commit hook and before every merge.
+The **Checks & requirements** panel at the top of each project page toggles formatting, linting,
+type checks, supported-file enforcement, folder READMEs, README length and dependency age.
+Changes save in exo's project settings and apply to existing chats too. Disabled checks appear as
+skipped. See [project check controls](../web/src/projects/checks.md) for policy and limit behavior.
+
+A file in any other language fails the check unless it matches the exempt list, which covers docs, config, shell, SQL,
 HTML and CSS by default. Repos extend it in `exo.json`:
 
 ```json
@@ -179,7 +184,8 @@ the setup process's stderr. Successful setup is reused without reinstalling depe
 **READMEs.** Every folder that directly holds files needs a `README.md` of at most 60 lines. Folders
 that only hold subfolders, dot-folders, `testdata`, `fixtures` and vendored or generated code are
 skipped. Add `"folder/"` to `exempt` to skip others, or set `readme_max_lines` in `exo.json` for a repo
-with a long public README.
+with a long public README. The project panel can override that limit; leaving its line-limit field
+blank inherits `exo.json`. README presence and length can be disabled independently.
 
 They double as agent context. An agent gets the README of every folder from the repo root down to
 where it's working, general to specific, read from its own worktree. Keep them short: what the folder

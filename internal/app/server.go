@@ -351,6 +351,14 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace, b.AutoRestart))
 	})
+	mux.HandleFunc("POST /api/projects/{slug}/check-policy", func(w http.ResponseWriter, r *http.Request) {
+		var policy CheckPolicy
+		if err := readBody(r, &policy); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetCheckPolicy(r.PathValue("slug"), policy))
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/restart/frontend", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.RestartFrontend(r.PathValue("slug")))
 	})
@@ -411,6 +419,7 @@ func (a *App) routes() http.Handler {
 		// A LOC failure shouldn't take the rest of the project page with it.
 		chats := a.chatsFor(p.Slug)
 		out := map[string]any{"project": p, "chats": chats, "site": a.siteURL(r, p), "branches": localBranches(p.Repo)}
+		out["readme_default_limit"] = loadRepoConfig(p.Dir()).ReadmeMaxLines
 		loc, err := a.loc.Series(p)
 		if err != nil {
 			loc = []LOCPoint{}

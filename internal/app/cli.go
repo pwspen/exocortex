@@ -226,6 +226,8 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 			if !s.OK {
 				failed = failed || !hook || !p.Grace
 				fmt.Printf("✕ %s %s %s\n%s\n", p.Name, s.Lang, s.Step, s.Output)
+			} else if !hook && s.Skipped {
+				fmt.Printf("– %s %s %s (skipped)\n", p.Name, s.Lang, s.Step)
 			} else if !hook {
 				fmt.Printf("✓ %s %s %s\n", p.Name, s.Lang, s.Step)
 			}
