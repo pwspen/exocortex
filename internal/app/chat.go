@@ -651,15 +651,15 @@ func (a *App) event(id string, e Event) {
 		}
 	}
 	a.mu.Unlock()
-	if e.Kind == "end" {
-		a.persist(id, "usage")
-	}
 	if e.Kind == "update" {
 		a.streamed(id)
 	} else {
 		a.publish(id)
 	}
 	if e.Kind == "end" {
+		// Persistence also calls Runner.Raw, which may need this adapter's
+		// protocol reader. Let its Event callback return before waiting on RPC.
+		// afterTurn saves the pending usage together with the chat snapshot.
 		go a.afterTurn(id)
 	}
 }

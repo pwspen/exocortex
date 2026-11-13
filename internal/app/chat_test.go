@@ -164,6 +164,90 @@ func (quietRunner) Stop(agent.Chat) error                  { return nil }
 func (quietRunner) Forget(string)                          {}
 func (quietRunner) Raw(agent.Chat) (string, []byte, error) { return "", nil, nil }
 
+// readerRunner models an RPC adapter: Raw needs the protocol reader to resume
+// after its synchronous Event callback returns.
+type readerRunner struct {
+	quietRunner
+	requested chan struct{}
+	resume    <-chan struct{}
+}
+
+func (r readerRunner) Raw(agent.Chat) (string, []byte, error) {
+	r.requested <- struct{}{}
+	<-r.resume
+	return "session.jsonl", []byte("{\"thread\":\"saved\"}\n"), nil
+}
+
+func TestEndEventDoesNotWaitForTranscriptReader(t *testing.T) {
+	for _, inFlight := range []bool{false, true} {
+		name := "completion"
+		if inFlight {
+			name = "save already waiting for reader"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := historyApp(t, Project{Slug: "p", Repo: t.TempDir()})
+			a.hub = &Hub{}
+			a.chats["c"] = &Chat{ID: "c", Project: "p", Agent: "fake", Session: "session", Status: StatusWorking}
+			a.msgs["c"] = []Msg{{Role: "assistant", Text: "Committed."}}
+			resume := make(chan struct{})
+			run := readerRunner{requested: make(chan struct{}, 4), resume: resume}
+			a.runners = map[string]Runner{"fake": run}
+			sub := a.hub.add()
+			defer a.hub.drop(sub)
+			saved := make(chan struct{})
+			if inFlight {
+				go func() { a.persist("c", "prompt"); close(saved) }()
+				select {
+				case <-run.requested:
+				case <-time.After(5 * time.Second):
+					close(resume)
+					t.Fatal("prompt save never requested the transcript")
+				}
+			} else {
+				close(saved)
+			}
+			returned := make(chan struct{})
+			go func() {
+				a.event("c", Event{Kind: "end", Turns: []Turn{{Input: 7}}})
+				close(returned)
+			}()
+			select {
+			case <-returned:
+				select {
+				case <-sub.ch:
+				default:
+					t.Error("completion wasn't published before the reader resumed")
+				}
+			case <-time.After(time.Second):
+				t.Error("completion callback blocked on transcript persistence")
+			}
+			close(resume)
+			select {
+			case <-returned:
+			case <-time.After(5 * time.Second):
+				t.Fatal("completion callback never recovered")
+			}
+			<-saved
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				if _, running := a.finishing.Load("c"); !running {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("background completion never finished")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if turns := savedUsage(t, a, "c"); len(turns) != 1 || turns[0].Input != 7 {
+				t.Fatalf("completion lost or duplicated usage: %+v", turns)
+			}
+			if b, err := os.ReadFile(filepath.Join(chatAssetsDir("c"), "raw", "session.jsonl")); err != nil || string(b) != "{\"thread\":\"saved\"}\n" {
+				t.Fatalf("raw transcript wasn't saved: %q %v", b, err)
+			}
+		})
+	}
+}
+
 func TestReopenRestoresClosedChat(t *testing.T) {
 	repo := t.TempDir()
 	gitInit(t, repo)

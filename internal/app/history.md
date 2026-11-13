@@ -8,6 +8,9 @@ SQL views over their owning records. Saves replace a chat and its search documen
 Held gateway calls are an append-and-update log in `held_calls`, whose rows outlive their chat.
 Usage reports and rolling budget totals aggregate the ledger in SQL. Historical turns are not
 loaded into Go caches; only uncommitted usage is retained for retry until its chat transaction succeeds.
+Turn completion publishes immediately and saves pending usage in the background completion worker.
+Agent event callbacks must never wait for persistence: capturing raw sessions may call back into
+the same adapter's protocol reader, which cannot answer until its event callback returns.
 Schema upgrades repair old token counters and preserve attribution before an adapter changes.
 Open chats keep messages in memory for streaming and agent resume. Ended chats keep metadata only;
 reading, follow-ups and handoff query stored messages without retaining transcript caches.
