@@ -9,24 +9,6 @@ import (
 	"testing"
 )
 
-// TestMain keeps tests that don't set EXO_HOME away from the real ~/.exo,
-// where the API token would otherwise be made.
-func TestMain(m *testing.M) {
-	// Exercise the real CLI startup in a subprocess with its own EXO_HOME.
-	if os.Getenv("EXO_TEST_CLI") == "1" {
-		Main()
-		os.Exit(0)
-	}
-	dir, err := os.MkdirTemp("", "exo-test-")
-	if err != nil {
-		panic(err)
-	}
-	_ = os.Setenv("EXO_HOME", dir)
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
-}
-
 func guarded(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	w := httptest.NewRecorder()
