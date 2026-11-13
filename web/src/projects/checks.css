@@ -1,21 +1,27 @@
 .project-checks {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 14px 16px;
-  margin: 0 0 20px;
+  margin: 0 0 16px;
+  font-size: 12px;
 
-  h2 {
-    margin: 0;
-    font-size: 16px;
-  }
-  p {
-    margin: 8px 0 12px;
+  .checks-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 6px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    white-space: nowrap;
   }
   fieldset {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    overflow-x: auto;
     border: 0;
     padding: 0;
-    margin: 0 0 12px;
-    min-width: 0;
+    margin: 0;
+    scrollbar-width: none;
   }
   .sr-only {
     position: absolute;
@@ -24,42 +30,39 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .check-options {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 10px 16px;
-
-    label {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
   }
-  .check-settings {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 24px;
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+  label.off {
+    color: var(--muted);
   }
-  .check-settings > label {
-    flex-wrap: wrap;
+  input {
+    margin: 0;
   }
-  .line-limit {
-    width: 85px;
+  .check-status {
+    flex-shrink: 0;
+    color: var(--muted);
   }
-  .base-branch {
-    width: auto;
-    max-width: 200px;
+  .check-status.ok {
+    color: var(--good);
+  }
+  button.check-status {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--bad);
+    cursor: pointer;
+  }
+  .btn.small {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    font-size: 12px;
   }
   .check-results {
-    margin-top: 12px;
-
-    summary {
-      cursor: pointer;
-      margin-bottom: 8px;
-    }
+    margin-top: 8px;
   }
 }

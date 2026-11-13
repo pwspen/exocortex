@@ -85,7 +85,7 @@ const composerState = ({ items = [], text = "", images = [], drag = false, busy 
   finishing = false } = {}) => [items, text, images, drag, busy, effortBusy, finishing];
 const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
   [chat, msgs, tab, diff, busy, picks, held];
-const projectChecksState = ({ saving = false, limit = "" } = {}) => [saving, limit];
+const projectChecksState = ({ saving = false, open = false } = {}) => [saving, open];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 
 test("Markdown renders inline and display TeX without consuming prices or code", () => {
@@ -875,8 +875,8 @@ test("project checks default on, preserve independent choices and mark skipped r
   assert.deepEqual(original.disabled, ["readme"]);
   const changes = [];
   const props = {
-    project: { slug: "p", base: "main" }, branches: ["main"], defaultLimit: 60,
-    running: false, onRun: async () => {}, onFix: async () => {}, onSettings: async () => {},
+    project: { slug: "p", base: "main" },
+    running: false, onRun: async () => {}, onFix: async () => {},
     onPolicy: async policy => changes.push(policy),
   };
   snapshot(projectChecksState());
@@ -884,21 +884,33 @@ test("project checks default on, preserve independent choices and mark skipped r
   const toggles = nodes(view, n => n.type === "input" && n.props.type === "checkbox");
   assert.equal(toggles.length, 7);
   assert.ok(toggles.every(n => n.props.checked));
+  assert.equal(nodes(view, n => n.type === "input" && n.props.type !== "checkbox").length, 0);
+  assert.equal(nodes(view, n => n.type === "select").length, 0);
   await toggles[0].props.onChange({ currentTarget: { checked: false } });
   assert.deepEqual(changes, [{ disabled: ["format"] }]);
 
-  snapshot(projectChecksState({ limit: "120" }));
+  snapshot(projectChecksState());
   const modified = ProjectChecks({ ...props, project: { ...props.project, check_policy: original } });
   const checks = nodes(modified, n => n.type === "input" && n.props.type === "checkbox");
   assert.equal(checks[4].props.checked, false);
   assert.equal(checks[5].props.checked, true);
-  const limit = nodes(modified, n => n.type === "input" && n.props.type === "number")[0];
-  limit.props.onBlur({ currentTarget: { reportValidity: () => true } });
-  assert.deepEqual(changes.at(-1), { ...original, readme_max_lines: 120 });
+  // Unchecked checks dim instead of adding text, so the strip keeps its size.
+  const labels = nodes(modified, n => n.type === "label");
+  assert.equal(labels[4].props.class, "off");
+  assert.equal(nodes(labels[4], n => n.props?.class === "sub").length, 0);
+
+  const failed = { ok: false, steps: [{ step: "lint", ok: false, output: "bad" }] };
+  snapshot(projectChecksState());
+  const closed = ProjectChecks({ ...props, result: failed });
+  assert.equal(nodes(closed, n => n.props?.class === "check-results").length, 0);
+  snapshot(projectChecksState({ open: true }));
+  const opened = ProjectChecks({ ...props, result: failed });
+  assert.equal(nodes(opened, n => n.props?.class === "check-results").length, 1);
+
   snapshot(projectChecksState({ saving: true }));
   const pending = ProjectChecks(props);
   assert.equal(nodes(pending, n => n.type === "fieldset")[0].props.disabled, true);
-  assert.equal(nodes(pending, n => n.type === "button")[0].props.disabled, true);
+  assert.ok(nodes(pending, n => n.type === "button").every(n => n.props.disabled));
   const result = Checks({ result: { steps: [{ step: "format", ok: true, skipped: true }] } });
   const text = nodes(result, n => n.type === "b")[0].props.children.flat().join("");
   assert.match(text, /skipped/);

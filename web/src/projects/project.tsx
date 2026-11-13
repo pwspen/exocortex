@@ -18,7 +18,7 @@ import { api, post } from "../shared/api";
 import { chatDot } from "../shared/chat";
 import { ChatRow, EditBars } from "../shared/components";
 import { fail, showToast } from "../shared/events";
-import { ProjectChecks } from "./checks";
+import { checksShown, ProjectChecks, showChecks } from "./checks";
 import "./project.css";
 
 // The LOC chart and branch lanes share the selected horizontal scale.
@@ -565,6 +565,8 @@ export function ProjectView({
   const [slot, setSlot] = useState("auto");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const [running, setRunning] = useState(false);
+  const [shownChecks, setShownChecks] = useState(() => checksShown(slug));
+  useEffect(() => setShownChecks(checksShown(slug)), [slug]);
   useEffect(() => {
     api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
   }, [slug, tick]);
@@ -676,6 +678,20 @@ export function ProjectView({
       <div class="project-main">
         <div class="row">
           <h1 style={{ flex: 1 }}>{d.project.name}</h1>
+          <button
+            type="button"
+            class={`switch${shownChecks ? " on" : ""}`}
+            role="switch"
+            aria-checked={shownChecks}
+            title="Show this project's checks"
+            onClick={() => {
+              showChecks(slug, !shownChecks);
+              setShownChecks(!shownChecks);
+            }}
+          >
+            <span class="knob" />
+            Checks
+          </button>
           {d.restart && (
             <>
               <button
@@ -722,28 +738,27 @@ export function ProjectView({
             </>
           )}
         </p>
-        <ProjectChecks
-          key={`checks.${slug}`}
-          project={d.project}
-          branches={d.branches}
-          defaultLimit={d.readme_default_limit}
-          result={d.checks}
-          running={running}
-          onRun={check}
-          onFix={fixThese}
-          onSettings={settings}
-          onPolicy={async (policy: CheckPolicy) => {
-            await post(`/api/projects/${slug}/check-policy`, policy);
-            setD(
-              (current) =>
-                current && {
-                  ...current,
-                  checks: undefined,
-                  project: { ...current.project, check_policy: policy },
-                },
-            );
-          }}
-        />
+        {shownChecks && (
+          <ProjectChecks
+            key={`checks.${slug}`}
+            project={d.project}
+            result={d.checks}
+            running={running}
+            onRun={check}
+            onFix={fixThese}
+            onPolicy={async (policy: CheckPolicy) => {
+              await post(`/api/projects/${slug}/check-policy`, policy);
+              setD(
+                (current) =>
+                  current && {
+                    ...current,
+                    checks: undefined,
+                    project: { ...current.project, check_policy: policy },
+                  },
+              );
+            }}
+          />
+        )}
         <Composer
           key={slug}
           draft={`project.${slug}`}
