@@ -361,7 +361,8 @@ this machine, as before, an agent can read anything your account can. In a Podma
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.
 The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
 can't plant something that runs when exo runs git out here, and exo's own git names each chat's git
-folder outright. Claude Code, the pre-commit hook, exo's checks, worktree setup and `look`'s preview
+folder outright. Commits made inside are by the repo's `user.name` and `user.email` on this
+machine, or `exo <exo@localhost>` without them. Claude Code, the pre-commit hook, exo's checks, worktree setup and `look`'s preview
 all run inside, through a Linux build of exo that `make` puts beside `exo`. From inside, exo is only
 reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your

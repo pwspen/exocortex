@@ -380,6 +380,9 @@ func (o *ociSandbox) Command(c Chat, dir string, env []string, args ...string) (
 		return nil, err
 	}
 	full := []string{"exec", "-i", "-w", dir}
+	if c.Worktree != "" {
+		env = append(gitIdentity(c.Worktree), env...)
+	}
 	for _, kv := range env {
 		if k, _, ok := strings.Cut(kv, "="); ok {
 			full = append(full, "-e", k)
@@ -389,6 +392,21 @@ func (o *ociSandbox) Command(c Chat, dir string, env []string, args ...string) (
 	cmd := exec.Command(bin, full...)
 	cmd.Env = append(os.Environ(), env...)
 	return cmd, nil
+}
+
+// gitIdentity is who an agent's commits in a container are by. Containers have
+// no global gitconfig, so pass the repo's identity on this machine, or exo's.
+func gitIdentity(dir string) []string {
+	name, _ := gitLine(dir, "config", "user.name")
+	email, _ := gitLine(dir, "config", "user.email")
+	if name == "" {
+		name = "exo"
+	}
+	if email == "" {
+		email = "exo@localhost"
+	}
+	return []string{"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email,
+		"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email}
 }
 
 // Serve runs the command in its own session inside the container, so stopping

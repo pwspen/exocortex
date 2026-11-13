@@ -118,6 +118,28 @@ func TestContainerCommandHidesValues(t *testing.T) {
 	}
 }
 
+func TestContainerCommandsCommitAsTheRepoIdentity(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := git(repo, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	o := newOCI("sh")
+	cmd, err := o.Command(Chat{ID: "x", Worktree: repo}, repo, nil, "git", "commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cmd.Args, "GIT_AUTHOR_NAME") || !slices.Contains(cmd.Env, "GIT_COMMITTER_EMAIL=exo@localhost") {
+		t.Fatalf("a repo without an identity commits as exo: %v", cmd.Args)
+	}
+	if _, err := git(repo, "config", "user.name", "Ada"); err != nil {
+		t.Fatal(err)
+	}
+	cmd, _ = o.Command(Chat{ID: "x", Worktree: repo}, repo, []string{"GIT_AUTHOR_NAME=Override"}, "git", "commit")
+	if !slices.Contains(cmd.Env, "GIT_COMMITTER_NAME=Ada") || cmd.Env[len(cmd.Env)-1] != "GIT_AUTHOR_NAME=Override" {
+		t.Fatalf("the repo's identity is used and callers can override it: %v", cmd.Env)
+	}
+}
+
 func TestSandboxChoice(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a := &App{sandboxes: newSandboxes()}
@@ -238,7 +260,9 @@ case "$1" in
     fi
     shift 2
     cd "$2" || exit 1
-    shift 3
+    shift 2
+    while test "$1" = -e; do shift 2; done
+    shift
     test "$1" = /opt/exo/exo || exit 2
     shift
     EXO_HOME="$EXO_REFRESH_TEST_HOME" EXO_TEST_CLI=1 exec "$EXO_REFRESH_TEST_BIN" "$@"
