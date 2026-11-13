@@ -766,7 +766,7 @@ func (a *App) afterTurn(id string) {
 		a.mu.Unlock()
 		a.publish(id)
 		a.persist(id, "checks")
-		if !result.OK && !p.Grace {
+		if !result.OK {
 			a.autoFix(id, result)
 			return
 		}
@@ -797,8 +797,7 @@ func (a *App) retryMerge(id string) {
 }
 
 // autoFix hands failed checks back to the agent, a limited number of times so
-// two agents' worth of disagreement can't loop forever. Grace-period projects
-// skip this: their failures are older than the chat, and aren't its job.
+// two agents' worth of disagreement can't loop forever.
 func (a *App) autoFix(id string, result CheckResult) {
 	a.mu.Lock()
 	live := a.chats[id]
@@ -1128,7 +1127,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		a.mu.Lock()
 		a.chats[id].Checks = &result
 		a.mu.Unlock()
-		if !result.OK && !p.Grace {
+		if !result.OK {
 			return failFix(errors.New("checks failed after rebasing, so nothing was merged"),
 				checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
 					". exo merges again when your turn ends.", result))
@@ -1149,9 +1148,6 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		timing.phase("advance")
 		if err != nil {
 			return fail(err)
-		}
-		if result.OK {
-			a.endGrace(p.Slug)
 		}
 		a.noteCommits(id, c.Worktree, from)
 		a.mu.Lock()

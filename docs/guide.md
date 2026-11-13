@@ -51,12 +51,11 @@ formatting, so tracked files stay as they are, though tools may leave ignored ca
 `.ruff_cache`. The base defaults to the repo's default branch, not whatever is checked out.
 
 **New projects.** The same page (or `exo new <name>`) starts an empty repo in your first `scan_dirs`
-folder, with a README on `main` as its first commit, and adds it. Nothing can fail yet, so it skips
-the grace period.
+folder, with a README on `main` as its first commit, and adds it.
 
-Imported projects start in a grace period: failed checks warn but don't block commits or merges. It ends
-when the project first passes, on a manual check or a merge, and you can change it on the project
-page along with the base branch. **Fix these** starts a chat with the current failures as its prompt.
+Existing and new projects use the same check policy. Enabled checks block commits and merges on
+failure. Turn individual checks off under **Checks & requirements** on the project page to relax
+requirements for an existing repo. **Fix these** starts a chat with the current failures as its prompt.
 
 **Past Claude Code chats.** The project page can import sessions that ran in that repo. A preview shows
 each session with its redaction count, and you pick which to keep. They become read-only history on
@@ -245,8 +244,8 @@ as **Out of quota** in the attention queue.
 
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
 `auto_fix_rounds` times (2 by default; 0 turns it off). A message from you resets the count. If it
-still fails, it goes to the attention queue. Grace-period projects skip this, since their failures are
-older than the chat. Chat worktrees install dependencies first, and a failed install shows as a check.
+still fails, it goes to the attention queue. Chat worktrees install dependencies first, and a failed
+install shows as a check.
 
 **Restart.** On exo's own repo the project page has Restart frontend and Restart backend, both built
 from the main checkout as it stands. Restart frontend rebuilds the UI and serves it from `~/.exo/ui`

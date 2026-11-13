@@ -15,7 +15,6 @@ function ImportDetails({
 }) {
   const [base, setBase] = useState(report.base);
   const [mono, setMono] = useState(report.monorepo);
-  const [grace, setGrace] = useState(true);
   const [busy, setBusy] = useState(false);
   const failed = report.checks.steps.filter((s) => !s.ok);
   const langs = Object.entries(report.languages).sort((a, b) => b[1] - a[1]);
@@ -26,7 +25,6 @@ function ImportDetails({
         path: report.path,
         monorepo: mono,
         base,
-        grace,
       });
       onDone();
       const first = added[0];
@@ -96,12 +94,6 @@ function ImportDetails({
           </label>
         </p>
       )}
-      <p>
-        <label class="row">
-          <input type="checkbox" checked={grace} onChange={(e) => setGrace(e.currentTarget.checked)} />
-          Start with a grace period: failed checks warn but don't block, until the project first passes
-        </label>
-      </p>
       <p class="sub">Adding creates an exo/logs branch and a pre-commit hook. It doesn't change your code.</p>
       <div class="row">
         <button type="button" class="btn primary" disabled={busy} onClick={add}>

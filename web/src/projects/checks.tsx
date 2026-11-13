@@ -39,7 +39,7 @@ export function ProjectChecks({
   running: boolean;
   onRun: () => Promise<void>;
   onFix: () => Promise<void>;
-  onSettings: (patch: { base?: string; grace?: boolean }) => Promise<void>;
+  onSettings: (patch: { base?: string }) => Promise<void>;
   onPolicy: (policy: CheckPolicy) => Promise<void>;
 }) {
   const policy = project.check_policy ?? {};
@@ -128,14 +128,6 @@ export function ProjectChecks({
                 </option>
               ))}
             </select>
-          </label>
-          <label class="row grace-period">
-            <input
-              type="checkbox"
-              checked={!!project.grace}
-              onChange={(e) => void onSettings({ grace: e.currentTarget.checked })}
-            />
-            <span>Grace period: failed checks warn but don’t block</span>
           </label>
         </div>
       </fieldset>

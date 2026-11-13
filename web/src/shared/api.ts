@@ -35,7 +35,6 @@ export interface Project {
   attention: number;
   top: number;
   site?: string;
-  grace?: boolean;
   auto_restart?: boolean;
 }
 export interface CheckPolicy {

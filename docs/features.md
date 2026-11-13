@@ -1,7 +1,7 @@
 # Features
 
 
-- Start new repos, or import local or GitHub ones with a report first and a grace period for the rules.
+- Start new repos, or import local or GitHub ones with a report of current check failures first.
 - Chats use worktrees and checked merges, closing once read and idle. Auto picks by quota.
   Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.

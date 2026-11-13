@@ -602,25 +602,17 @@ export function ProjectView({
     setRunning(true);
     try {
       const res = await post<CheckResult>(`/api/projects/${slug}/check`);
-      setD(
-        (current) =>
-          current && {
-            ...current,
-            checks: res,
-            project: { ...current.project, grace: res.ok ? false : current.project.grace },
-          },
-      );
+      setD((current) => current && { ...current, checks: res });
     } catch (e) {
       fail(e);
     } finally {
       setRunning(false);
     }
   };
-  const settings = async (patch: { base?: string; grace?: boolean; auto_restart?: boolean }) => {
+  const settings = async (patch: { base?: string; auto_restart?: boolean }) => {
     try {
       await post(`/api/projects/${slug}/settings`, {
         base: d.project.base,
-        grace: !!d.project.grace,
         auto_restart: !!d.project.auto_restart,
         ...patch,
       });

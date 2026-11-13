@@ -342,14 +342,13 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Base        string `json:"base"`
-			Grace       bool   `json:"grace"`
 			AutoRestart bool   `json:"auto_restart"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.Grace, b.AutoRestart))
+		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart))
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check-policy", func(w http.ResponseWriter, r *http.Request) {
 		var policy CheckPolicy
@@ -457,9 +456,6 @@ func (a *App) routes() http.Handler {
 		a.mu.Lock()
 		a.checks[p.Slug] = &res
 		a.mu.Unlock()
-		if res.OK {
-			a.endGrace(p.Slug)
-		}
 		reply(w, res, nil)
 	})
 	mux.HandleFunc("GET /api/projects/{slug}/sessions", func(w http.ResponseWriter, r *http.Request) {
@@ -872,7 +868,6 @@ func (a *App) SetLifetime(minutes int) error {
 type AddOptions struct {
 	Monorepo bool   `json:"monorepo"`
 	Base     string `json:"base"`
-	Grace    bool   `json:"grace"`
 }
 
 // resolveRepo turns a pasted path into the repo root and the absolute folder.
@@ -959,7 +954,7 @@ func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
 		for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
 			slug = fmt.Sprintf("%s-%d", slugify(name), n)
 		}
-		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: base, Grace: opt.Grace}
+		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: base}
 		a.projects = append(a.projects, p)
 		added = append(added, p)
 		// The import report already ran these, so the project page can show them.
@@ -970,21 +965,8 @@ func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
 	return added, saveProjects(a.projects)
 }
 
-// endGrace turns enforcement on after a project first passes every check. The
-// server owns this, because the commit hook runs in a separate process.
-func (a *App) endGrace(slug string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug }); i >= 0 && a.projects[i].Grace {
-		a.projects[i].Grace = false
-		if err := saveProjects(a.projects); err != nil {
-			log.Print(err)
-		}
-	}
-}
-
-// UpdateProject changes a project's base branch, grace period or restart on merge.
-func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
+// UpdateProject changes a project's base branch or restart on merge.
+func (a *App) UpdateProject(slug, base string, autoRestart bool) error {
 	if slug == chatsProject {
 		return errors.New("the Chats workspace is managed by exo")
 	}
@@ -1009,7 +991,7 @@ func (a *App) UpdateProject(slug, base string, grace, autoRestart bool) error {
 	if i < 0 {
 		return errors.New("no such project")
 	}
-	a.projects[i].Base, a.projects[i].Grace = base, grace
+	a.projects[i].Base = base
 	a.projects[i].AutoRestart = autoRestart && isExoRepo(a.projects[i])
 	return saveProjects(a.projects)
 }

@@ -40,7 +40,6 @@ const usage = `exo: run coding agents across your repos from a local website
   exo status                    check the running exo: service, port, API, recent logs
   exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
-                [--enforce]     block on failed checks from the start
   exo new <name>                start an empty repo in the first scan folder and add it
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
@@ -125,10 +124,10 @@ func Main() {
 		err = a.serve(l)
 	case "add":
 		if len(args) == 0 {
-			log.Fatal("usage: exo add <path> [--monorepo] [--enforce]")
+			log.Fatal("usage: exo add <path> [--monorepo]")
 		}
 		var ps []Project
-		ps, err = a.AddProject(args[0], AddOptions{Monorepo: slices.Contains(args, "--monorepo"), Grace: !slices.Contains(args, "--enforce")})
+		ps, err = a.AddProject(args[0], AddOptions{Monorepo: slices.Contains(args, "--monorepo")})
 		for _, p := range ps {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
@@ -219,12 +218,9 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 		}
 		touched = append(touched, p)
 		res := a.runChecks(p, filepath.Join(top, p.Path), format)
-		if hook && p.Grace && !res.OK {
-			fmt.Printf("exo: %s is in its grace period, so this commit isn't blocked.\n", p.Name)
-		}
 		for _, s := range res.Steps {
 			if !s.OK {
-				failed = failed || !hook || !p.Grace
+				failed = true
 				fmt.Printf("✕ %s %s %s\n%s\n", p.Name, s.Lang, s.Step, s.Output)
 			} else if !hook && s.Skipped {
 				fmt.Printf("– %s %s %s (skipped)\n", p.Name, s.Lang, s.Step)

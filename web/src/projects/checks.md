@@ -18,8 +18,10 @@ The README line limit accepts 1–10,000 lines. Blank inherits `readme_max_lines
 (default 60). Disabling the length check preserves the chosen limit for re-enabling it.
 Existing `exempt` paths and `allow_deps` exceptions in `exo.json` still apply.
 
-Run checks validates the base branch. Grace period keeps failures advisory until a passing run
-ends it. Failed results expand automatically and offer Fix these; successful results can be expanded.
+Existing and new projects use the same policy: enabled checks block commits and merges on failure
+and feed the bounded automatic fix flow after turns. Disable individual checks to relax requirements
+for an existing repo. Run checks validates the base branch. Failed results expand automatically and
+offer Fix these; successful results can be expanded.
 
 Every agent turn receives the current policy so resumed chats learn about changes without replacing
 their cached briefing. Exo stops requesting disabled requirements; repository-authored instructions

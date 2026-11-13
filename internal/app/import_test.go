@@ -131,7 +131,7 @@ func TestCreateProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 1 || ps[0].Repo != filepath.Join(parent, "foo") || ps[0].Path != "." || ps[0].Grace {
+	if len(ps) != 1 || ps[0].Repo != filepath.Join(parent, "foo") || ps[0].Path != "." {
 		t.Fatalf("got %+v", ps)
 	}
 	if n, _ := gitLine(ps[0].Repo, "rev-list", "--count", "HEAD"); n != "1" {

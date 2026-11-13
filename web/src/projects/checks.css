@@ -47,11 +47,6 @@
   .check-settings > label {
     flex-wrap: wrap;
   }
-  .grace-period {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: start;
-  }
   .line-limit {
     width: 85px;
   }
