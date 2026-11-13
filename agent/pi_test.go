@@ -412,14 +412,14 @@ func TestPiRecoversTextWithoutSession(t *testing.T) {
 	h.allow = []string{"go"}
 	t.Setenv("EXO_FAKE_PI_TOOL", "go test ./...")
 	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake/m"}
-	if _, err := pi.Send(c, []Msg{{Role: "user", Text: "earlier OpenCode conversation"}}, "continue", nil); err != nil {
+	if _, err := pi.Send(c, []Msg{{Role: "user", Text: "earlier conversation"}}, "continue", nil); err != nil {
 		t.Fatal(err)
 	}
 	defer pi.Forget(c.ID)
 	awaitEvent(t, h, "end")
 	awaitEvent(t, h, "recovery")
 	text, err := os.ReadFile(filepath.Join(dir, "prompt"))
-	if err != nil || !strings.Contains(string(text), "earlier OpenCode conversation") || !strings.Contains(string(text), "continue") {
+	if err != nil || !strings.Contains(string(text), "earlier conversation") || !strings.Contains(string(text), "continue") {
 		t.Fatalf("prompt %s: %v", text, err)
 	}
 }

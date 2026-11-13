@@ -467,14 +467,10 @@ Verification on 2026-11-07 used Codex CLI 0.167.0 and a disposable repository: i
 native thread survived an exo restart and close/reopen; an attached red image was identified correctly.
 The Usage UI was inspected through exo look with separate agent quota fixtures. Automated tests use
 fake processes only and cover ordering, effort reset, forks, missing threads, concurrent chats,
-interruption, crashes, token baselines, redaction and legacy quota migration.
+interruption, crashes, token baselines and redaction.
 
 ## pi lifecycle
 
 See [the pi adapter](../agent/pi.md) for installation, approvals, session recovery and container credentials.
 
-OpenCode is retired. Saved roster slots migrate to pi with the same provider/model; sign in to pi
-separately and adjust provider names if needed. Open chats switch to pi with saved-text recovery.
-Ended chats keep their history and migrate only when reopened. Native OpenCode sessions, effort
-variants and pending tool approvals are discarded; worktrees, saved proposals, authorization scopes
-and historical usage remain. Older OpenCode usage stays billed as API.
+OpenCode is retired, and saved OpenCode chats and roster slots are no longer migrated.

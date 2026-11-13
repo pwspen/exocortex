@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"testing"
 	"time"
-
-	"exocortex/internal/jsonfile"
 )
 
 func TestUsageRoundTrip(t *testing.T) {
@@ -25,7 +23,7 @@ func usageApp(now time.Time) *App {
 	return &App{
 		cfg:      Config{Budget: Budget{20, "day"}},
 		projects: []Project{{Slug: "exo", Name: "Exo"}},
-		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "opencode"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
+		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "pi"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
 		turns: map[string][]Turn{
 			"a": {
 				{Time: at(time.Hour), Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000},
@@ -39,7 +37,7 @@ func usageApp(now time.Time) *App {
 func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	now := time.Now()
 	a := usageApp(now)
-	a.quota = Quota{Windows: []QuotaWindow{{Name: "five_hour", Used: 0.4, Resets: now.Add(time.Hour).UnixMilli()}, {Name: "seven_day", Used: 0.9, Resets: now.Add(-time.Hour).UnixMilli()}}}
+	a.quota = Quota{ByAgent: map[string]Quota{"claude": {Windows: []QuotaWindow{{Name: "five_hour", Used: 0.4, Resets: now.Add(time.Hour).UnixMilli()}, {Name: "seven_day", Used: 0.9, Resets: now.Add(-time.Hour).UnixMilli()}}}}}
 	m := a.meter(now)
 	if m.Spent != 2 || m.Limit != 20 || m.Period != "day" {
 		t.Fatalf("got %+v", m)
@@ -47,7 +45,7 @@ func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	if len(m.Quota) != 1 || m.Quota[0].Name != "five_hour" {
 		t.Fatalf("a window past its reset should be dropped: %+v", m.Quota)
 	}
-	want := map[string]Counts{"opencode": {Input: 10, Output: 5, CacheRead: 1000}, "claude": {Output: 7}}
+	want := map[string]Counts{"pi": {Input: 10, Output: 5, CacheRead: 1000}, "claude": {Output: 7}}
 	if !reflect.DeepEqual(m.Tokens, want) {
 		t.Fatalf("tokens %+v", m.Tokens)
 	}
@@ -156,30 +154,25 @@ func TestSetQuota(t *testing.T) {
 	a := &App{chats: map[string]*Chat{"c": c}, hub: &Hub{}}
 	want := []QuotaWindow{{Name: "five_hour", Used: 0.29, Resets: 1793604600000}}
 	a.setQuota("c", Quota{Status: "allowed", Windows: want})
-	if !reflect.DeepEqual(a.quota.Windows, want) || c.Limited {
+	if !reflect.DeepEqual(a.quota.ByAgent["claude"].Windows, want) || c.Limited {
 		t.Fatalf("got %+v, limited %v", a.quota, c.Limited)
 	}
-	if !reflect.DeepEqual(loadQuota().Windows, want) {
+	if !reflect.DeepEqual(loadQuota().ByAgent["claude"].Windows, want) {
 		t.Fatal("quota didn't survive a restart")
 	}
 	a.setQuota("c", Quota{Status: "rejected"})
-	if !c.Limited || !reflect.DeepEqual(a.quota.Windows, want) {
+	if !c.Limited || !reflect.DeepEqual(a.quota.ByAgent["claude"].Windows, want) {
 		t.Fatalf("a reading without windows should keep the last ones: %+v, limited %v", a.quota, c.Limited)
 	}
 }
 
-func TestAgentScopedQuotaMigration(t *testing.T) {
+func TestMeterListsQuotaByAgent(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	now := time.Now()
-	legacy := Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "five_hour", Used: .25, Resets: now.Add(time.Hour).UnixMilli()}}}
-	if err := jsonfile.Write(quotaPath(), legacy); err != nil {
-		t.Fatal(err)
-	}
-	a := &App{quota: loadQuota(), chats: map[string]*Chat{"codex": {Agent: "codex"}}, hub: &Hub{}}
-	a.setQuota("codex", Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "300m", Used: .75, Resets: now.Add(time.Hour).UnixMilli()}}})
-	if len(loadQuota().ByAgent) != 2 {
-		t.Fatal("legacy reading lost")
-	}
+	resets := now.Add(time.Hour).UnixMilli()
+	a := &App{chats: map[string]*Chat{"claude": {}, "codex": {Agent: "codex"}}, hub: &Hub{}}
+	a.setQuota("codex", Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "300m", Used: .75, Resets: resets}}})
+	a.setQuota("claude", Quota{Status: "allowed", Windows: []QuotaWindow{{Name: "five_hour", Used: .25, Resets: resets}}})
 	m := a.meter(now)
 	if len(m.Quota) != 2 || m.Quota[0].Agent != "claude" || m.Quota[1].Agent != "codex" {
 		t.Fatalf("%+v", m.Quota)

@@ -341,12 +341,10 @@ test("an open proposal sits in its own column beside the messages, never in the 
   }
 });
 
-test("composer offers Auto and has no manual mode or Plans controls", () => {
+test("composer offers Auto", () => {
   snapshot(composerState());
   const tree = Composer({ draft: "test", placeholder: "Reply", roster: [], slot: "auto", onSend: async () => {} });
-  assert.equal(nodes(tree, n => n.props?.role === "switch").length, 0);
   assert.equal(nodes(tree, n => n.type === "button" && n.props?.title === "Auto: Most short-term quota remaining").length, 1);
-  assert.equal(nodes(tree, n => n.type === "button" && n.props?.children === "Plans").length, 0);
 });
 
 test("effort slider uses model levels and maps steps to the native effort", async () => {
@@ -429,10 +427,7 @@ async function pressEnter(state) {
   return sent;
 }
 
-test("the composer has no send button, and Enter sends", async () => {
-  snapshot(composerState({ text: "hello" }));
-  const tree = Composer({ draft: "test", placeholder: "Reply", onSend: async () => {} });
-  assert.equal(nodes(tree, n => n.type === "button" && n.props?.class?.startsWith("run go")).length, 0);
+test("Enter sends", async () => {
   assert.equal(await pressEnter({ text: "hello" }), true);
 });
 
@@ -853,9 +848,6 @@ test("machine health distinguishes stale and partial readings", () => {
   assert.equal(resourceText(null), "—");
   assert.equal(resourceText({ used: 2 ** 30, total: 2 ** 31 }), "1.0 / 2.0 GiB");
   assert.equal(resourceText({ used: 512 * 2 ** 20, total: 2 ** 31 }), "512 MiB / 2.0 GiB");
-  // Machines now lives on Overview; old links land there.
-  globalThis.location = { hash: "#/machines" };
-  assert.deepEqual(parseRoute(), { view: "overview" });
 });
 
 test("container uptime and grouping", () => {

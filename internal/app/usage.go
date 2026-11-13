@@ -115,22 +115,11 @@ func (a *App) setQuota(id string, q Quota) {
 	}
 	if a.quota.ByAgent == nil {
 		a.quota.ByAgent = map[string]Quota{}
-		if len(a.quota.Windows) > 0 {
-			a.quota.ByAgent["claude"] = Quota{Status: a.quota.Status, Windows: a.quota.Windows}
-		}
-	}
-	previous := a.quota.ByAgent[name]
-	if name == "claude" && len(previous.Windows) == 0 {
-		previous.Windows = a.quota.Windows
 	}
 	if len(q.Windows) == 0 {
-		q.Windows = previous.Windows
+		q.Windows = a.quota.ByAgent[name].Windows
 	}
 	a.quota.ByAgent[name] = q
-	if name == "claude" {
-		a.quota.Status = q.Status
-		a.quota.Windows = q.Windows
-	}
 	if c := a.chats[id]; c != nil && q.Status == "rejected" {
 		c.Limited = true
 	}
@@ -191,12 +180,8 @@ func (a *App) meter(now time.Time) Meter {
 	}
 	// A reading from before the reset says nothing about the new window.
 
-	readings := a.quota.ByAgent
-	if readings == nil {
-		readings = map[string]Quota{"claude": {Windows: a.quota.Windows}}
-	}
-	for _, name := range slices.Sorted(maps.Keys(readings)) {
-		for _, w := range readings[name].Windows {
+	for _, name := range slices.Sorted(maps.Keys(a.quota.ByAgent)) {
+		for _, w := range a.quota.ByAgent[name].Windows {
 			if w.Resets > now.UnixMilli() {
 				w.Agent = name
 				m.Quota = append(m.Quota, w)

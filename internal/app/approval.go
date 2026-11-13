@@ -25,12 +25,6 @@ func (c Chat) approved() bool {
 	return c.Approval != nil && c.Approval.Completed == 0 && c.Approval.Revoked == 0
 }
 
-// Build was explicit authorization under the previous mode contract.
-func (c *Chat) migrateApproval() {
-	if c.Mode == ModeImplement && c.Approval == nil {
-		c.Approval = approval("legacy-build", c.Title)
-	}
-}
 func (c *Chat) recordApproval(next *Approval) {
 	if c.Approval != nil {
 		c.ApprovalHistory = append(append([]Approval(nil), c.ApprovalHistory...), *c.Approval)

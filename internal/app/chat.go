@@ -245,10 +245,6 @@ func (a *App) loadChats() {
 				c.Unseen = true
 				c.set(StatusInterrupted)
 			}
-			c.migrateApproval()
-			if c.Agent == "opencode" && c.Billing == "" {
-				c.Billing = BillingAPI
-			}
 			msgs, err := readMessages(filepath.Dir(path))
 			if err != nil {
 				log.Print(err)
@@ -265,9 +261,6 @@ func (a *App) loadChats() {
 				if turns[i].Agent == "" {
 					turns[i].Agent = c.Agent
 				}
-			}
-			if c.open() {
-				c.migrateOpenCode()
 			}
 			a.turns[c.ID] = turns
 			c.Counts = Counts{}
@@ -1216,7 +1209,6 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if err != nil {
 		return c, err
 	}
-	c.migrateOpenCode()
 	if agent.Kinds[c.Agent].AgentsFile {
 		if err := linkAgentsFiles(p.Repo, dir); err != nil {
 			log.Printf("link AGENTS.md for %s: %v", id, err)
@@ -1224,7 +1216,6 @@ func (a *App) Reopen(id string) (Chat, error) {
 	}
 	a.mu.Lock()
 	live := a.chats[id]
-	live.migrateOpenCode()
 	live.Worktree = dir
 	live.QueueTask, live.Deferred = "", false
 	if live.Status == StatusMerged {

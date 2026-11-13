@@ -58,9 +58,6 @@ type Config struct {
 	// ChatLifetimeMinutes closes a chat this long after the person read its last
 	// reply without answering. 0 turns it off.
 	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
-	// SubagentModel is only read from older configs, which readConfig moves
-	// into Agents.
-	SubagentModel string `json:"subagent_model,omitempty"`
 	// Agents are each agent's own settings, by agent and its Kind's field keys.
 	Agents map[string]map[string]any `json:"agents,omitempty"`
 	Budget Budget                    `json:"budget"`
@@ -207,18 +204,8 @@ func readConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	migrateOpenCodeRoster(&c)
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
-	}
-	if c.SubagentModel != "" {
-		if c.Agents == nil {
-			c.Agents = map[string]map[string]any{}
-		}
-		if c.Agents["claude"] == nil {
-			c.Agents["claude"] = map[string]any{"subagent_model": c.SubagentModel}
-		}
-		c.SubagentModel = ""
 	}
 	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)

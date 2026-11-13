@@ -10,11 +10,7 @@ import (
 )
 
 func TestApprovalSurvivesCompletionAndJSON(t *testing.T) {
-	c := Chat{Mode: ModeImplement, Title: "existing authorized work"}
-	c.migrateApproval()
-	if !c.approved() || c.Approval.Source != "legacy-build" {
-		t.Fatal("legacy authorization lost")
-	}
+	c := Chat{Mode: ModeImplement, Approval: approval("proposal", "existing authorized work")}
 	first := *c.Approval
 	c.recordApproval(approval("proposal", "chosen plan and user note"))
 	data, err := json.Marshal(c)

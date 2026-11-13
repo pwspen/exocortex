@@ -54,23 +54,6 @@ func TestSaveModelsKeepsOtherSettings(t *testing.T) {
 	}
 }
 
-func TestOldSubagentModelMoves(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("EXO_HOME", home)
-	c := defaultConfig()
-	c.SubagentModel = "haiku"
-	if err := jsonfile.Write(filepath.Join(home, "config.json"), c); err != nil {
-		t.Fatal(err)
-	}
-	got, err := loadConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.SubagentModel != "" || got.Agents["claude"]["subagent_model"] != "haiku" {
-		t.Fatalf("%+v", got.Agents)
-	}
-}
-
 func TestSaveLifetime(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	if err := saveLifetime(30); err != nil {
