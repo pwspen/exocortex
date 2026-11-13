@@ -17,3 +17,18 @@ func TestCodexImageRedaction(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactChatLeavesSharedApprovalSnapshotUntouched(t *testing.T) {
+	original := approval("proposal", "Keep literal sk-proj-"+strings.Repeat("A", 50))
+	c := Chat{Approval: original}
+	clean, _, err := redactChat(c, nil, &redact.Redactor{}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Approval != original || !strings.Contains(original.Scope, "sk-proj-") || clean.Approval == original {
+		t.Fatal("redaction reused the live approval pointer")
+	}
+	if clean.Approval.Scope == original.Scope {
+		t.Fatal("fixture secret was not redacted")
+	}
+}

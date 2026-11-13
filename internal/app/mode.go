@@ -51,7 +51,7 @@ func (a *App) finishTask(id, worktree string) {
 	}
 	a.mu.Lock()
 	c := a.chats[id]
-	done := c != nil && c.Task && c.QueueTask == "" && c.Status == StatusIdle
+	done := c != nil && c.Task && c.Status == StatusIdle
 	if done {
 		c.Mode, c.Task = "", false
 		if c.approved() {

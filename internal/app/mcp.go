@@ -29,6 +29,7 @@ const (
 	maxOptions  = 5
 	toolPropose = "propose"
 	toolAsk     = "ask"
+	toolQueue   = "queue"
 )
 
 // Proposal is the options a turn ended on, waiting for the person to pick.
@@ -41,6 +42,14 @@ type Proposal struct {
 }
 
 var mcpTools = []map[string]any{
+	{
+		"name":        toolQueue,
+		"description": "Propose future work when a prerequisite displaces the original goal or the person clearly defers it. Give a title and a self-contained abstract: intended outcome, why, decisions and any blocker. Saves a pending human approval request linked to this chat immediately. This never approves work or starts a chat. Unlike ask/propose, continue your turn within its already approved scope.",
+		"inputSchema": map[string]any{"type": "object", "required": []string{"title", "abstract"}, "properties": map[string]any{
+			"title":    map[string]any{"type": "string", "maxLength": 300},
+			"abstract": map[string]any{"type": "string", "maxLength": 30000},
+		}},
+	},
 	{
 		"name": toolPropose,
 		"description": "Offer the person 1-3 plans, ordered from a focused fix to broader structural improvements, to implement and end your turn. Picking one or more switches the chat to implementing. " +
@@ -115,6 +124,9 @@ func parseProposal(tool string, input []byte) (Proposal, error) {
 	for i, o := range p.Options {
 		if strings.TrimSpace(o.Label) == "" {
 			return Proposal{}, fmt.Errorf("option %d has no title", i+1)
+		}
+		if p.Plan && strings.TrimSpace(o.Description) == "" {
+			return Proposal{}, fmt.Errorf("plan %d needs a self-contained abstract in detail", i+1)
 		}
 		p.Options[i].Value = fmt.Sprint(i)
 	}
@@ -302,6 +314,16 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[str
 			return toolResult(a.readChatCall(chat, p.Arguments)), nil
 		case toolSearch:
 			return toolResult(a.searchCall(chat, p.Arguments)), nil
+		case toolQueue:
+			var in struct {
+				Title    string `json:"title"`
+				Abstract string `json:"abstract"`
+			}
+			if err := json.Unmarshal(p.Arguments, &in); err != nil {
+				return toolResult("", err), nil
+			}
+			w, err := a.proposeWork(chat, in.Title, in.Abstract)
+			return toolResult("Work request "+w.ID+" saved for human approval. Continue only within your already approved scope.", err), nil
 		case toolPropose, toolAsk:
 		default:
 			return toolResult(a.callGateway(chat, p.Name, p.Arguments)), nil

@@ -11,6 +11,7 @@ export const fail = (e: unknown) => showToast(e instanceof Error ? e.message : S
 // drop updates when several chats report before a render.
 export const chatListeners = new Set<(e: ChatEvent) => void>();
 // Reconnecting may have missed events, so open panes refetch.
+export const workListeners = new Set<() => void>();
 export const reconnectListeners = new Set<() => void>();
 
 export function taskOnlyEvent(event: object): boolean {

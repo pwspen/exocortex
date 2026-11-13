@@ -136,14 +136,15 @@ func (a *App) routes() http.Handler {
 		c, err := a.Handoff(r.PathValue("id"), b.Project)
 		reply(w, c, err)
 	})
-	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) { reply(w, a.taskView(), nil) })
+	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) { v, err := a.taskView(); reply(w, v, err) })
 	mux.HandleFunc("POST /api/tasks", func(w http.ResponseWriter, r *http.Request) {
 		var e taskEdit
 		if err := readBody(r, &e); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.editTask(e))
+		v, err := a.editTask(e)
+		reply(w, v, err)
 	})
 	// The token comes from ~/.exo/token or `exo open`; see auth.go.
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
@@ -584,29 +585,6 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		return a.Send(id, b)
-	})
-	act("followup", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			Idea   string `json:"idea"`
-			Action string `json:"action"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return a.openFollowup(id, b.Idea, b.Action)
-	})
-	act("retry-followups", func(id string, _ *http.Request) (any, error) {
-		a.mu.Lock()
-		c := a.chats[id]
-		if c == nil || c.Status != StatusMerged || c.FollowupState != "failed" {
-			a.mu.Unlock()
-			return nil, errors.New("no failed follow-up scan")
-		}
-		c.FollowupState = "pending"
-		a.mu.Unlock()
-		a.persist(id, "retry follow-up suggestions")
-		go a.suggestFollowups(id)
-		return nil, nil
 	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {

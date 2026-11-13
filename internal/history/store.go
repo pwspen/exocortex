@@ -69,7 +69,7 @@ func (s *Store) init() error {
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 3 {
+	if version > 4 {
 		return fmt.Errorf("history schema %d is newer than this exo supports", version)
 	}
 	if version == 0 {
@@ -83,7 +83,12 @@ func (s *Store) init() error {
 		}
 	}
 	if version < 3 {
-		return s.upgradeCalls()
+		if err := s.upgradeCalls(); err != nil {
+			return err
+		}
+	}
+	if version < 4 {
+		return s.upgradeWork()
 	}
 	return nil
 }

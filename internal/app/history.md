@@ -13,10 +13,12 @@ Agent event callbacks must never wait for persistence: capturing raw sessions ma
 the same adapter's protocol reader, which cannot answer until its event callback returns.
 Schema upgrades repair old token counters and preserve attribution before an adapter changes.
 Open chats keep messages in memory for streaming and agent resume. Ended chats keep metadata only;
-reading, follow-ups and handoff query stored messages without retaining transcript caches.
+reading and handoff query stored messages without retaining transcript caches.
 Successful close/merge cleanup releases messages; failed persistence keeps them for recovery.
 Metadata-only saves preserve message rows, usage and body search documents.
-Settings, credentials and the human task queue retain their own storage.
+Work items and their scope approvals live in `work_items`; app owns human approval and manual execution.
+Legacy queue JSON and follow-up suggestions import once in a transaction, retaining approvals and links.
+Settings and credentials retain their own storage.
 
 The history directory is owner-only. Images and raw resume files live under `history/assets/<chat>/`;
 these files are never mounted into agent containers. Adapters receive their own resume data through

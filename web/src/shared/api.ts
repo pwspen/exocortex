@@ -81,13 +81,29 @@ export interface Call {
   // running is set from approval until the agent hears how the call went.
   running?: boolean;
 }
+export interface WorkItem {
+  id: string;
+  project: string;
+  title: string;
+  abstract: string;
+  source_chat: string;
+  discussion_chat?: string;
+  images_chat?: string;
+  images?: string[];
+  chat?: string;
+  state: string;
+  status?: string;
+  remind?: boolean;
+  can_retry?: boolean;
+  created: number;
+  updated: number;
+  note?: string;
+  approval?: { id: string; scope: string; at: number };
+}
 export interface Chat {
   approval?: { id: string; source: string; scope: string; at: number; completed?: number; revoked?: number };
   parent?: string;
-  followups?: { id: string; title: string; detail: string; chat?: string }[];
-  followup_state?: "pending" | "done" | "failed";
   queue_task?: string;
-  deferred?: boolean;
   id: string;
   title: string;
   short?: string;

@@ -1,40 +1,26 @@
 # How exo works
 
-## Task queue
+## Work queue
 
-Work enters the queue from a chat, not a form. Approving a plan with **Save for later** records the
-approval on the chat without starting a turn, and adds an entry to `~/.exo/tasks.json`. **Do now**
-approves the same way but starts at once, waiting if quota is exhausted. Sending a new message to a
-chat with queued work replaces that entry. The Tasks page manages what's queued: move entries up/down
-to set priority, or pause, resume and cancel them. Dependencies unblock only once their linked chats
-have merged. Questions, approvals, failures and work awaiting review use the existing attention
-queue. Stop a live chat before pausing or cancelling its task.
+Agents use `queue` when a prerequisite displaces the original goal or you explicitly defer work.
+Each request has a title and a self-contained abstract, linked to its source chat. It appears there
+and in **Work queue** for **Approve**, **Edit** or **Dismiss**. The tool saves the request immediately
+and lets the agent continue within its existing approved scope; a request never authorizes work.
 
-After a merge, exo looks through the conversation for up to three ideas that were discussed but not
-implemented and lists them on the chat. **Explore** or **Plan this** opens one linked ideating chat
-per idea. Suggestions never authorize anything: the new chat needs its own approval before it can run
-or be queued.
+Plans use the same scope approval. **Do now** approves and starts in the current chat;
+**Save for later** approves an item without parking the conversation. **Start** on approved queued
+work opens a fresh chat with that approval. Editing the title or abstract requires fresh approval.
+If quota prevents Do now, the approved work is saved for a manual start when quota is available.
+**Propose plans** requests concrete scope before any implementation is authorized.
 
-The scheduler is Go code, with no LLM deciding what to do. It runs only approvals a person gave,
-resuming the original chat so the approved scope and discussion stay with the work, and checks the
-approval again before dispatch. At **Parallel agents = 1**, it finishes checks and an
-authorized merge before starting the next task from the current base. A task without auto-merge
-waits for your review while other independent work may proceed. Existing per-repo merge locks,
-rebases and checks govern landing; failed merges retain the normal bounded repair path.
+The table shows project, abstract, status, source and execution chats, and creation date.
+Merged and dismissed work is hidden by default. Source chats retain outstanding requests; Overview
+resurfaces queued work when their source conversation finishes, closes or merges. These reminders
+do not imply a prerequisite is resolved. Execution, continuation and merging stay manual.
 
-Settings → Rules → Task scheduler accepts a decimal target, default **1.0**. At **1.5**, one worker
-runs continuously and a second runs roughly half the eligible time. Workers start and retire at
-task boundaries; a long task can temporarily overshoot. Human-started chats count toward this
-global target. Independent repos are preferred for additional workers. Achieved concurrency is
-measured since server start, excluding periods without enough Ready work or available quota.
-Idle time earns no credit, positive credit is capped, and overshoot is repaid before another extra
-worker starts. This targets active agent time, rather than a particular dollar spend.
-
-Pausing the scheduler prevents new dispatches, quota resumes and automatic merges; live turns and
-already-started operations finish. Subscription cutoffs wait for the reported reset (at least a
-minute) and retry the same chat at most three times. A server restart reconciles merged tasks and
-leaves interrupted or uncertain claims in Needs you with their existing chat identity, so work is
-never silently dispatched twice. Resume those chats explicitly. Native permissions still apply.
+Items live in the private SQLite history database. Existing queued approvals and execution links
+are imported once; old follow-up suggestions become unapproved requests. Interrupted starts retain
+their execution identity instead of silently dispatching a second chat. See [work behavior](../web/src/tasks/work.md).
 
 ## Using exo
 
@@ -309,9 +295,9 @@ Other tools still stop at a card. It takes effect at once, without restarting th
 
 **Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
 Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.
-Two buttons beside the reply box steer this: **Propose plans** asks for 1–3 approaches now, spread
-from a focused fix to a structural improvement, and **Implement best idea** authorizes the agent to
-go ahead on its own judgment. Either way the approval and its scope are recorded on the chat.
+**Propose plans** asks for 1–3 approaches, from a focused fix to a structural improvement.
+Choose a concrete plan and approve its abstract with Do now or Save for later. The exact scope
+is retained on the work item and passed to its execution chat.
 
 New chats default to **Auto**, choosing the roster agent with the most reported short-term quota remaining. Exhausted limits exclude an agent; unknown or expired readings fall back to roster order. The chat notice explains the selection, which stays fixed for that chat.
 

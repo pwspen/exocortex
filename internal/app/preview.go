@@ -13,7 +13,7 @@ type previewSnapshot struct {
 	Version  int
 	Projects []Project
 	Chats    []previewChat
-	Tasks    []QueueTask
+	Tasks    []WorkItem
 }
 type previewChat struct {
 	ID, Project, Title, Short, Agent, Model, Status string
@@ -67,16 +67,17 @@ func (a *App) savePreview(dir string) error {
 		}
 		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, turns, c.Commits})
 	}
-	var q taskQueue
-	if err := jsonfile.Read(taskPath(), &q); err != nil && !os.IsNotExist(err) {
+	items, err := a.workItems()
+	if err != nil {
 		return err
 	}
-	for _, t := range q.Items {
-		if selected[t.Project] {
-			t.ApprovalID = ""
-			s.Tasks = append(s.Tasks, t)
+	for _, w := range items {
+		if selected[w.Project] {
+			w.Approval, w.ApprovalHistory, w.ImagesChat = nil, nil, ""
+			s.Tasks = append(s.Tasks, w)
 		}
 	}
+
 	repo, err := repoRoot(dir)
 	if err != nil {
 		return err
@@ -174,8 +175,11 @@ func previewCommand(args []string) error {
 			c.Cost += t.Cost
 		}
 	}
-	a.tasks.Items = s.Tasks
-	a.tasks.Paused = true
+	for _, w := range s.Tasks {
+		if err := a.saveWork(w); err != nil {
+			return err
+		}
+	}
 	l, err := a.listen()
 	if err != nil {
 		return err

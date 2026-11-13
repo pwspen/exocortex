@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/chat/composer";
-      export { ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
@@ -39,7 +39,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { machineHealth, resourceText, uptime, containerGroups } from "./src/machines/machines";
-      export { taskActions } from "./src/tasks/tasks";
+      export { taskActions, visibleWork, workStatus, WorkTable } from "./src/tasks/tasks";
       export * from "./src/speech/hotkey";
       export { Dictation as TestDictation } from "./src/speech/stt";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -68,8 +68,8 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
-  machineHealth, resourceText, uptime, containerGroups, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+  machineHealth, resourceText, uptime, containerGroups, taskActions, visibleWork, workStatus, WorkTable, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const storage = new Map();
@@ -144,15 +144,18 @@ test("Markdown tables scroll, citation fallbacks expose references, and image pa
   assert.match(markdownHTML("![plot](plot.png)", "chat"), /src="\/api\/chats\/chat\/local-image\?path=plot.png"/);
 });
 
-test("task actions keep Inbox authorization explicit and never redispatch a linked chat", () => {
-  assert.deepEqual(taskActions({ state: "inbox" }), ["cancel"]);
-  assert.deepEqual(taskActions({ state: "ready" }), ["pause", "cancel"]);
-  assert.deepEqual(taskActions({ state: "needs_you", chat: "c" }), ["pause", "cancel"]);
-  assert.deepEqual(taskActions({ state: "paused", chat: "c" }), ["resume", "cancel"]);
-  assert.deepEqual(taskActions({ state: "done", chat: "c" }), []);
-  const fields = [{ key: "parallel_agents", kind: "decimal", min: 1, max: 32 }];
-  assert.equal(draftValues(fields, { parallel_agents: 1 }, { parallel_agents: "1.5" }).valid, true);
-  assert.equal(draftValues(fields, { parallel_agents: 1 }, { parallel_agents: "Infinity" }).valid, false);
+test("work actions keep approval explicit and never redispatch a linked chat", () => {
+  assert.deepEqual(taskActions({ state: "pending" }), ["approve", "edit", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "active", chat: "c" }), []);
+  assert.deepEqual(taskActions({ state: "dismissed" }), []);
+  const items = [{state: "pending"}, {state: "active", status: "done"}, {state: "dismissed"}, {state:"active",status:"closed"}];
+  assert.deepEqual(visibleWork(items), [items[0],items[3]]);
+  assert.equal(visibleWork(items,true).length,4);
+  assert.equal(workStatus({state:"pending"}),"Needs approval");
+  const tree = WorkTable({items:[{id:"w",title:"Return to x",project:"p",source_chat:"source",chat:"execution",state:"active",created:1}],state:null,reload:async()=>{}});
+  assert.equal(nodes(tree,n=>n.type==="th").length,6);
+  assert.deepEqual(nodes(tree,n=>n.type==="a").map(n=>n.props.href),["#/c/source","#/c/execution"]);
 });
 
 function nodes(node, predicate) {
@@ -817,19 +820,12 @@ test("history spacing and hover share commit and elapsed-time positions", () => 
  });
 
 test("workflow actions require a selection to approve", () => {
- assert.deepEqual(workflowActions({}, []).map(a => a.value), ["propose", "implement"]);
+ assert.deepEqual(workflowActions({}, []).map(a => a.value), ["propose"]);
  assert.ok(workflowActions({proposal: {plan: true}}, []).every(a => a.disabled));
  assert.ok(workflowActions({proposal: {plan: true}}, [0]).every(a => !a.disabled));
  assert.deepEqual(workflowActions({mode: "implement"}, []), []);
 });
 
-test("follow-up cards only expose unapproved exploration", () => {
- const reload = async () => {};
- assert.equal(FollowupCard({chat: {status: "merged", followup_state: "done", followups: []}, reload}), null);
- const tree = FollowupCard({chat: {id: "c", status: "merged", followup_state: "done", followups: [{id: "f", title: "Future idea", detail: "Discuss first"}]}, reload});
- assert.deepEqual(nodes(tree, n => n.type === "button").map(n => n.props.children), ["Explore", "Plan this"]);
- assert.equal(FollowupCard({chat: {status: "idle", followup_state: "done"}, reload}), null);
-});
 
  test("archived projects are excluded from navigation without changing state", () => {
  const state = { projects: [{ slug: "a" }, { slug: "b", archived: true }, { slug: "c" }], chats: [{ id: "1", project: "a" }, { id: "2", project: "b" }, { id: "3", project: "c" }] };

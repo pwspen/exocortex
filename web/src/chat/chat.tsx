@@ -6,6 +6,7 @@ import { Checks, EditBars } from "../shared/components";
 import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
+import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
 import { ProjectHandoff } from "./standalone";
@@ -40,57 +41,7 @@ export function workflowActions(chat: Chat, picks: number[]) {
       { label: "Do now", value: "now", disabled: !picks.length },
       { label: "Save for later", value: "later", disabled: !picks.length },
     ];
-  return chat.mode || chat.proposal
-    ? []
-    : [
-        { label: "Propose plans", value: "propose" },
-        { label: "Implement best idea", value: "implement" },
-      ];
-}
-
-export function FollowupCard({ chat, reload }: { chat: Chat; reload: () => Promise<void> }) {
-  if (chat.status !== "merged" || !chat.followup_state) return null;
-  const open = async (idea: string, action: string) => {
-    const child = await post<Chat>(`/api/chats/${chat.id}/followup`, { idea, action });
-    location.hash = `/c/${child.id}`;
-  };
-  if (chat.followup_state === "pending") return <div class="notice">Looking for useful follow-ups…</div>;
-  if (chat.followup_state === "failed")
-    return (
-      <div class="notice">
-        Follow-up suggestions could not be generated.
-        <button
-          type="button"
-          class="btn"
-          onClick={() => void post(`/api/chats/${chat.id}/retry-followups`).then(reload).catch(fail)}
-        >
-          Retry suggestions
-        </button>
-      </div>
-    );
-  if (!chat.followups?.length) return null;
-  return (
-    <section class="followups" aria-label="Possible follow-ups">
-      <b>Possible follow-ups</b>
-      <p class="hint">Discussed ideas that remain unimplemented. Each opens a new chat for review.</p>
-      {chat.followups.map((idea) => (
-        <article key={idea.id}>
-          <strong>{idea.title}</strong>
-          <p>{idea.detail}</p>
-          <div class="row">
-            <button type="button" class="btn" onClick={() => void open(idea.id, "explore").catch(fail)}>
-              {idea.chat ? "Open follow-up" : "Explore"}
-            </button>
-            {!idea.chat && (
-              <button type="button" class="btn" onClick={() => void open(idea.id, "plan").catch(fail)}>
-                Plan this
-              </button>
-            )}
-          </div>
-        </article>
-      ))}
-    </section>
-  );
+  return chat.mode || chat.proposal ? [] : [{ label: "Propose plans", value: "propose" }];
 }
 
 // CallCard is a gateway call the agent held for approval, like a rental that
@@ -636,7 +587,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
       {chat.recovery && <div class="notice">{chat.recovery}</div>}
       {chat.stray && (
         <div class="notice">
-          Files changed while ideating. Switch to implement to keep them, or ask the agent to undo them.
+          Files changed while ideating. Approve a concrete plan to keep them, or ask the agent to undo them.
         </div>
       )}
       {chat.checks && !chat.checks.ok && (
@@ -692,13 +643,11 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             <span>{statusText(chat)}</span>
             {chat.approval && (
               <span title={chat.approval.scope}>
-                {chat.deferred
-                  ? "Plan approved · queued"
-                  : chat.approval.revoked
-                    ? "Approval retired"
-                    : chat.approval.completed
-                      ? "Approved work completed"
-                      : "Plan approved"}
+                {chat.approval.revoked
+                  ? "Approval retired"
+                  : chat.approval.completed
+                    ? "Approved work completed"
+                    : "Plan approved"}
               </span>
             )}
             {chat.tokens ? <span title={tokenSplit(chat.counts)}>{compact(chat.tokens)} tokens</span> : null}
@@ -781,13 +730,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
           {chat.project === chatsProject && <ProjectHandoff key={id} chat={chat} />}
           {notices}
           {chat.parent && <a href={`#/c/${chat.parent}`}>Source conversation</a>}
-          {chat.deferred && (
-            <div class="notice">
-              Approved and waiting in <a href="#/tasks">Tasks</a>. Sending a new message replaces this queued
-              work.
-            </div>
-          )}
-          <FollowupCard chat={chat} reload={load} />
+          <WorkReminders sourceChat={chat.id} />
           <CommitList commits={chat.commits} />
         </div>
         <div class={`chat-main${proposal ? " proposing" : ""}`}>

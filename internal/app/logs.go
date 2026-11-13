@@ -47,10 +47,16 @@ func redactChat(c Chat, msgs []Msg, r *redact.Redactor, dir string) (Chat, []Msg
 	if err != nil {
 		return c, nil, err
 	}
-	if err = json.Unmarshal(data, &snapshot); err != nil {
+	// Decode into fresh storage: reusing the shallow snapshot would mutate
+	// shared approval pointers and message slices while other readers use them.
+	var cleaned struct {
+		Chat     Chat
+		Messages []Msg
+	}
+	if err = json.Unmarshal(data, &cleaned); err != nil {
 		return c, nil, err
 	}
-	return snapshot.Chat, snapshot.Messages, nil
+	return cleaned.Chat, cleaned.Messages, nil
 }
 
 func redactStrings(v any, r *redact.Redactor) any {

@@ -44,7 +44,6 @@ type Budget struct {
 }
 
 type Config struct {
-	ParallelAgents     float64  `json:"parallel_agents"`
 	AutoApproveDefault bool     `json:"auto_approve_default,omitempty"`
 	Listen             string   `json:"listen"`
 	Roster             []Slot   `json:"roster"`
@@ -165,8 +164,7 @@ func exoHome() string {
 func defaultConfig() Config {
 	home, _ := os.UserHomeDir()
 	return Config{
-		ParallelAgents: 1,
-		Listen:         "127.0.0.1:7777",
+		Listen: "127.0.0.1:7777",
 		Roster: []Slot{
 			{"fast", "claude", "haiku"},
 			{"strong", "claude", "sonnet"},

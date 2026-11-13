@@ -426,14 +426,3 @@
 .chat-side .notice pre {
   white-space: pre-wrap;
 }
-
-.chat .followups {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.chat .followups article + article {
-  border-top: 1px solid var(--line);
-  margin-top: 12px;
-  padding-top: 12px;
-}

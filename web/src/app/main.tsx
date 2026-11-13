@@ -12,7 +12,15 @@ import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } fro
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, projectDot, statusText } from "../shared/chat";
 import { Gauge } from "../shared/components";
-import { chatListeners, fail, onToast, reconnectListeners, showToast, taskOnlyEvent } from "../shared/events";
+import {
+  chatListeners,
+  fail,
+  onToast,
+  reconnectListeners,
+  showToast,
+  taskOnlyEvent,
+  workListeners,
+} from "../shared/events";
 import { agentTokens, elapsed, money, quotaName, runpodBar, untilShort } from "../shared/format";
 import {
   activeProjects,
@@ -24,7 +32,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
-import { TasksPage } from "../tasks/tasks";
+import { TasksPage, WorkReminders } from "../tasks/tasks";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 
@@ -43,7 +51,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
     <aside>
       <div class="brand">exo</div>
       <a class={`nav ${route.view === "tasks" ? "on" : ""}`} href="#/tasks">
-        Tasks
+        Work queue
       </a>
       <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
         <span class="name">Overview</span>
@@ -363,6 +371,7 @@ function Overview({ state }: { state: AppState | null }) {
         {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
         open it beside the others.
       </p>
+      <WorkReminders />
       {chats.length === 0 && <div class="empty">No open chats. Start a new chat or choose a project.</div>}
       {[...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].map((p) => {
         const chats = state.chats.filter((c) => c.project === p.slug);
@@ -459,7 +468,7 @@ function App() {
   const [route, setRoute] = useState<Route>(parseRoute);
   const [state, setState] = useState<AppState | null>(null);
   const [tick, setTick] = useState(0);
-  const [taskTick, setTaskTick] = useState(0);
+
   const [toast, setToast] = useState("");
   const timer = useRef(0);
   onToast((msg) => {
@@ -477,7 +486,7 @@ function App() {
     es.onmessage = (e) => {
       const ev = JSON.parse(e.data) as ChatEvent | { restart: true } | { tasks: true };
       if (taskOnlyEvent(ev)) {
-        setTaskTick((t) => t + 1);
+        for (const listen of workListeners) listen();
         return;
       }
       if ("seq" in ev) {
@@ -603,7 +612,7 @@ function App() {
       <main>
         {route.view === "overview" && <Overview state={state} />}
         {route.view === "chats" && <StandaloneChats state={state} focus={route.fresh ? route : undefined} />}
-        {route.view === "tasks" && <TasksPage state={state} tick={tick + taskTick} />}
+        {route.view === "tasks" && <TasksPage state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}

@@ -30,6 +30,7 @@ func endTurn(a *App, tool string, input string) {
 }
 
 func TestPickedPlanStartsTask(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
 	run := sendRunner{sent: make(chan string, 4)}
 	c := &Chat{ID: "c", Agent: "fake", Status: StatusIdle}
 	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},

@@ -38,3 +38,9 @@ Waiting for a quiet moment instead would never reload while any chat streams.
 Ended chats release their message caches after successful persistence and cleanup. Metadata-only
 events keep the saved message count and send no message deltas. Reading an ended chat loads its
 messages for that response without caching them; reopening restores the live cache before events.
+
+## Work events
+
+`{"tasks":true}` refreshes the work table, source-chat cards and overview reminders. Creating or
+deciding a request sends this event immediately; turn completion and close/merge send it to
+resurface outstanding work. It never invalidates unrelated project data. Reconnect refetches work.

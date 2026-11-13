@@ -8,3 +8,6 @@ Chats sits above Projects with a global New chat action. Overview groups its con
 it does not occupy a numbered project shortcut. See [chat behavior](../chat/chat.md).
 
 Overview ends with [machine diagnostics](../machines/machines.md), above archived projects.
+
+Overview resurfaces pending work approvals and deferred work from finished source chats;
+see [work behavior](../tasks/work.md). Work queue is a global table with project filtering.

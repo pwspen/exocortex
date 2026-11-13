@@ -124,8 +124,7 @@ func Main() {
 		if err := a.migrateFlowUsage(); err != nil {
 			log.Fatal(err)
 		}
-		go a.resumeFollowups()
-		if err := a.startTasks(); err != nil {
+		if err := a.loadTasks(); err != nil {
 			log.Fatal("task queue: ", err)
 		}
 		go a.sweepSandboxes()

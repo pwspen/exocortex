@@ -43,7 +43,7 @@ func TestCallsUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate the previous schema.
-	if _, err = s.db.Exec("DROP TABLE held_calls; PRAGMA user_version=2;"); err != nil {
+	if _, err = s.db.Exec("DROP TABLE held_calls; DROP TABLE work_items; DROP TABLE work_imports; PRAGMA user_version=2;"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
