@@ -233,6 +233,9 @@ func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly b
 		return fail(err)
 	}
 	args := []string{"sandbox-check", dir, "--project", p.Slug}
+	if head, err := gitLine(dir, "rev-parse", "HEAD"); err == nil {
+		args = append(args, "--head", head)
+	}
 	if formatOnly {
 		args = append(args, "--format-only")
 	} else if format {
@@ -270,7 +273,7 @@ func (l *limitedBuffer) String() string { return string(l.b) }
 // sandbox. It prints the result as JSON for the exo outside.
 func (a *App) sandboxCheckCommand(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: exo sandbox-check <dir> [--format]")
+		return errors.New("usage: exo sandbox-check <dir> [--format] [--head <sha>]")
 	}
 	p := Project{}
 	if i := slices.Index(args, "--project"); i >= 0 {
@@ -282,7 +285,34 @@ func (a *App) sandboxCheckCommand(args []string) error {
 			return errors.New("no such project")
 		}
 	}
+	if i := slices.Index(args, "--head"); i >= 0 && i+1 < len(args) {
+		awaitHead(args[0], args[i+1])
+	}
 	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(p, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
+}
+
+// headWait bounds how long checks in a container wait to see the worktree as
+// exo left it.
+var headWait = 10 * time.Second
+
+// awaitHead waits until git inside sees the commit exo saw out here. Right
+// after exo rebases a worktree, a VM's file sharing can briefly serve the git
+// files the rebase replaced, and git calls the worktree "not a git repository".
+// After the wait, checks run regardless and report whatever git says.
+func awaitHead(dir, want string) {
+	deadline := time.Now().Add(headWait)
+	for {
+		got, err := gitLine(dir, "rev-parse", "HEAD")
+		if err == nil && got == want {
+			if _, err = git(dir, "ls-files", "-z"); err == nil {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // hostSandbox runs everything directly, as you.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type setupTestSandbox struct {
@@ -306,5 +307,41 @@ func TestPrepareHomeHasAgentFolders(t *testing.T) {
 		if st, err := os.Stat(filepath.Join(home, d)); err != nil || !st.IsDir() {
 			t.Fatal("missing", d)
 		}
+	}
+}
+
+func TestChecksWaitForTheRebasedHead(t *testing.T) {
+	repo := t.TempDir()
+	commit := func(msg string) string {
+		if _, err := git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg); err != nil {
+			t.Fatal(err)
+		}
+		sha, _ := gitLine(repo, "rev-parse", "HEAD")
+		return sha
+	}
+	if _, err := git(repo, "init", "-q", "-b", "main"); err != nil {
+		t.Fatal(err)
+	}
+	commit("a")
+	_, _ = git(repo, "checkout", "-q", "-b", "side")
+	rebased := commit("b")
+	_, _ = git(repo, "checkout", "-q", "main")
+
+	done := make(chan time.Time)
+	go func() { awaitHead(repo, rebased); done <- time.Now() }()
+	time.Sleep(300 * time.Millisecond)
+	moved := time.Now()
+	_, _ = git(repo, "checkout", "-q", "side")
+	if got := <-done; got.Before(moved) {
+		t.Fatal("checks started before git saw the rebased commit")
+	}
+
+	old := headWait
+	headWait = 200 * time.Millisecond
+	t.Cleanup(func() { headWait = old })
+	start := time.Now()
+	awaitHead(repo, "0000000000000000000000000000000000000000")
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("checks run anyway once the wait is over")
 	}
 }
