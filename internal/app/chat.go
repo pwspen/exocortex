@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -21,7 +22,7 @@ import (
 
 	"exocortex/agent"
 	"exocortex/internal/deps"
-	"exocortex/internal/jsonfile"
+	"exocortex/internal/history"
 	"exocortex/internal/redact"
 )
 
@@ -63,6 +64,7 @@ type Chat struct {
 	Approval        *Approval  `json:"approval,omitempty"`
 	ApprovalHistory []Approval `json:"approval_history,omitempty"`
 	QueueTask       string     `json:"queue_task,omitempty"`
+	Ref             string     `json:"ref,omitempty"`
 	ID              string     `json:"id"`
 	Title           string     `json:"title"`
 	// Short is a few-word name for the sidebar, generated after the chat starts.
@@ -161,9 +163,10 @@ type App struct {
 	projects      []Project
 	chats         map[string]*Chat
 	msgs          map[string][]Msg
-	turns         map[string][]Turn
-	quota         Quota
-	runners       map[string]Runner
+	// usagePending contains only unwritten turns, retained for persistence retries.
+	usagePending map[string][]Turn
+	quota        Quota
+	runners      map[string]Runner
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
 	sandboxes   map[string]Sandbox
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
@@ -184,11 +187,11 @@ type App struct {
 	held     pending[Call]
 	runpod   runpodState
 	// previews are the chats' running preview servers. See look.go.
-	previews previews
-	restart  restartState
-	// search is the keyword index over ended chats. See search.go.
-	search searchIndex
-	boot   int64
+	previews  previews
+	restart   restartState
+	historyMu sync.Mutex
+	history   *history.Store
+	boot      int64
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.
@@ -226,41 +229,6 @@ func (a *App) chat(id string) (Chat, bool) {
 	snap := *c
 	snap.Notice = agent.Kinds[c.Agent].Notice
 	return snap, true
-}
-
-// loadChats rebuilds the chat list from the logs branch, which makes a logs
-// checkout all a machine needs to see its history.
-func (a *App) loadChats() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, p := range a.projects {
-		metas, _ := filepath.Glob(filepath.Join(logsDir(p.Repo), p.Slug, "*", "chat.json"))
-		for _, path := range metas {
-			var c Chat
-			if err := jsonfile.Read(path, &c); err != nil {
-				log.Print(err)
-				continue
-			}
-			if c.Status == StatusWorking || c.Status == StatusBlocked {
-				c.Unseen = true
-				c.set(StatusInterrupted)
-			}
-			msgs, err := readMessages(filepath.Dir(path))
-			if err != nil {
-				log.Print(err)
-			}
-			a.chats[c.ID], a.msgs[c.ID] = &c, msgs
-			turns, err := readUsage(filepath.Dir(path))
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				log.Print(err)
-			}
-			a.turns[c.ID] = turns
-			c.Counts = Counts{}
-			for _, t := range turns {
-				c.Counts.add(t)
-			}
-		}
-	}
 }
 
 func (a *App) slot(name string) (Slot, error) {
@@ -335,7 +303,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if slotName == "auto" {
 		notice = "Auto selected " + s.Name + ": " + autoReason(s, a.quotaSnapshot(), now) + ". " + notice
 	}
-	c := &Chat{Parent: r.origin, Notice: notice, ID: id, Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	c := &Chat{Parent: r.origin, Notice: notice, ID: id, Ref: newChatRef(), Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	if taskID != "" {
@@ -480,7 +448,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 			}
 		}
 	}
-	dir := chatLogDir(p, id)
+	dir := chatAssetsDir(id)
 	for _, img := range r.Images {
 		name, err := saveImage(dir, img)
 		if err != nil {
@@ -650,7 +618,10 @@ func (a *App) event(id string, e Event) {
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
 			t.Time, t.Agent = c.Updated, c.Agent
-			a.turns[id] = append(a.turns[id], t)
+			if a.usagePending == nil {
+				a.usagePending = map[string][]Turn{}
+			}
+			a.usagePending[id] = append(a.usagePending[id], t)
 			c.Cost += t.Cost
 			c.CostUnknown = c.CostUnknown || t.CostUnknown
 			c.Tokens += t.Tokens()
@@ -678,6 +649,9 @@ func (a *App) event(id string, e Event) {
 		}
 	}
 	a.mu.Unlock()
+	if e.Kind == "end" {
+		a.persist(id, "usage")
+	}
 	if e.Kind == "update" {
 		a.streamed(id)
 	} else {
@@ -835,21 +809,32 @@ func (a *App) redactor(p Project, worktree string) *redact.Redactor {
 	return redact.New(readSecrets(), p.Dir(), worktree)
 }
 
-func (a *App) persist(id, why string) {
-	c, ok := a.chat(id)
-	if !ok {
-		return
+func (a *App) persist(id, why string) bool {
+	l := repoLock("history:" + id)
+	l.Lock()
+	defer l.Unlock()
+	a.mu.Lock()
+	live := a.chats[id]
+	if live == nil {
+		a.mu.Unlock()
+		return false
 	}
+	if live.Ref == "" {
+		live.Ref = newChatRef()
+	}
+	c := *live
+	var msgs []Msg
+	if cached, loaded := a.msgs[id]; loaded {
+		msgs = append([]Msg{}, cached...)
+	}
+	pending := append([]Turn(nil), a.usagePending[id]...)
+	a.mu.Unlock()
 	p, ok := a.project(c.Project)
 	if !ok {
-		return
+		return false
 	}
-	a.mu.RLock()
-	msgs := append([]Msg(nil), a.msgs[id]...)
-	turns := append([]Turn(nil), a.turns[id]...)
-	a.mu.RUnlock()
 	r := a.redactor(p, c.Worktree)
-	dir := chatLogDir(p, id)
+	dir := chatAssetsDir(id)
 	for i := range msgs {
 		if msgs[i].Role != "assistant" {
 			continue
@@ -862,26 +847,52 @@ func (a *App) persist(id, why string) {
 		}
 		a.mu.Unlock()
 	}
-	if err := writeChat(p, c, msgs, r); err != nil {
-		log.Printf("log %s: %v", id, err)
-		return
+	c, msgs, err := redactChat(c, msgs, r, dir)
+	if err != nil {
+		log.Printf("redact history %s: %v", id, err)
+		return false
 	}
-	if err := writeUsage(dir, turns); err != nil {
-		log.Printf("usage log %s: %v", id, err)
+	rdata, err := historyRecord(c, msgs, nil)
+	if err == nil {
+		for _, t := range pending {
+			b, e := json.Marshal(t)
+			if e != nil {
+				err = e
+				break
+			}
+			rdata.AppendUsage = append(rdata.AppendUsage, b)
+		}
+	}
+	if err == nil {
+		var db *history.Store
+		db, err = a.historyDB()
+		if err == nil {
+			err = db.Save(id, rdata)
+		}
+	}
+	if err != nil {
+		log.Printf("log %s: %v", id, err)
+		return false
+	}
+	if len(pending) > 0 {
+		a.mu.Lock()
+		a.usagePending[id] = a.usagePending[id][len(pending):]
+		if len(a.usagePending[id]) == 0 {
+			delete(a.usagePending, id)
+		}
+		a.mu.Unlock()
 	}
 	if run := a.runners[c.Agent]; run != nil && c.Session != "" {
 		if name, data, err := run.Raw(a.agentChat(c)); err == nil && len(data) > 0 {
 			path := filepath.Join(dir, "raw", name)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-				if err := os.WriteFile(path, cleanRaw(data, dir, r), 0o644); err != nil {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+				if err := os.WriteFile(path, cleanRaw(data, dir, r), 0o600); err != nil {
 					log.Printf("raw log %s: %v", id, err)
 				}
 			}
 		}
 	}
-	if err := commitLogs(p.Repo, fmt.Sprintf("%s %s: %s", id, why, r.Clean(c.Title))); err != nil {
-		log.Printf("commit logs %s: %v", id, err)
-	}
+	return true
 }
 
 func (a *App) Answer(id, ask string, ans Answer) error {
@@ -1168,6 +1179,10 @@ func (a *App) Reopen(id string) (Chat, error) {
 	if !ok {
 		return c, errors.New("no such project")
 	}
+	msgs, err := a.chatMessages(id)
+	if err != nil {
+		return c, err
+	}
 	if c.Status == StatusMerged {
 		if _, err := git(p.Repo, "branch", c.Branch, p.Base); err != nil {
 			return c, err
@@ -1187,6 +1202,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	}
 	a.mu.Lock()
 	live := a.chats[id]
+	a.msgs[id] = msgs
 	live.Worktree = dir
 	live.QueueTask, live.Deferred = "", false
 	if live.Status == StatusMerged {
@@ -1239,7 +1255,7 @@ func (a *App) finish(id, status, commit string) {
 	a.mu.Unlock()
 	a.publish(id)
 	// Capture images and raw transcripts before teardown removes their source.
-	a.persist(id, status)
+	saved := a.persist(id, status)
 	go func() {
 		defer close(done)
 		timing := timeLifecycle(id, "cleanup")
@@ -1258,6 +1274,9 @@ func (a *App) finish(id, status, commit string) {
 			}
 		}
 		timing.phase("worktree")
+		if saved {
+			a.evictEndedMessages(id)
+		}
 	}()
 }
 
@@ -1350,7 +1369,7 @@ func attention(c *Chat) (int, string) {
 
 // agentGuide is the short briefing every agent gets about how exo works.
 func agentGuide(p Project) string {
-	return "Earlier chats for this project are in " + logsDir(p.Repo) + ". " + checkPolicyGuide(p, p.Dir()) +
+	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicyGuide(p, p.Dir()) +
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		commitDescriptionGuidance + " " +
 		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. Agents receive the README of each folder from the repo root down to wherever they work. " +

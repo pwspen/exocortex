@@ -14,18 +14,18 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"exocortex/agent"
+	"exocortex/internal/history"
 )
 
 const (
@@ -400,12 +400,6 @@ func priced(p Provider, t Turn) Turn {
 	return t
 }
 
-// flowKey files a flow's calls in App.turns beside the chats', so the budget
-// counts them. No chat has an ID with a colon.
-func flowKey(flowID string) string { return "flow:" + flowID }
-
-func flowUsageDir(flowID string) string { return filepath.Join(exoHome(), "flows", flowID) }
-
 // flowUsed stamps and records one call. A call is real money unless its
 // adapter says otherwise, and a local one costs $0.
 func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
@@ -414,25 +408,18 @@ func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
 	if t.Billing == "" {
 		t.Billing = BillingAPI
 	}
-	a.mu.Lock()
-	a.turns[flowKey(flowID)] = append(a.turns[flowKey(flowID)], t)
-	a.mu.Unlock()
-	if err := appendUsage(flowUsageDir(flowID), t); err != nil {
+	data, err := json.Marshal(t)
+	if err == nil {
+		var db *history.Store
+		db, err = a.historyDB()
+		if err == nil {
+			err = db.AppendFlow(flowID, data)
+		}
+	}
+	if err != nil {
 		log.Printf("flow usage %s: %v", flowID, err)
 	}
 	return t
-}
-
-func (a *App) loadFlowUsage() {
-	for _, f := range flows {
-		turns, err := readUsage(flowUsageDir(f.ID))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("flow usage %s: %v", f.ID, err)
-		}
-		if len(turns) > 0 {
-			a.turns[flowKey(f.ID)] = turns
-		}
-	}
 }
 
 // FlowRun is one call's result, for dictation and the settings' Try it.

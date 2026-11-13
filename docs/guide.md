@@ -58,8 +58,7 @@ failure. Turn individual checks off under **Checks & requirements** on the proje
 requirements for an existing repo. **Fix these** starts a chat with the current failures as its prompt.
 
 **Past Claude Code chats.** The project page can import sessions that ran in that repo. A preview shows
-each session with its redaction count, and you pick which to keep. They become read-only history on
-`exo/logs`: normalized messages only, with images left out. **Continue** makes one live, in a worktree
+each session with its redaction count, and you pick which to keep. They become private read-only history: normalized messages only, with images left out. **Continue** makes one live, in a worktree
 from its original branch if that still exists. It forks the session, so the original is untouched, but
 files it left uncommitted back then aren't included. Subagent transcripts aren't imported.
 
@@ -230,7 +229,7 @@ don't count, and neither do prose or config. To mark something else, use `lingui
 `linguist-generated` in `.gitattributes`. Results are cached by blob, so history backfills on its
 own when you add a repo.
 
-**Usage.** Each turn records its tokens and cost by model in the chat's `usage.jsonl`. Dollars are kept
+**Usage.** Each turn records its tokens and cost by model in private SQLite history. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
 cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
 them apart from what Claude Code reports about its login; pi uses its provider's OAuth or API-key login type. Codex reports its account type; unknown model prices are labelled unknown, never free.
@@ -272,18 +271,23 @@ in, with a dot per landed commit. Open chats run to the right edge, closed ones 
 commits no chat made get lanes too. exo rebases chats, so a landed chat's fork point is estimated from
 when the chat started. Click a lane to open its chat.
 
-**Logs.** Chats live on a separate `exo/logs` branch, checked out at `.exo/logs`, so they never touch
-your code, diffs or LOC. Each chat has `chat.json`, `messages.jsonl`, `images/`, and `raw/` with the
-agent's own transcript for resuming. Everything except images passes through secret redaction before
-it's written. exo never pushes this branch.
+**History.** Chats live in `$EXO_HOME/history/history.sqlite` (normally `~/.exo/history/`),
+outside source repositories. Images and raw resume artifacts live in private adjacent storage.
+Startup migrates old `exo/logs` branches, verifying imported records and copied files before removing
+the old worktree and branch. Private recovery copies preserve committed history and uncommitted files.
+See [storage and recovery](../internal/app/history.md).
 
-**Search.** **Search** in the sidebar (or **/**) ranks merged, closed and imported chats by keyword
-(BM25), in one project or all of them, as you type. The last word matches as a prefix until you type a
-space. A result opens the chat at the matching message. The index is built in memory from the chats
-exo already holds, catches up on each search and keeps no files. Agents get the same search as exo's
-`search` tool, with the path of each result's transcript. **Settings → Rules → Search** sets how many
-chats agents get (5 unless they ask) and the most any search returns (30). Tool output isn't indexed. Embeddings
-would also match paraphrases, but they're left out until there's a plan for where their index lives.
+New chat commits carry a random `Exo-Chat` trailer. Project history links it to the local conversation;
+it reveals no conversation contents, but commits sharing a reference can be grouped. Chat actions
+export Markdown or JSONL text without tool payloads, attachments, context or raw sessions.
+
+**Search.** **Search** in the sidebar (or **/**) ranks private conversations by keyword using SQLite
+full-text search. Filter by project, status, agent, model and updated dates; filters work without
+keywords. By default only merged, closed and imported chats appear. The last word matches as a
+prefix while typing. Results open the matching message. Agents use the same search through `search`
+and read ordered pages through `read_chat`, accepting a chat ID, opaque reference or commit hash.
+Tool output is readable but excluded from keyword indexing. **Settings → Rules → Search** controls
+agent result counts (5 by default) and the maximum per search (30).
 
 **Limits.** **Settings → Rules → Limits** sets how long exo's own work may take and how much it keeps:
 a check step, a `look` call and its steps, a GitHub clone, how long unclaimed proposals and held calls
@@ -420,7 +424,7 @@ API. Pick one under **Settings → Models**, where each flow has its own page. A
 run every flow as an API call, and a local server is the same adapter with a different URL: hosted Jev
 and a local Kev share the System One API, and OpenAI and llama.cpp or MLX servers share OpenAI's. Each
 provider's URL and model can be changed there, and keys go in `~/.exo/secrets.json`, of which the page
-only sees the last four characters. Every call is recorded in `~/.exo/flows/<flow>/usage.jsonl`, shows
+only sees the last four characters. Every call is recorded in private SQLite history, shows
 on the Usage page and counts toward the budget. **Try it** on each page runs the same input, a spoken
 clip, a decision or a message to name, through two providers side by side with latency and cost.
 Decisions default to Claude through your Claude Code sign-in, asked for a probability per option;

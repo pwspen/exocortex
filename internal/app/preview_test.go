@@ -1,9 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"exocortex/internal/jsonfile"
@@ -42,10 +42,11 @@ func TestPreviewSnapshot(t *testing.T) {
 	}
 	p := Project{Slug: "test", Name: "Test", Repo: repo}
 	c := Chat{ID: "chat", Project: p.Slug, Title: "Example", Session: "secret-session", Source: "private-path", Worktree: "original-worktree", Status: "ready"}
-	if err := jsonfile.Write(filepath.Join(chatLogDir(p, c.ID), "chat.json"), c); err != nil {
+	a := &App{projects: []Project{p}, chats: map[string]*Chat{}, msgs: map[string][]Msg{}}
+	t.Cleanup(a.closeHistory)
+	if err := a.storeChat(c, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{projects: []Project{p}, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}}
 	if err := a.savePreview(repo); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +58,12 @@ func TestPreviewSnapshot(t *testing.T) {
 		t.Fatalf("unexpected snapshot: %+v", s)
 	}
 	var original Chat
-	if err := jsonfile.Read(filepath.Join(chatLogDir(p, c.ID), "chat.json"), &original); err != nil {
+	db, _ := a.historyDB()
+	b, err := db.Resolve(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &original); err != nil {
 		t.Fatal(err)
 	}
 	if original.Session != c.Session || original.Worktree != c.Worktree {

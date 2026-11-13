@@ -233,6 +233,9 @@ case "$1" in
   container) echo "$EXO_REFRESH_TEST_RUNNING" ;;
   start) test "$EXO_REFRESH_TEST_RUNNING" = false ;;
   exec)
+    if test "$3" = sh && test "$4" = -c; then
+      case "$5" in *'commit-message'*'prepare-commit-msg'*) exit 0 ;; *) exit 43 ;; esac
+    fi
     shift 2
     cd "$2" || exit 1
     shift 3

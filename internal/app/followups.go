@@ -48,9 +48,13 @@ func (a *App) suggestFollowups(id string) {
 	if !ok {
 		return
 	}
-	a.mu.RLock()
+	msgs, err := a.chatMessages(id)
+	if err != nil {
+		a.finishFollowups(id, c.Commit, nil, err)
+		return
+	}
 	var conversation strings.Builder
-	for _, m := range a.msgs[id] {
+	for _, m := range msgs {
 		fmt.Fprintf(&conversation, "%s: %s\n", m.Role, m.Text)
 		for _, t := range m.Tools {
 			if name, ok := exoTool(t.Name); ok && name == toolPropose {
@@ -58,7 +62,6 @@ func (a *App) suggestFollowups(id string) {
 			}
 		}
 	}
-	a.mu.RUnlock()
 	args := []string{"diff", c.FollowupBase, c.Commit, "--"}
 	if p.Path != "" {
 		args = append(args, p.Path)

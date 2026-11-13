@@ -134,7 +134,7 @@ func (a *App) look(chat string, args json.RawMessage) map[string]any {
 	}
 	content := []any{}
 	if res.PNG != "" {
-		if name, err := saveImage(chatLogDir(p, c.ID), Image{Mime: "image/png", Data: res.PNG}); err == nil {
+		if name, err := saveImage(chatAssetsDir(c.ID), Image{Mime: "image/png", Data: res.PNG}); err == nil {
 			fmt.Fprintf(&text, "\n(exo screenshot %s)", name)
 		}
 		content = append(content, map[string]any{"type": "image", "data": res.PNG, "mimeType": "image/png"})

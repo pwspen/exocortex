@@ -1,6 +1,6 @@
 package app
 
-// Worktrees, merging and the plumbing for the logs branch. All of it shells
+// Worktrees and merging. All of it shells
 // out to git so a repo stays fully usable without exo.
 
 import (
@@ -100,7 +100,7 @@ func tail(s string, n int) string {
 	return s
 }
 
-// repoLocks serializes merges and logs commits per repo. In a monorepo every
+// repoLocks serializes repository operations. In a monorepo every
 // project shares one.
 var repoLocks sync.Map
 
@@ -191,9 +191,6 @@ func prepareRepo(repo string) error {
 			return err
 		}
 	}
-	if err := ensureLogs(repo); err != nil {
-		return err
-	}
 	// An rr-cache folder turns rerere on without touching the repo's config, so
 	// a conflict resolved once stays resolved when the chat rebases again.
 	rr, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -203,12 +200,15 @@ func prepareRepo(repo string) error {
 	if err := os.MkdirAll(filepath.Join(rr, "rr-cache"), 0o755); err != nil {
 		return err
 	}
+	if err := installCommitRefHook(repo); err != nil {
+		return err
+	}
 	return installHook(repo)
 }
 
 // installHook never replaces someone else's hook, only an older one of its own.
 func installHook(repo string) error {
-	path, err := gitLine(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-commit")
+	path, err := repoHookPath(repo, "pre-commit")
 	if err != nil {
 		return err
 	}
@@ -375,6 +375,7 @@ func diffAgainstBase(dir, base string) (string, error) {
 
 // Commit is one commit a chat made, for the gutter beside its messages.
 type Commit struct {
+	Chat  string `json:"chat,omitempty"`
 	SHA   string `json:"sha"`
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`

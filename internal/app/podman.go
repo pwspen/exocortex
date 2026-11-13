@@ -266,10 +266,12 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 	name := containerName(c.ID)
 	switch running, err := o.run("container", "inspect", "--format", "{{.State.Running}}", name); {
 	case err == nil && running == "true":
-		return nil
+		return o.refreshCommitHook(name)
 	case err == nil:
-		_, err = o.run("start", name)
-		return err
+		if _, err = o.run("start", name); err != nil {
+			return err
+		}
+		return o.refreshCommitHook(name)
 	}
 	if err := o.ensureImage(); err != nil {
 		return err
@@ -279,6 +281,14 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 		return err
 	}
 	_, err = o.run(args...)
+	return err
+}
+
+// Reused containers predate image updates. Refresh this exo-owned hook along
+// with the binary so existing chats gain commit references without recreation.
+func (o *ociSandbox) refreshCommitHook(name string) error {
+	const script = "cat > /opt/exo/hooks/prepare-commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/prepare-commit-msg"
+	_, err := o.run("exec", name, "sh", "-c", script)
 	return err
 }
 

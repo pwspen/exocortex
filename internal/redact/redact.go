@@ -1,7 +1,7 @@
 package redact
 
-// Everything written to the logs branch passes through here first. Git history
-// is hard to scrub, so this favors redacting too much over too little.
+// Durable chat history passes through here first. This favors redacting too
+// much over too little.
 
 import (
 	"bufio"

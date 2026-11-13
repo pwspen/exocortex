@@ -32,7 +32,9 @@ func (a *App) savePreview(dir string) error {
 	if len(ps) == 0 {
 		return fmt.Errorf("this repository has no registered projects")
 	}
-	a.loadChats()
+	if err := a.loadHistory(false, false); err != nil {
+		return err
+	}
 	s := previewSnapshot{Version: 1}
 	selected := map[string]bool{}
 	for _, p := range ps {
@@ -43,12 +45,27 @@ func (a *App) savePreview(dir string) error {
 		if !selected[c.Project] {
 			continue
 		}
-		msgs := append([]Msg(nil), a.msgs[c.ID]...)
+		msgs, err := a.chatMessages(c.ID)
+		if err != nil {
+			return err
+		}
 		for i := range msgs {
 			msgs[i].Images = nil
 			msgs[i].Context = nil
 		}
-		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, a.turns[c.ID], c.Commits})
+		db, e := a.historyDB()
+		if e != nil {
+			return e
+		}
+		rows, e := db.Records(c.ID, "usage", 0, -1)
+		if e != nil {
+			return e
+		}
+		turns, e := decodeRecords[Turn](rows)
+		if e != nil {
+			return e
+		}
+		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, turns, c.Commits})
 	}
 	var q taskQueue
 	if err := jsonfile.Read(taskPath(), &q); err != nil && !os.IsNotExist(err) {
@@ -87,6 +104,7 @@ func previewCommand(args []string) error {
 		if e != nil {
 			return e
 		}
+		defer a.closeHistory()
 		return a.savePreview(dir)
 	}
 	if len(args) != 1 || args[0] != "serve" {
@@ -100,6 +118,7 @@ func previewCommand(args []string) error {
 		a, e := newApp()
 		if e == nil {
 			e = a.savePreview(dir)
+			a.closeHistory()
 		}
 		_ = os.Setenv("EXO_HOME", home)
 		if e != nil {
@@ -128,6 +147,7 @@ func previewCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer a.closeHistory()
 	a.previewMode = true
 	a.projects = s.Projects
 	for i := range a.projects {
@@ -142,8 +162,13 @@ func previewCommand(args []string) error {
 			c.Status = StatusInterrupted
 		}
 		a.chats[c.ID] = c
-		a.msgs[c.ID] = v.Messages
-		a.turns[c.ID] = v.Turns
+		if c.open() {
+			a.msgs[c.ID] = v.Messages
+		}
+		c.Ref = newChatRef()
+		if err := a.storeChat(*c, v.Messages, v.Turns); err != nil {
+			return err
+		}
 		for _, t := range v.Turns {
 			c.Counts.add(t)
 			c.Cost += t.Cost

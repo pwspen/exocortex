@@ -45,6 +45,10 @@ func TestFollowupSuggestionsAreIdeasAndScanOnce(t *testing.T) {
 	c.FollowupBase, _ = gitLine(repo, "rev-parse", "main")
 	c.Commit, _ = gitLine(c.Worktree, "rev-parse", "HEAD")
 	a.msgs[c.ID] = []Msg{{Role: "user", Text: "Discuss a future shortcut"}}
+	if err := a.storeChat(*c, a.msgs[c.ID], nil); err != nil {
+		t.Fatal(err)
+	}
+	delete(a.msgs, c.ID)
 	a.suggestFollowups(c.ID)
 	a.suggestFollowups(c.ID)
 	a.resumeFollowups()

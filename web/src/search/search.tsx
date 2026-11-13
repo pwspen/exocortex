@@ -12,6 +12,11 @@ const hitLink = (h: SearchHit) => (h.msg ? `#/c/${h.chat}/${h.msg}` : `#/c/${h.c
 // SearchPage ranks ended chats by keyword as you type, in one project or all.
 export function SearchPage({ state, slug }: { state: AppState | null; slug?: string }) {
   const [q, setQ] = useState(lastQuery);
+  const [status, setStatus] = useState("");
+  const [agent, setAgent] = useState("");
+  const [model, setModel] = useState("");
+  const [after, setAfter] = useState("");
+  const [before, setBefore] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [error, setError] = useState("");
   const seq = useRef(0);
@@ -20,12 +25,14 @@ export function SearchPage({ state, slug }: { state: AppState | null; slug?: str
   useEffect(() => {
     lastQuery = q;
     const n = ++seq.current;
-    if (!q.trim()) {
+    if (!q.trim() && !status && !agent && !model && !after && !before) {
       setHits(null);
       setError("");
       return;
     }
-    const params = new URLSearchParams({ q, project: slug ?? "" });
+    const params = new URLSearchParams({ q, project: slug ?? "", status, agent, model });
+    if (after) params.set("after", String(Date.parse(`${after}T00:00:00Z`)));
+    if (before) params.set("before", String(Date.parse(`${before}T00:00:00Z`)));
     const t = setTimeout(() => {
       api<SearchHit[]>(`/api/search?${params}`)
         .then((h) => {
@@ -36,19 +43,19 @@ export function SearchPage({ state, slug }: { state: AppState | null; slug?: str
         .catch((e: unknown) => n === seq.current && setError(e instanceof Error ? e.message : String(e)));
     }, 60);
     return () => clearTimeout(t);
-  }, [q, slug]);
+  }, [q, slug, status, agent, model, after, before]);
   const names = new Map(state?.projects.map((p) => [p.slug, p.name]));
   return (
     <div class="page search">
       <h1>Search</h1>
       <p class="sub">
-        Merged, closed and imported chats, by keyword. The last word matches as a prefix while you type.
+        Search private history by keyword and filters. The last word matches as a prefix while you type.
       </p>
       <div class="row search-bar">
         <input
           ref={input}
           type="search"
-          placeholder="Search chats"
+          placeholder="Keywords, chat reference or commit hash"
           value={q}
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -71,8 +78,38 @@ export function SearchPage({ state, slug }: { state: AppState | null; slug?: str
           ))}
         </select>
       </div>
+      <div class="row search-filters">
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
+          <option value="">Ended chats</option>
+          {["merged", "closed", "imported", "idle", "interrupted", "working", "blocked"].map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Agent" value={agent} onChange={(e) => setAgent(e.currentTarget.value)}>
+          <option value="">All agents</option>
+          {state?.agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Model"
+          placeholder="Model"
+          value={model}
+          onInput={(e) => setModel(e.currentTarget.value)}
+        />
+        <label>
+          Updated from <input type="date" value={after} onInput={(e) => setAfter(e.currentTarget.value)} />
+        </label>
+        <label>
+          Before <input type="date" value={before} onInput={(e) => setBefore(e.currentTarget.value)} />
+        </label>
+      </div>
       {error && <p class="sub">{error}</p>}
-      {hits?.length === 0 && <p class="sub">No ended chats match.</p>}
+      {hits?.length === 0 && <p class="sub">No chats match.</p>}
       <div class="hits">
         {hits?.map((h) => (
           <a key={h.chat} class="hit" href={hitLink(h)}>

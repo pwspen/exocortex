@@ -1,6 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -12,31 +16,35 @@ func TestUsageRoundTrip(t *testing.T) {
 	if err := writeUsage(dir, turns); err != nil {
 		t.Fatal(err)
 	}
-	got, err := readUsage(dir)
+	got, err := readLegacyRecords[Turn](filepath.Join(dir, "usage.jsonl"))
 	if err != nil || !reflect.DeepEqual(got, turns) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
 
-func usageApp(now time.Time) *App {
+func usageApp(t *testing.T, now time.Time) *App {
+	t.Helper()
+	t.Setenv("EXO_HOME", t.TempDir())
 	at := func(d time.Duration) int64 { return now.Add(-d).UnixMilli() }
-	return &App{
-		cfg:      Config{Budget: Budget{20, "day"}},
-		projects: []Project{{Slug: "exo", Name: "Exo"}},
-		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "pi"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
-		turns: map[string][]Turn{
-			"a": {
-				{Time: at(time.Hour), Agent: "pi", Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000},
-				{Time: at(3 * 24 * time.Hour), Agent: "pi", Model: "opus", Billing: BillingAPI, Cost: 4},
-			},
-			"b": {{Time: at(2 * time.Hour), Agent: "claude", Model: "haiku", Billing: BillingSubscription, Cost: 8, Output: 7}},
-		},
+	a := &App{
+		cfg: Config{Budget: Budget{20, "day"}}, projects: []Project{{Slug: "exo", Name: "Exo"}},
+		chats: map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "pi"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
 	}
+	t.Cleanup(a.closeHistory)
+	for id, turns := range map[string][]Turn{
+		"a": {{Time: at(time.Hour), Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000}, {Time: at(3 * 24 * time.Hour), Model: "opus", Billing: BillingAPI, Cost: 4}},
+		"b": {{Time: at(2 * time.Hour), Model: "haiku", Billing: BillingSubscription, Cost: 8, Output: 7}},
+	} {
+		if err := a.storeChat(*a.chats[id], nil, turns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return a
 }
 
 func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 	now := time.Now()
-	a := usageApp(now)
+	a := usageApp(t, now)
 	a.quota = Quota{ByAgent: map[string]Quota{"claude": {Windows: []QuotaWindow{{Name: "five_hour", Used: 0.4, Resets: now.Add(time.Hour).UnixMilli()}, {Name: "seven_day", Used: 0.9, Resets: now.Add(-time.Hour).UnixMilli()}}}}}
 	m := a.meter(now)
 	if m.Spent != 2 || m.Limit != 20 || m.Period != "day" {
@@ -53,26 +61,34 @@ func TestMeterCountsOnlyBilledTurnsInThePeriod(t *testing.T) {
 
 func TestMeterNextAPIExpiry(t *testing.T) {
 	now := time.Now()
-	a := usageApp(now)
-	a.turns["extra"] = []Turn{
+	a := usageApp(t, now)
+	extra := []Turn{
 		{Time: now.Add(-24 * time.Hour).UnixMilli(), Billing: BillingAPI, Cost: 5},
 		{Time: now.Add(-23 * time.Hour).UnixMilli(), Billing: BillingAPI},
 		{Time: now.Add(-3 * time.Hour).UnixMilli(), Billing: BillingAPI, CostUnknown: true},
 		{Time: now.Add(-2 * time.Hour).UnixMilli(), Billing: BillingAPI, Cost: 1},
 	}
+	db, _ := a.historyDB()
+	for _, turn := range extra {
+		b, _ := json.Marshal(turn)
+		if err := db.AppendFlow(FlowText, b); err != nil {
+			t.Fatal(err)
+		}
+	}
 	m := a.meter(now)
 	if m.Resets != now.Add(21*time.Hour).UnixMilli() || m.Spent != 3 {
 		t.Fatalf("got %+v", m)
 	}
-	a.turns = nil
-	if m := a.meter(now); m.Resets != 0 {
+	empty := historyApp(t, Project{})
+	empty.cfg = a.cfg
+	if m := empty.meter(now); m.Resets != 0 {
 		t.Fatalf("empty usage has a reset: %+v", m)
 	}
 }
 
 func TestUsageReportKeepsDollarKindsApart(t *testing.T) {
 	now := time.Now()
-	r, err := usageApp(now).usageReport("day", now)
+	r, err := usageApp(t, now).usageReport("day", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +112,7 @@ func TestUsageReportKeepsDollarKindsApart(t *testing.T) {
 
 func TestUsageReportAllStartsAtTheFirstTurn(t *testing.T) {
 	now := time.Now()
-	r, err := usageApp(now).usageReport("all", now)
+	r, err := usageApp(t, now).usageReport("all", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +122,7 @@ func TestUsageReportAllStartsAtTheFirstTurn(t *testing.T) {
 	if len(r.Buckets) < 4 || len(r.Buckets) > 5 {
 		t.Fatalf("%d buckets", len(r.Buckets))
 	}
-	if _, err := usageApp(now).usageReport("decade", now); err == nil {
+	if _, err := usageApp(t, now).usageReport("decade", now); err == nil {
 		t.Fatal("accepted an unknown period")
 	}
 }
@@ -183,5 +199,75 @@ func TestUnknownCostIsNotFree(t *testing.T) {
 	r.add(Turn{CostUnknown: true, Input: 10})
 	if r.UnknownCost != 1 || r.Tokens != 10 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// Legacy fixture writer; active usage is stored only in SQLite.
+func writeUsage(dir string, turns []Turn) error {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	for _, t := range turns {
+		if err := enc.Encode(t); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(dir, "usage.jsonl"), b.Bytes(), 0o644)
+}
+
+func (r *UsageRow) add(t Turn) {
+	if t.CostUnknown {
+		r.UnknownCost++
+		if t.Billing == BillingAPI {
+			r.UnknownBilled++
+		} else {
+			r.UnknownEquivalent++
+		}
+	}
+	if t.Billing == BillingAPI {
+		r.Billed += t.Cost
+	} else {
+		r.Equivalent += t.Cost
+	}
+	r.Tokens += t.Tokens()
+	r.Counts.add(t)
+	r.Turns++
+}
+
+func savedUsage(t *testing.T, a *App, id string) []Turn {
+	t.Helper()
+	db, e := a.historyDB()
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows, e := db.Records(id, "usage", 0, -1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	turns, e := decodeRecords[Turn](rows)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return turns
+}
+
+func TestPendingUsageRetriesWithoutDuplicatingLedger(t *testing.T) {
+	a := historyApp(t, Project{Slug: "p", Repo: t.TempDir()})
+	c := Chat{ID: "a", Project: "p", Agent: "pi", Status: StatusIdle, Counts: Counts{Input: 7}}
+	a.chats[c.ID] = &c
+	if err := a.storeChat(c, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	a.usagePending = map[string][]Turn{c.ID: {{Time: 1, Agent: "pi", Input: 7}}}
+	db, _ := a.historyDB()
+	db.Close()
+	a.persist(c.ID, "failed write")
+	if len(a.usagePending[c.ID]) != 1 {
+		t.Fatal("failed write dropped pending usage")
+	}
+	a.closeHistory()
+	a.persist(c.ID, "retry")
+	a.persist(c.ID, "metadata only")
+	if len(a.usagePending) != 0 || len(savedUsage(t, a, c.ID)) != 1 {
+		t.Fatal("retry lost or duplicated usage")
 	}
 }

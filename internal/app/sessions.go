@@ -2,14 +2,13 @@ package app
 
 // Imports past Claude Code chats as read-only history. Session files are an
 // internal format, so unknown entries are skipped rather than trusted, and only
-// normalized messages reach the logs branch. Images stay out, because redaction
+// normalized messages reach private history. Images stay out, because redaction
 // can't scan them. Continuing a chat forks the session, so the original survives.
 
 import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -272,7 +271,7 @@ func (a *App) ClaudeSessions(slug string) ([]SessionInfo, error) {
 	return out, nil
 }
 
-// ImportSessions writes the chosen sessions to the logs branch. Running it twice
+// ImportSessions writes the chosen sessions to private history. Running it twice
 // is safe, because a session already imported is skipped.
 func (a *App) ImportSessions(slug string, ids []string) (int, error) {
 	p, ok := a.project(slug)
@@ -294,23 +293,18 @@ func (a *App) ImportSessions(slug string, ids []string) (int, error) {
 		c := Chat{ID: "imp-" + strings.ReplaceAll(s.id, "-", "")[:16], Title: title(r.Clean(first.Text)), Project: p.Slug, Slot: "imported",
 			Agent: "claude", Model: s.model, Session: s.id, Status: StatusImported, Source: s.id, Origin: s.branch,
 			Created: first.Time, Updated: last.Time}
-		if err := writeChat(p, c, s.msgs, r); err != nil {
-			return n, err
-		}
-		// What's kept in memory is the redacted copy, same as after a restart.
-		msgs, err := readMessages(chatLogDir(p, c.ID))
+		c.Ref = newChatRef()
+		c, msgs, err := redactChat(c, s.msgs, r, chatAssetsDir(c.ID))
 		if err != nil {
 			return n, err
 		}
-		a.mu.Lock()
-		a.chats[c.ID], a.msgs[c.ID] = &c, msgs
-		a.mu.Unlock()
-		n++
-	}
-	if n > 0 {
-		if err := commitLogs(p.Repo, fmt.Sprintf("import %d Claude Code chats", n)); err != nil {
+		if err := a.storeChat(c, msgs, nil); err != nil {
 			return n, err
 		}
+		a.mu.Lock()
+		a.chats[c.ID] = &c
+		a.mu.Unlock()
+		n++
 	}
 	return n, nil
 }
@@ -346,12 +340,17 @@ func (a *App) Continue(id string) (Chat, error) {
 	if c.Origin != "" && branchExists(p.Repo, c.Origin) {
 		start = c.Origin
 	}
+	msgs, err := a.chatMessages(id)
+	if err != nil {
+		return c, err
+	}
 	branch, dir, err := createWorktree(p, id, start)
 	if err != nil {
 		return c, err
 	}
 	a.mu.Lock()
 	live := a.chats[id]
+	a.msgs[id] = msgs
 	live.Branch, live.Worktree, live.Fork = branch, dir, true
 	live.Sandbox = a.newChatSandboxLocked(live.Agent)
 	live.set(StatusIdle)

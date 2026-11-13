@@ -11,3 +11,5 @@ Only explicit EXO_TEST_CLI subprocesses may dispatch CLI commands from the test 
 The embedded allowlist and headless browser script live beside their consumers here.
 Read [preview guidance](../../docs/preview.md) for preview and image changes.
 Read [live events](events.md) before changing what pages are sent or how they stay in sync.
+
+Read [history storage](history.md) before changing persistence, migration, search or commit references.

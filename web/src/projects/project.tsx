@@ -394,8 +394,8 @@ export function ImportSessions({ slug }: { slug: string }) {
     <div class="page">
       <h1>Import Claude Code chats</h1>
       <p class="sub">
-        Chosen chats become permanent history on this repo's exo/logs branch. Secrets are redacted on a
-        best-effort basis, so only import what you're comfortable keeping in git. Images are left out.
+        Chosen chats become private history in exo's database. Secrets are redacted on a best-effort basis, so
+        only import what you're comfortable keeping in git. Images are left out.
       </p>
       {list.length === 0 && <div class="empty">No Claude Code sessions ran in this project.</div>}
       {available.length > 0 && (
@@ -468,6 +468,7 @@ export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & 
         </div>
         <strong>{c.title}</strong>
         {c.body && <p>{c.body}</p>}
+        {c.chat && <a href={`#/c/${c.chat}`}>Open conversation</a>}
       </div>
     </details>
   );

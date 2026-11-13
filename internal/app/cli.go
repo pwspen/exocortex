@@ -25,11 +25,10 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, turns: map[string][]Turn{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
 	a.sandboxes = newSandboxes()
 	a.runners = agent.New(host{a})
-	a.loadFlowUsage()
 	return a, nil
 }
 
@@ -52,6 +51,12 @@ func Main() {
 	log.SetFlags(0)
 	if len(os.Args) < 2 {
 		fmt.Print(usage)
+		return
+	}
+	if os.Args[1] == "commit-message" && len(os.Args) == 3 {
+		if err := commitMessage(os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	// Runs on every agent file access, so it skips all app setup.
@@ -86,6 +91,7 @@ func Main() {
 	if err != nil {
 		log.Fatal("exo: ", err)
 	}
+	defer a.closeHistory()
 	args := os.Args[2:]
 	switch os.Args[1] {
 	case "serve":
@@ -109,13 +115,19 @@ func Main() {
 		if err := a.prepareChats(); err != nil {
 			log.Fatal("exo: ", err)
 		}
-		a.loadChats()
+		if err := a.migrateLogs(); err != nil {
+			log.Fatal(err)
+		}
+		if err := a.loadChats(); err != nil {
+			log.Fatal(err)
+		}
+		if err := a.migrateFlowUsage(); err != nil {
+			log.Fatal(err)
+		}
 		go a.resumeFollowups()
 		if err := a.startTasks(); err != nil {
 			log.Fatal("task queue: ", err)
 		}
-		// Built now so the first search doesn't wait for it.
-		go a.syncSearch()
 		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()

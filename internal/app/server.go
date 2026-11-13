@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"exocortex/agent"
+	"exocortex/internal/history"
 	"exocortex/web"
 )
 
@@ -132,6 +133,7 @@ func (a *App) chatsFor(slug string) []Chat {
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
+	a.historyRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.machineView(), nil) })
 	mux.HandleFunc("POST /api/chats/{id}/handoff", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -444,6 +446,7 @@ func (a *App) routes() http.Handler {
 			skip = 0
 		}
 		commits, err := projectHistory(p, skip)
+		a.linkCommitChats(p, commits)
 		reply(w, commits, err)
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check", func(w http.ResponseWriter, r *http.Request) {
@@ -511,7 +514,13 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		hits, err := a.Search(q.Get("q"), q.Get("project"), 0)
+		after, e1 := strconv.ParseInt(q.Get("after"), 10, 64)
+		before, e2 := strconv.ParseInt(q.Get("before"), 10, 64)
+		if (q.Get("after") != "" && e1 != nil) || (q.Get("before") != "" && e2 != nil) {
+			reply(w, nil, errors.New("invalid time filter"))
+			return
+		}
+		hits, err := a.searchHistory(q.Get("q"), history.Filter{Project: q.Get("project"), Status: q.Get("status"), Agent: q.Get("agent"), Model: q.Get("model"), After: after, Before: before}, 0)
 		reply(w, hits, err)
 	})
 	mux.HandleFunc("GET /api/chats/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -522,10 +531,10 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		c, msgs := view.Chat, view.Messages
-		if p, ok := a.project(c.Project); ok {
+		if _, ok := a.project(c.Project); ok {
 			for i := range msgs {
 				if msgs[i].Role == "assistant" {
-					msgs[i].Text = captureMessageImages(c, chatLogDir(p, c.ID), msgs[i].Text)
+					msgs[i].Text = captureMessageImages(c, chatAssetsDir(c.ID), msgs[i].Text)
 				}
 			}
 		}
@@ -547,12 +556,12 @@ func (a *App) routes() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		p, ok := a.project(c.Project)
+		_, ok = a.project(c.Project)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		name, err := captureImage(c.Worktree, chatLogDir(p, c.ID), r.URL.Query().Get("path"))
+		name, err := captureImage(c.Worktree, chatAssetsDir(c.ID), r.URL.Query().Get("path"))
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -561,12 +570,12 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/chats/{id}/images/{name}", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := a.chat(r.PathValue("id"))
-		p, ok2 := a.project(c.Project)
+		_, ok2 := a.project(c.Project)
 		if !ok || !ok2 {
 			http.NotFound(w, r)
 			return
 		}
-		root, err := os.OpenRoot(filepath.Join(chatLogDir(p, c.ID), "images"))
+		root, err := os.OpenRoot(filepath.Join(chatAssetsDir(c.ID), "images"))
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -935,8 +944,10 @@ func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
 	if err := prepareRepo(repo); err != nil {
 		return nil, err
 	}
+	if err := a.migrateRepoLogs(repo); err != nil {
+		return nil, err
+	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	var added []Project
 	for _, rp := range paths {
 		name := filepath.Base(repo)
@@ -962,7 +973,12 @@ func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
 			a.checks[slug] = r
 		}
 	}
-	return added, saveProjects(a.projects)
+	err = saveProjects(a.projects)
+	a.mu.Unlock()
+	if err != nil {
+		return added, err
+	}
+	return added, a.loadHistory(true, true)
 }
 
 // UpdateProject changes a project's base branch or restart on merge.
@@ -1045,7 +1061,7 @@ func (a *App) RemoveProject(slug string) error {
 		if c.Project == slug {
 			delete(a.chats, id)
 			delete(a.msgs, id)
-			delete(a.turns, id)
+			delete(a.usagePending, id)
 		}
 	}
 	return saveProjects(a.projects)

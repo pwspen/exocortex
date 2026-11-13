@@ -5,6 +5,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"reflect"
 	"slices"
@@ -125,11 +126,12 @@ type toolChange struct {
 // sent is what pages were last sent about a chat, so the next event carries
 // only what changed. Only the last message is kept: earlier ones don't change.
 type sent struct {
-	seq      int64
-	count    int
-	last     Msg
-	activity string
-	timer    *time.Timer
+	seq        int64
+	countKnown bool
+	count      int
+	last       Msg
+	activity   string
+	timer      *time.Timer
 }
 
 type sentChats struct {
@@ -153,7 +155,7 @@ func (a *App) streamed(id string) {
 	a.sent.mu.Lock()
 	defer a.sent.mu.Unlock()
 	a.mu.RLock()
-	s := a.sentFor(id, a.msgs[id])
+	s := a.sentFor(id, a.msgs[id], true)
 	a.mu.RUnlock()
 	if s.timer == nil {
 		s.timer = time.AfterFunc(streamEvery, func() { a.flush(id, false, nil) })
@@ -170,14 +172,16 @@ func (a *App) syncChat(id string) (chatSync, bool) {
 // sentFor holds a.sent.mu. A chat starts from its messages now: a page only
 // shows a chat after fetching it through syncChat, which comes here first, so
 // no page has an older copy to bring up to date.
-func (a *App) sentFor(id string, ms []Msg) *sent {
+func (a *App) sentFor(id string, ms []Msg, loaded bool) *sent {
 	if a.sent.chats == nil {
 		a.sent.chats = map[string]*sent{}
 	}
 	s := a.sent.chats[id]
 	if s == nil {
 		s = &sent{}
-		s.record(ms)
+		if loaded {
+			s.record(ms)
+		}
 		a.sent.chats[id] = s
 	}
 	return s
@@ -196,14 +200,40 @@ func (a *App) flush(id string, withChat bool, out *chatSync) bool {
 		delete(a.sent.chats, id)
 		return false
 	}
-	ms := a.msgs[id]
-	s := a.sentFor(id, ms)
+	ms, loaded := a.msgs[id]
+	s := a.sentFor(id, ms, loaded)
+	if !loaded && !s.countKnown {
+		db, err := a.historyDB()
+		if err != nil {
+			log.Printf("history event %s: %v", id, err)
+			return false
+		}
+		n, err := db.MessageCount(id)
+		if err != nil {
+			log.Printf("history event %s: %v", id, err)
+			return false
+		}
+		s.count, s.countKnown = n, true
+	}
+	viewMsgs := ms
+	if out != nil && !loaded {
+		var err error
+		viewMsgs, err = a.storedMessages(id)
+		if err != nil {
+			log.Printf("read history %s: %v", id, err)
+			return false
+		}
+	}
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
 	}
 	counted := s.count
-	ev := chatEvent{ID: id, Count: len(ms), Msgs: s.changes(ms)}
+	ev := chatEvent{ID: id, Count: s.count}
+	if loaded {
+		ev.Count = len(ms)
+		ev.Msgs = s.changes(ms)
+	}
 	if withChat {
 		ev.Chat = c
 	}
@@ -219,7 +249,7 @@ func (a *App) flush(id string, withChat bool, out *chatSync) bool {
 		}
 	}
 	if out != nil {
-		*out = chatSync{Chat: *c, Messages: slices.Clone(ms), Seq: s.seq}
+		*out = chatSync{Chat: *c, Messages: slices.Clone(viewMsgs), Seq: s.seq}
 		if out.Messages == nil {
 			out.Messages = []Msg{}
 		}
@@ -249,6 +279,7 @@ func (s *sent) changes(ms []Msg) []msgChange {
 }
 
 func (s *sent) record(ms []Msg) {
+	s.countKnown = true
 	s.count, s.last = len(ms), Msg{}
 	if n := len(ms); n > 0 {
 		s.last = ms[n-1]

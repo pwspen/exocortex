@@ -42,3 +42,6 @@ Standalone conversations live in Chats, a built-in managed scratch repository wi
 Add to project starts a linked destination chat with conversation text as background. Choose an
 active project or create one through the normal repository creation flow. Stop a live chat first.
 Files, attachments and agent sessions stay with the source; implementation approval does not transfer.
+
+Export Markdown and Export JSONL download saved conversation text without tools, attachments, context
+or raw sessions. Review the export before sharing.

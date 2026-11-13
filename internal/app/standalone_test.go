@@ -91,6 +91,11 @@ func TestStandaloneHandoff(t *testing.T) {
 	a.cfg.Roster = []Slot{{Name: "test", Agent: "fake"}}
 	source.Project, source.Slot = chatsProject, "test"
 	a.msgs[source.ID] = []Msg{{Role: "user", Text: "Build a timer"}, {Role: "assistant", Text: "What duration?"}}
+	source.Status = StatusClosed
+	if err := a.storeChat(*source, a.msgs[source.ID], nil); err != nil {
+		t.Fatal(err)
+	}
+	delete(a.msgs, source.ID)
 	next, err := a.Handoff(source.ID, "p")
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +109,7 @@ func TestStandaloneHandoff(t *testing.T) {
 			t.Fatalf("missing %q in %q", want, prompt)
 		}
 	}
-	if source.Project != chatsProject || len(a.msgs[source.ID]) != 2 {
+	if source.Project != chatsProject || len(mustChatMessages(t, a, source.ID)) != 2 {
 		t.Fatal("source was changed")
 	}
 	for _, status := range []string{StatusWorking, StatusBlocked} {

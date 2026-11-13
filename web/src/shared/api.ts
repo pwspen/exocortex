@@ -129,6 +129,7 @@ export interface Chat {
   commits?: Commit[];
 }
 export interface Commit {
+  chat?: string;
   body?: string;
   sha: string;
   title: string;
@@ -353,6 +354,7 @@ export interface RestartStatus {
   ui: number;
 }
 export interface SearchHit {
+  ref?: string;
   chat: string;
   project: string;
   title: string;

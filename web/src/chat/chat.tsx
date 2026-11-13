@@ -708,6 +708,22 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             )}
           </div>
           <div class="chat-actions" role="toolbar" aria-label="Chat actions">
+            <a
+              class="btn"
+              href={`/api/chats/${id}/export?format=markdown`}
+              download
+              title="Export conversation text without attachments or tool output"
+            >
+              Export Markdown
+            </a>
+            <a
+              class="btn"
+              href={`/api/chats/${id}/export?format=jsonl`}
+              download
+              title="Export conversation text without attachments or tool output"
+            >
+              Export JSONL
+            </a>
             <button
               type="button"
               class="btn"

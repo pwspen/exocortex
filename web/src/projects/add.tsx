@@ -94,7 +94,7 @@ function ImportDetails({
           </label>
         </p>
       )}
-      <p class="sub">Adding creates an exo/logs branch and a pre-commit hook. It doesn't change your code.</p>
+      <p class="sub">Adding installs Git hooks. Conversation history stays in exo’s private database.</p>
       <div class="row">
         <button type="button" class="btn primary" disabled={busy} onClick={add}>
           {busy ? "Adding" : "Add project"}

@@ -1,15 +1,7 @@
 package app
 
-// The exo/logs branch is checked out at <repo>/.exo/logs, so transcripts are
-// plain files agents can grep, but never touch main, diffs or LOC:
-//
-//	.exo/logs/<project>/<chat>/chat.json       metadata; enough to rebuild the list
-//	.exo/logs/<project>/<chat>/messages.jsonl  normalized, for every agent alike
-//	.exo/logs/<project>/<chat>/usage.jsonl     tokens and cost, one line per turn and model
-//	.exo/logs/<project>/<chat>/images/       attachments, by content hash
-//	.exo/logs/<project>/<chat>/raw/            the agent's own transcript, for resume
-//
-// Everything passes through the redact.Redactor. Images can't be scanned for secrets.
+// Private attachment storage and redaction. Structured
+// chat history lives in SQLite; see history.go.
 
 import (
 	"bytes"
@@ -17,115 +9,64 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"exocortex/internal/jsonfile"
 	"exocortex/internal/redact"
 )
 
-const logsBranch = "exo/logs"
-
-func logsDir(repo string) string { return filepath.Join(repo, ".exo", "logs") }
-
-func chatLogDir(p Project, id string) string { return filepath.Join(logsDir(p.Repo), p.Slug, id) }
-
-func ensureLogs(repo string) error {
-	dir := logsDir(repo)
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		return nil
-	}
-	if _, err := git(repo, "rev-parse", "--verify", "refs/heads/"+logsBranch); err != nil {
-		// An orphan branch with one empty commit, made without touching any checkout.
-		tree, err := gitLine(repo, "hash-object", "-t", "tree", "/dev/null")
-		if err != nil {
-			return err
-		}
-		sha, err := gitLine(repo, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit-tree", tree, "-m", "exo logs")
-		if err != nil {
-			return err
-		}
-		if _, err := git(repo, "update-ref", "refs/heads/"+logsBranch, sha); err != nil {
-			return err
-		}
-	}
-	_, _ = git(repo, "worktree", "prune")
-	_, err := git(repo, "worktree", "add", "-q", dir, logsBranch)
-	return err
-}
-
-func commitLogs(repo, msg string) error {
-	l := repoLock(repo + "#logs")
-	l.Lock()
-	defer l.Unlock()
-	dir := logsDir(repo)
-	if !dirty(dir) {
-		return nil
-	}
-	if _, err := git(dir, "add", "-A"); err != nil {
-		return err
-	}
-	_, err := git(dir, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-q", "--no-verify", "-m", msg)
-	return err
-}
-
-// writeChat replaces a chat's log files. Fields are redacted one at a time,
-// never the encoded JSON, because a pattern could swallow an escaped quote.
-func writeChat(p Project, c Chat, msgs []Msg, r *redact.Redactor) error {
-	dir := chatLogDir(p, c.ID)
-	c.Title, c.Short, c.Error = r.Clean(c.Title), r.Clean(c.Short), r.Clean(c.Error)
+func redactChat(c Chat, msgs []Msg, r *redact.Redactor, dir string) (Chat, []Msg, error) {
 	c.Asks = nil
-	if c.Checks != nil {
-		chk := *c.Checks
-		chk.Steps = append([]CheckStep(nil), chk.Steps...)
-		for i := range chk.Steps {
-			chk.Steps[i].Output = r.Clean(chk.Steps[i].Output)
-		}
-		c.Checks = &chk
+	if msgs != nil {
+		msgs = append([]Msg{}, msgs...)
 	}
-	if err := jsonfile.Write(filepath.Join(dir, "chat.json"), c); err != nil {
-		return err
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	for _, m := range msgs {
+	for i, m := range msgs {
 		if m.Role == "assistant" {
-			m.Text = captureMessageImages(c, dir, m.Text)
-		}
-		m.Text = r.Clean(m.Text)
-		m.Tools = append([]Tool(nil), m.Tools...)
-		for i := range m.Tools {
-			m.Tools[i].Input = r.Clean(m.Tools[i].Input)
-			m.Tools[i].Output = r.Clean(m.Tools[i].Output)
-		}
-		if err := enc.Encode(m); err != nil {
-			return err
+			msgs[i].Text = captureMessageImages(c, dir, m.Text)
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, "messages.jsonl"), b.Bytes(), 0o644)
+	// Redact string values before encoding, including approval scopes, context,
+	// proposals and tool payloads. Keep numbers exact and JSON structure intact.
+	snapshot := struct {
+		Chat     Chat
+		Messages []Msg
+	}{c, msgs}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return c, nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var value any
+	if err = dec.Decode(&value); err != nil {
+		return c, nil, err
+	}
+	data, err = json.Marshal(redactStrings(value, r))
+	if err != nil {
+		return c, nil, err
+	}
+	if err = json.Unmarshal(data, &snapshot); err != nil {
+		return c, nil, err
+	}
+	return snapshot.Chat, snapshot.Messages, nil
 }
 
-func readMessages(dir string) ([]Msg, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "messages.jsonl"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []Msg
-	for line := range bytes.Lines(b) {
-		var m Msg
-		if err := json.Unmarshal(line, &m); err != nil {
-			return out, err
+func redactStrings(v any, r *redact.Redactor) any {
+	switch x := v.(type) {
+	case string:
+		return r.Clean(x)
+	case []any:
+		for i, val := range x {
+			x[i] = redactStrings(val, r)
 		}
-		out = append(out, m)
+	case map[string]any:
+		for k, val := range x {
+			x[k] = redactStrings(val, r)
+		}
 	}
-	return out, nil
+	return v
 }
 
 // saveImage stores an attachment by content hash and returns its file name.
@@ -141,10 +82,10 @@ func saveImage(dir string, img Image) (string, error) {
 	sum := sha256.Sum256(data)
 	name := hex.EncodeToString(sum[:8]) + ext
 	path := filepath.Join(dir, "images", name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
-	return name, os.WriteFile(path, data, 0o644)
+	return name, os.WriteFile(path, data, 0o600)
 }
 
 // cleanRaw redacts an agent transcript and moves embedded images out of it.

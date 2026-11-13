@@ -1,7 +1,7 @@
 package app
 
 // The import report: what a repo looks like to exo, before exo changes anything
-// in it. A project only gets its hook and logs branch once you add it.
+// in it. A project only gets its Git hooks once you add it.
 
 import (
 	"context"

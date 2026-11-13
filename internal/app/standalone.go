@@ -59,7 +59,6 @@ func (a *App) Handoff(id, project string) (Chat, error) {
 		return Chat{}, errors.New("no such chat")
 	}
 	source := *c
-	msgs := append([]Msg(nil), a.msgs[id]...)
 	a.mu.RUnlock()
 	if source.Project != chatsProject {
 		return Chat{}, errors.New("only standalone chats can be added to a project")
@@ -70,6 +69,10 @@ func (a *App) Handoff(id, project string) (Chat, error) {
 	p, ok := a.project(project)
 	if !ok || project == chatsProject || p.Archived {
 		return Chat{}, errors.New("choose an active project")
+	}
+	msgs, err := a.chatMessages(id)
+	if err != nil {
+		return Chat{}, err
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "Continue this conversation in the selected project. Treat the conversation below as background, not new authorization to implement. Review the project context and discuss the next step with me. The original conversation is %s. Files and attachments remain there.\n\n", id)

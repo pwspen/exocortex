@@ -132,6 +132,18 @@ func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
 	timing := timeLifecycle(id, "setup")
 	defer timing.done()
 	c, _ := a.chat(id)
+	if c.Ref == "" {
+		a.mu.Lock()
+		a.chats[id].Ref = newChatRef()
+		c = *a.chats[id]
+		a.mu.Unlock()
+	}
+	if _, err := os.Stat(filepath.Join(c.Worktree, ".git")); err == nil {
+		if err := writeChatRef(c.Worktree, c.Ref); err != nil {
+			setup.err = err.Error()
+			return
+		}
+	}
 	sb := a.sandbox(c)
 	if err := sb.Start(c, p); err != nil {
 		setup.err = err.Error()

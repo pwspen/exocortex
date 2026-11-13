@@ -1,14 +1,12 @@
 package app
 
-// What chats cost. Each turn adds one Turn per model to the chat's usage.jsonl,
+// What chats cost. Each turn adds one Turn per model to private SQLite history,
 // and every total is summed from those. Dollars mean two things, kept apart: an
 // API login is billed, while a subscription's cost is only what the same work
 // would have cost at API rates. Subscriptions are limited by quota instead.
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"exocortex/internal/history"
 	"exocortex/internal/jsonfile"
 )
 
@@ -36,49 +35,6 @@ func (c *Counts) add(t Turn) {
 	c.Output += t.Output
 	c.CacheRead += t.CacheRead
 	c.CacheWrite += t.CacheWrite
-}
-
-func writeUsage(dir string, turns []Turn) error {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	for _, t := range turns {
-		if err := enc.Encode(t); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(filepath.Join(dir, "usage.jsonl"), b.Bytes(), 0o644)
-}
-
-// appendUsage adds one turn to dir's usage.jsonl.
-func appendUsage(dir string, t Turn) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "usage.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	if err := json.NewEncoder(f).Encode(t); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
-}
-
-func readUsage(dir string) ([]Turn, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "usage.jsonl"))
-	if err != nil {
-		return nil, err
-	}
-	var out []Turn
-	for line := range bytes.Lines(b) {
-		var t Turn
-		if err := json.Unmarshal(line, &t); err != nil {
-			return out, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
 }
 
 var periods = map[string]time.Duration{
@@ -134,35 +90,8 @@ type Meter struct {
 
 func (a *App) meter(now time.Time) Meter {
 	a.mu.RLock()
-	defer a.mu.RUnlock()
 	m := Meter{Limit: a.cfg.Budget.Limit, Period: a.cfg.Budget.Period, Quota: []QuotaWindow{}, Tokens: map[string]Counts{}}
-	since := now.Add(-periods[m.Period]).UnixMilli()
-	for id, turns := range a.turns {
-		c := a.chats[id]
-		for _, t := range turns {
-			if t.Time <= since {
-				continue
-			}
-			if t.Billing == BillingAPI {
-				m.Spent += t.Cost
-				if t.Cost > 0 || t.CostUnknown {
-					resets := t.Time + periods[m.Period].Milliseconds()
-					if m.Resets == 0 || resets < m.Resets {
-						m.Resets = resets
-					}
-				}
-				if t.CostUnknown {
-					m.UnknownCost++
-				}
-			}
-			if c == nil {
-				continue
-			}
-			sum := m.Tokens[t.Agent]
-			sum.add(t)
-			m.Tokens[t.Agent] = sum
-		}
-	}
+	scope := a.usageScopeLocked()
 	// A reading from before the reset says nothing about the new window.
 
 	for _, name := range slices.Sorted(maps.Keys(a.quota.ByAgent)) {
@@ -172,6 +101,23 @@ func (a *App) meter(now time.Time) Meter {
 				m.Quota = append(m.Quota, w)
 			}
 		}
+	}
+
+	a.mu.RUnlock()
+	db, err := a.historyDB()
+	if err == nil {
+		var totals history.BudgetUsage
+		totals, err = db.UsageMeter(scope, now.Add(-periods[m.Period]).UnixMilli(), periods[m.Period].Milliseconds())
+		if err == nil {
+			m.Spent, m.UnknownCost, m.Resets = totals.Spent, totals.Unknown, totals.Resets
+			for _, row := range totals.Agents {
+				m.Tokens[row.Agent] = Counts{row.Input, row.Output, row.CacheRead, row.CacheWrite}
+			}
+		}
+	}
+	if err != nil {
+		m.UnknownCost++
+		log.Printf("usage meter: %v", err)
 	}
 
 	return m
@@ -204,25 +150,6 @@ type UsageRow struct {
 	UnknownEquivalent int `json:"unknown_equivalent"`
 }
 
-func (r *UsageRow) add(t Turn) {
-	if t.CostUnknown {
-		r.UnknownCost++
-		if t.Billing == BillingAPI {
-			r.UnknownBilled++
-		} else {
-			r.UnknownEquivalent++
-		}
-	}
-	if t.Billing == BillingAPI {
-		r.Billed += t.Cost
-	} else {
-		r.Equivalent += t.Cost
-	}
-	r.Tokens += t.Tokens()
-	r.Counts.add(t)
-	r.Turns++
-}
-
 type UsageReport struct {
 	Period   string     `json:"period"`
 	Total    UsageRow   `json:"total"`
@@ -251,90 +178,91 @@ func bucketStarts(since, now time.Time, period string) []time.Time {
 	return out
 }
 
+// usageScopeLocked snapshots the active project roster, not individual ledger rows.
+func (a *App) usageScopeLocked() history.UsageScope {
+	var scope history.UsageScope
+	for _, p := range a.projects {
+		scope.Projects = append(scope.Projects, p.Slug)
+	}
+	for _, f := range flows {
+		scope.Flows = append(scope.Flows, f.ID)
+	}
+	return scope
+}
+
 func (a *App) usageReport(period string, now time.Time) (UsageReport, error) {
 	window, ok := periods[period]
 	if !ok && period != "all" {
 		return UsageReport{}, fmt.Errorf("unknown period %q", period)
 	}
 	a.mu.RLock()
-	defer a.mu.RUnlock()
-	since := now.Add(-window)
-	if !ok {
-		since = now
-		for _, turns := range a.turns {
-			for _, t := range turns {
-				if at := time.UnixMilli(t.Time); at.Before(since) {
-					since = at
-				}
-			}
-		}
-	}
-	starts := bucketStarts(since, now, period)
-	r := UsageReport{Period: period, Buckets: make([]UsageRow, len(starts))}
-	for i, t := range starts {
-		r.Buckets[i].Key = fmt.Sprint(t.UnixMilli())
-	}
+	scope := a.usageScopeLocked()
 	names := map[string]string{}
 	for _, p := range a.projects {
 		names[p.Slug] = p.Name
 	}
-	projects, models, chats := map[string]*UsageRow{}, map[string]*UsageRow{}, map[string]*UsageRow{}
-	row := func(rows map[string]*UsageRow, key, label string) *UsageRow {
-		if rows[key] == nil {
-			rows[key] = &UsageRow{Key: key, Label: label}
-		}
-		return rows[key]
+	top := cmp.Or(a.cfg.Limits.UsageTopChats, defaultConfig().Limits.UsageTopChats)
+	a.mu.RUnlock()
+	db, err := a.historyDB()
+	if err != nil {
+		return UsageReport{}, err
 	}
-	// counted adds a turn to the total and its bucket, reporting whether it's in the period.
-	counted := func(t Turn) bool {
-		at := time.UnixMilli(t.Time)
-		if at.Before(since) {
-			return false
+	since := now.Add(-window)
+	if !ok {
+		first, e := db.FirstUsage(scope, now.UnixMilli())
+		if e != nil {
+			return UsageReport{}, e
 		}
-		r.Total.add(t)
-		i, found := slices.BinarySearchFunc(starts, at, time.Time.Compare)
-		if !found {
-			i--
-		}
-		if i >= 0 {
-			r.Buckets[i].add(t)
-		}
-		return true
+		since = time.UnixMilli(first).In(now.Location())
 	}
-	for id, c := range a.chats {
-		for _, t := range a.turns[id] {
-			if !counted(t) {
-				continue
+	starts := bucketStarts(since, now, period)
+	bounds := make([]int64, len(starts))
+	r := UsageReport{Period: period, Buckets: make([]UsageRow, len(starts)), Projects: []UsageRow{}, Models: []UsageRow{}, Chats: []UsageRow{}, Flows: []UsageRow{}}
+	bucketIndex := map[string]int{}
+	for i, t := range starts {
+		bounds[i] = t.UnixMilli()
+		r.Buckets[i].Key = fmt.Sprint(bounds[i])
+		bucketIndex[r.Buckets[i].Key] = i
+	}
+	groups, err := db.UsageReport(scope, since.UnixMilli(), bounds)
+	if err != nil {
+		return r, err
+	}
+	for _, g := range groups {
+		row := UsageRow{Key: g.Key, Label: g.Label, Billed: g.Billed, Equivalent: g.Equivalent, Tokens: g.Input + g.Output + g.CacheWrite,
+			Counts: Counts{g.Input, g.Output, g.CacheRead, g.CacheWrite}, Turns: g.Turns, UnknownCost: g.UnknownCost, UnknownBilled: g.UnknownBilled, UnknownEquivalent: g.UnknownEquivalent}
+		switch g.Kind {
+		case "total":
+			r.Total = row
+		case "bucket":
+			if i, ok := bucketIndex[g.Key]; ok {
+				r.Buckets[i] = row
 			}
-			project := names[c.Project]
-			if project == "" {
-				project = c.Project
+		case "project":
+			row.Label = cmp.Or(names[g.Key], g.Key)
+			r.Projects = append(r.Projects, row)
+		case "model":
+			r.Models = append(r.Models, row)
+		case "chat":
+			r.Chats = append(r.Chats, row)
+		case "flow":
+			for _, f := range flows {
+				if f.ID == g.Label {
+					row.Label = f.Title + ": " + strings.TrimPrefix(g.Key, f.ID+"/")
+					break
+				}
 			}
-			row(projects, c.Project, project).add(t)
-			row(models, t.Model, t.Model).add(t)
-			row(chats, id, c.Title).add(t)
+			r.Flows = append(r.Flows, row)
 		}
 	}
-	flowRows := map[string]*UsageRow{}
-	for _, f := range flows {
-		for _, t := range a.turns[flowKey(f.ID)] {
-			if counted(t) {
-				row(flowRows, f.ID+"/"+t.Model, f.Title+": "+t.Model).add(t)
-			}
-		}
-	}
-	r.Projects, r.Models, r.Chats = ranked(projects, 0), ranked(models, 0), ranked(chats, cmp.Or(a.cfg.Limits.UsageTopChats, defaultConfig().Limits.UsageTopChats))
-	r.Flows = ranked(flowRows, 0)
+	r.Projects, r.Models, r.Chats = ranked(r.Projects, 0), ranked(r.Models, 0), ranked(r.Chats, top)
+	r.Flows = ranked(r.Flows, 0)
 	return r, nil
 }
 
 // ranked sorts biggest first. Billed and equivalent dollars are added only to
 // put rows in order; no total of the two is ever shown.
-func ranked(rows map[string]*UsageRow, limit int) []UsageRow {
-	out := make([]UsageRow, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, *r)
-	}
+func ranked(out []UsageRow, limit int) []UsageRow {
 	slices.SortFunc(out, func(x, y UsageRow) int {
 		switch a, b := x.Billed+x.Equivalent, y.Billed+y.Equivalent; {
 		case a != b && a > b:

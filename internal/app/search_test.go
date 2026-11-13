@@ -1,12 +1,16 @@
 package app
 
 import (
+	"encoding/json"
+	"exocortex/internal/history"
 	"strings"
 	"testing"
 )
 
-func searchApp() *App {
-	return &App{
+func searchApp(t *testing.T) *App {
+	t.Helper()
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{
 		cfg: Config{Search: SearchConfig{AgentResults: 5, MaxResults: 30}},
 		chats: map[string]*Chat{
 			"a": {ID: "a", Project: "p", Title: "Fix the flaky merge", Status: StatusMerged, Updated: 1},
@@ -23,6 +27,9 @@ func searchApp() *App {
 			"d": {{Role: "user", Text: "merge everything", Time: 40}},
 		},
 	}
+	t.Cleanup(a.closeHistory)
+	saveSearchChats(t, a)
+	return a
 }
 
 func hitIDs(hits []SearchHit) []string {
@@ -34,8 +41,8 @@ func hitIDs(hits []SearchHit) []string {
 }
 
 func TestSearchRanksEndedChats(t *testing.T) {
-	a := searchApp()
-	hits, err := a.Search("merge fails", "", 0)
+	a := searchApp(t)
+	hits, err := a.searchHistory("merge fails", history.Filter{Project: ""}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,50 +53,46 @@ func TestSearchRanksEndedChats(t *testing.T) {
 	if hits[0].Msg != 10 {
 		t.Errorf("best chunk of a should hold both words, got msg %d", hits[0].Msg)
 	}
-	if hits, _ = a.Search("flaky", "", 0); len(hits) != 1 || hits[0].Msg != 0 {
+	if hits, _ = a.searchHistory("flaky", history.Filter{Project: ""}, 0); len(hits) != 1 || hits[0].Msg != 0 {
 		t.Errorf("title match: got %+v", hits)
 	}
-	if hits, _ = a.Search("merge", "q", 0); strings.Join(hitIDs(hits), ",") != "c" {
+	if hits, _ = a.searchHistory("merge", history.Filter{Project: "q"}, 0); strings.Join(hitIDs(hits), ",") != "c" {
 		t.Errorf("project filter: got %v", hitIDs(hits))
 	}
 }
 
 func TestSearchPrefixAndPlural(t *testing.T) {
-	a := searchApp()
-	hits, _ := a.Search("runche", "", 0)
+	a := searchApp(t)
+	hits, _ := a.searchHistory("runche", history.Filter{Project: ""}, 0)
 	if len(hits) != 1 || hits[0].Chat != "a" || hits[0].Msg != 11 {
 		t.Fatalf("prefix: got %+v", hits)
 	}
 	// A finished word isn't a prefix any more.
-	if hits, _ = a.Search("runche ", "", 0); len(hits) != 0 {
+	if hits, _ = a.searchHistory("runche ", history.Filter{Project: ""}, 0); len(hits) != 0 {
 		t.Errorf("finished word matched as prefix: %v", hitIDs(hits))
 	}
-	if hits, _ = a.Search("hotkeys", "", 0); len(hits) != 1 || hits[0].Chat != "b" {
+	if hits, _ = a.searchHistory("hotkeys", history.Filter{Project: ""}, 0); len(hits) != 1 || hits[0].Chat != "b" {
 		t.Errorf("plural: got %v", hitIDs(hits))
 	}
 }
 
 func TestSearchFollowsReopenAndChanges(t *testing.T) {
-	a := searchApp()
-	if hits, _ := a.Search("dictation", "", 0); len(hits) != 1 {
+	a := searchApp(t)
+	if hits, _ := a.searchHistory("dictation", history.Filter{Project: ""}, 0); len(hits) != 1 {
 		t.Fatalf("got %v", hitIDs(hits))
 	}
 	a.chats["b"].Status = StatusIdle
-	if hits, _ := a.Search("dictation", "", 0); len(hits) != 0 {
+	saveSearchChats(t, a)
+	if hits, _ := a.searchHistory("dictation", history.Filter{Project: ""}, 0); len(hits) != 0 {
 		t.Fatalf("reopened chat still found: %v", hitIDs(hits))
 	}
 	a.chats["b"].Status, a.chats["b"].Updated = StatusClosed, 5
 	a.msgs["b"] = append(a.msgs["b"], Msg{Role: "assistant", Text: "Added a parakeet fallback.", Time: 22})
-	if hits, _ := a.Search("parakeet", "", 0); len(hits) != 1 || hits[0].Chat != "b" {
+	saveSearchChats(t, a)
+	if hits, _ := a.searchHistory("parakeet", history.Filter{Project: ""}, 0); len(hits) != 1 || hits[0].Chat != "b" {
 		t.Fatalf("changed chat not reindexed: %v", hitIDs(hits))
 	}
-	for range 5 {
-		a.chats["b"].Updated++
-		a.Search("x", "", 0)
-	}
-	if a.search.deadDocs > a.search.live {
-		t.Errorf("index never compacted: %d dead, %d live", a.search.deadDocs, a.search.live)
-	}
+
 }
 
 func TestSnippet(t *testing.T) {
@@ -120,18 +123,23 @@ func TestSearchCounts(t *testing.T) {
 	if got := defaultConfig().Search; got != (SearchConfig{AgentResults: 5, MaxResults: 30}) {
 		t.Errorf("defaults = %+v", got)
 	}
-	a := searchApp()
+	a := searchApp(t)
 	a.projects = []Project{{Slug: "p", Repo: t.TempDir()}}
 	a.chats["w"] = &Chat{ID: "w", Project: "p", Status: StatusIdle, Worktree: "/wt"}
 	for _, id := range []string{"e", "f", "g"} {
 		a.chats[id] = &Chat{ID: id, Project: "p", Title: "merge " + id, Status: StatusMerged}
 	}
+	saveSearchChats(t, a)
 	agent := func(args string) int {
 		out, err := a.searchCall("", []byte(args))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return strings.Count(out, "messages.jsonl")
+		var hits []SearchHit
+		if err := json.Unmarshal([]byte(out), &hits); err != nil {
+			t.Fatal(err)
+		}
+		return len(hits)
 	}
 	if err := a.SetSearchConfig(SearchConfig{AgentResults: 2, MaxResults: 3}); err != nil {
 		t.Fatal(err)
@@ -142,7 +150,7 @@ func TestSearchCounts(t *testing.T) {
 	if n := agent(`{"dir":"/wt","query":"merge","limit":9}`); n != 3 {
 		t.Errorf("agent limit over the max gave %d chats, want 3", n)
 	}
-	if hits, _ := a.Search("merge", "", 0); len(hits) != 3 {
+	if hits, _ := a.searchHistory("merge", history.Filter{Project: ""}, 0); len(hits) != 3 {
 		t.Errorf("page search gave %d chats, want 3", len(hits))
 	}
 	if got, err := loadConfig(); err != nil || got.Search != (SearchConfig{AgentResults: 2, MaxResults: 3}) {
@@ -151,6 +159,18 @@ func TestSearchCounts(t *testing.T) {
 	for _, bad := range []SearchConfig{{0, 3}, {2, 0}, {4, 3}} {
 		if a.SetSearchConfig(bad) == nil {
 			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+func saveSearchChats(t *testing.T, a *App) {
+	t.Helper()
+	for _, c := range a.chats {
+		if c.Ref == "" {
+			c.Ref = newChatRef()
+		}
+		if err := a.storeChat(*c, a.msgs[c.ID], nil); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

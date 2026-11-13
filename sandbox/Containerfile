@@ -33,7 +33,8 @@ RUN mkdir -p /opt/exo/tools && cd /opt/exo/tools \
 # git in the container uses exo's hook, since the repo's hooks name exo's path on the host.
 RUN mkdir -p /opt/exo/hooks /opt/exo/bin && ln -s /opt/exo/bin/exo /opt/exo/exo \
   && printf '#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --hook\n' > /opt/exo/hooks/pre-commit \
-  && chmod +x /opt/exo/hooks/pre-commit
+  && printf '#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message "$1"\n' > /opt/exo/hooks/prepare-commit-msg \
+  && chmod +x /opt/exo/hooks/pre-commit /opt/exo/hooks/prepare-commit-msg
 
 ENV PATH=/usr/local/go/bin:/usr/local/cargo/bin:/root/go/bin:$PATH \
   EXO_HOME=/exo-home \

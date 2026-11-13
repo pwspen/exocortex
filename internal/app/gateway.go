@@ -150,7 +150,7 @@ func (a *App) gatewayList() []map[string]any {
 // harnessAllowed is exo's tools that the harness runs without asking. A held
 // call only records the call, so it needs no harness approval either.
 func (a *App) harnessAllowed() map[string]bool {
-	out := map[string]bool{toolPropose: true, toolAsk: true, toolSearch: true}
+	out := map[string]bool{toolPropose: true, toolAsk: true, toolSearch: true, toolReadChat: true}
 	for _, t := range a.gatewayTools() {
 		if p := a.policy(t); p != PolicyHidden {
 			out[t.Name] = p != PolicyPrompt

@@ -2,7 +2,7 @@ package app
 
 // Config lives in ~/.exo (or $EXO_HOME). It is per-machine: the project list,
 // the model roster and the command allowlist.
-// Everything about a chat lives in its repo, on the logs branch.
+// Chat history lives in private SQLite storage below the same home.
 
 import (
 	"cmp"

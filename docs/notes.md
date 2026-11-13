@@ -16,8 +16,8 @@ template are left out until there's a need; exo never pushes anything.
 
 ## Log sharing
 
-All repos stay private for now, and exo never pushes anything. Long term, add a per-project
-toggle for whether `exo/logs` may be pushed or shared. Check the remote's visibility first.
+Sharing uses explicit conversation exports. Direct publishing and sharing raw sessions or attachments
+remain deferred; private history never becomes a source-repository branch.
 
 ## Redaction
 
@@ -140,7 +140,7 @@ folders that no longer exist only match if they were inside the repo's path.
 
 - `total_cost_usd` and `modelUsage` in Claude Code's `result` are cumulative and survive `--resume` and
   `--fork-session`; only `usage` is per turn. exo compares `modelUsage` with the last reading saved in
-  `chat.json`, because it also covers subagents. These fields are undocumented, so check after upgrades.
+  the chat snapshot, because it also covers subagents. These fields are undocumented, so check after upgrades.
 - A resumed chat with no saved reading, which means forks and chats from before this, can't tell old
   usage from new. Its first turn records tokens from `usage` for the main model at a cost of $0, so one
   turn goes uncounted instead of a whole session being counted twice.

@@ -34,3 +34,7 @@ a second, and on reconnect the page reloads its state and every open chat.
 
 The page reloads `/api/state` at most every 250ms for events that change a chat, never for output alone.
 Waiting for a quiet moment instead would never reload while any chat streams.
+
+Ended chats release their message caches after successful persistence and cleanup. Metadata-only
+events keep the saved message count and send no message deltas. Reading an ended chat loads its
+messages for that response without caching them; reopening restores the live cache before events.

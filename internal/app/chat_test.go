@@ -184,7 +184,7 @@ func TestReopenRestoresClosedChat(t *testing.T) {
 	}
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
 	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
-		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
+		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": quietRunner{}},
 		hub: &Hub{}}
 	if _, err := a.Reopen("c"); err == nil {
 		t.Fatal("an open chat shouldn't reopen")
@@ -241,7 +241,7 @@ func mergeSetup(t *testing.T) (*App, *Chat, sendRunner, string) {
 	run := sendRunner{quietRunner{}, make(chan string, 4)}
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle}
 	a := &App{cfg: Config{AutoFixRounds: 2}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
-		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": run},
+		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
 		hub: &Hub{}}
 	t.Cleanup(func() {
 		a.cleanups.Range(func(_, done any) bool { <-done.(chan struct{}); return true })
@@ -375,7 +375,7 @@ func TestReopenMergedChatUsesCurrentBase(t *testing.T) {
 	}
 	c := &Chat{ID: "c", Project: "p", Agent: "fake", Branch: branch, Worktree: dir, Status: StatusIdle, SeenAt: 1}
 	a := &App{cfg: Config{ChatLifetimeMinutes: 60}, projects: []Project{p}, chats: map[string]*Chat{"c": c},
-		msgs: map[string][]Msg{}, turns: map[string][]Turn{}, runners: map[string]Runner{"fake": quietRunner{}},
+		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": quietRunner{}},
 		hub: &Hub{}}
 	if _, err := a.Reopen("c"); err == nil {
 		t.Fatal("an open chat shouldn't reopen")

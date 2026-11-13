@@ -33,10 +33,9 @@ func (c *Chat) recordApproval(next *Approval) {
 }
 
 func (a *App) approvalImages(c Chat) ([]Image, error) {
-	p, _ := a.project(c.Project)
 	var images []Image
 	for _, name := range c.Approval.Images {
-		data, err := os.ReadFile(filepath.Join(chatLogDir(p, c.ID), "images", filepath.Base(name)))
+		data, err := os.ReadFile(filepath.Join(chatAssetsDir(c.ID), "images", filepath.Base(name)))
 		if err != nil {
 			return nil, err
 		}

@@ -51,3 +51,19 @@
   color: var(--text);
   font-weight: 600;
 }
+
+.search .search-filters {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  gap: 8px;
+}
+.search .search-filters > input {
+  width: 150px;
+}
+.search .search-filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}

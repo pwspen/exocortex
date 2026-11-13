@@ -42,7 +42,7 @@ func (a *App) agentChat(c Chat) agent.Chat {
 		Dir: c.Worktree, Fork: c.Fork, Ideating: c.ideating(), Totals: c.Totals}
 	if p, ok := a.project(c.Project); ok {
 		out.Dir = filepath.Join(c.Worktree, p.Path)
-		out.Logs = filepath.Join(chatLogDir(p, c.ID), "raw")
+		out.Logs = filepath.Join(chatAssetsDir(c.ID), "raw")
 	}
 	return out
 }

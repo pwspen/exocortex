@@ -20,7 +20,9 @@ func flowApp(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &App{cfg: cfg, chats: map[string]*Chat{}, turns: map[string][]Turn{}}
+	a := &App{cfg: cfg, chats: map[string]*Chat{}}
+	t.Cleanup(a.closeHistory)
+	return a
 }
 
 func TestFlowSettingsPersist(t *testing.T) {
@@ -153,10 +155,14 @@ func TestSpeechAdapters(t *testing.T) {
 	if m := a.meter(time.Now()); m.Spent != 0.0043 {
 		t.Fatalf("meter %v", m.Spent)
 	}
-	b := &App{turns: map[string][]Turn{}}
-	b.loadFlowUsage()
-	if n := len(b.turns[flowKey(FlowSpeech)]); n != 2 {
-		t.Fatalf("reloaded %d calls", n)
+	b := &App{}
+	t.Cleanup(b.closeHistory)
+	if err := b.migrateFlowUsage(); err != nil {
+		t.Fatal(err)
+	}
+	report, err := b.usageReport("day", time.Now())
+	if err != nil || report.Total.Turns != 2 {
+		t.Fatalf("reloaded usage %+v %v", report, err)
 	}
 }
 
