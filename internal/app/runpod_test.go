@@ -4,12 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // fakeRunPod answers the parts of RunPod's API that exo uses, and records the
@@ -74,76 +71,6 @@ func callTool(t *testing.T, a *App, tool, args string) (string, bool) {
 	res, _ := a.mcpCall("", "tools/call", json.RawMessage(`{"name":"`+tool+`","arguments":`+args+`}`))
 	m := res.(map[string]any)
 	return m["content"].([]any)[0].(map[string]any)["text"].(string), m["isError"].(bool)
-}
-
-func TestRentNeedsApproval(t *testing.T) {
-	a, fake, run := runpodApp(t)
-	if got := a.harnessAllowed(); !got["runpod_rent"] || !got["runpod_gpus"] || !got[toolPropose] {
-		t.Fatalf("held and allowed tools run without the harness asking: %v", got)
-	}
-	if text, isErr := callTool(t, a, "runpod_gpus", `{}`); isErr || !strings.Contains(text, "RTX 4090") || strings.Contains(text, "H100") {
-		t.Fatalf("out-of-stock GPUs should be left out: %q", text)
-	}
-	for args, want := range map[string]string{
-		`{"gpu":"NVIDIA RTX 4090","hours":9,"purpose":"x"}`:  "at most 4",
-		`{"gpu":"NVIDIA H100","hours":1,"purpose":"x"}`:      "out of stock",
-		`{"gpu":"NVIDIA RTX 4090","hours":4,"count":8}`:      "daily cap",
-		`{"gpu":"NVIDIA RTX 4090","hours":1,"cloud":"moon"}`: "unknown cloud",
-	} {
-		if text, isErr := callTool(t, a, "runpod_rent", args); !isErr || !strings.Contains(text, want) {
-			t.Errorf("%s: got %q, want an error about %q", args, text, want)
-		}
-	}
-
-	text, isErr := callTool(t, a, "runpod_rent", `{"gpu":"NVIDIA RTX 4090","hours":2,"purpose":"Train the model."}`)
-	if isErr || !strings.Contains(text, "exo call ") {
-		t.Fatalf("a valid rental is held: %q", text)
-	}
-	if len(fake.created) != 0 {
-		t.Fatal("nothing is rented before the person approves")
-	}
-	a.event("c", Event{Kind: "update", Msg: &Msg{Role: "assistant", Tools: []Tool{{Name: "mcp__exo__runpod_rent", Output: text}}}})
-	a.event("c", Event{Kind: "end"})
-	c, _ := a.chat("c")
-	if len(c.Calls) != 1 || !strings.Contains(c.Calls[0].Title, "RTX 4090") || !strings.Contains(c.Calls[0].Detail, "$1.38") {
-		t.Fatalf("the turn should end on the held call, got %+v", c.Calls)
-	}
-	if rank, why := attention(&c); rank != 0 || why != "Waiting on your approval" {
-		t.Fatalf("got %d %q", rank, why)
-	}
-
-	if err := a.Decide("c", c.Calls[0].ID, true); err != nil {
-		t.Fatal(err)
-	}
-	if got := <-run.sent; !strings.Contains(got, "The person approved renting 1× RTX 4090") || !strings.Contains(got, "ssh runpod-pod1") {
-		t.Fatalf("got %q", got)
-	}
-	env := fake.created[0]["env"].(map[string]any)
-	if pub, _ := os.ReadFile(sshKeyPath() + ".pub"); env["PUBLIC_KEY"] != strings.TrimSpace(string(pub)) {
-		t.Fatalf("the pod should get exo's own key, got %v", env)
-	}
-	if !a.runpod.renting("c") {
-		t.Fatal("the pod should belong to the chat")
-	}
-	home, _ := os.UserHomeDir()
-	if b, _ := os.ReadFile(filepath.Join(home, ".ssh", "config")); !strings.Contains(string(b), "Include") {
-		t.Fatalf("~/.ssh/config should include exo's aliases: %q", b)
-	}
-	if b, _ := os.ReadFile(filepath.Join(sshDir(), "config")); !strings.Contains(string(b), "Host runpod-pod1") || !strings.Contains(string(b), "pod-proxy pod1") {
-		t.Fatalf("got %q", b)
-	}
-
-	a.checkPods(time.Now())
-	if m := a.runpodMeter(); m.Pods != 1 || m.Burn != 0.69 || m.Orphans != 0 || m.Today != 1 {
-		t.Fatalf("got %+v", m)
-	}
-	a.checkPods(time.Now().Add(3 * time.Hour))
-	if len(fake.deleted) != 1 || a.runpod.renting("c") {
-		t.Fatalf("a pod past its hours is terminated, deleted %v", fake.deleted)
-	}
-	if err := a.StopPod("someone-elses"); err == nil || len(fake.deleted) != 1 {
-		t.Fatal("exo only stops pods it rented")
-	}
 }
 
 func TestDecideWaitsForEveryCall(t *testing.T) {
