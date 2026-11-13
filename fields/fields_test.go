@@ -27,15 +27,14 @@ func TestCheck(t *testing.T) {
 			}
 			return nil
 		}},
-		{Key: "c", Label: "C", Kind: Choice, Choices: []Option{{"a", "A"}, {"b", "B"}}},
 		{Key: "b", Label: "B", Kind: Bool},
 	}}
-	got, err := s.Check(map[string]any{"n": 3.0, "t": " x ", "c": "b", "b": true})
-	if err != nil || got["n"] != 3 || got["t"] != "x" || got["c"] != "b" || got["b"] != true {
+	got, err := s.Check(map[string]any{"n": 3.0, "t": " x ", "b": true})
+	if err != nil || got["n"] != 3 || got["t"] != "x" || got["b"] != true {
 		t.Fatalf("got %v, %v", got, err)
 	}
-	good := map[string]any{"n": 3.0, "t": "", "c": "a", "b": false}
-	for key, bad := range map[string]any{"n": 6.0, "t": "bad", "c": "z", "b": "yes"} {
+	good := map[string]any{"n": 3.0, "t": "", "b": false}
+	for key, bad := range map[string]any{"n": 6.0, "t": "bad", "b": "yes"} {
 		v := map[string]any{}
 		for k, x := range good {
 			v[k] = x
@@ -45,13 +44,13 @@ func TestCheck(t *testing.T) {
 			t.Errorf("%s = %v passed", key, bad)
 		}
 	}
-	if _, err := s.Check(map[string]any{"n": 2.5, "t": "", "c": "a", "b": false}); err == nil {
+	if _, err := s.Check(map[string]any{"n": 2.5, "t": "", "b": false}); err == nil {
 		t.Error("a fraction passed as a whole number")
 	}
-	if _, err := s.Check(map[string]any{"t": "", "c": "a", "b": false}); err == nil {
+	if _, err := s.Check(map[string]any{"t": "", "b": false}); err == nil {
 		t.Error("a missing field passed")
 	}
-	extra := map[string]any{"n": 1.0, "t": "", "c": "a", "b": false, "x": 1.0}
+	extra := map[string]any{"n": 1.0, "t": "", "b": false, "x": 1.0}
 	if _, err := s.Check(extra); err == nil {
 		t.Error("an unknown key passed")
 	}
@@ -61,10 +60,10 @@ func TestValues(t *testing.T) {
 	s := Section{Fields: []Field{
 		{Key: "n", Kind: Number, Min: 2},
 		{Key: "t", Kind: Text},
-		{Key: "c", Kind: Choice, Choices: []Option{{"a", "A"}}},
+		{Key: "b", Kind: Bool},
 	}}
 	got := s.Values(map[string]any{"t": "kept", "other": 1})
-	if got["n"] != 2 || got["t"] != "kept" || got["c"] != "a" || len(got) != 3 {
+	if got["n"] != 2 || got["t"] != "kept" || got["b"] != false || len(got) != 3 {
 		t.Fatalf("got %v", got)
 	}
 }

@@ -172,7 +172,7 @@ func TestCodexContained(t *testing.T) {
 	t.Setenv("EXO_FAKE_OLD_TOKEN", old)
 	t.Setenv("EXO_FAKE_NEW_TOKEN", fresh)
 	writeCodexLogin(home, old)
-	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake-model", Effort: "high", Ideating: true}
+	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake-model", Effort: "high"}
 	if _, err := cx.Send(c, nil, "hello", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -199,14 +199,11 @@ func TestCodexLoginRequirements(t *testing.T) {
 }
 
 func TestCodexPolicy(t *testing.T) {
-	c := Chat{Worktree: "/w", Ideating: true}
-	if codexPolicy(c, false)["type"] != "workspaceWrite" || codexPolicy(Chat{Worktree: "/w"}, false)["type"] != "workspaceWrite" {
+	if codexPolicy(Chat{Worktree: "/w"}, false)["type"] != "workspaceWrite" {
 		t.Fatal("host chats keep Codex's own sandbox")
 	}
-	for _, ideating := range []bool{true, false} {
-		if p := codexPolicy(Chat{Ideating: ideating}, true); p["type"] != "externalSandbox" || p["networkAccess"] != "enabled" {
-			t.Fatal("a contained chat's container is its boundary", p)
-		}
+	if p := codexPolicy(Chat{}, true); p["type"] != "externalSandbox" || p["networkAccess"] != "enabled" {
+		t.Fatal("a contained chat's container is its boundary", p)
 	}
 }
 
@@ -260,7 +257,7 @@ func awaitCodex(t *testing.T, h *fakeHost, n int) {
 func TestCodexLifecycle(t *testing.T) {
 	cx := fakeCodex(t)
 	h := cx.host.(*fakeHost)
-	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake-model", Effort: "high", Ideating: true}
+	c := Chat{ID: "a", Dir: t.TempDir(), Model: "fake-model", Effort: "high"}
 	session, err := cx.Send(c, nil, "hello", []Image{{Mime: "image/png", Data: "aGVsbG8="}})
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +330,7 @@ func TestCodexReconcileAndUsage(t *testing.T) {
 func TestCodexConcurrentCancellationAndCrash(t *testing.T) {
 	cx := fakeCodex(t)
 	h := cx.host.(*fakeHost)
-	c := Chat{ID: "one", Dir: t.TempDir(), Model: "fake-model", Effort: "high", Ideating: true}
+	c := Chat{ID: "one", Dir: t.TempDir(), Model: "fake-model", Effort: "high"}
 	if _, err := cx.Send(c, nil, "HOLD", nil); err != nil {
 		t.Fatal(err)
 	}

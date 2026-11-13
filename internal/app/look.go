@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -94,8 +93,6 @@ type lookResult struct {
 	Read    []string `json:"read"`
 	Error   string   `json:"error"`
 }
-
-var screenshotRef = regexp.MustCompile(`\(exo screenshot ([0-9a-f]{16}\.png)\)`)
 
 func mcpError(err error) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}

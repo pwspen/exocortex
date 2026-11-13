@@ -48,7 +48,7 @@ type Machine struct {
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
 	Ready   bool      `json:"ready"`
-	Checked int64     `json:"checked"`
+	Checked int64     `json:"-"`
 	Success int64     `json:"success"`
 	Errors  []string  `json:"errors"`
 	CPU     *float64  `json:"cpu"`

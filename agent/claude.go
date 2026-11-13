@@ -232,7 +232,7 @@ func claudeEffortEnv(env []string, effort string) []string {
 }
 
 // mode is the Claude Code permission mode for a chat's next turn.
-func (cl *Claude) mode(c Chat) string {
+func (cl *Claude) mode() string {
 	return cl.host.Settings("claude").ClaudeMode
 }
 
@@ -261,7 +261,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err != nil {
 		return nil, err
 	}
-	mode := cl.mode(c)
+	mode := cl.mode()
 	args := []string{"-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio",
 		"--permission-mode", mode, "--model", c.Model, "--settings", settings,
@@ -387,7 +387,6 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			ToolName    string          `json:"tool_name"`
 			Input       json.RawMessage `json:"input"`
 			Suggestions json.RawMessage `json:"permission_suggestions"`
-			Description string          `json:"description"`
 		} `json:"request"`
 	}
 	if json.Unmarshal(line, &m) != nil {
@@ -586,7 +585,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
 	p.ending, p.stopping = false, false
-	mode, want := p.mode, cl.mode(c)
+	mode, want := p.mode, cl.mode()
 	p.mode = want
 	p.mu.Unlock()
 	if mode != want {

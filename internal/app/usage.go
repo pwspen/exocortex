@@ -145,7 +145,6 @@ type UsageRow struct {
 	Tokens     int64   `json:"tokens"`
 	Counts
 	Turns             int `json:"turns"`
-	UnknownCost       int `json:"unknown_cost"`
 	UnknownBilled     int `json:"unknown_billed"`
 	UnknownEquivalent int `json:"unknown_equivalent"`
 }
@@ -230,7 +229,7 @@ func (a *App) usageReport(period string, now time.Time) (UsageReport, error) {
 	}
 	for _, g := range groups {
 		row := UsageRow{Key: g.Key, Label: g.Label, Billed: g.Billed, Equivalent: g.Equivalent, Tokens: g.Input + g.Output + g.CacheWrite,
-			Counts: Counts{g.Input, g.Output, g.CacheRead, g.CacheWrite}, Turns: g.Turns, UnknownCost: g.UnknownCost, UnknownBilled: g.UnknownBilled, UnknownEquivalent: g.UnknownEquivalent}
+			Counts: Counts{g.Input, g.Output, g.CacheRead, g.CacheWrite}, Turns: g.Turns, UnknownBilled: g.UnknownBilled, UnknownEquivalent: g.UnknownEquivalent}
 		switch g.Kind {
 		case "total":
 			r.Total = row

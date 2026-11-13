@@ -20,7 +20,7 @@ import (
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"codex": {
-		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, Sandboxed: true, AgentsFile: true},
+		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, AgentsFile: true},
 	"claude": {
 		Name: "Claude Code", ModelHint: "haiku",
 		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
@@ -30,7 +30,6 @@ var Kinds = map[string]Kind{
 				"subagent's own default. Running agents pick it up when they next start."}},
 		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
 		CheckModel: func(string) error { return nil },
-		Sandboxed:  true,
 	},
 	"pi": {
 		Name: "pi", ModelHint: "provider/model",
@@ -42,7 +41,7 @@ var Kinds = map[string]Kind{
 			}
 			return nil
 		},
-		Sandboxed: true, AgentsFile: true,
+		AgentsFile: true,
 	},
 }
 
@@ -63,8 +62,6 @@ type Kind struct {
 	// CheckModel rejects a model name the agent can't run. Every name has
 	// already passed ValidModel.
 	CheckModel func(model string) error
-	// Sandboxed means chats can run in a sandbox other than this machine.
-	Sandboxed bool
 	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
 	AgentsFile bool
 }
@@ -108,8 +105,6 @@ type Chat struct {
 	Logs string
 	// Fork makes the next run a copy of Session, leaving that one alone.
 	Fork bool
-	// Ideating is workflow guidance; it does not change tool permissions.
-	Ideating bool
 	// Totals is the last reading of Claude Code's per-model counters.
 	Totals map[string]Turn
 }
@@ -366,7 +361,6 @@ func ToolText(raw json.RawMessage) string {
 // How much of a long output adapters keep, in bytes from the end. The core's
 // own limits are in git.go.
 const (
-	cmdTail   = 400  // a failed request in an error
 	inputTail = 600  // a tool call's input in a chat
 	msgTail   = 2000 // one message in a handed-over transcript, or an agent's errors
 	toolTail  = 4000 // a tool's output in a chat

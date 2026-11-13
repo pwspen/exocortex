@@ -53,12 +53,12 @@ func TestMissingReadmes(t *testing.T) {
 		list = append(list, name)
 	}
 	rc := RepoConfig{Exempt: []string{"skip/"}, ReadmeMaxLines: 3}
-	got := readmeProblems(root, list, rc)
+	got := readmePolicyProblems(root, list, rc, true)
 	want := []string{"blank has no README.md", "long/README.md has 4 lines, over the limit of 3", "none has no README.md", "parent/child has no README.md"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-	if got := readmeProblems(root, []string{"main.go"}, RepoConfig{}); !reflect.DeepEqual(got, []string{". has no README.md"}) {
+	if got := readmePolicyProblems(root, []string{"main.go"}, RepoConfig{}, true); !reflect.DeepEqual(got, []string{". has no README.md"}) {
 		t.Errorf("root without README: %v", got)
 	}
 }

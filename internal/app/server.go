@@ -56,11 +56,8 @@ func readBody(r *http.Request, v any) error {
 
 type projectView struct {
 	Project
-	Open      int    `json:"open"`
-	Working   int    `json:"working"`
-	Attention int    `json:"attention"`
-	Top       int    `json:"top"` // lowest attention rank, or -1
-	Site      string `json:"site,omitempty"`
+	Working int `json:"working"`
+	Top     int `json:"top"` // lowest attention rank, or -1
 }
 
 func (a *App) siteURL(r *http.Request, p Project) string {
@@ -73,7 +70,7 @@ func (a *App) siteURL(r *http.Request, p Project) string {
 	return fmt.Sprintf("http://%s.localhost:%s/", p.Slug, port)
 }
 
-func (a *App) state(r *http.Request) map[string]any {
+func (a *App) state() map[string]any {
 	a.mu.RLock()
 	ps := slices.Clone(a.projects)
 	views := make([]projectView, 0, len(ps))
@@ -83,24 +80,17 @@ func (a *App) state(r *http.Request) map[string]any {
 			if c.Project != p.Slug || !c.open() {
 				continue
 			}
-			v.Open++
 			if c.Status == StatusWorking {
 				v.Working++
 			}
-			if rank, _ := attention(c); rank >= 0 {
-				v.Attention++
-				if v.Top < 0 || rank < v.Top {
-					v.Top = rank
-				}
+			if rank, _ := attention(c); rank >= 0 && (v.Top < 0 || rank < v.Top) {
+				v.Top = rank
 			}
 		}
 		views = append(views, v)
 	}
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
-	for i := range views {
-		views[i].Site = a.siteURL(r, views[i].Project)
-	}
 	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
 		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus()}
 }
@@ -173,7 +163,7 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, err)
 	})
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(r), nil) })
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("/mcp", a.serveMCP)
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
@@ -419,8 +409,7 @@ func (a *App) routes() http.Handler {
 		}
 		// A LOC failure shouldn't take the rest of the project page with it.
 		chats := a.chatsFor(p.Slug)
-		out := map[string]any{"project": p, "chats": chats, "site": a.siteURL(r, p), "branches": localBranches(p.Repo)}
-		out["readme_default_limit"] = loadRepoConfig(p.Dir()).ReadmeMaxLines
+		out := map[string]any{"project": p, "chats": chats, "site": a.siteURL(r, p)}
 		loc, err := a.loc.Series(p)
 		if err != nil {
 			loc = []LOCPoint{}

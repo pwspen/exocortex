@@ -16,7 +16,7 @@ func TestCommitReferenceSurvivesRebaseAndResolves(t *testing.T) {
 	}
 	commitAll(t, p.Repo, "base")
 	a := historyApp(t, p)
-	branch, dir, e := createWorktree(p, "chat", "main")
+	_, dir, e := createWorktree(p, "chat", "main")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -51,7 +51,7 @@ func TestCommitReferenceSurvivesRebaseAndResolves(t *testing.T) {
 		t.Fatal(e)
 	}
 	commitAll(t, p.Repo, "advance base")
-	sha, e := land(p.Repo, "main", dir, branch)
+	sha, e := land("main", dir)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -62,7 +62,7 @@ func TestCommitReferenceSurvivesRebaseAndResolves(t *testing.T) {
 	if commitChatRef(body) != c.Ref {
 		t.Fatalf("rebase lost reference: %s", body)
 	}
-	if e = advance(p.Repo, "main", sha); e != nil {
+	if e = advanceFrom(p.Repo, "main", sha, ""); e != nil {
 		t.Fatal(e)
 	}
 	found, e := a.resolveHistory(historyRequest{Commit: sha, Project: "p"})

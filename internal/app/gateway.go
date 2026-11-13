@@ -331,7 +331,6 @@ func unansweredCalls(calls []Call) string {
 // ToolView is a gateway tool as settings shows it.
 type ToolView struct {
 	Name        string `json:"name"`
-	Integration string `json:"integration"`
 	Description string `json:"description"`
 	Default     string `json:"default"`
 	Policy      string `json:"policy"`
@@ -354,7 +353,7 @@ func (a *App) ToolViews(name string) []ToolView {
 			if choices == nil {
 				choices = policies
 			}
-			out = append(out, ToolView{t.Name, in.Title, strings.TrimSuffix(desc, ".") + ".", t.Policy, a.policy(t), choices, in.on(secrets)})
+			out = append(out, ToolView{t.Name, strings.TrimSuffix(desc, ".") + ".", t.Policy, a.policy(t), choices, in.on(secrets)})
 		}
 	}
 	return out

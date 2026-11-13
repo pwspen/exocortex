@@ -16,14 +16,8 @@ const (
 	Number  = "number"
 	Decimal = "decimal"
 	Text    = "text"
-	Choice  = "choice"
 	Bool    = "bool"
 )
-
-type Option struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-}
 
 type Field struct {
 	Key   string `json:"key"`
@@ -31,11 +25,9 @@ type Field struct {
 	Help  string `json:"help,omitempty"`
 	Kind  string `json:"kind"`
 	// Min and Max bound a number. Max 0 leaves it unbounded.
-	Min int `json:"min"`
-	Max int `json:"max,omitempty"`
-	// Choices are a choice's options.
-	Choices     []Option `json:"choices,omitempty"`
-	Placeholder string   `json:"placeholder,omitempty"`
+	Min         int    `json:"min"`
+	Max         int    `json:"max,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
 	// Suggest offers values for a text field without limiting it to them.
 	Suggest []string `json:"suggest,omitempty"`
 	// CheckText rejects a text value. Empty text is never checked.
@@ -106,12 +98,6 @@ func (f Field) check(v any) (any, error) {
 			}
 		}
 		return s, nil
-	case Choice:
-		s, ok := v.(string)
-		if !ok || !slices.ContainsFunc(f.Choices, func(o Option) bool { return o.Value == s }) {
-			return nil, fmt.Errorf("%s needs one of its choices", f.Label)
-		}
-		return s, nil
 	case Bool:
 		b, ok := v.(bool)
 		if !ok {
@@ -140,10 +126,6 @@ func (s Section) Values(v any) map[string]any {
 			out[f.Key] = f.Min
 		case Bool:
 			out[f.Key] = false
-		case Choice:
-			if len(f.Choices) > 0 {
-				out[f.Key] = f.Choices[0].Value
-			}
 		default:
 			out[f.Key] = ""
 		}

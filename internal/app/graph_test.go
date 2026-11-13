@@ -58,16 +58,15 @@ func TestLanes(t *testing.T) {
 		Name     string
 		From, To int
 		Commits  []int
-		Count    int
 	}
 	var have []short
 	for _, l := range got {
-		have = append(have, short{l.Name, l.From, l.To, l.Commits, l.Count})
+		have = append(have, short{l.Name, l.From, l.To, l.Commits})
 	}
 	want := []short{
-		{"landed", 1, 2, []int{2}, 1},
-		{"open", 3, -1, nil, 2},
-		{"merge side", 1, 3, nil, 1},
+		{"landed", 1, 2, []int{2}},
+		{"open", 3, -1, nil},
+		{"merge side", 1, 3, nil},
 	}
 	if !reflect.DeepEqual(have, want) {
 		t.Fatalf("got %+v, want %+v", have, want)

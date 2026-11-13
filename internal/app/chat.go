@@ -172,13 +172,12 @@ type App struct {
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
 	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
-	sent     sentChats
-	loc      *LOCIndex
-	deps     *deps.Index
-	checking map[string]bool
-	checks   map[string]*CheckResult
-	reports  map[string]*CheckResult // import reports by folder
-	setups   sync.Map                // chat id -> *worktreeSetup
+	sent    sentChats
+	loc     *LOCIndex
+	deps    *deps.Index
+	checks  map[string]*CheckResult
+	reports map[string]*CheckResult // import reports by folder
+	setups  sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends, and held
@@ -1092,7 +1091,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		if err != nil {
 			return fail(err)
 		}
-		sha, err := land(p.Repo, from, c.Worktree, c.Branch)
+		sha, err := land(from, c.Worktree)
 		timing.phase("rebase")
 		if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
 			return failFix(err, conflictFix(p.Base, conflict.files))
@@ -1303,7 +1302,7 @@ func (a *App) OpenChats() []ChatView {
 			continue
 		}
 		rank, why := attention(c)
-		out = append(out, ChatView{*c, rank, why, activity(c, a.msgs[c.ID])})
+		out = append(out, ChatView{*c, rank, why, activity(a.msgs[c.ID])})
 	}
 	slices.SortFunc(out, func(x, y ChatView) int {
 		return cmp.Or(cmp.Compare(x.Created, y.Created), strings.Compare(x.ID, y.ID))
@@ -1313,7 +1312,7 @@ func (a *App) OpenChats() []ChatView {
 
 // activity is one line on what a chat is doing: its latest tool while it works,
 // otherwise the end of what it last said.
-func activity(c *Chat, msgs []Msg) string {
+func activity(msgs []Msg) string {
 	if len(msgs) == 0 || msgs[len(msgs)-1].Role != "assistant" {
 		return ""
 	}

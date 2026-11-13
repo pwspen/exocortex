@@ -1,6 +1,6 @@
 # fields
 
-Descriptors for flat settings: each `Field` has a key, label, help, a kind (number, text, choice or
+Descriptors for flat settings: each `Field` has a key, label, help, a kind (number, text or
 bool) and its bounds. The server sends a `Section` to the settings page, which draws the form from it
 (`web/src/settings/fields.tsx`), and checks what the form saves against the same `Section`.
 

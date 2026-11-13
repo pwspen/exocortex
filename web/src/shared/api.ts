@@ -30,11 +30,8 @@ export interface Project {
   repo: string;
   path: string;
   base: string;
-  open: number;
   working: number;
-  attention: number;
   top: number;
-  site?: string;
   auto_restart?: boolean;
 }
 export interface CheckPolicy {
@@ -194,7 +191,6 @@ export interface UsageRow {
   label?: string;
   billed: number;
   equivalent: number;
-  unknown_cost?: number;
   unknown_billed?: number;
   unknown_equivalent?: number;
   tokens: number;
@@ -230,7 +226,6 @@ export interface RentedPod {
   count: number;
   rate: number;
   status?: string;
-  started: number;
   ends: number;
   alias: string;
   chat_title?: string;
@@ -239,7 +234,6 @@ export interface RentedPod {
 export type Policy = "allow" | "prompt" | "approve" | "hidden";
 export interface ToolView {
   name: string;
-  integration: string;
   description: string;
   default: Policy;
   policy: Policy;
@@ -259,10 +253,9 @@ export interface Field {
   key: string;
   label: string;
   help?: string;
-  kind: "number" | "decimal" | "text" | "choice" | "bool";
+  kind: "number" | "decimal" | "text" | "bool";
   min: number;
   max?: number;
-  choices?: { value: string; label: string }[];
   placeholder?: string;
   suggest?: string[];
 }
@@ -384,19 +377,14 @@ export interface Lane {
   // to is the series index the lane landed at, or -1 while it is still open.
   to: number;
   commits?: number[];
-  count: number;
-  start: number;
-  end?: number;
 }
 export interface ProjectDetail {
-  readme_default_limit: number;
   project: Project;
   chats: Chat[];
   loc: LOCPoint[];
   lanes: Lane[];
   checks?: CheckResult;
   site?: string;
-  branches: string[];
   loc_error?: string;
   restart?: RestartInfo;
 }
@@ -534,7 +522,6 @@ export interface Machine {
   id: string;
   name: string;
   ready: boolean;
-  checked: number;
   success: number;
   errors: string[] | null;
   cpu: number | null;

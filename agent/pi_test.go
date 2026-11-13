@@ -281,7 +281,7 @@ func TestPiPolicy(t *testing.T) {
 		{c, "bash", in("command", "gofmt -w ."), "ask"},
 		{c, "edit", in("path", "main.go"), "allow"},
 		{c, "write", in("path", "../../outside.go"), "ask"},
-		{Chat{Worktree: wt, Dir: wt, Ideating: true}, "edit", in("path", "main.go"), "allow"},
+		{Chat{Worktree: wt, Dir: wt}, "edit", in("path", "main.go"), "allow"},
 		{c, "mcp__exo__propose", in("x", "y"), "allow"},
 		{c, "mcp__exo__runpod_rent", in("x", "y"), "ask"},
 		{c, "mcp__other__thing", in("x", "y"), "ask"},

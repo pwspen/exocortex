@@ -32,7 +32,6 @@ type codexRPC struct {
 	Params json.RawMessage `json:"params,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  *struct {
-		Code    int
 		Message string
 	} `json:"error,omitempty"`
 }
@@ -46,7 +45,6 @@ type codexModel struct {
 type codexApproval struct {
 	id          json.RawMessage
 	method      string
-	detail      string
 	permissions json.RawMessage
 	key         string
 }
@@ -562,7 +560,6 @@ func (p *codexProc) handle(m codexRPC) {
 	defer p.mu.Unlock()
 	var v struct {
 		ThreadID string          `json:"threadId"`
-		TurnID   string          `json:"turnId"`
 		ItemID   string          `json:"itemId"`
 		Delta    string          `json:"delta"`
 		Command  string          `json:"command"`

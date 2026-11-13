@@ -15,23 +15,19 @@ func TestCodexNativeApprovals(t *testing.T) {
 	buf := &codexBuffer{}
 	p := &codexProc{owner: cx, id: "chat", chat: Chat{ID: "chat"}, stdin: buf, pending: map[string]codexApproval{}, approved: map[string]bool{}}
 	cx.procs = map[string]*codexProc{"chat": p}
-	for _, ideating := range []bool{false, true} {
-		p.chat.Ideating = ideating
-		for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval"} {
-			p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"permissions":{"network":{"enabled":true}}}`)}, "curl example.test", "network")
-			if len(p.pending) != 1 {
-				t.Fatal("not queued")
-			}
-			if err := cx.Answer(Chat{ID: "chat"}, `"approval"`, Answer{Decision: "deny"}); err != nil {
-				t.Fatal(err)
-			}
-			var response map[string]any
-			if json.Unmarshal(buf.Bytes(), &response) != nil {
-				t.Fatal(buf.String())
-			}
-			buf.Reset()
+	for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval"} {
+		p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"permissions":{"network":{"enabled":true}}}`)}, "curl example.test", "network")
+		if len(p.pending) != 1 {
+			t.Fatal("not queued")
 		}
-
+		if err := cx.Answer(Chat{ID: "chat"}, `"approval"`, Answer{Decision: "deny"}); err != nil {
+			t.Fatal(err)
+		}
+		var response map[string]any
+		if json.Unmarshal(buf.Bytes(), &response) != nil {
+			t.Fatal(buf.String())
+		}
+		buf.Reset()
 	}
 }
 

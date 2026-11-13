@@ -65,17 +65,6 @@ function Input({
       />
     );
   }
-  if (f.kind === "choice") {
-    return (
-      <select id={id} class="field" value={String(value)} onChange={(e) => set(e.currentTarget.value)}>
-        {(f.choices ?? []).map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    );
-  }
   if (f.kind === "number" || f.kind === "decimal") {
     return (
       <input

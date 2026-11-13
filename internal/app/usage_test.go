@@ -197,7 +197,7 @@ func TestMeterListsQuotaByAgent(t *testing.T) {
 func TestUnknownCostIsNotFree(t *testing.T) {
 	var r UsageRow
 	r.add(Turn{CostUnknown: true, Input: 10})
-	if r.UnknownCost != 1 || r.Tokens != 10 {
+	if r.UnknownEquivalent != 1 || r.Tokens != 10 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -216,7 +216,6 @@ func writeUsage(dir string, turns []Turn) error {
 
 func (r *UsageRow) add(t Turn) {
 	if t.CostUnknown {
-		r.UnknownCost++
 		if t.Billing == BillingAPI {
 			r.UnknownBilled++
 		} else {

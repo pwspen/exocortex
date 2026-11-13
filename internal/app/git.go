@@ -295,7 +295,7 @@ func unmerged(dir string) []string {
 // from an earlier fix continue on their own. Any other conflict goes back to
 // the agent, except on a branch that merged the base by hand: rebasing replays
 // each commit alone and loses what that merge resolved, so it merges instead.
-func land(repo, base, dir, branch string) (string, error) {
+func land(base, dir string) (string, error) {
 	if _, err := git(dir, "merge-base", "--is-ancestor", base, "HEAD"); err == nil {
 		return gitLine(dir, "rev-parse", "HEAD")
 	}
@@ -329,10 +329,6 @@ func rebasing(dir string) bool {
 		}
 	}
 	return false
-}
-
-func advance(repo, base, sha string) error {
-	return advanceFrom(repo, base, sha, "")
 }
 
 // A non-checked-out base needs a compare-and-swap: external Git commands do

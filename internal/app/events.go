@@ -237,7 +237,7 @@ func (a *App) flush(id string, withChat bool, out *chatSync) bool {
 	if withChat {
 		ev.Chat = c
 	}
-	if act := activity(c, ms); act != s.activity {
+	if act := activity(ms); act != s.activity {
 		s.activity = act
 		ev.Activity = &act
 	}

@@ -99,15 +99,12 @@ func TestMarkSeenStartsTheClock(t *testing.T) {
 	}
 }
 
-func TestActivityPrefersCommentaryWhileWorking(t *testing.T) {
+func TestActivityPrefersCommentary(t *testing.T) {
 	msgs := []Msg{{Role: "assistant", Text: "Looking.\n\n- Found it", Tools: []Tool{{Name: "Bash", Input: "go test ./..."}}}}
-	if got := activity(&Chat{Status: StatusWorking}, msgs); got != "Found it" {
-		t.Fatalf("working: %q", got)
+	if got := activity(msgs); got != "Found it" {
+		t.Fatalf("got %q", got)
 	}
-	if got := activity(&Chat{Status: StatusIdle}, msgs); got != "Found it" {
-		t.Fatalf("idle: %q", got)
-	}
-	if got := activity(&Chat{Status: StatusWorking}, []Msg{{Role: "user", Text: "hi"}}); got != "" {
+	if got := activity([]Msg{{Role: "user", Text: "hi"}}); got != "" {
 		t.Fatalf("user last: %q", got)
 	}
 }

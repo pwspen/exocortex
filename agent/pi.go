@@ -54,7 +54,6 @@ const piLevelsFor = 5 * time.Minute
 type piLine struct {
 	Type    string          `json:"type"`
 	ID      string          `json:"id"`
-	Command string          `json:"command"`
 	Success bool            `json:"success"`
 	Error   string          `json:"error"`
 	Data    json.RawMessage `json:"data"`
@@ -339,11 +338,6 @@ func piBilling(model string) string {
 		return BillingSubscription
 	}
 	return BillingAPI
-}
-
-// hostPath is a session file pi named as a path on this machine.
-func (p *piProc) hostPath(session string) string {
-	return piHostPath(session, p.home, p.inside)
 }
 
 func piHostPath(session, home, inside string) string {

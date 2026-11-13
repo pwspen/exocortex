@@ -35,13 +35,9 @@ func lineCount(b []byte) int {
 	return n
 }
 
-// readmeProblems lists folders holding files with no README.md, an empty one or
-// one over the limit. Folders that only hold subfolders, dot-folders and test
-// data don't need one.
-func readmeProblems(root string, files []string, rc RepoConfig) []string {
-	return readmePolicyProblems(root, files, rc, true)
-}
-
+// readmePolicyProblems lists folders holding files with no README.md (when
+// require is set), an empty one or one over the limit. Folders that only hold
+// subfolders, dot-folders and test data don't need one.
 func readmePolicyProblems(root string, files []string, rc RepoConfig, require bool) []string {
 	need := map[string]bool{}
 	lines := map[string]int{}

@@ -11,9 +11,9 @@ import (
 type UsageScope struct{ Projects, Flows []string }
 
 type UsageTotals struct {
-	Billed, Equivalent                                   float64
-	Input, Output, CacheRead, CacheWrite                 int64
-	Turns, UnknownCost, UnknownBilled, UnknownEquivalent int
+	Billed, Equivalent                      float64
+	Input, Output, CacheRead, CacheWrite    int64
+	Turns, UnknownBilled, UnknownEquivalent int
 }
 
 type UsageGroup struct {
@@ -90,7 +90,7 @@ func (s *Store) FirstUsage(scope UsageScope, now int64) (int64, error) {
 const usageSums = `coalesce(sum(CASE WHEN billing='api' THEN cost ELSE 0 END),0),
  coalesce(sum(CASE WHEN billing<>'api' THEN cost ELSE 0 END),0),
  coalesce(sum(input),0),coalesce(sum(output),0),coalesce(sum(cache_read),0),coalesce(sum(cache_write),0),
- count(*),coalesce(sum(unknown),0),coalesce(sum(CASE WHEN billing='api' THEN unknown ELSE 0 END),0),
+ count(*),coalesce(sum(CASE WHEN billing='api' THEN unknown ELSE 0 END),0),
  coalesce(sum(CASE WHEN billing<>'api' THEN unknown ELSE 0 END),0)`
 
 // UsageReport groups in SQL; only aggregate rows cross into Go. Bucket starts
@@ -120,7 +120,7 @@ func (s *Store) UsageReport(scope UsageScope, since int64, starts []int64) ([]Us
 	out := []UsageGroup{}
 	for rows.Next() {
 		var g UsageGroup
-		if err = rows.Scan(&g.Kind, &g.Key, &g.Label, &g.Billed, &g.Equivalent, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.Turns, &g.UnknownCost, &g.UnknownBilled, &g.UnknownEquivalent); err != nil {
+		if err = rows.Scan(&g.Kind, &g.Key, &g.Label, &g.Billed, &g.Equivalent, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.Turns, &g.UnknownBilled, &g.UnknownEquivalent); err != nil {
 			return nil, err
 		}
 		out = append(out, g)

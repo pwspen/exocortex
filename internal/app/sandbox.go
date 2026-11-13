@@ -95,10 +95,12 @@ func newSandboxes() map[string]Sandbox {
 	return map[string]Sandbox{SandboxHost: hostSandbox{}, SandboxPodman: newOCI("podman")}
 }
 
-// sandbox is the chat's. Agents that can't be sandboxed
-// with its one shared server, stay here.
+// sandbox is the chat's. A chat of an unknown agent stays on this machine.
 func (a *App) sandbox(c Chat) Sandbox {
-	if sb, ok := a.sandboxes[c.Sandbox]; ok && agent.Kinds[c.Agent].Sandboxed {
+	if _, known := agent.Kinds[c.Agent]; !known {
+		return hostSandbox{}
+	}
+	if sb, ok := a.sandboxes[c.Sandbox]; ok {
 		return sb
 	}
 	return hostSandbox{}
@@ -112,7 +114,7 @@ func (a *App) newChatSandbox(name string) string {
 }
 
 func (a *App) newChatSandboxLocked(name string) string {
-	if !agent.Kinds[name].Sandboxed || a.cfg.Sandbox == "" {
+	if _, known := agent.Kinds[name]; !known || a.cfg.Sandbox == "" {
 		return SandboxHost
 	}
 	return a.cfg.Sandbox

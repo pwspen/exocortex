@@ -138,8 +138,7 @@ type RentedPod struct {
 	Count int     `json:"count"`
 	Rate  float64 `json:"rate"`
 	// Status is RunPod's, as of the last check. Empty means just created.
-	Status  string `json:"status,omitempty"`
-	Started int64  `json:"started"`
+	Status string `json:"status,omitempty"`
 	// Ends is when exo terminates the pod, in ms.
 	Ends int64 `json:"ends"`
 }
@@ -211,12 +210,12 @@ func (a *App) runpodChanged() {
 }
 
 // runpodToday is the day's spending so far. RunPod's billing lags a little, so
-// a reading under five minutes old is used again unless fresh is set.
-func (a *App) runpodToday(fresh bool) (float64, error) {
+// a reading under five minutes old is used again.
+func (a *App) runpodToday() (float64, error) {
 	a.runpod.mu.Lock()
 	today, at := a.runpod.today, a.runpod.billed
 	a.runpod.mu.Unlock()
-	if !fresh && time.Since(at) < billingFresh {
+	if time.Since(at) < billingFresh {
 		return today, nil
 	}
 	var resp struct {
@@ -368,7 +367,7 @@ func (a *App) rent(args json.RawMessage) (rentRequest, error) {
 		return r, fmt.Errorf("%s is out of stock on the %s cloud", gpus[i].Name, strings.ToLower(r.Cloud))
 	}
 	r.name, r.rate = gpus[i].Name, gpus[i].price(r.Cloud)*float64(r.Count)
-	today, err := a.runpodToday(false)
+	today, err := a.runpodToday()
 	if err != nil {
 		return r, err
 	}
@@ -426,10 +425,8 @@ func runRent(a *App, chat string, args json.RawMessage) (string, error) {
 	if err := runpodDo(runpodKey(), "POST", "/v2/pods", body, &pod); err != nil {
 		return "", err
 	}
-	now := time.Now()
-	ends := now.Add(time.Duration(r.Hours * float64(time.Hour)))
-	rp := RentedPod{ID: pod.ID, Chat: chat, GPU: r.name, Count: r.Count, Rate: cmp.Or(pod.Cost, r.rate), Status: pod.Status,
-		Started: now.UnixMilli(), Ends: ends.UnixMilli()}
+	ends := time.Now().Add(time.Duration(r.Hours * float64(time.Hour)))
+	rp := RentedPod{ID: pod.ID, Chat: chat, GPU: r.name, Count: r.Count, Rate: cmp.Or(pod.Cost, r.rate), Status: pod.Status, Ends: ends.UnixMilli()}
 	a.runpod.update(func(ps []RentedPod) []RentedPod { return append(ps, rp) })
 	if err := writeSSHConfig(a.runpod.list()); err != nil {
 		return "", fmt.Errorf("pod %s was rented, but its ssh alias couldn't be written: %w", pod.ID, err)
@@ -520,7 +517,7 @@ func (a *App) checkPods(now time.Time) {
 	if key == "" {
 		return
 	}
-	if _, err := a.runpodToday(false); err != nil {
+	if _, err := a.runpodToday(); err != nil {
 		log.Printf("runpod billing: %v", err)
 	}
 	if len(pods) == 0 {

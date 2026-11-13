@@ -35,6 +35,3 @@
 .tasks-page .row {
   flex-wrap: wrap;
 }
-.tasks-page .dependency {
-  display: block;
-}
