@@ -11,6 +11,7 @@ const ortDir = `dist/ort/${ort}`;
 
 rmSync("dist/chunks", { recursive: true, force: true });
 rmSync("dist/ort", { recursive: true, force: true });
+rmSync("dist/fonts", { recursive: true, force: true });
 mkdirSync(ortDir, { recursive: true });
 for (const f of ["ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"]) {
   copyFileSync(`node_modules/onnxruntime-web/dist/${f}`, `${ortDir}/${f}`);
@@ -30,6 +31,8 @@ await build({
   jsx: "automatic",
   jsxImportSource: "preact",
   chunkNames: "chunks/[name]-[hash]",
+  assetNames: "fonts/[name]-[hash]",
+  loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },
   define: { __ORT_PATH__: JSON.stringify(`/ort/${ort}/`) },
   logLevel: "warning",
 });

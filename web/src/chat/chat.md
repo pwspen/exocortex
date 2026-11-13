@@ -5,6 +5,15 @@ the full ID in the button's title or accessible name; clicking copies the full I
 
 Agent Markdown image destinations use the chat image API; local files are captured by the server.
 
+Agent replies, tool approval details and proposal descriptions use the same sanitized Markdown renderer.
+Tables scroll horizontally in narrow panes instead of squeezing words into tiny columns. Code blocks
+retain whitespace and scroll independently. Markdown headings, lists and quotes have local styling.
+KaTeX renders inline `$…$` and `\(…\)`, and display `$$…$$` and `\[…\]` math with bundled local fonts.
+Code stays literal. Single-dollar math requires non-whitespace inside its delimiters and cannot close
+before a digit, so ordinary prices such as `$5 and $10` stay text. Incomplete or invalid equations show
+their TeX source. Internal citation tokens show `[source unavailable]` with reference IDs in the tooltip;
+the current message format does not provide source URLs. Raw message text is preserved.
+
 Ideating chats omit `mode` from JSON. Chat controls request 1–3 plans or authorize the best idea. Plans progress from focused fixes to broader structural improvements. Do now starts approved work; Save for later queues the same chat without starting a turn. Approval scope remains visible in chat metadata. Auto selects an agent once at chat creation; hide effort overrides until a specific agent is selected.
 Effort changes apply between turns and must not interrupt a running agent. New chats start at the last browser-local effort position, mapped to the nearest level with each model’s levels evenly spaced from 0 to 1. Without a saved position, use the adapter default or the middle supported level. Initialization submits that actual level before sending is enabled. Existing chats retain their explicit effort; unset chats initialize between turns with the same preference; successful slider changes update the remembered position. Models without effort controls remain unavailable.
 There is no send button: Enter sends. The draft clears the moment it sends, and a failed send puts it

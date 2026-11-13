@@ -28,6 +28,7 @@ const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/chat/composer";
       export { ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
       export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
@@ -68,7 +69,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, FollowupCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
-  machineHealth, resourceText, uptime, containerGroups, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel } = await import(
+  machineHealth, resourceText, uptime, containerGroups, taskActions, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const storage = new Map();
@@ -86,6 +87,62 @@ const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks 
   [chat, msgs, tab, diff, busy, picks, held];
 const projectChecksState = ({ saving = false, limit = "" } = {}) => [saving, limit];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
+
+test("Markdown renders inline and display TeX without consuming prices or code", () => {
+  for (const source of ["The energy is $E=mc^2$.", String.raw`The energy is \(E=mc^2\).`, "$$x^2$$", String.raw`\[x^2\]`]) {
+    const html = markdownHTML(source);
+    assert.match(html, /class="katex"/);
+    assert.match(html, /<math /); // Keep the accessible MathML representation.
+  }
+  assert.match(markdownHTML("Before\n\n$$\n\\frac{1}{2}\n$$\n\nAfter"), /class="math-display"/);
+  for (const source of ["Costs $5 and $10 per month.", "Pay $5, $10, or $20.", String.raw`Escaped \$x\$ stays text.`]) {
+    const html = markdownHTML(source);
+    assert.doesNotMatch(html, /class="katex"/);
+    assert.doesNotMatch(html, /math-source/);
+  }
+  const code = markdownHTML("`$x$` and `\\(x\\)`\n\n```tex\n$$x^2$$\n\\[x\\]\n```\n");
+  assert.doesNotMatch(code, /class="katex"/);
+  assert.match(code, /<code>\$x\$<\/code>/);
+  assert.match(code, /<pre><code class="language-tex">\$\$x\^2\$\$/);
+  assert.doesNotMatch(markdownHTML("An HTML <code>$x$</code> example."), /class="katex"/);
+});
+
+test("Markdown keeps partial and invalid math readable as a message streams", () => {
+  for (const source of [String.raw`\(\frac{1}{`, "$$\n\\frac{1}{", String.raw`\[x^2`, String.raw`$\frac{1}{`, String.raw`$\unknownCommand{x}$`]) {
+    const html = markdownHTML(source);
+    assert.match(html, /class="math-source"/);
+    assert.doesNotMatch(html, /class="katex"/);
+    assert.ok(html.includes(source));
+  }
+  for (const source of ["$x", "$x^", "$x^{2"]) {
+    assert.match(markdownHTML(source), /\$x/);
+  }
+  const finished = markdownHTML("$x^{2}$");
+  assert.match(finished, /class="katex"/);
+  assert.doesNotMatch(finished, /math-source/);
+  assert.doesNotMatch(markdownHTML(String.raw`$\href{javascript:alert(1)}{x}$`), /href="javascript:/);
+  assert.match(markdownHTML(String.raw`\(\unknown{<img src=x onerror="bad">}\)`), /&lt;img/);
+  // Each formula has its own macros; a prior message cannot define commands for the next.
+  markdownHTML(String.raw`$\gdef\secret{42}$`);
+  assert.match(markdownHTML(String.raw`$\secret$`), /math-source/);
+});
+
+test("Markdown tables scroll, citation fallbacks expose references, and image paths stay escaped", () => {
+  const html = markdownHTML("| Type | Description |\n| :--- | ---: |\n| **Chirplets** | Localized waves |\n");
+  assert.match(html, /class="markdown-table" tabindex="0" role="region" aria-label="Table"/);
+  assert.match(html, /<strong>Chirplets<\/strong>/);
+  assert.match(html, /align="right"/);
+  const cited = markdownHTML("Evidence. \uE200cite\uE202turn1search0\uE202turn2view0\uE201");
+  assert.match(cited, /title="turn1search0, turn2view0"/);
+  assert.match(cited, /\[source unavailable\]/);
+  assert.doesNotMatch(cited, /[\uE200\uE201\uE202]/);
+  assert.match(markdownHTML("Evidence. \uE200cite\uE202turn1"), /source unavailable/);
+  assert.match(markdownHTML("`\uE200cite\uE202turn1\uE201`"), /<code>\uE200cite/);
+  assert.equal(imageSource("chat", "plot.png"), "/api/chats/chat/local-image?path=plot.png");
+  assert.equal(imageSource("chat", "/api/chats/chat/images/plot.png"), "/api/chats/chat/images/plot.png");
+  assert.match(markdownHTML('![A "plot"](plot.png)', "chat"), /alt="A &quot;plot&quot;/);
+  assert.match(markdownHTML("![plot](plot.png)", "chat"), /src="\/api\/chats\/chat\/local-image\?path=plot.png"/);
+});
 
 test("task actions keep Inbox authorization explicit and never redispatch a linked chat", () => {
   assert.deepEqual(taskActions({ state: "inbox" }), ["cancel"]);
