@@ -20,7 +20,7 @@ import (
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"codex": {
-		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, Sandboxed: true, AgentsFile: true, Billing: BillingSubscription},
+		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, Sandboxed: true, AgentsFile: true},
 	"claude": {
 		Name: "Claude Code", ModelHint: "haiku",
 		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
@@ -30,7 +30,7 @@ var Kinds = map[string]Kind{
 				"subagent's own default. Running agents pick it up when they next start."}},
 		New:        func(h Host) Runner { return &Claude{host: h, procs: map[string]*claudeProc{}} },
 		CheckModel: func(string) error { return nil },
-		Sandboxed:  true, Billing: BillingSubscription,
+		Sandboxed:  true,
 	},
 	"pi": {
 		Name: "pi", ModelHint: "provider/model",
@@ -42,7 +42,7 @@ var Kinds = map[string]Kind{
 			}
 			return nil
 		},
-		Sandboxed: true, AgentsFile: true, Billing: BillingAPI,
+		Sandboxed: true, AgentsFile: true,
 	},
 }
 
@@ -67,8 +67,6 @@ type Kind struct {
 	Sandboxed bool
 	// AgentsFile means the agent reads AGENTS.md, so worktrees link it.
 	AgentsFile bool
-	// Billing is how a chat logged before billing was recorded paid.
-	Billing string
 }
 
 // New builds every adapter.

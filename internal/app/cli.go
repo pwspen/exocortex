@@ -111,7 +111,6 @@ func Main() {
 		}
 		a.loadChats()
 		go a.resumeFollowups()
-		go a.backfillChatNames()
 		if err := a.startTasks(); err != nil {
 			log.Fatal("task queue: ", err)
 		}

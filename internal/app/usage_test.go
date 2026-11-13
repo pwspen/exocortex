@@ -26,10 +26,10 @@ func usageApp(now time.Time) *App {
 		chats:    map[string]*Chat{"a": {ID: "a", Title: "First", Project: "exo", Agent: "pi"}, "b": {ID: "b", Title: "Second", Project: "exo", Agent: "claude"}},
 		turns: map[string][]Turn{
 			"a": {
-				{Time: at(time.Hour), Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000},
-				{Time: at(3 * 24 * time.Hour), Model: "opus", Billing: BillingAPI, Cost: 4},
+				{Time: at(time.Hour), Agent: "pi", Model: "opus", Billing: BillingAPI, Cost: 2, Input: 10, Output: 5, CacheRead: 1000},
+				{Time: at(3 * 24 * time.Hour), Agent: "pi", Model: "opus", Billing: BillingAPI, Cost: 4},
 			},
-			"b": {{Time: at(2 * time.Hour), Model: "haiku", Billing: BillingSubscription, Cost: 8, Output: 7}},
+			"b": {{Time: at(2 * time.Hour), Agent: "claude", Model: "haiku", Billing: BillingSubscription, Cost: 8, Output: 7}},
 		},
 	}
 }

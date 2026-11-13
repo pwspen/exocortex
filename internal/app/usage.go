@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"exocortex/agent"
 	"exocortex/internal/jsonfile"
 )
 
@@ -80,19 +79,6 @@ func readUsage(dir string) ([]Turn, error) {
 		out = append(out, t)
 	}
 	return out, nil
-}
-
-// pastTurns gives a chat from before usage.jsonl existed one turn holding its
-// whole cost, so it still shows up. That total can be too high, since resumes
-// used to count the session's cost again.
-func pastTurns(c *Chat) []Turn {
-	if c.Cost <= 0 {
-		return nil
-	}
-	if c.Billing == "" {
-		c.Billing = cmp.Or(agent.Kinds[c.Agent].Billing, BillingSubscription)
-	}
-	return []Turn{{Time: c.Updated, Model: c.Model, Billing: c.Billing, Cost: c.Cost}}
 }
 
 var periods = map[string]time.Duration{
@@ -172,10 +158,9 @@ func (a *App) meter(now time.Time) Meter {
 			if c == nil {
 				continue
 			}
-			name := cmp.Or(t.Agent, c.Agent)
-			sum := m.Tokens[name]
+			sum := m.Tokens[t.Agent]
 			sum.add(t)
-			m.Tokens[name] = sum
+			m.Tokens[t.Agent] = sum
 		}
 	}
 	// A reading from before the reset says nothing about the new window.

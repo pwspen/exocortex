@@ -251,16 +251,8 @@ func (a *App) loadChats() {
 			}
 			a.chats[c.ID], a.msgs[c.ID] = &c, msgs
 			turns, err := readUsage(filepath.Dir(path))
-			if errors.Is(err, os.ErrNotExist) {
-				turns, err = pastTurns(&c), nil
-			}
-			if err != nil {
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				log.Print(err)
-			}
-			for i := range turns {
-				if turns[i].Agent == "" {
-					turns[i].Agent = c.Agent
-				}
 			}
 			a.turns[c.ID] = turns
 			c.Counts = Counts{}
@@ -402,27 +394,6 @@ func (a *App) nameChat(id, text string) {
 	a.mu.Unlock()
 	a.publish(id)
 	a.persist(id, "named")
-}
-
-// backfillChatNames processes history serially so startup never floods the provider.
-func (a *App) backfillChatNames() {
-	a.mu.RLock()
-	pending := map[string]string{}
-	for id, c := range a.chats {
-		if c.Short != "" {
-			continue
-		}
-		for _, m := range a.msgs[id] {
-			if m.Role == "user" && !m.Auto && strings.TrimSpace(m.Text) != "" {
-				pending[id] = m.Text
-				break
-			}
-		}
-	}
-	a.mu.RUnlock()
-	for id, text := range pending {
-		a.nameChat(id, text)
-	}
 }
 
 func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn, error) {

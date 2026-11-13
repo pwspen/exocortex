@@ -50,40 +50,6 @@ func TestChatNamingAcrossHarnesses(t *testing.T) {
 	}
 }
 
-func TestBackfillChatNames(t *testing.T) {
-	a := flowApp(t)
-	a.hub = &Hub{}
-	a.msgs = map[string][]Msg{}
-	for kind := range agent.Kinds {
-		a.chats[kind] = &Chat{ID: kind, Agent: kind, Status: StatusClosed}
-		a.msgs[kind] = []Msg{{Role: "assistant", Text: "skip"}, {Role: "user", Text: "automatic", Auto: true}, {Role: "user", Text: "  "}, {Role: "user", Text: kind}, {Role: "user", Text: "later"}}
-	}
-	a.chats["named"] = &Chat{ID: "named", Short: "Existing name"}
-	a.msgs["named"] = []Msg{{Role: "user", Text: "do not rename"}}
-	a.chats["image"] = &Chat{ID: "image", Title: "Image"}
-	old := writers["claude"]
-	t.Cleanup(func() { writers["claude"] = old })
-	calls := 0
-	writers["claude"] = func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error) {
-		calls++
-		_, text, _ := strings.Cut(prompt, "\n\nTask:\n")
-		if _, ok := agent.Kinds[text]; !ok {
-			t.Fatalf("unexpected naming input %q", text)
-		}
-		return "Named " + text, Turn{}, nil
-	}
-	a.backfillChatNames()
-	a.backfillChatNames()
-	if calls != len(agent.Kinds) || a.chats["named"].Short != "Existing name" || a.chats["image"].Short != "" {
-		t.Fatalf("calls=%d chats=%+v", calls, a.chats)
-	}
-	for kind := range agent.Kinds {
-		if a.chats[kind].Short != "Named "+kind {
-			t.Fatalf("not named: %+v", a.chats[kind])
-		}
-	}
-}
-
 func TestOpenChatsKeepStartOrder(t *testing.T) {
 	a := &App{chats: map[string]*Chat{
 		"b": {ID: "b", Status: StatusWorking, Created: 2, Updated: 90},
