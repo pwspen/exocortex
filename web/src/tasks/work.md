@@ -19,7 +19,8 @@ its reserved branch and worktree. Startup
 and retries never silently create another execution. Closed chats are not marked done; merging the execution scope is. If a chat approves a different
 scope, the original work remains visible for review rather than being marked done with the new scope.
 
-The table filters by project and hides merged and dismissed work by default. Source chats show
+The table filters by project and hides merged and dismissed work by default. Dismiss all, after a
+confirmation, dismisses each shown item that has no execution chat yet. Source chats show
 outstanding requests and queued items. Overview shows pending requests and resurfaces queued work
 when its source conversation finishes, closes or merges. A reminder doesn't claim a blocker is fixed.
 Work events refresh these views without invalidating project data; reconnect reloads their state.

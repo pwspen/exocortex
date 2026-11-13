@@ -13,6 +13,9 @@ export function taskActions(w: WorkItem) {
   if (w.chat) return w.can_retry ? ["retry-start"] : [];
   return w.state === "pending" ? ["approve", "edit", "dismiss"] : ["start", "edit", "dismiss"];
 }
+export function dismissable(items: WorkItem[]) {
+  return items.filter((w) => taskActions(w).includes("dismiss"));
+}
 export function workStatus(w: WorkItem) {
   const status = w.status ?? w.state;
   return (
@@ -234,7 +237,25 @@ export function TasksPage({ state }: { state: AppState | null }) {
   const { items, error, reload } = useWork();
   const [showAll, setShowAll] = useState(false);
   const [project, setProject] = useState("");
+  const [dismissing, setDismissing] = useState(false);
   const shown = visibleWork(items ?? [], showAll).filter((w) => !project || w.project === project);
+  const open = dismissable(shown);
+  const dismissAll = async () => {
+    if (!confirm(`Dismiss ${open.length} work item${open.length === 1 ? "" : "s"}?`)) return;
+    setDismissing(true);
+    try {
+      for (const w of open) {
+        try {
+          await post<WorkItem>("/api/tasks", { action: "dismiss", id: w.id, updated: w.updated });
+        } catch (err) {
+          fail(err);
+        }
+      }
+    } finally {
+      await reload();
+      setDismissing(false);
+    }
+  };
   return (
     <div class="tasks-page work-items">
       <h1>Work queue</h1>
@@ -257,6 +278,14 @@ export function TasksPage({ state }: { state: AppState | null }) {
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.currentTarget.checked)} />{" "}
           Show completed and dismissed
         </label>
+        <button
+          type="button"
+          class="btn"
+          disabled={dismissing || !open.length}
+          onClick={() => void dismissAll()}
+        >
+          Dismiss all
+        </button>
       </div>
       {error && (
         <p role="alert">
