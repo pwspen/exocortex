@@ -256,11 +256,12 @@ func startPreview(sb Sandbox, c Chat, dir, command, state string) (*preview, err
 		return nil, err
 	}
 	defer logf.Close()
-	// Contained, the throwaway EXO_HOME lives inside instead.
+	// Contained, both homes are paths inside: this machine's isn't mounted, and
+	// the container's own lists the repo's projects.
 	sourceHome := exoHome()
 	exoHome := filepath.Join(home, "exo")
 	if sb.Contained() {
-		exoHome = "/tmp/exo-preview-home"
+		sourceHome, exoHome = containerHome, "/tmp/exo-preview-home"
 	}
 	// A disposable preview needs no sign-in. See auth.go.
 	s, err := sb.Serve(c, dir, command, []string{"EXO_HOME=" + exoHome, "EXO_NO_AUTH=1", "EXO_PREVIEW_SOURCE_HOME=" + sourceHome}, logf)

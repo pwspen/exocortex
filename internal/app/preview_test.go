@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"exocortex/internal/jsonfile"
@@ -68,5 +69,22 @@ func TestPreviewSnapshot(t *testing.T) {
 	}
 	if original.Session != c.Session || original.Worktree != c.Worktree {
 		t.Fatal("source chat changed")
+	}
+}
+
+func TestPreviewSeedsEmptyWithoutProjects(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	t.Setenv("EXO_PREVIEW_SOURCE_HOME", t.TempDir())
+	repo := t.TempDir()
+	if _, err := git(repo, "init"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "preview.json")
+	if err := seedPreview(repo, path); err != nil {
+		t.Fatalf("a repo the source home doesn't know still previews: %v", err)
+	}
+	var s previewSnapshot
+	if err := jsonfile.Read(path, &s); err != nil || s.Version != 1 || len(s.Projects) != 0 {
+		t.Fatalf("got %+v, %v", s, err)
 	}
 }

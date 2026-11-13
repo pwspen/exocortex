@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,13 +25,16 @@ type previewChat struct {
 }
 
 func snapshotPath(repo string) string { return filepath.Join(repo, ".exo", "preview.json") }
+
+var errNoProjects = errors.New("this repository has no registered projects")
+
 func (a *App) savePreview(dir string) error {
 	ps, _, err := a.projectsHere(dir)
 	if err != nil {
 		return err
 	}
 	if len(ps) == 0 {
-		return fmt.Errorf("this repository has no registered projects")
+		return errNoProjects
 	}
 	if err := a.loadHistory(false, false); err != nil {
 		return err
@@ -89,6 +93,26 @@ func (a *App) savePreview(dir string) error {
 	return os.Chmod(path, 0o600)
 }
 
+// seedPreview writes the snapshot a first serve uses, from the source home. A
+// repo that home doesn't know gets an empty one, so the page still renders.
+func seedPreview(dir, path string) error {
+	home := os.Getenv("EXO_HOME")
+	_ = os.Setenv("EXO_HOME", os.Getenv("EXO_PREVIEW_SOURCE_HOME"))
+	a, err := newApp()
+	if err == nil {
+		err = a.savePreview(dir)
+		a.closeHistory()
+	}
+	_ = os.Setenv("EXO_HOME", home)
+	if !errors.Is(err, errNoProjects) {
+		return err
+	}
+	if err := jsonfile.Write(path, previewSnapshot{Version: 1}); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
 // No startup workers run; repository reads use an independent clone, and the
 // HTTP guard rejects mutations. Loaded display state stays in memory.
 func previewCommand(args []string) error {
@@ -113,17 +137,8 @@ func previewCommand(args []string) error {
 	}
 	path := snapshotPath(repo)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		home := os.Getenv("EXO_HOME")
-		source := os.Getenv("EXO_PREVIEW_SOURCE_HOME")
-		_ = os.Setenv("EXO_HOME", source)
-		a, e := newApp()
-		if e == nil {
-			e = a.savePreview(dir)
-			a.closeHistory()
-		}
-		_ = os.Setenv("EXO_HOME", home)
-		if e != nil {
-			return e
+		if err := seedPreview(dir, path); err != nil {
+			return err
 		}
 	}
 	var s previewSnapshot

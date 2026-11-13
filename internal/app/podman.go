@@ -325,7 +325,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		"-v", rw(filepath.Join(common, "objects")), "-v", rw(filepath.Join(common, "refs")), "-v", rw(filepath.Join(common, "logs")),
 		"-v", rw(admin), "-v", ro(filepath.Join(admin, "commondir")), "-v", ro(filepath.Join(admin, "gitdir")),
 		"-v", exo + ":/opt/exo/bin:ro",
-		"-v", home + ":/exo-home",
+		"-v", home + ":" + containerHome,
 		"-v", readmes + ":/exo-home/cache/readmes",
 		"-v", cacheVolume + ":/cache",
 		"--tmpfs", "/tmp:rw,mode=1777",
@@ -341,6 +341,9 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	}
 	return append(args, image()), nil
 }
+
+// containerHome is EXO_HOME inside a container, from sandbox/Containerfile.
+const containerHome = "/exo-home"
 
 // prepareHome writes the private EXO_HOME: the projects in this repo, so the
 // pre-commit hook knows which checks apply, and a link to the image's JS tools.
