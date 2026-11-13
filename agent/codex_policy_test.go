@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,202 @@ func TestCodexNativeApprovals(t *testing.T) {
 			t.Fatal(buf.String())
 		}
 		buf.Reset()
+	}
+}
+
+func TestCodexMCPProcessPolicy(t *testing.T) {
+	cx := fakeCodex(t)
+	cx.host.(*fakeHost).tools = map[string]bool{"queue": true, "host_run": true, "prompted": false}
+	args, env, cleanup, err := cx.processConfig(&codexProc{id: "chat"}, hostRun{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	config := args[len(args)-1]
+	for _, want := range []string{`mcp_servers.exo={`, `"queue"={approval_mode="approve"}`, `"host_run"={approval_mode="approve"}`, `"prompted"={approval_mode="prompt"}`} {
+		if !strings.Contains(config, want) {
+			t.Fatalf("missing %s in %s", want, config)
+		}
+	}
+	if strings.Contains(config, "token\"") || len(env) != 1 || env[0] != "EXO_CODEX_MCP_TOKEN=token" {
+		t.Fatal("MCP token must stay in the child environment", args, env)
+	}
+}
+
+func codexMCPRequest(method, server, tool string) codexRPC {
+	params := map[string]any{"threadId": "thread", "turnId": "turn"}
+	if method == "mcpServer/elicitation/request" {
+		params["serverName"], params["mode"], params["message"] = server, "form", "Run the tool?"
+		params["_meta"] = map[string]any{"codex_approval_kind": "mcp_tool_call", "tool_name": tool, "tool_params": map[string]string{"command": "first"}}
+		params["requestedSchema"] = map[string]any{"type": "object", "properties": map[string]any{}}
+	} else {
+		params["isBlocking"], params["itemId"] = true, "call"
+		params["questions"] = []any{map[string]any{"id": "mcp_tool_call_approval_call", "header": "Approve app tool call?", "question": "Allow the MCP server to run the tool?", "options": []any{
+			map[string]string{"label": "Allow", "description": "Run the tool and continue."},
+			map[string]string{"label": "Cancel", "description": "Cancel this tool call."},
+		}}}
+	}
+	raw, _ := json.Marshal(params)
+	return codexRPC{ID: json.RawMessage(`7`), Method: method, Params: raw}
+}
+
+func codexApprovalFixture() (*Codex, *codexProc, *fakeHost, *codexBuffer) {
+	h := &fakeHost{tools: map[string]bool{"queue": true, "host_run": true, "prompted": false}}
+	cx := &Codex{host: h}
+	buf := &codexBuffer{}
+	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "process", session: "thread", turn: "turn", active: true, stdin: buf, pending: map[string]codexApproval{}, approved: map[string]bool{}}
+	cx.procs = map[string]*codexProc{"chat": p}
+	return cx, p, h, buf
+}
+
+func codexApprovalResponse(t *testing.T, buf *codexBuffer) map[string]any {
+	t.Helper()
+	var rpc map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &rpc); err != nil {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	if rpc["id"] != float64(7) || rpc["error"] != nil {
+		t.Fatal("unexpected RPC response", rpc)
+	}
+	return rpc["result"].(map[string]any)
+}
+
+func TestCodexMCPPreapprovedTools(t *testing.T) {
+	for _, tool := range []string{"queue", "host_run"} {
+		t.Run(tool, func(t *testing.T) {
+			_, p, h, buf := codexApprovalFixture()
+			p.handle(codexMCPRequest("mcpServer/elicitation/request", MCPServer, tool))
+			if len(p.pending) != 0 || len(h.events) != 0 || codexApprovalResponse(t, buf)["action"] != "accept" {
+				t.Fatal("preapproved tool did not reach the gateway")
+			}
+		})
+	}
+}
+
+func TestCodexMCPConfirmations(t *testing.T) {
+	for _, method := range []string{"item/tool/requestUserInput", "mcpServer/elicitation/request"} {
+		for _, decision := range []string{"allow", "deny"} {
+			t.Run(method+"/"+decision, func(t *testing.T) {
+				cx, p, h, buf := codexApprovalFixture()
+				p.handle(codexMCPRequest(method, MCPServer, "prompted"))
+				if len(p.pending) != 1 || len(h.events) != 1 || h.events[0].Ask == nil || h.events[0].Ask.IsCommand() || buf.Len() != 0 {
+					t.Fatal("confirmation must wait for a visible, non-command approval", h.events, buf.String())
+				}
+				if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: decision}); err != nil {
+					t.Fatal(err)
+				}
+				result := codexApprovalResponse(t, buf)
+				if method == "mcpServer/elicitation/request" {
+					want := "decline"
+					if decision == "allow" {
+						want = "accept"
+					}
+					if result["action"] != want {
+						t.Fatal(result)
+					}
+				} else {
+					answer := result["answers"].(map[string]any)["mcp_tool_call_approval_call"].(map[string]any)["answers"].([]any)[0]
+					if decision == "allow" && answer != "Allow" || decision == "deny" && answer != "Cancel" {
+						t.Fatal(result)
+					}
+				}
+				if len(p.pending) != 0 || h.events[len(h.events)-1].Kind != "ask_done" {
+					t.Fatal("approval was not cleared")
+				}
+			})
+		}
+	}
+}
+
+func TestCodexMCPAlwaysIsScoped(t *testing.T) {
+	cx, p, h, buf := codexApprovalFixture()
+	// A matching tool name on another server must not inherit exo's policy.
+	req := codexMCPRequest("mcpServer/elicitation/request", "other", "queue")
+	p.handle(req)
+	if len(h.events) != 1 || buf.Len() != 0 {
+		t.Fatal("another server inherited exo's permissions")
+	}
+	if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
+		t.Fatal(err)
+	}
+	codexApprovalResponse(t, buf)
+	p.handle(req)
+	if codexApprovalResponse(t, buf)["action"] != "accept" || len(p.pending) != 0 {
+		t.Fatal("exact approval was not remembered")
+	}
+	req.Params = bytes.ReplaceAll(req.Params, []byte(`"first"`), []byte(`"second"`))
+	p.handle(req)
+	if len(p.pending) != 1 || buf.Len() != 0 {
+		t.Fatal("changed arguments reused the approval")
+	}
+	// The legacy request has no structured identity; Always stays single-use.
+	cx, p, h, buf = codexApprovalFixture()
+	req = codexMCPRequest("item/tool/requestUserInput", MCPServer, "queue")
+	p.handle(req)
+	if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
+		t.Fatal(err)
+	}
+	codexApprovalResponse(t, buf)
+	p.handle(req)
+	if len(p.pending) != 1 || buf.Len() != 0 {
+		t.Fatal("legacy question text must not grant permission")
+	}
+}
+
+func TestCodexMCPInterruptedApproval(t *testing.T) {
+	for _, method := range []string{"item/tool/requestUserInput", "mcpServer/elicitation/request"} {
+		t.Run(method, func(t *testing.T) {
+			cx, p, h, buf := codexApprovalFixture()
+			req := codexMCPRequest(method, MCPServer, "prompted")
+			p.handle(req)
+			id := h.events[0].Ask.ID
+			p.handle(codexRPC{Method: "turn/completed", Params: json.RawMessage(`{"threadId":"thread","turn":{"id":"turn","status":"interrupted"}}`)})
+			if len(p.pending) != 0 || cx.Answer(Chat{ID: "chat"}, id, Answer{Decision: "allow"}) == nil || buf.Len() != 0 {
+				t.Fatal("interrupted approval remained actionable")
+			}
+		})
+	}
+}
+
+func TestCodexMCPApprovalIdentity(t *testing.T) {
+	for i, pair := range [][2]codexRPC{
+		{codexMCPRequest("mcpServer/elicitation/request", "a__b", "c"), codexMCPRequest("mcpServer/elicitation/request", "a", "b__c")},
+		{codexMCPRequest("mcpServer/elicitation/request", "other", "queue"), codexMCPRequest("mcpServer/elicitation/request", "other", "queue")},
+	} {
+		cx, p, h, buf := codexApprovalFixture()
+		if i == 1 {
+			pair[0].Params = bytes.ReplaceAll(pair[0].Params, []byte(`"first"`), []byte(`9007199254740992`))
+			pair[1].Params = bytes.ReplaceAll(pair[1].Params, []byte(`"first"`), []byte(`9007199254740993`))
+		}
+		p.handle(pair[0])
+		if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
+			t.Fatal(err)
+		}
+		codexApprovalResponse(t, buf)
+		p.handle(pair[1])
+		if len(p.pending) != 1 || buf.Len() != 0 {
+			t.Fatal("distinct server/tool or integer arguments reused an approval")
+		}
+	}
+}
+
+func TestCodexUnsupportedInput(t *testing.T) {
+	for _, params := range []string{
+		`{"threadId":"thread","questions":[{"id":"question","question":"Pick a framework"}]}`,
+		`{"threadId":"thread","serverName":"exo","mode":"url","message":"Sign in","url":"https://example.test"}`,
+		`{"threadId":"thread","serverName":"exo","mode":"form","_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"queue"},"requestedSchema":{"type":"object","properties":{"secret":{"type":"string"}}}}`,
+		`{"threadId":"other","serverName":"exo","mode":"form"}`,
+	} {
+		_, p, h, buf := codexApprovalFixture()
+		method := "mcpServer/elicitation/request"
+		if strings.Contains(params, "questions") {
+			method = "item/tool/requestUserInput"
+		}
+		p.handle(codexRPC{ID: json.RawMessage(`7`), Method: method, Params: json.RawMessage(params)})
+		if len(p.pending) != 0 || len(h.events) != 0 || !strings.Contains(buf.String(), "Unsupported approval or input request "+method) {
+			t.Fatal("unsupported input must fail explicitly", buf.String())
+		}
 	}
 }
 

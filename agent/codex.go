@@ -49,6 +49,7 @@ type codexApproval struct {
 	method      string
 	permissions json.RawMessage
 	key         string
+	question    string
 }
 type codexProc struct {
 	owner                  *Codex
@@ -541,15 +542,7 @@ func (cx *Codex) Answer(c Chat, id string, a Answer) error {
 	if a.Decision == "always" && q.key != "" && q.method != "item/fileChange/requestApproval" {
 		p.approved[q.key] = true
 	}
-	var result any = map[string]string{"decision": decision}
-	if q.method == "item/permissions/requestApproval" {
-		var permissions any = map[string]any{}
-		if a.Decision != "deny" {
-			permissions = q.permissions
-		}
-		result = map[string]any{"permissions": permissions, "scope": "turn"}
-	}
-	if err := p.write(map[string]any{"id": q.id, "result": result}); err != nil {
+	if err := p.write(map[string]any{"id": q.id, "result": q.response(a.Decision != "deny")}); err != nil {
 		return err
 	}
 	delete(p.pending, id)
@@ -752,8 +745,13 @@ func (p *codexProc) request(m codexRPC, command, reason string) {
 		tool = "Edit"
 	case "item/permissions/requestApproval":
 		tool = "Permissions"
+	case "item/tool/requestUserInput", "mcpServer/elicitation/request":
+		if p.requestMCP(m) {
+			return
+		}
+		fallthrough
 	default:
-		_ = p.write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "Unsupported approval; denied by exo"}})
+		_ = p.write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "Unsupported approval or input request " + m.Method + "; denied by exo"}})
 		return
 	}
 	id := p.askID(m.ID)

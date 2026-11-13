@@ -16,6 +16,7 @@ type fakeHost struct {
 	sandbox Sandbox
 	// allow is the command allowlist.
 	allow []string
+	tools map[string]bool
 }
 
 func (h *fakeHost) Event(_ string, e Event) {
@@ -35,7 +36,7 @@ func (h *fakeHost) Prompt(string, string, bool) (string, error) { return "prompt
 
 func (h *fakeHost) Rules(string) (string, error) { return "rules", nil }
 
-func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, nil }
+func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, h.tools }
 
 func (h *fakeHost) MCP(string) (string, string) { return "http://127.0.0.1:7777/mcp", "token" }
 
