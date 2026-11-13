@@ -308,8 +308,9 @@ export type Tier = "browser" | "local" | "cloud";
 export interface FlowProvider {
   id: string;
   name: string;
-  tier: Tier;
+  tier?: Tier;
   protocol: string;
+  agent?: string;
   url?: string;
   model?: string;
   secret?: string;
@@ -319,6 +320,7 @@ export interface FlowProvider {
   key_hint?: string;
 }
 export interface FlowInfo {
+  error?: string;
   id: string;
   title: string;
   use: string;

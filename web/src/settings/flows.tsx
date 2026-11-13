@@ -34,7 +34,7 @@ function price(p: FlowProvider): string {
     const out = p.per_mtok_out ? `, ${money(p.per_mtok_out)} out` : ", output free";
     return `${money(p.per_mtok_in ?? 0)}/M tokens in${out}`;
   }
-  return p.tier === "cloud" ? "" : "free";
+  return !p.tier || p.tier === "cloud" ? "" : "free";
 }
 
 function ProviderRow({
@@ -69,7 +69,7 @@ function ProviderRow({
   const used = flow.use === p.id;
   const edited = url !== (p.url ?? "") || model !== (p.model ?? "");
   const appleSpeech = p.protocol === "apple-stt";
-  const showModel = p.protocol !== "parakeet";
+  const showModel = !p.agent && p.protocol !== "parakeet";
   return (
     <div class={`provider${used ? " on" : ""}`}>
       <label class="row">
@@ -86,7 +86,13 @@ function ProviderRow({
           }
         />
         <strong>{p.name}</strong>
-        <span class={`tier tier-${p.tier}`}>{tierLabels[p.tier]}</span>
+        {p.agent ? (
+          <span class="sub">
+            {p.agent} · {p.model}
+          </span>
+        ) : p.tier ? (
+          <span class={`tier tier-${p.tier}`}>{tierLabels[p.tier]}</span>
+        ) : null}
         <span class="sub">{price(p)}</span>
       </label>
       {(p.url !== undefined || showModel) && (
@@ -185,7 +191,12 @@ export function FlowPage({
   return (
     <div class="flows">
       <p class="sub">{intro}</p>
-      <h2>Provider</h2>
+      <h2>{flow.id === "speech" ? "Provider" : "Model or provider"}</h2>
+      {flow.error && (
+        <p class="bad" role="alert">
+          {flow.error}
+        </p>
+      )}
       <FlowProviders flow={flow} onChange={load} />
       {children?.(flow)}
       <Try flow={flow} />
@@ -201,8 +212,14 @@ function FlowProviders({ flow, onChange }: { flow: FlowInfo; onChange: () => Pro
         <ProviderRow key={p.id} flow={flow} p={p} onChange={onChange} />
       ))}
       <p class="sub">
-        Keys stay in exo's <code>~/.exo/secrets.json</code>; the page only learns their last four characters.
-        Every call shows up on the Usage page.
+        {flow.id !== "speech" && (
+          <>
+            Roster models use their agent’s existing sign-in. Edit them in{" "}
+            <a href="#/settings/models">Agents</a>.{" "}
+          </>
+        )}
+        Provider API keys stay in exo’s <code>~/.exo/secrets.json</code>. Every call shows up on the Usage
+        page.
       </p>
     </>
   );
@@ -258,8 +275,8 @@ function TryIt({
 }) {
   const ids = flow.providers.map((p) => p.id);
   const [pair, setPair] = useState<[string, string]>([
-    flow.use,
-    ids.find((id) => id !== flow.use) ?? flow.use,
+    ids.includes(flow.use) ? flow.use : (ids[0] ?? ""),
+    ids.find((id) => id !== flow.use) ?? ids[0] ?? "",
   ]);
   const [rows, setRows] = useState<{ id: number; cells: (Outcome | undefined)[] }[]>([]);
   const next = useRef(0);

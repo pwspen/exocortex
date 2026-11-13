@@ -6,6 +6,8 @@ package agent
 // and signs in with access tokens only (see codex_auth.go).
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -870,4 +872,79 @@ func (cx *Codex) DefaultEffort(model, directory string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("Codex model %s is unavailable", model)
+}
+
+func (*Codex) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
+	// Keep native authentication, including OS keyring storage, with the CLI.
+	status := textProcess(ctx, "codex", "login", "status")
+	status.Dir = os.TempDir()
+	auth, err := status.CombinedOutput()
+	if ctx.Err() != nil {
+		return "", Turn{}, ctx.Err()
+	}
+	if err != nil {
+		return "", Turn{}, errors.New("Codex is not signed in: run codex login")
+	}
+	billing := BillingAPI
+	if strings.Contains(string(auth), "ChatGPT") {
+		billing = BillingSubscription
+	}
+	instructions, _ := json.Marshal(system)
+	out, err := textCommand(ctx, "codex", prompt, "exec", "--model", model, "--json", "--ephemeral",
+		"--ignore-user-config", "--skip-git-repo-check", "--sandbox", "read-only",
+		"-c", "approval_policy=\"never\"", "-c", "project_doc_max_bytes=0", "-c", "web_search=\"disabled\"",
+		"-c", "features.shell_tool=false", "-c", "features.multi_agent=false", "-c", "features.apps=false",
+		"-c", "features.skills=false", "-c", "features.code_mode=false", "-c", "features.js_repl=false",
+		"-c", "features.browser_use=false", "-c", "features.computer_use=false",
+		"-c", "developer_instructions="+string(instructions), "-")
+	if err != nil {
+		return "", Turn{}, err
+	}
+	turn := Turn{Billing: billing, CostUnknown: true}
+	text, complete := "", false
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var event struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+			Error   struct {
+				Message string `json:"message"`
+			} `json:"error"`
+			Item struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"item"`
+			Usage struct {
+				Input  int64 `json:"input_tokens"`
+				Cached int64 `json:"cached_input_tokens"`
+				Output int64 `json:"output_tokens"`
+			} `json:"usage"`
+		}
+		if err := dec.Decode(&event); err == io.EOF {
+			break
+		} else if err != nil {
+			return "", Turn{}, err
+		}
+		switch event.Type {
+		case "item.started", "item.completed":
+			switch event.Item.Type {
+			case "agent_message":
+				if event.Type == "item.completed" {
+					text = event.Item.Text
+				}
+			case "reasoning":
+			default:
+				return "", Turn{}, errors.New("Codex text request attempted to use a tool")
+			}
+		case "turn.completed":
+			complete = true
+			turn.Input, turn.CacheRead, turn.Output = max(0, event.Usage.Input-event.Usage.Cached), event.Usage.Cached, event.Usage.Output
+		case "turn.failed", "error":
+			return "", Turn{}, fmt.Errorf("Codex text request: %s", tail(event.Error.Message+event.Message, msgTail))
+		}
+	}
+	if !complete {
+		return "", Turn{}, errors.New("Codex text request ended without a completed turn")
+	}
+	return text, turn, nil
 }

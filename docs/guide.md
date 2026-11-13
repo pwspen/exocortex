@@ -398,23 +398,25 @@ run from exo's process, outside the agent's sandbox. The first look installs `pl
 `~/.exo/tools` under the dependency age rule, along with the headless Chromium that version pins.
 Screenshots are saved with the chat's images and shown under the tool call.
 
-Chat naming uses the selected **Small tasks** provider for every harness, including local agents.
-The first message remains the title until naming succeeds. Naming tries at most twice; on startup,
-unnamed historical chats are processed serially using their first nonempty human message.
-Existing names stay intact. Select a local Small tasks provider to keep naming prompts on this machine.
+Chat naming uses the roster entry selected under **Settings → Models → Small tasks**, regardless
+of which agent runs the chat. Select your Luna roster entry there to name chats through Codex.
+The first message remains the title until naming succeeds; naming tries at most twice.
+Existing names stay intact.
 
-**Model flows.** Besides agent turns, exo calls models for three transformations: speech to text
-(dictation), context to a decision, and text to short text (small tasks, like naming a chat). Each is
-one interface in `flows.go` with providers in three tiers: in the browser, on this machine, or a cloud
-API. Pick one under **Settings → Models**, where each flow has its own page. A laptop with no GPU can
-run every flow as an API call, and a local server is the same adapter with a different URL: hosted Jev
-and a local Kev share the System One API, and OpenAI and llama.cpp or MLX servers share OpenAI's. Each
-provider's URL and model can be changed there, and keys go in `~/.exo/secrets.json`, of which the page
-only sees the last four characters. Every call is recorded in private SQLite history, shows
-on the Usage page and counts toward the budget. **Try it** on each page runs the same input, a spoken
-clip, a decision or a message to name, through two providers side by side with latency and cost.
-Decisions default to Claude through your Claude Code sign-in, asked for a probability per option;
-nothing in exo uses decisions yet.
+**Model flows.** Small tasks and model-based decisions select entries from the same roster used
+for chats, under **Settings → Models**. Without an explicit selection they follow the first roster
+entry. Editing that entry changes future flow calls too; reassign a flow before removing or renaming
+its selected entry. Models, including local models, are configured once in the roster and use their
+agent's existing sign-in. Short text calls run on this machine outside repositories, without creating
+an exo chat or worktree. Existing explicit Claude choices map to a matching roster entry; unmatched
+old choices show a configuration error until reassigned. Local text servers now belong in pi's model
+configuration and the roster, rather than a separate flow URL.
+
+Dictation keeps its speech providers. Decisions can also use the specialized Jev or Kev classifiers;
+these retain their own model, URL and key settings. Every successful call is recorded in private
+SQLite history and shown on Usage with the adapter's billing and token counts. **Try it** compares
+two roster entries or specialized providers side by side. Decisions ask text models for their own
+probability estimate; nothing in exo uses decisions yet.
 
 **Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
 pause of about 0.7 s, is transcribed and put in the draft at the cursor. Clicking the mic again stops

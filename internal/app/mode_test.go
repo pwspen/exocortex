@@ -12,7 +12,7 @@ import (
 
 // sendRunner records what the agent was sent.
 type sendRunner struct {
-	Runner
+	quietRunner
 	sent chan string
 }
 

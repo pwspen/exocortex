@@ -5,6 +5,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -77,6 +78,8 @@ func New(h Host) map[string]Runner {
 
 // Runner is one adapter.
 type Runner interface {
+	// Text runs an isolated one-off request, without project context or tools.
+	Text(ctx context.Context, model, system, prompt string) (string, Turn, error)
 	Send(c Chat, msgs []Msg, text string, images []Image) (session string, err error)
 	Answer(c Chat, ask string, a Answer) error
 	Stop(c Chat) error

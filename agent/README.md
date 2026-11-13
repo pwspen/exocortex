@@ -23,6 +23,8 @@ For Codex protocol, authentication and sandbox changes, read [codex.md](codex.md
 `DefaultEffort` reports the effective default when discoverable, or empty when unknown; never guess a level.
 
 Chat naming belongs to the core and uses the configured Small Tasks flow for every adapter.
+`Runner.Text` owns isolated one-off text requests and usage, with no project session.
+See [text requests](text.md) for adapter constraints.
 
 Think and Build are workflow states only: permissions, sandbox boundaries and approval prompts
 use the same configured policy in both modes.

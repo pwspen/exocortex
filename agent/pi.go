@@ -9,6 +9,8 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -879,4 +881,59 @@ func (pi *Pi) Efforts(model, dir string) ([]string, error) {
 func (pi *Pi) DefaultEffort(model, dir string) (string, error) {
 	_, level, err := pi.catalog(model, dir)
 	return level, err
+}
+
+func (*Pi) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
+	provider, id := piModel(model)
+	out, err := textCommand(ctx, "pi", prompt, "--print", "--mode", "json", "--provider", provider, "--model", id,
+		"--no-session", "--no-tools", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
+		"--no-context-files", "--system-prompt", system)
+	if err != nil {
+		return "", Turn{}, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	var result string
+	var turn Turn
+	turn.Billing = piBilling(model)
+	for {
+		var event piLine
+		if err := dec.Decode(&event); err == io.EOF {
+			break
+		} else if err != nil {
+			return "", Turn{}, err
+		}
+		if event.Type == "tool_execution_start" {
+			return "", Turn{}, errors.New("pi text request attempted to use a tool")
+		}
+		if event.Type != "message_end" {
+			continue
+		}
+		var msg piMessage
+		if err := json.Unmarshal(event.Message, &msg); err != nil {
+			return "", Turn{}, err
+		}
+		if msg.Role != "assistant" {
+			continue
+		}
+		if msg.StopReason != "stop" {
+			return "", Turn{}, fmt.Errorf("pi text request: %s", tail(msg.StopReason+" "+msg.ErrorMessage, msgTail))
+		}
+		var parts []string
+		for _, part := range msg.Content {
+			if part.Type == "text" {
+				parts = append(parts, part.Text)
+			}
+		}
+		result = strings.Join(parts, "\n")
+		u := msg.Usage
+		turn.Input += u.Input
+		turn.Output += u.Output
+		turn.CacheRead += u.CacheRead
+		turn.CacheWrite += u.CacheWrite
+		turn.Cost += u.Cost.Total
+	}
+	if result == "" {
+		return "", Turn{}, errors.New("pi text request ended without a reply")
+	}
+	return result, turn, nil
 }

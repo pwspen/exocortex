@@ -44,8 +44,9 @@ const (
 type Provider struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
-	Tier     string `json:"tier"`
+	Tier     string `json:"tier,omitempty"`
 	Protocol string `json:"protocol"`
+	Agent    string `json:"agent,omitempty"`
 	URL      string `json:"url,omitempty"`
 	Model    string `json:"model,omitempty"`
 	// Secret is the key's name in secrets.json. Without one, no key is sent.
@@ -75,18 +76,11 @@ var flows = []flow{
 			URL: "http://127.0.0.1:8000/v1", Model: "Systran/faster-distil-whisper-small.en"},
 	}},
 	{ID: FlowDecide, Title: "Decisions", Providers: []Provider{
-		{ID: "claude", Name: "Claude, through your Claude Code sign-in", Tier: TierCloud, Protocol: "claude", Model: "haiku"},
 		{ID: "jev", Name: "Jev, from TypeSafe", Tier: TierCloud, Protocol: "jev", URL: "https://api.typesafe.ai", Model: "jev-1.13.0",
 			Secret: "typesafe", PerMTokIn: 0.042},
 		{ID: "kev", Name: "Kev on this machine", Tier: TierLocal, Protocol: "jev", URL: "http://127.0.0.1:8009", Model: "kev-latest"},
-		{ID: "local-chat", Name: "OpenAI-style server on this machine", Tier: TierLocal, Protocol: "openai-chat",
-			URL: "http://127.0.0.1:8080/v1", Model: "local"},
 	}},
-	{ID: FlowText, Title: "Small tasks", Providers: []Provider{
-		{ID: "claude", Name: "Claude, through your Claude Code sign-in", Tier: TierCloud, Protocol: "claude", Model: "haiku"},
-		{ID: "local-chat", Name: "OpenAI-style server on this machine", Tier: TierLocal, Protocol: "openai-chat",
-			URL: "http://127.0.0.1:8080/v1", Model: "local"},
-	}},
+	{ID: FlowText, Title: "Small tasks", Providers: []Provider{}},
 }
 
 // FlowConfig is what settings change: the provider in use, and the URL or model
@@ -114,11 +108,22 @@ func findFlow(id string) (flow, error) {
 func (a *App) providers(f flow) []Provider {
 	a.mu.RLock()
 	fc := a.cfg.Flows[f.ID]
+	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
 	out := slices.DeleteFunc(slices.Clone(f.Providers), func(p Provider) bool {
 		return p.Protocol == "apple-stt" && !applespeech.Available()
 	})
+	if f.ID == FlowText || f.ID == FlowDecide {
+		var models []Provider
+		for _, slot := range roster {
+			models = append(models, Provider{ID: "roster:" + slot.Name, Name: slot.Name, Protocol: "agent", Agent: slot.Agent, Model: slot.Model})
+		}
+		out = append(models, out...)
+	}
 	for i, p := range out {
+		if p.Agent != "" {
+			continue
+		}
 		if o, ok := fc.Providers[p.ID]; ok {
 			if o.URL != "" {
 				out[i].URL = o.URL
@@ -138,6 +143,9 @@ func (a *App) provider(flowID, id string) (Provider, error) {
 		return Provider{}, err
 	}
 	ps := a.providers(f)
+	if len(ps) == 0 {
+		return Provider{}, fmt.Errorf("%s needs a roster model", f.Title)
+	}
 	if id == "" {
 		a.mu.RLock()
 		id = a.cfg.Flows[flowID].Use
@@ -151,7 +159,7 @@ func (a *App) provider(flowID, id string) (Provider, error) {
 			return p, nil
 		}
 	}
-	return Provider{}, fmt.Errorf("%s has no provider %q", f.Title, id)
+	return Provider{}, fmt.Errorf("%s selection %q is unavailable; choose a roster model in Settings → Models", f.Title, id)
 }
 
 // key is the provider's saved key. A provider that needs one fails without it.
@@ -179,6 +187,9 @@ func (a *App) SetProviderOverride(flowID, id string, o ProviderOverride) error {
 	p, err := a.provider(flowID, id)
 	if err != nil {
 		return err
+	}
+	if p.Agent != "" {
+		return errors.New("edit roster models in Settings → Models → Agents")
 	}
 	o.URL, o.Model = strings.TrimSpace(o.URL), strings.TrimSpace(o.Model)
 	if o.URL != "" && !strings.HasPrefix(o.URL, "http://") && !strings.HasPrefix(o.URL, "https://") {
@@ -249,6 +260,7 @@ type FlowView struct {
 	ID        string         `json:"id"`
 	Title     string         `json:"title"`
 	Use       string         `json:"use"`
+	Error     string         `json:"error,omitempty"`
 	Providers []ProviderView `json:"providers"`
 }
 
@@ -259,6 +271,8 @@ func (a *App) FlowViews() []FlowView {
 		v := FlowView{ID: f.ID, Title: f.Title}
 		if p, err := a.provider(f.ID, ""); err == nil {
 			v.Use = p.ID
+		} else {
+			v.Error = err.Error()
 		}
 		for _, p := range a.providers(f) {
 			pv := ProviderView{Provider: p}
@@ -312,8 +326,7 @@ type (
 
 var (
 	transcribers = map[string]transcriber{"deepgram": deepgramTranscribe, "openai-stt": openaiTranscribe, "apple-stt": appleTranscribe}
-	deciders     = map[string]decider{"jev": jevDecide, "claude": decideByWriting(claudeWrite), "openai-chat": decideByWriting(openaiWrite)}
-	writers      = map[string]writer{"claude": claudeWrite, "openai-chat": openaiWrite}
+	deciders     = map[string]decider{"jev": jevDecide}
 )
 
 const flowTimeout = time.Minute
@@ -361,6 +374,9 @@ func (a *App) Choose(ctx context.Context, providerID string, d Decision) (Verdic
 		return Verdict{}, Turn{}, err
 	}
 	run := deciders[p.Protocol]
+	if p.Agent != "" {
+		run = decideByWriting(a.writeProvider)
+	}
 	if run == nil {
 		return Verdict{}, Turn{}, fmt.Errorf("%s can't run in exo", p.Name)
 	}
@@ -383,21 +399,28 @@ func (a *App) Write(ctx context.Context, providerID, system, prompt string) (str
 	if err != nil {
 		return "", Turn{}, err
 	}
-	run := writers[p.Protocol]
-	if run == nil {
-		return "", Turn{}, fmt.Errorf("%s can't run in exo", p.Name)
-	}
 	key, err := p.key()
 	if err != nil {
 		return "", Turn{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, flowTimeout)
 	defer cancel()
-	out, t, err := run(ctx, p, key, system, prompt)
+	out, t, err := a.writeProvider(ctx, p, key, system, prompt)
 	if err != nil {
 		return "", Turn{}, fmt.Errorf("%s: %w", p.Name, err)
 	}
 	return strings.TrimSpace(out), a.flowUsed(FlowText, p, priced(p, t)), nil
+}
+
+// writeProvider delegates authentication and one-off inference to the roster's adapter.
+func (a *App) writeProvider(ctx context.Context, p Provider, _ string, system, prompt string) (string, Turn, error) {
+	run := a.runners[p.Agent]
+	if run == nil {
+		return "", Turn{}, fmt.Errorf("adapter %q is unavailable", p.Agent)
+	}
+	out, t, err := run.Text(ctx, p.Model, system, prompt)
+	t.Agent = p.Agent
+	return out, t, err
 }
 
 // priced fills in the cost from the provider's token prices when the service
@@ -414,6 +437,9 @@ func priced(p Provider, t Turn) Turn {
 func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
 	t.Time = nowMs()
 	t.Model = p.Name
+	if p.Agent != "" {
+		t.Model = p.Model
+	}
 	if t.Billing == "" {
 		t.Billing = BillingAPI
 	}

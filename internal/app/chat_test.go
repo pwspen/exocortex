@@ -20,10 +20,8 @@ func TestChatNamingAcrossHarnesses(t *testing.T) {
 					a := flowApp(t)
 					a.hub = &Hub{}
 					a.chats["chat"] = &Chat{ID: "chat", Agent: kind, Title: "original message"}
-					old := writers["claude"]
-					t.Cleanup(func() { writers["claude"] = old })
 					calls := 0
-					writers["claude"] = func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error) {
+					a.runners = map[string]Runner{"claude": textRunner{write: func(ctx context.Context, model, system, prompt string) (string, Turn, error) {
 						calls++
 						if result == "exhaust" || result == "error" && calls == 1 {
 							return "", Turn{}, os.ErrDeadlineExceeded
@@ -32,7 +30,7 @@ func TestChatNamingAcrossHarnesses(t *testing.T) {
 							return "", Turn{}, nil
 						}
 						return "Fix chat naming", Turn{}, nil
-					}
+					}}}
 					a.nameChat("chat", "original message")
 					want, attempts := "Fix chat naming", 2
 					if result == "success" {
@@ -159,6 +157,10 @@ func TestChatCommits(t *testing.T) {
 
 // quietRunner is an agent with nothing running.
 type quietRunner struct{ Runner }
+
+func (quietRunner) Text(context.Context, string, string, string) (string, Turn, error) {
+	return "", Turn{}, os.ErrNotExist
+}
 
 func (quietRunner) Stop(agent.Chat) error                  { return nil }
 func (quietRunner) Forget(string)                          {}

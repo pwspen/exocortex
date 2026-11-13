@@ -9,6 +9,7 @@ package agent
 
 import (
 	"bufio"
+	"context"
 
 	"crypto/rand"
 	"encoding/json"
@@ -787,4 +788,38 @@ func (l claudeRateLimit) quota() Quota {
 
 func (cl *Claude) DefaultEffort(model, directory string) (string, error) {
 	return "", nil
+}
+
+// Text runs a one-off prompt with no tools, settings or saved session,
+// outside any repo, on the person's Claude Code sign-in. That is a subscription
+// unless an API key is set, the same as for chats.
+func (*Claude) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
+	out, err := textCommand(ctx, "claude", prompt, "-p", "--model", model, "--no-session-persistence",
+		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system)
+	if err != nil {
+		return "", Turn{}, err
+	}
+	var res struct {
+		Result  string  `json:"result"`
+		IsError bool    `json:"is_error"`
+		Cost    float64 `json:"total_cost_usd"`
+		Usage   struct {
+			Input      int64 `json:"input_tokens"`
+			Output     int64 `json:"output_tokens"`
+			CacheRead  int64 `json:"cache_read_input_tokens"`
+			CacheWrite int64 `json:"cache_creation_input_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return "", Turn{}, fmt.Errorf("claude: %w", err)
+	}
+	if res.IsError {
+		return "", Turn{}, fmt.Errorf("claude: %s", tail(res.Result, msgTail))
+	}
+	billing := BillingSubscription
+	if os.Getenv("ANTHROPIC_API_KEY") != "" {
+		billing = BillingAPI
+	}
+	return res.Result, Turn{Billing: billing, Cost: res.Cost, Input: res.Usage.Input, Output: res.Usage.Output,
+		CacheRead: res.Usage.CacheRead, CacheWrite: res.Usage.CacheWrite}, nil
 }
