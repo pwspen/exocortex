@@ -182,7 +182,7 @@ func TestToolPolicies(t *testing.T) {
 	if err := a.SetToolPolicy("runpod_gpus", PolicyPrompt); err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range a.gatewayList() {
+	for _, tool := range a.gatewayList("c") {
 		if tool["name"] == "runpod_stop" {
 			t.Fatal("a hidden tool isn't offered")
 		}
@@ -200,7 +200,7 @@ func TestToolPolicies(t *testing.T) {
 	if err := a.SetToolPolicy("runpod_stop", PolicyAllow); err != nil || a.cfg.ToolPolicies["runpod_stop"] != "" {
 		t.Fatal("setting the default clears the override")
 	}
-	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList()) != 0 || a.runpodMeter() != nil {
+	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList("c")) != 0 || a.runpodMeter() != nil {
 		t.Fatal("removing the key turns the integration off")
 	}
 }

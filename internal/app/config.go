@@ -91,6 +91,8 @@ type Limits struct {
 	PendingHours int `json:"pending_hours"`
 	// UsageTopChats is how many chats the usage page lists.
 	UsageTopChats int `json:"usage_top_chats"`
+	// HostRunMinutes is the longest an approved host_run command may take.
+	HostRunMinutes int `json:"host_run_minutes"`
 }
 
 // SearchConfig is how many chats a search returns. See search.go.
@@ -178,7 +180,7 @@ func defaultConfig() Config {
 		Budget:              Budget{20, "day"},
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, LookSeconds: 120, LookSteps: 20, CloneMinutes: 10, PendingHours: 24,
-			UsageTopChats: 10},
+			UsageTopChats: 10, HostRunMinutes: 10},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
 			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
 	}
@@ -303,6 +305,7 @@ func (a *App) limits() Limits {
 		CloneMinutes:     cmp.Or(l.CloneMinutes, d.CloneMinutes),
 		PendingHours:     cmp.Or(l.PendingHours, d.PendingHours),
 		UsageTopChats:    cmp.Or(l.UsageTopChats, d.UsageTopChats),
+		HostRunMinutes:   cmp.Or(l.HostRunMinutes, d.HostRunMinutes),
 	}
 }
 
@@ -318,7 +321,7 @@ func (a *App) SetLimits(l Limits) error {
 }
 
 func saveLimits(l Limits) error {
-	for _, v := range []int{l.CheckStepMinutes, l.LookSeconds, l.LookSteps, l.CloneMinutes, l.PendingHours, l.UsageTopChats} {
+	for _, v := range []int{l.CheckStepMinutes, l.LookSeconds, l.LookSteps, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes} {
 		if v < 1 {
 			return errors.New("every limit needs to be at least 1")
 		}

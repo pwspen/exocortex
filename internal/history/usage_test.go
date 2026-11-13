@@ -70,7 +70,7 @@ func TestUsageUpgradePreservesAdapterAttribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate the previous schema's ledger and stale snapshot counters.
-	if _, err = s.db.Exec("DROP VIEW usage_records; DROP INDEX flow_usage_time; PRAGMA user_version=1;"); err != nil {
+	if _, err = s.db.Exec("DROP VIEW usage_records; DROP INDEX flow_usage_time; DROP TABLE held_calls; PRAGMA user_version=1;"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

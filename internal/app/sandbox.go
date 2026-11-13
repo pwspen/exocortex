@@ -362,13 +362,16 @@ type SandboxView struct {
 	Status   string `json:"status"`
 	Ready    bool   `json:"ready"`
 	TokenSet bool   `json:"token_set"`
+	// Tools are what contained chats may ask to run on this machine.
+	Tools []ToolView `json:"tools"`
 }
 
 func (a *App) SandboxView() SandboxView {
 	a.mu.RLock()
 	use := cmp.Or(a.cfg.Sandbox, SandboxHost)
 	a.mu.RUnlock()
-	v := SandboxView{Use: use, Catalog: sandboxCatalog, TokenSet: readSecrets()[claudeTokenSecret] != "", Ready: true}
+	v := SandboxView{Use: use, Catalog: sandboxCatalog, TokenSet: readSecrets()[claudeTokenSecret] != "", Ready: true,
+		Tools: a.ToolViews("host")}
 	if o, ok := a.sandboxes[use].(*ociSandbox); ok {
 		v.Ready, v.Status = o.status()
 		if v.Ready && !v.TokenSet {

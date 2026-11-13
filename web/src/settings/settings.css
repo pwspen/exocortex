@@ -68,12 +68,12 @@
   flex: 1;
   min-width: 0;
 }
-.runpod-tool,
+.tool-policy,
 .runpod-pod {
   justify-content: space-between;
   margin-bottom: 8px;
 }
-.runpod-tool > span,
+.tool-policy > span,
 .runpod-pod > span {
   flex: 1;
   min-width: 0;

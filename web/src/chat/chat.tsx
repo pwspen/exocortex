@@ -102,7 +102,9 @@ export function CallCard({ chat, call, waiting }: { chat: string; call: Call; wa
     <div class="ask call">
       <b>Approve {call.title}?</b>
       {call.detail && <Markdown text={call.detail} />}
-      {call.decision ? (
+      {call.running ? (
+        <div class="hint">Approved and running. The agent hears back when it finishes.</div>
+      ) : call.decision ? (
         <div class="hint">
           {call.decision === "approve" ? "Approved" : "Declined"}
           {waiting > 1 ? ". The agent hears back once you decide the rest." : "."}

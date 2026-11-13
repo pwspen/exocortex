@@ -69,15 +69,26 @@ func (s *Store) init() error {
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 2 {
+	if version > 3 {
 		return fmt.Errorf("history schema %d is newer than this exo supports", version)
 	}
-	if version == 2 {
-		return nil
+	if version == 0 {
+		if err := s.create(); err != nil {
+			return err
+		}
 	}
-	if version == 1 {
-		return s.upgradeUsage()
+	if version < 2 {
+		if err := s.upgradeUsage(); err != nil {
+			return err
+		}
 	}
+	if version < 3 {
+		return s.upgradeCalls()
+	}
+	return nil
+}
+
+func (s *Store) create() error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -136,10 +147,7 @@ PRAGMA user_version=1;
 	if err != nil {
 		return err
 	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return s.upgradeUsage()
+	return tx.Commit()
 }
 
 // Save updates a snapshot atomically. Nil message/usage slices preserve stored

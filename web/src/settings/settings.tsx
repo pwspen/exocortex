@@ -8,6 +8,7 @@ import type {
   RunPodSettings as RunPodSettingsInfo,
   SandboxSettings as SandboxSettingsInfo,
   Slot,
+  ToolView,
 } from "../shared/api";
 import { api } from "../shared/api";
 import { fail, showToast } from "../shared/events";
@@ -319,6 +320,12 @@ function SandboxSettings() {
               </button>
             )}
           </div>
+          <h2>Commands on this machine</h2>
+          <p class="sub">
+            Agents in a container can ask to run a script here, for what only this machine can do. You approve
+            each one on its card; it then runs with your login shell in the chat's folder.
+          </p>
+          <ToolPolicies tools={info.tools} busy={busy} run={run} />
         </>
       )}
     </>
@@ -331,6 +338,42 @@ const policyLabels: Record<Policy, string> = {
   approve: "Approved in exo",
   hidden: "Hidden from agents",
 };
+
+// ToolPolicies picks how each gateway tool's calls run, from the policies the tool allows.
+function ToolPolicies({
+  tools,
+  busy,
+  run,
+}: {
+  tools: ToolView[];
+  busy: boolean;
+  run: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  return (
+    <>
+      {tools.map((t) => (
+        <label key={t.name} class="row tool-policy">
+          <span>
+            <code>{t.name}</code> {t.description}
+          </span>
+          <select
+            class="field"
+            value={t.policy}
+            disabled={busy}
+            onChange={(e) => run(() => api(`/api/tools/${t.name}`, "PUT", { policy: e.currentTarget.value }))}
+          >
+            {t.policies.map((p) => (
+              <option key={p} value={p}>
+                {policyLabels[p]}
+                {p === t.default ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </>
+  );
+}
 
 // RunPodSettings holds the key, the limits on renting, how each gateway tool
 // runs, and the pods exo has rented. The key is never sent back to the page.
@@ -521,26 +564,7 @@ function RunPodSettings() {
         New chats get changes right away. Open Claude Code chats keep their rules until their agent next
         starts.
       </p>
-      {info.tools.map((t) => (
-        <label key={t.name} class="row runpod-tool">
-          <span>
-            <code>{t.name}</code> {t.description}
-          </span>
-          <select
-            class="field"
-            value={t.policy}
-            disabled={busy}
-            onChange={(e) => run(() => api(`/api/tools/${t.name}`, "PUT", { policy: e.currentTarget.value }))}
-          >
-            {(Object.keys(policyLabels) as Policy[]).map((p) => (
-              <option key={p} value={p}>
-                {policyLabels[p]}
-                {p === t.default ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
+      <ToolPolicies tools={info.tools} busy={busy} run={run} />
       <h2>Pods</h2>
       {info.pods.length === 0 && <p class="sub">exo has no pods rented.</p>}
       {info.pods.map((p) => (

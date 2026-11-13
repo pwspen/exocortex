@@ -402,6 +402,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if c.Status == StatusWorking || c.Status == StatusBlocked {
 		return c, errors.New("the agent is still working")
 	}
+	if slices.ContainsFunc(c.Calls, func(x Call) bool { return x.Running }) {
+		return c, errors.New("exo is still running what you approved; the agent hears back when it's done")
+	}
 	if len(r.Picks) > 0 && c.Proposal == nil {
 		return c, errors.New("there are no options to pick from")
 	}
@@ -1375,7 +1378,8 @@ func agentGuide(p Project) string {
 		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. Agents receive the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
-		"To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser.\n\n" +
+		"To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser. " +
+		"In a container, exo's host_run tool asks the person to run a script on their own machine, for what only it can do, such as macOS-only tools or the microphone. Each call waits for their approval, so use it rarely and put everything in one script.\n\n" +
 		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
 		"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +
 		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +

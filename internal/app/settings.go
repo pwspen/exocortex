@@ -72,6 +72,7 @@ var sections = map[string]section{
 				{Key: "clone_minutes", Label: "Cloning a GitHub repo, minutes", Kind: fields.Number, Min: 1},
 				{Key: "pending_hours", Label: "Unclaimed proposals and calls, hours", Kind: fields.Number, Min: 1},
 				{Key: "usage_top_chats", Label: "Chats on the Usage page", Kind: fields.Number, Min: 1},
+				{Key: "host_run_minutes", Label: "One approved command on this machine, minutes", Kind: fields.Number, Min: 1},
 			},
 		},
 		get: func(a *App) any { return a.limits() },

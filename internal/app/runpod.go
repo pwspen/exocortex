@@ -396,7 +396,7 @@ func durText(d time.Duration) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
-func holdRent(a *App, args json.RawMessage) (Call, error) {
+func holdRent(a *App, _ string, args json.RawMessage) (Call, error) {
 	r, err := a.rent(args)
 	if err != nil {
 		return Call{}, err
@@ -630,7 +630,7 @@ type RunPodSettings struct {
 }
 
 func (a *App) runpodSettings() RunPodSettings {
-	s := RunPodSettings{Pods: a.podViews(), Tools: a.ToolViews()}
+	s := RunPodSettings{Pods: a.podViews(), Tools: a.ToolViews("runpod")}
 	if k := runpodKey(); len(k) > 4 {
 		s.KeyHint = k[len(k)-4:]
 	}

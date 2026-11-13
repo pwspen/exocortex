@@ -5,6 +5,7 @@ The history package owns SQLite, schema versions, filtering and FTS5. App owns r
 agent sessions, migration and presentation. JSON snapshots retain provider-specific fields; generated
 SQL columns expose query fields without duplicate values to synchronize. Tools and approvals are
 SQL views over their owning records. Saves replace a chat and its search documents atomically.
+Held gateway calls are an append-and-update log in `held_calls`, whose rows outlive their chat.
 Usage reports and rolling budget totals aggregate the ledger in SQL. Historical turns are not
 loaded into Go caches; only uncommitted usage is retained for retry until its chat transaction succeeds.
 Schema upgrades repair old token counters and preserve attribution before an adapter changes.

@@ -166,6 +166,13 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 			c.Unseen = true
 			c.set(StatusInterrupted)
 		}
+		// exo stopped while running approved calls, so the agent never heard
+		// back. Their cards ask again; the history log shows they didn't finish.
+		for i := range c.Calls {
+			if c.Calls[i].Running {
+				c.Calls[i].Running, c.Calls[i].Decision = false, ""
+			}
+		}
 		if c.Ref == "" {
 			c.Ref = newChatRef()
 		}

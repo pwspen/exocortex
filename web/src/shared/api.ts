@@ -81,6 +81,8 @@ export interface Call {
   title: string;
   detail?: string;
   decision?: "approve" | "decline";
+  // running is set from approval until the agent hears how the call went.
+  running?: boolean;
 }
 export interface Chat {
   approval?: { id: string; source: string; scope: string; at: number; completed?: number; revoked?: number };
@@ -241,6 +243,7 @@ export interface ToolView {
   description: string;
   default: Policy;
   policy: Policy;
+  policies: Policy[];
   on: boolean;
 }
 export interface RunPodConfig {
@@ -280,6 +283,7 @@ export interface SandboxSettings {
   status: string;
   ready: boolean;
   token_set: boolean;
+  tools: ToolView[];
 }
 
 export interface RunPodSettings {

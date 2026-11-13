@@ -13,3 +13,4 @@ Read [preview guidance](../../docs/preview.md) for preview and image changes.
 Read [live events](events.md) before changing what pages are sent or how they stay in sync.
 
 Read [history storage](history.md) before changing persistence, migration, search or commit references.
+Read [commands on this machine](host_run.md) before changing host_run or how held calls run and are logged.
