@@ -68,7 +68,7 @@ function ProviderRow({
   };
   const used = flow.use === p.id;
   const edited = url !== (p.url ?? "") || model !== (p.model ?? "");
-  // Claude runs through the claude command and Parakeet in the page, so neither has a URL.
+  const appleSpeech = p.protocol === "apple-stt";
   const showModel = p.protocol !== "parakeet";
   return (
     <div class={`provider${used ? " on" : ""}`}>
@@ -103,8 +103,8 @@ function ProviderRow({
             <input
               class="field"
               value={model}
-              aria-label="Model"
-              placeholder="Model"
+              aria-label={appleSpeech ? "Language" : "Model"}
+              placeholder={appleSpeech ? "System language (e.g. en-US)" : "Model"}
               onInput={(e) => setModel(e.currentTarget.value)}
             />
           )}
@@ -121,6 +121,12 @@ function ProviderRow({
             </button>
           )}
         </div>
+      )}
+      {appleSpeech && (
+        <p class="sub">
+          On-device recognition on this Mac. First use builds the helper with Xcode Command Line Tools (macOS
+          26 SDK) and may download Apple's language model. It can take several minutes.
+        </p>
       )}
       {p.secret && (
         <div class="row provider-fields">

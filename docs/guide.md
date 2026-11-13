@@ -440,7 +440,10 @@ first composer if none has been focused). Failed transcription or an unavailable
 for review instead. By default NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js`
 and ONNX Runtime Web, so audio never leaves the machine. Choosing Deepgram, OpenAI or a local
 OpenAI-style server instead sends each clip to exo as 16 kHz samples, and exo sends it on as WAV
-with the key. Parakeet downloads from Hugging Face the first time and stays in the
+with the key. On macOS 26 or later with Apple silicon, **Apple speech (macOS 26+)** runs Apple's
+SpeechTranscriber on the server's Mac for free. First use needs Xcode Command Line Tools with a
+macOS 26 SDK and may download a language model; see [Apple speech setup](../web/src/speech/dictation.md#apple-speech-on-macos-26).
+Parakeet downloads from Hugging Face the first time and stays in the
 browser's IndexedDB: 1.2 GB for WebGPU with an fp16 encoder, or 650 MB for int8 on the CPU when the
 GPU can't do fp16. The Dictation page picks the backend and can download or delete the model
 ahead of time. Those settings belong to the browser, not exo. Threaded wasm needs a cross-origin

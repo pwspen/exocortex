@@ -16,10 +16,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"exocortex/agent"
+	"exocortex/internal/applespeech"
 )
 
 // wav16k encodes 16 kHz mono samples as 16-bit WAV, which every speech API takes.
@@ -131,6 +133,11 @@ func deepgramTranscribe(ctx context.Context, p Provider, key string, wav []byte,
 		}
 	}
 	return strings.Join(parts, " "), Turn{}, nil
+}
+
+func appleTranscribe(ctx context.Context, p Provider, _ string, wav []byte, _ float64) (string, Turn, error) {
+	text, err := applespeech.Transcribe(ctx, filepath.Join(exoHome(), "cache", "apple-speech"), p.Model, wav)
+	return text, Turn{}, err
 }
 
 func openaiTranscribe(ctx context.Context, p Provider, key string, wav []byte, _ float64) (string, Turn, error) {

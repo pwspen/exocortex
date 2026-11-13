@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"exocortex/agent"
+	"exocortex/internal/applespeech"
 	"exocortex/internal/history"
 )
 
@@ -65,6 +66,7 @@ type flow struct {
 var flows = []flow{
 	{ID: FlowSpeech, Title: "Dictation", Providers: []Provider{
 		{ID: "parakeet", Name: "Parakeet in this browser", Tier: TierBrowser, Protocol: "parakeet", Model: "parakeet-tdt-0.6b-v2"},
+		{ID: "apple-stt", Name: "Apple speech (macOS 26+)", Tier: TierLocal, Protocol: "apple-stt"},
 		{ID: "deepgram", Name: "Deepgram", Tier: TierCloud, Protocol: "deepgram", URL: "https://api.deepgram.com/v1/listen",
 			Model: "nova-3", Secret: "deepgram", PerMinute: 0.0043},
 		{ID: "openai-stt", Name: "OpenAI", Tier: TierCloud, Protocol: "openai-stt", URL: "https://api.openai.com/v1",
@@ -113,7 +115,9 @@ func (a *App) providers(f flow) []Provider {
 	a.mu.RLock()
 	fc := a.cfg.Flows[f.ID]
 	a.mu.RUnlock()
-	out := slices.Clone(f.Providers)
+	out := slices.DeleteFunc(slices.Clone(f.Providers), func(p Provider) bool {
+		return p.Protocol == "apple-stt" && !applespeech.Available()
+	})
 	for i, p := range out {
 		if o, ok := fc.Providers[p.ID]; ok {
 			if o.URL != "" {
@@ -307,7 +311,7 @@ type (
 )
 
 var (
-	transcribers = map[string]transcriber{"deepgram": deepgramTranscribe, "openai-stt": openaiTranscribe}
+	transcribers = map[string]transcriber{"deepgram": deepgramTranscribe, "openai-stt": openaiTranscribe, "apple-stt": appleTranscribe}
 	deciders     = map[string]decider{"jev": jevDecide, "claude": decideByWriting(claudeWrite), "openai-chat": decideByWriting(openaiWrite)}
 	writers      = map[string]writer{"claude": claudeWrite, "openai-chat": openaiWrite}
 )
@@ -329,7 +333,12 @@ func (a *App) Transcribe(ctx context.Context, providerID string, pcm []float32) 
 	if err != nil {
 		return "", Turn{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, flowTimeout)
+	timeout := flowTimeout
+	if p.Protocol == "apple-stt" {
+		// First use compiles the helper and may download Apple's language assets.
+		timeout = 10 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	seconds := float64(len(pcm)) / 16000
 	text, t, err := run(ctx, p, key, wav16k(pcm), seconds)

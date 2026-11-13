@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"exocortex/internal/applespeech"
 )
 
 func flowApp(t *testing.T) *App {
@@ -85,6 +87,53 @@ func TestFlowKeys(t *testing.T) {
 	}
 	if _, _, err := a.Transcribe(context.Background(), "parakeet", nil); err == nil || !strings.Contains(err.Error(), "browser") {
 		t.Fatalf("parakeet on the server: %v", err)
+	}
+}
+
+func TestAppleSpeechAvailability(t *testing.T) {
+	a := flowApp(t)
+	var apple *ProviderView
+	for _, view := range a.FlowViews() {
+		for _, p := range view.Providers {
+			if p.ID == "apple-stt" {
+				apple = &p
+			}
+		}
+	}
+	if (apple != nil) != applespeech.Available() {
+		t.Fatalf("Apple provider visibility disagrees with host support: %+v", apple)
+	}
+	if !applespeech.Available() {
+		if err := a.SetFlowProvider(FlowSpeech, "apple-stt"); err == nil {
+			t.Fatal("unsupported Apple provider accepted")
+		}
+		if _, _, err := a.Transcribe(context.Background(), "apple-stt", nil); err == nil {
+			t.Fatal("unsupported Apple transcription accepted")
+		}
+		return
+	}
+	if apple.Tier != TierLocal || apple.Secret != "" || apple.URL != "" || apple.PerMinute != 0 {
+		t.Fatalf("Apple provider should be local and free: %+v", apple)
+	}
+	if err := a.SetFlowProvider(FlowSpeech, "apple-stt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetProviderOverride(FlowSpeech, "apple-stt", ProviderOverride{Model: "fr-FR"}); err != nil {
+		t.Fatal(err)
+	}
+	// Exercise flow dispatch and usage without compiling or downloading a real model.
+	original := transcribers["apple-stt"]
+	t.Cleanup(func() { transcribers["apple-stt"] = original })
+	transcribers["apple-stt"] = func(ctx context.Context, p Provider, key string, wav []byte, seconds float64) (string, Turn, error) {
+		deadline, ok := ctx.Deadline()
+		if p.Model != "fr-FR" || key != "" || string(wav[:4]) != "RIFF" || seconds != 1 || !ok || time.Until(deadline) < 9*time.Minute {
+			t.Errorf("Apple request: %+v key=%q seconds=%v deadline=%v", p, key, seconds, deadline)
+		}
+		return " Bonjour. ", Turn{}, nil
+	}
+	text, turn, err := a.Transcribe(context.Background(), "", make([]float32, 16000))
+	if err != nil || text != "Bonjour." || turn.Cost != 0 || turn.Model != apple.Name {
+		t.Fatalf("Apple transcription: %q %+v %v", text, turn, err)
 	}
 }
 
