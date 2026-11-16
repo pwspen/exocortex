@@ -46,6 +46,7 @@ type Budget struct {
 
 type Config struct {
 	AutoApproveDefault bool     `json:"auto_approve_default,omitempty"`
+	AskWebDefault      bool     `json:"ask_web_default,omitempty"`
 	Listen             string   `json:"listen"`
 	Roster             []Slot   `json:"roster"`
 	ScanDirs           []string `json:"scan_dirs"`

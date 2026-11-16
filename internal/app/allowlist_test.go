@@ -110,7 +110,7 @@ func (r answerRunner) Answer(_ agent.Chat, ask string, a Answer) error {
 
 func TestAutoApprove(t *testing.T) {
 	run := answerRunner{answered: make(chan string, 4)}
-	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking}
+	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking, AskWeb: true}
 	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
 		hub: &Hub{}}
 
@@ -136,5 +136,30 @@ func TestAutoApprove(t *testing.T) {
 	a.mu.RUnlock()
 	if n != 2 {
 		t.Fatalf("only shell commands skip the approval, %d asks left", n)
+	}
+}
+
+func TestAskWeb(t *testing.T) {
+	run := answerRunner{answered: make(chan string, 4)}
+	c := &Chat{ID: "c", Agent: "fake", Status: StatusWorking}
+	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
+		hub: &Hub{}}
+
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "1", Kind: "permission", Tool: "WebSearch"}})
+	if got := <-run.answered; got != "1:allow" {
+		t.Fatalf("web searches should run without asking by default, got %q", got)
+	}
+	if err := a.SetAskWeb("c", true); err != nil {
+		t.Fatal(err)
+	}
+	a.event("c", Event{Kind: "ask", Ask: &Ask{ID: "2", Kind: "permission", Tool: "WebFetch"}})
+	if len(c.Asks) != 1 {
+		t.Fatal("with asking on, a fetch should wait")
+	}
+	if err := a.SetAskWeb("c", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.answered; got != "2:allow" {
+		t.Fatalf("switching asking off should let the waiting fetch through, got %q", got)
 	}
 }

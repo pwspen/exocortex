@@ -715,6 +715,23 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                 </button>
                 <button
                   type="button"
+                  class={`switch${chat.ask_web ? " on" : ""}`}
+                  role="switch"
+                  aria-checked={!!chat.ask_web}
+                  title={
+                    chat.ask_web
+                      ? "On: web searches and fetches ask first"
+                      : "Off: web searches and fetches run without asking"
+                  }
+                  onClick={() =>
+                    void post(`/api/chats/${id}/ask-web`, { on: !chat.ask_web }).then(load).catch(fail)
+                  }
+                >
+                  <span class="knob" />
+                  Ask before web access
+                </button>
+                <button
+                  type="button"
                   class="btn primary"
                   disabled={!canMerge(chat) || !!busy}
                   onClick={() => act("merge")}

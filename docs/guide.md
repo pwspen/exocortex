@@ -301,6 +301,8 @@ Calls outside the configured policy stop at an approval card. Entries are comman
 Each chat has a **Run approval classifier** switch in its header, on (blue) by default. Off (grey),
 exo approves every shell command in that chat as soon as it's asked, including any already waiting.
 Other tools still stop at a card. It takes effect at once, without restarting the agent.
+Web searches and fetches run without asking unless the chat's **Ask before web access** switch is on;
+Settings → Approval sets its default for new chats. Codex has web search disabled entirely.
 
 **Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
 Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.

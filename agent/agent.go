@@ -251,6 +251,11 @@ func (q Ask) IsCommand() bool {
 	return q.Kind == "permission" && strings.EqualFold(q.Tool, "bash")
 }
 
+// IsWeb reports whether an ask is a web search or fetch.
+func (q Ask) IsWeb() bool {
+	return q.Kind == "permission" && (strings.EqualFold(q.Tool, "websearch") || strings.EqualFold(q.Tool, "webfetch"))
+}
+
 type Answer struct {
 	Decision string `json:"decision"` // allow | always | deny
 }

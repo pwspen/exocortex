@@ -619,6 +619,15 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetAutoApprove(id, b.On)
 	})
+	act("ask-web", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			On bool `json:"on"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.SetAskWeb(id, b.On)
+	})
 	act("effort", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Effort string `json:"effort"`

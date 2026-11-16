@@ -67,15 +67,16 @@ func TestAgentSettings(t *testing.T) {
 func TestApprovalDefault(t *testing.T) {
 	a := settingsApp(t)
 	view, err := a.Settings("approval")
-	if err != nil || view.Values["run_classifier"] != true {
+	if err != nil || view.Values["run_classifier"] != true || view.Values["ask_web"] != false {
 		t.Fatalf("default: %+v, %v", view, err)
 	}
 	for _, enabled := range []bool{false, true} {
-		if err := a.SaveSettings("approval", map[string]any{"run_classifier": enabled}); err != nil {
+		if err := a.SaveSettings("approval", map[string]any{"run_classifier": enabled, "ask_web": enabled}); err != nil {
 			t.Fatal(err)
 		}
 		again, err := loadConfig()
-		if err != nil || again.AutoApproveDefault != !enabled || a.cfg.AutoApproveDefault != !enabled {
+		if err != nil || again.AutoApproveDefault != !enabled || a.cfg.AutoApproveDefault != !enabled ||
+			again.AskWebDefault != enabled || a.cfg.AskWebDefault != enabled {
 			t.Fatalf("not persisted: %+v, %v", again, err)
 		}
 	}

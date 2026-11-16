@@ -128,6 +128,9 @@ type Chat struct {
 	// AutoApprove turns the approval classifier off: every shell command runs
 	// without asking, not just the allowlist.
 	AutoApprove bool `json:"auto_approve,omitempty"`
+	// AskWeb keeps web searches and fetches waiting for the person. Unset, they
+	// run without asking.
+	AskWeb bool `json:"ask_web,omitempty"`
 	// Mode is empty while ideating. Task means implement mode came from a picked
 	// proposal and ends with the turn that commits it. Stray means an ideating
 	// turn changed files anyway. See mode.go.
@@ -321,7 +324,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		c.Approval = r.authorization
 	}
 	a.mu.Lock()
-	c.AutoApprove = a.cfg.AutoApproveDefault
+	c.AutoApprove, c.AskWeb = a.cfg.AutoApproveDefault, a.cfg.AskWebDefault
 	a.chats[id] = c
 	a.mu.Unlock()
 	kind := agent.Kinds[s.Agent]
@@ -563,7 +566,7 @@ func (a *App) event(id string, e Event) {
 		return
 	}
 	c.Updated = nowMs()
-	if e.Kind == "ask" && c.AutoApprove && e.Ask.IsCommand() {
+	if e.Kind == "ask" && (c.AutoApprove && e.Ask.IsCommand() || !c.AskWeb && e.Ask.IsWeb()) {
 		a.mu.Unlock()
 		go a.approve(id, e.Ask.ID)
 		return
@@ -904,6 +907,31 @@ func (a *App) SetAutoApprove(id string, on bool) error {
 	var waiting []string
 	for _, q := range c.Asks {
 		if q.IsCommand() && on {
+			waiting = append(waiting, q.ID)
+		}
+	}
+	a.mu.Unlock()
+	a.publish(id)
+	go a.persist(id, "settings")
+	for _, ask := range waiting {
+		a.approve(id, ask)
+	}
+	return nil
+}
+
+// SetAskWeb switches whether web searches and fetches ask first. Switching it
+// off also lets through any that are already waiting.
+func (a *App) SetAskWeb(id string, on bool) error {
+	a.mu.Lock()
+	c, ok := a.chats[id]
+	if !ok {
+		a.mu.Unlock()
+		return errors.New("no such chat")
+	}
+	c.AskWeb = on
+	var waiting []string
+	for _, q := range c.Asks {
+		if q.IsWeb() && !on {
 			waiting = append(waiting, q.ID)
 		}
 	}
