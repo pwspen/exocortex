@@ -92,25 +92,6 @@ func TestBaseBranchPrefersDefaultOverCheckout(t *testing.T) {
 	}
 }
 
-func TestLooksLikeMonorepo(t *testing.T) {
-	dir := t.TempDir()
-	for _, f := range []string{"api/go.mod", "web/package.json", "docs/index.md"} {
-		path := filepath.Join(dir, f)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !looksLikeMonorepo(dir, []string{"api", "web", "docs"}) {
-		t.Error("two manifests should count")
-	}
-	if looksLikeMonorepo(dir, []string{"api", "docs"}) {
-		t.Error("one manifest shouldn't count")
-	}
-}
-
 func TestCreateProject(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
@@ -127,17 +108,17 @@ func TestCreateProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &App{cfg: Config{ScanDirs: []string{parent}}, reports: map[string]*CheckResult{}, checks: map[string]*CheckResult{}}
-	ps, err := a.CreateProject("foo", false)
+	p, err := a.CreateProject("foo", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 1 || ps[0].Repo != filepath.Join(parent, "foo") || ps[0].Path != "." {
-		t.Fatalf("got %+v", ps)
+	if p.Repo != filepath.Join(parent, "foo") || p.Path != "." {
+		t.Fatalf("got %+v", p)
 	}
-	if n, _ := gitLine(ps[0].Repo, "rev-list", "--count", "HEAD"); n != "1" {
+	if n, _ := gitLine(p.Repo, "rev-list", "--count", "HEAD"); n != "1" {
 		t.Errorf("commits: %q", n)
 	}
-	if _, err := os.Stat(filepath.Join(ps[0].Repo, "README.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(p.Repo, "README.md")); err != nil {
 		t.Error(err)
 	}
 	for _, name := range []string{"foo", "../x", ".hidden", "", "a/b"} {

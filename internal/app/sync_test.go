@@ -181,14 +181,14 @@ func TestCreateProjectOnGithub(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(parent, "taken")); !os.IsNotExist(err) {
 		t.Fatal("a taken GitHub name left a local repo behind")
 	}
-	ps, err := a.CreateProject("new1", true)
+	p, err := a.CreateProject("new1", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 1 || !ps[0].Sync || !a.projects[0].Sync {
-		t.Fatalf("sync not on: %+v %+v", ps, a.projects)
+	if !p.Sync || !a.projects[0].Sync {
+		t.Fatalf("sync not on: %+v %+v", p, a.projects)
 	}
-	if got, want := gitRun(t, bare, "rev-parse", "main"), gitRun(t, ps[0].Repo, "rev-parse", "main"); got != want {
+	if got, want := gitRun(t, bare, "rev-parse", "main"), gitRun(t, p.Repo, "rev-parse", "main"); got != want {
 		t.Fatalf("GitHub has %s, local %s", got, want)
 	}
 }

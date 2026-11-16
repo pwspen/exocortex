@@ -31,8 +31,6 @@ type ImportReport struct {
 	Base         string         `json:"base"`
 	Branches     []string       `json:"branches"`
 	Languages    map[string]int `json:"languages"`
-	Monorepo     bool           `json:"monorepo"`
-	Folders      []string       `json:"folders"`
 	MissingTools []string       `json:"missing_tools"`
 	OtherHook    bool           `json:"other_hook"`
 	NotInstalled bool           `json:"not_installed"`
@@ -43,7 +41,6 @@ var (
 	githubURLRe   = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
 	githubNameRe  = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
 	newNameRe     = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*$`)
-	manifests     = []string{"go.mod", "package.json", "pyproject.toml", "Cargo.toml"}
 	languageTools = map[string][]string{
 		"Go": {"go", "gofmt"}, "Python": {"uvx"}, "TypeScript": {"node", "npm"}, "Rust": {"cargo"},
 	}
@@ -100,30 +97,30 @@ func (a *App) clone(name string) (string, error) {
 // CreateProject starts an empty repo with one commit and adds it. There's
 // nothing to fail yet, so checks are enforced from the start. With github it
 // also becomes a private GitHub repo of yours, with sync on.
-func (a *App) CreateProject(name string, github bool) ([]Project, error) {
+func (a *App) CreateProject(name string, github bool) (Project, error) {
 	name = strings.TrimSpace(name)
 	if !newNameRe.MatchString(name) {
-		return nil, errors.New("use letters, digits, dots, dashes and underscores, starting with a letter or digit")
+		return Project{}, errors.New("use letters, digits, dots, dashes and underscores, starting with a letter or digit")
 	}
 	parent, err := a.newRepoDir()
 	if err != nil {
-		return nil, err
+		return Project{}, err
 	}
 	dest := filepath.Join(parent, name)
 	if _, err := os.Stat(dest); err == nil {
-		return nil, fmt.Errorf("%s already exists; add it instead", dest)
+		return Project{}, fmt.Errorf("%s already exists; add it instead", dest)
 	}
 	if github {
 		login, err := githubLogin()
 		if err != nil {
-			return nil, err
+			return Project{}, err
 		}
 		if _, err := gh("repo", "view", login+"/"+name, "--json", "name"); err == nil {
-			return nil, fmt.Errorf("github.com/%s/%s already exists; import it instead", login, name)
+			return Project{}, fmt.Errorf("github.com/%s/%s already exists; import it instead", login, name)
 		}
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
-		return nil, err
+		return Project{}, err
 	}
 	readme := fmt.Sprintf("# %s\n\nA new project. Say here what it is and the rules that apply.\n", name)
 	if err := os.WriteFile(filepath.Join(dest, "README.md"), []byte(readme), 0o644); err == nil {
@@ -139,20 +136,18 @@ func (a *App) CreateProject(name string, github bool) ([]Project, error) {
 	if err != nil {
 		// Leave nothing behind, so a retry with the same name works.
 		_ = os.RemoveAll(dest)
-		return nil, err
+		return Project{}, err
 	}
-	ps, err := a.AddProject(dest, AddOptions{})
-	if err != nil || !github || len(ps) == 0 {
-		return ps, err
+	p, err := a.AddProject(dest, AddOptions{})
+	if err != nil || !github {
+		return p, err
 	}
 	if err := a.markSync(dest, true); err != nil {
-		return ps, err
+		return p, err
 	}
-	for i := range ps {
-		ps[i].Sync = true
-	}
-	a.syncs.Store(syncKey(ps[0]), SyncState{Synced: nowMs()})
-	return ps, nil
+	p.Sync = true
+	a.syncs.Store(syncKey(p), SyncState{Synced: nowMs()})
+	return p, nil
 }
 
 func (a *App) createGithubRepo(dir, name string) error {
@@ -173,7 +168,7 @@ func (a *App) Inspect(source string) (*ImportReport, error) {
 	if source == "" {
 		return nil, errors.New("enter a path or a GitHub repo")
 	}
-	r := &ImportReport{Languages: map[string]int{}, MissingTools: []string{}, Folders: []string{}}
+	r := &ImportReport{Languages: map[string]int{}, MissingTools: []string{}}
 	if name, ok := githubRepo(source); ok {
 		dest, err := a.clone(name)
 		if err != nil {
@@ -223,27 +218,11 @@ func (a *App) Inspect(source string) (*ImportReport, error) {
 		}
 	}
 	slices.Sort(r.MissingTools)
-	r.Folders = projectFolders(abs)
-	r.Monorepo = looksLikeMonorepo(abs, r.Folders)
 	r.Checks = a.runChecks(Project{Repo: repo, Path: rel, Base: r.Base}, abs, false)
 	a.mu.Lock()
 	a.reports[abs] = &r.Checks
 	a.mu.Unlock()
 	return r, nil
-}
-
-// looksLikeMonorepo means at least two folders are projects in their own right.
-func looksLikeMonorepo(abs string, folders []string) bool {
-	n := 0
-	for _, dir := range folders {
-		for _, m := range manifests {
-			if _, err := os.Stat(filepath.Join(abs, dir, m)); err == nil {
-				n++
-				break
-			}
-		}
-	}
-	return n >= 2
 }
 
 type GithubRepo struct {

@@ -93,9 +93,7 @@ export function ProjectHandoff({ chat }: { chat: Chat }) {
           try {
             let slug = target;
             if (slug === "new") {
-              const added = await post<Project[]>("/api/projects/new", { name });
-              const p = added[0];
-              if (!p) throw new Error("No project was created");
+              const p = await post<Project>("/api/projects/new", { name });
               slug = p.slug;
               setProjects((ps) => [...ps, p]);
               setTarget(slug);

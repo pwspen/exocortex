@@ -38,7 +38,7 @@ const usage = `exo: run coding agents across your repos from a local website
   exo serve                     start the app
   exo status                    check the running exo: service, port, API, recent logs
   exo open                      sign this machine's browser in to exo
-  exo add <path> [--monorepo]   add a repo, or each top-level folder of one
+  exo add <path>                add a repo, or a folder inside one
   exo new <name> [--github]     start an empty repo in the first scan folder and add it,
                                 optionally as a private GitHub repo that syncs
   exo projects                  list projects
@@ -136,20 +136,18 @@ func Main() {
 		err = a.serve(l)
 	case "add":
 		if len(args) == 0 {
-			log.Fatal("usage: exo add <path> [--monorepo]")
+			log.Fatal("usage: exo add <path>")
 		}
-		var ps []Project
-		ps, err = a.AddProject(args[0], AddOptions{Monorepo: slices.Contains(args, "--monorepo")})
-		for _, p := range ps {
+		var p Project
+		if p, err = a.AddProject(args[0], AddOptions{}); err == nil {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
 	case "new":
 		if len(args) == 0 {
 			log.Fatal("usage: exo new <name> [--github]")
 		}
-		var ps []Project
-		ps, err = a.CreateProject(args[0], slices.Contains(args, "--github"))
-		for _, p := range ps {
+		var p Project
+		if p, err = a.CreateProject(args[0], slices.Contains(args, "--github")); err == nil {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
 	case "open":

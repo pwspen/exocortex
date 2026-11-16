@@ -126,8 +126,7 @@ func (c Config) allowed() []string {
 	return defaultAllowlist
 }
 
-// Project is a repo plus a path, so one repo per project and folders of a
-// monorepo are the same thing. Path is "." for a whole repo.
+// Project is a repo plus a path. Path is "." for a whole repo.
 type Project struct {
 	CheckPolicy CheckPolicy `json:"check_policy"`
 	Archived    bool        `json:"archived,omitempty"`

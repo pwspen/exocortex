@@ -318,8 +318,8 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, err)
 			return
 		}
-		ps, err := a.AddProject(b.Path, b.AddOptions)
-		reply(w, ps, err)
+		p, err := a.AddProject(b.Path, b.AddOptions)
+		reply(w, p, err)
 	})
 	mux.HandleFunc("POST /api/projects/new", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -330,8 +330,8 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, err)
 			return
 		}
-		ps, err := a.CreateProject(b.Name, b.Github)
-		reply(w, ps, err)
+		p, err := a.CreateProject(b.Name, b.Github)
+		reply(w, p, err)
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/sync", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -856,8 +856,7 @@ func (a *App) SetLifetime(minutes int) error {
 
 // AddOptions choose how a repo joins. An empty Base means its default branch.
 type AddOptions struct {
-	Monorepo bool   `json:"monorepo"`
-	Base     string `json:"base"`
+	Base string `json:"base"`
 }
 
 // resolveRepo turns a pasted path into the repo root and the absolute folder.
@@ -880,86 +879,55 @@ func resolveRepo(path string) (repo, abs string, err error) {
 	return repo, abs, err
 }
 
-// projectFolders lists the top-level folders that count as monorepo projects.
-func projectFolders(abs string) []string {
-	var out []string
-	entries, _ := os.ReadDir(abs)
-	for _, e := range entries {
-		if !e.IsDir() || hiddenDirRe.MatchString(e.Name()) || hasDir(e.Name()+"/x", vendoredDirs) {
-			continue
-		}
-		if tracked, _ := git(abs, "ls-files", e.Name()); tracked != "" {
-			out = append(out, e.Name())
-		}
-	}
-	return out
-}
-
-// AddProject registers a repo, or with Monorepo set, each top-level folder of
-// it. A subfolder path on its own also works: a project is a repo plus a path.
-func (a *App) AddProject(path string, opt AddOptions) ([]Project, error) {
+// AddProject registers a repo, or a folder inside one: a project is a repo plus
+// a path. Adding one that's already there returns it.
+func (a *App) AddProject(path string, opt AddOptions) (Project, error) {
 	repo, abs, err := resolveRepo(path)
 	if err != nil {
-		return nil, err
+		return Project{}, err
 	}
 	base := opt.Base
 	if base == "" {
 		base = baseBranch(repo)
 	} else if !branchExists(repo, base) {
-		return nil, fmt.Errorf("no branch %q in %s", base, repo)
+		return Project{}, fmt.Errorf("no branch %q in %s", base, repo)
 	}
 	rel, err := filepath.Rel(repo, abs)
 	if err != nil {
-		return nil, err
-	}
-	paths := []string{rel}
-	if opt.Monorepo {
-		paths = nil
-		for _, name := range projectFolders(abs) {
-			paths = append(paths, filepath.Join(rel, name))
-		}
-		if len(paths) == 0 {
-			return nil, errors.New("no tracked folders to add")
-		}
+		return Project{}, err
 	}
 	if err := prepareRepo(repo); err != nil {
-		return nil, err
+		return Project{}, err
 	}
 	if err := a.migrateRepoLogs(repo); err != nil {
-		return nil, err
+		return Project{}, err
 	}
 	a.mu.Lock()
-	var added []Project
-	for _, rp := range paths {
-		name := filepath.Base(repo)
-		if rp != "." {
-			name = rp
-			if opt.Monorepo {
-				name = filepath.Base(rp)
-			}
-		}
-		if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Repo == repo && p.Path == rp }); i >= 0 {
-			added = append(added, a.projects[i])
-			continue
-		}
-		slug := slugify(name)
-		for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
-			slug = fmt.Sprintf("%s-%d", slugify(name), n)
-		}
-		p := Project{Slug: slug, Name: name, Repo: repo, Path: rp, Base: base}
-		a.projects = append(a.projects, p)
-		added = append(added, p)
-		// The import report already ran these, so the project page can show them.
-		if r, ok := a.reports[p.Dir()]; ok {
-			a.checks[slug] = r
-		}
+	if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Repo == repo && p.Path == rel }); i >= 0 {
+		p := a.projects[i]
+		a.mu.Unlock()
+		return p, nil
+	}
+	name := filepath.Base(repo)
+	if rel != "." {
+		name = rel
+	}
+	slug := slugify(name)
+	for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
+		slug = fmt.Sprintf("%s-%d", slugify(name), n)
+	}
+	p := Project{Slug: slug, Name: name, Repo: repo, Path: rel, Base: base}
+	a.projects = append(a.projects, p)
+	// The import report already ran these, so the project page can show them.
+	if r, ok := a.reports[p.Dir()]; ok {
+		a.checks[slug] = r
 	}
 	err = saveProjects(a.projects)
 	a.mu.Unlock()
 	if err != nil {
-		return added, err
+		return p, err
 	}
-	return added, a.loadHistory(true, true)
+	return p, a.loadHistory(true, true)
 }
 
 // UpdateProject changes a project's base branch or restart on merge.

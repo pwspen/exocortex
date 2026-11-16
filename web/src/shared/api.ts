@@ -427,8 +427,6 @@ export interface ImportReport {
   base: string;
   branches: string[];
   languages: Record<string, number>;
-  monorepo: boolean;
-  folders: string[];
   missing_tools: string[];
   other_hook: boolean;
   not_installed: boolean;

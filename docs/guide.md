@@ -58,8 +58,7 @@ each session with its redaction count, and you pick which to keep. They become p
 from its original branch if that still exists. It forks the session, so the original is untouched, but
 files it left uncommitted back then aren't included. Subagent transcripts aren't imported.
 
-**Projects.** A project is a repo plus a path, so one repo per project and a monorepo work the same
-way. Add a whole repo, a folder inside one, or use `--monorepo` to add each top-level folder.
+**Projects.** A project is a repo plus a path. Add a whole repo or a folder inside one.
 Chats only start inside a project.
 
 **Chats.** Keep chats short, one per commit or small change. Each turn re-sends the whole history,

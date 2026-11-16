@@ -14,21 +14,15 @@ function ImportDetails({
   onBack: () => void;
 }) {
   const [base, setBase] = useState(report.base);
-  const [mono, setMono] = useState(report.monorepo);
   const [busy, setBusy] = useState(false);
   const failed = report.checks.steps.filter((s) => !s.ok);
   const langs = Object.entries(report.languages).sort((a, b) => b[1] - a[1]);
   const add = async () => {
     setBusy(true);
     try {
-      const added = await post<Project[]>("/api/projects", {
-        path: report.path,
-        monorepo: mono,
-        base,
-      });
+      const added = await post<Project>("/api/projects", { path: report.path, base });
       onDone();
-      const first = added[0];
-      if (first) location.hash = `#/p/${first.slug}`;
+      location.hash = `#/p/${added.slug}`;
     } catch (e) {
       fail(e);
     } finally {
@@ -86,14 +80,6 @@ function ImportDetails({
           ))}
         </select>
       </label>
-      {report.folders.length > 1 && (
-        <p>
-          <label class="row">
-            <input type="checkbox" checked={mono} onChange={(e) => setMono(e.currentTarget.checked)} />
-            Add each top-level folder as its own project
-          </label>
-        </p>
-      )}
       <p class="sub">Adding installs Git hooks. Conversation history stays in exo’s private database.</p>
       <div class="row">
         <button type="button" class="btn primary" disabled={busy} onClick={add}>
@@ -117,10 +103,9 @@ function NewProject({ onAdded }: { onAdded: () => void }) {
   const create = async () => {
     setBusy(true);
     try {
-      const added = await post<Project[]>("/api/projects/new", { name, github });
+      const added = await post<Project>("/api/projects/new", { name, github });
       onAdded();
-      const first = added[0];
-      if (first) location.hash = `#/p/${first.slug}`;
+      location.hash = `#/p/${added.slug}`;
     } catch (e) {
       fail(e);
     } finally {
