@@ -31,7 +31,7 @@ const { outputFiles } = await build({
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
-      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest } from "./src/projects/project";
+      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
   machineHealth, resourceText, uptime, containerGroups, dismissable, taskActions, visibleWork, workStatus, WorkTable, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -480,6 +480,15 @@ test("LOC lines: languages reaching 2% of the peak, largest now first, the rest 
   assert.deepEqual(lines, ["TypeScript", "Go", "Other"]);
   assert.equal(langCount(pts[1], "Other", lines), 15);
   assert.deepEqual(langLines([pt({ Go: 5 }), pt({ Go: 9 })]), []);
+});
+
+test("sync label: divergence first, then what's left to move, then when it last matched", () => {
+  assert.equal(syncLabel(undefined), "syncing with GitHub");
+  assert.equal(syncLabel({ ahead: 2, behind: 3 }), "diverged from GitHub");
+  assert.equal(syncLabel({ ahead: 2, behind: 0 }), "2 to push");
+  assert.equal(syncLabel({ ahead: 0, behind: 3 }), "3 to pull");
+  assert.equal(syncLabel({ ahead: 0, behind: 0, synced: Date.now() }), "synced just now");
+  assert.equal(syncLabel({ ahead: 0, behind: 0, error: "offline" }), "not synced yet");
 });
 
 test("the run bar combines current-turn commentary with concurrent tools", () => {

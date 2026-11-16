@@ -186,6 +186,7 @@ type App struct {
 	// previews are the chats' running preview servers. See look.go.
 	previews  previews
 	restart   restartState
+	syncs     sync.Map // syncKey -> SyncState; see sync.go
 	historyMu sync.Mutex
 	history   *history.Store
 	boot      int64
@@ -292,6 +293,10 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		id = chatID
 	}
 	timing.id = id
+	if p.Sync {
+		a.syncProject(p, syncStartTimeout)
+		timing.phase("sync")
+	}
 	var branch, dir string
 	if taskID != "" {
 		branch, dir, err = prepareWorktree(p, id)
@@ -1052,6 +1057,11 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return fail(err)
 	}
 	timing.phase("snapshot")
+	// Land on GitHub's latest, so the push afterwards is a fast-forward.
+	if p.Sync {
+		a.syncProject(p, syncTimeout)
+		timing.phase("sync")
+	}
 	// Checks run on a pinned base outside the repo lock. If another chat lands
 	// meanwhile, rebase and validate again rather than publishing stale checks.
 	for attempt := 0; attempt < 3; attempt++ {
@@ -1100,6 +1110,9 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		a.finish(id, StatusMerged, sha)
 		timing.phase("publish-and-persist")
 		a.restartOnMerge(p, from, sha)
+		if p.Sync {
+			go a.syncProject(p, syncTimeout)
+		}
 		c, _ = a.chat(id)
 		return c, nil
 	}

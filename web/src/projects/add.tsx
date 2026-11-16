@@ -107,13 +107,17 @@ function ImportDetails({
   );
 }
 
+// The GitHub choice is remembered per browser, so it's set once.
+const githubKey = "exo.new-on-github";
+
 function NewProject({ onAdded }: { onAdded: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [github, setGithub] = useState(() => localStorage.getItem(githubKey) === "1");
   const create = async () => {
     setBusy(true);
     try {
-      const added = await post<Project[]>("/api/projects/new", { name });
+      const added = await post<Project[]>("/api/projects/new", { name, github });
       onAdded();
       const first = added[0];
       if (first) location.hash = `#/p/${first.slug}`;
@@ -147,6 +151,19 @@ function NewProject({ onAdded }: { onAdded: () => void }) {
           {busy ? "Creating" : "Create"}
         </button>
       </form>
+      <p>
+        <label class="row">
+          <input
+            type="checkbox"
+            checked={github}
+            onChange={(e) => {
+              setGithub(e.currentTarget.checked);
+              localStorage.setItem(githubKey, e.currentTarget.checked ? "1" : "0");
+            }}
+          />
+          Also create a private GitHub repo and keep it synced
+        </label>
+      </p>
     </>
   );
 }

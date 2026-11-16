@@ -119,7 +119,7 @@ func TestCreateProject(t *testing.T) {
 	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
 		t.Setenv(k, "t@t")
 	}
-	if _, err := (&App{}).CreateProject("foo"); err == nil {
+	if _, err := (&App{}).CreateProject("foo", false); err == nil {
 		t.Fatal("created without a scan folder")
 	}
 	parent, err := filepath.EvalSymlinks(t.TempDir())
@@ -127,7 +127,7 @@ func TestCreateProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &App{cfg: Config{ScanDirs: []string{parent}}, reports: map[string]*CheckResult{}, checks: map[string]*CheckResult{}}
-	ps, err := a.CreateProject("foo")
+	ps, err := a.CreateProject("foo", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestCreateProject(t *testing.T) {
 		t.Error(err)
 	}
 	for _, name := range []string{"foo", "../x", ".hidden", "", "a/b"} {
-		if _, err := a.CreateProject(name); err == nil {
+		if _, err := a.CreateProject(name, false); err == nil {
 			t.Errorf("%q: no error", name)
 		}
 	}

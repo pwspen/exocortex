@@ -37,7 +37,17 @@ formatting, so tracked files stay as they are, though tools may leave ignored ca
 `.ruff_cache`. The base defaults to the repo's default branch, not whatever is checked out.
 
 **New projects.** The same page (or `exo new <name>`) starts an empty repo in your first `scan_dirs`
-folder, with a README on `main` as its first commit, and adds it.
+folder, with a README on `main` as its first commit, and adds it. Tick **Also create a private GitHub
+repo** (or pass `--github`) and `gh` creates `<you>/<name>`, pushes the first commit and turns sync on.
+The tick is remembered in that browser.
+
+**GitHub sync.** The **Sync** switch on a project page keeps its base branch in step with `origin`. It
+only turns on when `gh` reports origin as a private repo owned by the signed-in account; it applies to
+every project in that repo. Every five minutes, before a new chat starts and before a merge, exo
+fetches and fast-forwards the base. After a merge it pushes. A failed push retries on the next round.
+If the base and GitHub have both moved, sync pauses and the work queue gets a **Reconcile** item: start
+it and a chat merges `origin/<base>` in, and sync resumes once that chat merges. The project subtitle
+shows what's left to push or pull, or when it last matched; errors show above it.
 
 Existing and new projects use the same check policy. Enabled checks block commits and merges on
 failure. Turn individual checks off under **Checks & requirements** on the project page to relax

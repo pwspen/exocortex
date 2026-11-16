@@ -332,7 +332,7 @@ export function WorkReminders({ sourceChat }: { sourceChat?: string }) {
           <WorkDetail item={w} reload={reload} />
           {!sourceChat && (
             <div class="row">
-              <a href={`#/c/${w.source_chat}`}>Source chat</a>
+              {w.source_chat && <a href={`#/c/${w.source_chat}`}>Source chat</a>}
               {w.chat && <a href={`#/c/${w.chat}`}>Execution chat</a>}
             </div>
           )}

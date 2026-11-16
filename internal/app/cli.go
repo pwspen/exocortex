@@ -39,7 +39,8 @@ const usage = `exo: run coding agents across your repos from a local website
   exo status                    check the running exo: service, port, API, recent logs
   exo open                      sign this machine's browser in to exo
   exo add <path> [--monorepo]   add a repo, or each top-level folder of one
-  exo new <name>                start an empty repo in the first scan folder and add it
+  exo new <name> [--github]     start an empty repo in the first scan folder and add it,
+                                optionally as a private GitHub repo that syncs
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
   exo loc                       print LOC per commit for the current project
@@ -130,6 +131,7 @@ func Main() {
 		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()
+		a.startSync()
 		a.startRunPod()
 		err = a.serve(l)
 	case "add":
@@ -143,10 +145,10 @@ func Main() {
 		}
 	case "new":
 		if len(args) == 0 {
-			log.Fatal("usage: exo new <name>")
+			log.Fatal("usage: exo new <name> [--github]")
 		}
 		var ps []Project
-		ps, err = a.CreateProject(args[0])
+		ps, err = a.CreateProject(args[0], slices.Contains(args, "--github"))
 		for _, p := range ps {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}

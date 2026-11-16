@@ -1,0 +1,194 @@
+package app
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func gitRun(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %s", args, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// syncFixture is a repo whose origin is a local bare repo, and a second clone
+// standing in for another machine.
+func syncFixture(t *testing.T) (repo, other string) {
+	t.Helper()
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare", "-b", "main")
+	repo = t.TempDir()
+	gitInit(t, repo)
+	write(t, repo, "f.txt", "one\n")
+	commitAll(t, repo, "one")
+	gitRun(t, repo, "remote", "add", "origin", bare)
+	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Ahead != 0 || st.Synced == 0 {
+		t.Fatalf("first push: %+v", st)
+	}
+	other = t.TempDir()
+	gitRun(t, other, "clone", "-q", bare, ".")
+	gitRun(t, other, "config", "user.name", "t")
+	gitRun(t, other, "config", "user.email", "t@t")
+	return repo, other
+}
+
+func TestSyncBasePullsPushesAndStopsAtDivergence(t *testing.T) {
+	repo, other := syncFixture(t)
+	write(t, other, "g.txt", "elsewhere\n")
+	commitAll(t, other, "elsewhere")
+	gitRun(t, other, "push", "-q", "origin", "main")
+	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Behind != 0 {
+		t.Fatalf("pull: %+v", st)
+	}
+	if got, want := gitRun(t, repo, "rev-parse", "main"), gitRun(t, other, "rev-parse", "main"); got != want {
+		t.Fatalf("base %s, want %s", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "g.txt")); err != nil {
+		t.Fatal("checked-out base didn't fast-forward:", err)
+	}
+
+	write(t, repo, "h.txt", "here\n")
+	commitAll(t, repo, "here")
+	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Ahead != 0 {
+		t.Fatalf("push: %+v", st)
+	}
+	gitRun(t, other, "pull", "-q", "--ff-only")
+
+	write(t, repo, "f.txt", "local\n")
+	commitAll(t, repo, "local")
+	write(t, other, "f.txt", "remote\n")
+	commitAll(t, other, "remote")
+	gitRun(t, other, "push", "-q", "origin", "main")
+	before := gitRun(t, repo, "rev-parse", "main")
+	st := syncBase(context.Background(), repo, "main")
+	if !st.diverged() || st.Error == "" || st.Synced != 0 {
+		t.Fatalf("diverged: %+v", st)
+	}
+	if gitRun(t, repo, "rev-parse", "main") != before {
+		t.Fatal("sync moved a diverged base")
+	}
+}
+
+func TestDivergenceQueuesOneReconcileRequest(t *testing.T) {
+	a := taskTestApp(t)
+	repo, other := syncFixture(t)
+	p := Project{Slug: "p", Repo: repo, Base: "main", Sync: true}
+	a.projects = []Project{p}
+	write(t, repo, "f.txt", "local\n")
+	commitAll(t, repo, "local")
+	write(t, other, "f.txt", "remote\n")
+	commitAll(t, other, "remote")
+	gitRun(t, other, "push", "-q", "origin", "main")
+	a.syncProject(p, syncTimeout)
+	a.syncProject(p, syncTimeout)
+	items, err := a.workItems()
+	if err != nil || len(items) != 1 || items[0].State != "pending" || !strings.Contains(items[0].Abstract, "git merge origin/main") {
+		t.Fatalf("reconcile request: %v %+v", err, items)
+	}
+	if st := a.syncState(p); st == nil || !st.diverged() {
+		t.Fatalf("state: %+v", st)
+	}
+
+	// Resolved by hand: the base contains GitHub's, so it pushes and the
+	// unstarted request goes away.
+	gitRun(t, repo, "merge", "-q", "-X", "ours", "--no-edit", "origin/main")
+	a.syncProject(p, syncTimeout)
+	if st := a.syncState(p); st == nil || st.Error != "" || st.Ahead != 0 {
+		t.Fatalf("after resolving: %+v", st)
+	}
+	if items, _ := a.workItems(); len(items) != 1 || items[0].State != "dismissed" {
+		t.Fatalf("request after resolving: %+v", items)
+	}
+}
+
+// fakeGh puts a gh on PATH that answers as the account "me". Repos named
+// in view are private and mine unless the JSON says otherwise.
+func fakeGh(t *testing.T, bare, view string) {
+	t.Helper()
+	bin := t.TempDir()
+	script := `#!/bin/sh
+case "$1 $2" in
+"api user") echo me ;;
+"repo view")
+	case "$3" in me/taken) echo '{}' ;; me/new*) exit 1 ;; *) echo '` + view + `' ;; esac ;;
+"repo create")
+	git -C "$6" remote add origin "https://github.com/me/$3" &&
+	git -C "$6" config "url.` + bare + `.insteadOf" "https://github.com/me/$3" &&
+	git -C "$6" push -q origin HEAD:main ;;
+*) exit 2 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestOwnPrivateRepo(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	if err := ownPrivateRepo(repo); err == nil {
+		t.Fatal("accepted a repo without origin")
+	}
+	gitRun(t, repo, "remote", "add", "origin", "/somewhere/else")
+	if err := ownPrivateRepo(repo); err == nil || !strings.Contains(err.Error(), "isn't a GitHub repo") {
+		t.Fatalf("non-GitHub origin: %v", err)
+	}
+	gitRun(t, repo, "remote", "set-url", "origin", "git@github.com:me/x.git")
+	cases := map[string]string{
+		`{"isPrivate":true,"owner":{"login":"me"}}`:   "",
+		`{"isPrivate":false,"owner":{"login":"me"}}`:  "public",
+		`{"isPrivate":true,"owner":{"login":"them"}}`: "belongs to them",
+		`{"isPrivate":true,"owner":{"login":"Me"}}`:   "",
+		`not json`: "couldn't look up",
+		`{"isPrivate":false,"owner":{"login":"them"}}`: "belongs to them",
+	}
+	for view, want := range cases {
+		fakeGh(t, "", view)
+		err := ownPrivateRepo(repo)
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: got %v, want %q", view, err, want)
+		}
+	}
+}
+
+func TestCreateProjectOnGithub(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "t")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@t")
+	}
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare", "-b", "main")
+	fakeGh(t, bare, "")
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{cfg: Config{ScanDirs: []string{parent}}, reports: map[string]*CheckResult{}, checks: map[string]*CheckResult{}, hub: &Hub{}}
+	if _, err := a.CreateProject("taken", true); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("taken name: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "taken")); !os.IsNotExist(err) {
+		t.Fatal("a taken GitHub name left a local repo behind")
+	}
+	ps, err := a.CreateProject("new1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 1 || !ps[0].Sync || !a.projects[0].Sync {
+		t.Fatalf("sync not on: %+v %+v", ps, a.projects)
+	}
+	if got, want := gitRun(t, bare, "rev-parse", "main"), gitRun(t, ps[0].Repo, "rev-parse", "main"); got != want {
+		t.Fatalf("GitHub has %s, local %s", got, want)
+	}
+}

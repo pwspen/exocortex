@@ -11,8 +11,9 @@ recreated from a pushed `exo/chat/*` branch as well as the restored transcript.
 
 ## New projects
 
-New projects are local only. Creating the GitHub repo too (`gh repo create`) and starting from a
-template are left out until there's a need; exo never pushes anything.
+New projects can also become private GitHub repos. Starting from a template is left out until
+there's a need. exo only pushes a project's base branch, and only with sync on, which is limited to
+private repos owned by the signed-in `gh` account. Diverged bases are never merged automatically.
 
 ## Log sharing
 

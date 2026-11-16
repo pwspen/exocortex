@@ -33,6 +33,13 @@ export interface Project {
   working: number;
   top: number;
   auto_restart?: boolean;
+  sync?: boolean;
+}
+export interface SyncState {
+  synced?: number;
+  ahead: number;
+  behind: number;
+  error?: string;
 }
 export interface CheckPolicy {
   disabled?: string[];
@@ -405,6 +412,7 @@ export interface ProjectDetail {
   site?: string;
   loc_error?: string;
   restart?: RestartInfo;
+  sync?: SyncState;
 }
 export interface GithubRepo {
   nameWithOwner: string;

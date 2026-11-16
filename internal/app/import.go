@@ -98,8 +98,9 @@ func (a *App) clone(name string) (string, error) {
 }
 
 // CreateProject starts an empty repo with one commit and adds it. There's
-// nothing to fail yet, so checks are enforced from the start.
-func (a *App) CreateProject(name string) ([]Project, error) {
+// nothing to fail yet, so checks are enforced from the start. With github it
+// also becomes a private GitHub repo of yours, with sync on.
+func (a *App) CreateProject(name string, github bool) ([]Project, error) {
 	name = strings.TrimSpace(name)
 	if !newNameRe.MatchString(name) {
 		return nil, errors.New("use letters, digits, dots, dashes and underscores, starting with a letter or digit")
@@ -112,6 +113,15 @@ func (a *App) CreateProject(name string) ([]Project, error) {
 	if _, err := os.Stat(dest); err == nil {
 		return nil, fmt.Errorf("%s already exists; add it instead", dest)
 	}
+	if github {
+		login, err := githubLogin()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := gh("repo", "view", login+"/"+name, "--json", "name"); err == nil {
+			return nil, fmt.Errorf("github.com/%s/%s already exists; import it instead", login, name)
+		}
+	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return nil, err
 	}
@@ -123,12 +133,37 @@ func (a *App) CreateProject(name string) ([]Project, error) {
 			}
 		}
 	}
+	if err == nil && github {
+		err = a.createGithubRepo(dest, name)
+	}
 	if err != nil {
 		// Leave nothing behind, so a retry with the same name works.
 		_ = os.RemoveAll(dest)
 		return nil, err
 	}
-	return a.AddProject(dest, AddOptions{})
+	ps, err := a.AddProject(dest, AddOptions{})
+	if err != nil || !github || len(ps) == 0 {
+		return ps, err
+	}
+	if err := a.markSync(dest, true); err != nil {
+		return ps, err
+	}
+	for i := range ps {
+		ps[i].Sync = true
+	}
+	a.syncs.Store(syncKey(ps[0]), SyncState{Synced: nowMs()})
+	return ps, nil
+}
+
+func (a *App) createGithubRepo(dir, name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.limits().CloneMinutes)*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", "repo", "create", name, "--private", "--source", dir, "--remote", "origin", "--push")
+	cmd.Dir, cmd.Env = dir, agent.Env()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("create the GitHub repo: %w: %s", err, tail(string(out), cmdTail))
+	}
+	return nil
 }
 
 // Inspect reports on a local repo or GitHub repo. Checks run without formatting,

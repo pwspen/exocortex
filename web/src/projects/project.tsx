@@ -13,11 +13,13 @@ import type {
   LOCPoint,
   ProjectDetail,
   SessionInfo,
+  SyncState,
 } from "../shared/api";
 import { api, post } from "../shared/api";
 import { chatDot } from "../shared/chat";
 import { ChatRow, EditBars } from "../shared/components";
 import { fail, showToast } from "../shared/events";
+import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
 import "./project.css";
 
@@ -185,6 +187,16 @@ function LOCChart({
       )}
     </div>
   );
+}
+
+// syncLabel summarizes GitHub sync for the project's subtitle. Errors show
+// separately, as a notice.
+export function syncLabel(s: SyncState | undefined): string {
+  if (!s) return "syncing with GitHub";
+  if (s.ahead > 0 && s.behind > 0) return "diverged from GitHub";
+  if (s.ahead > 0) return `${s.ahead} to push`;
+  if (s.behind > 0) return `${s.behind} to pull`;
+  return s.synced ? `synced ${ago(s.synced)}` : "not synced yet";
 }
 
 // laneRows stacks lanes that overlap in time onto separate rows, filling the
@@ -624,6 +636,15 @@ export function ProjectView({
       fail(e);
     }
   };
+  const toggleSync = async () => {
+    const on = !d.project.sync;
+    try {
+      await post(`/api/projects/${slug}/sync`, { on });
+      setD((current) => current && { ...current, project: { ...current.project, sync: on } });
+    } catch (e) {
+      fail(e);
+    }
+  };
   const archive = async () => {
     try {
       await post(`/api/projects/${slug}/archive`, { archived: !d.project.archived });
@@ -693,6 +714,17 @@ export function ProjectView({
             <span class="knob" />
             Checks
           </button>
+          <button
+            type="button"
+            class={`switch${d.project.sync ? " on" : ""}`}
+            role="switch"
+            aria-checked={!!d.project.sync}
+            title="Pull the base branch from GitHub and push what merges. Only for private repos you own."
+            onClick={() => void toggleSync()}
+          >
+            <span class="knob" />
+            Sync
+          </button>
           {d.restart && (
             <>
               <button
@@ -722,6 +754,7 @@ export function ProjectView({
             </>
           )}
         </div>
+        {d.project.sync && d.sync?.error && <div class="notice bad">{d.sync.error}</div>}
         {d.restart && status?.pending && (
           <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
         )}
@@ -730,6 +763,7 @@ export function ProjectView({
         )}
         <p class="sub">
           {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
+          {d.project.sync && ` · ${syncLabel(d.sync)}`}
           {d.site && (
             <>
               {" · "}

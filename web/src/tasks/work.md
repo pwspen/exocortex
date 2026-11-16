@@ -4,6 +4,8 @@ Work items have a title, a self-contained abstract, a project and a source chat.
 Agents use `queue` to capture goals displaced by prerequisites or explicitly deferred by the person.
 The request is persisted immediately; the agent can continue within its existing approved scope.
 Only the person can approve, edit or dismiss a request. Capturing work never authorizes it.
+GitHub sync also files a request, with no source chat, when a base has diverged from GitHub, and
+dismisses it if the bases match again before anyone starts it.
 
 Plans and future work share the same approval record. Do now approves the displayed plan and note
 and starts in the current chat. Save for later approves without parking that conversation; if quota

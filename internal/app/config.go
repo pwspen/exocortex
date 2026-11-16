@@ -138,6 +138,8 @@ type Project struct {
 	Base        string      `json:"base"`
 	// AutoRestart restarts what each merge changed. Only exo's own repo offers it.
 	AutoRestart bool `json:"auto_restart,omitempty"`
+	// Sync pulls the base from GitHub and pushes merges. See sync.go.
+	Sync bool `json:"sync,omitempty"`
 }
 
 func (p Project) Dir() string { return filepath.Join(p.Repo, p.Path) }

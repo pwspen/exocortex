@@ -323,14 +323,25 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/projects/new", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Name string `json:"name"`
+			Name   string `json:"name"`
+			Github bool   `json:"github"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		ps, err := a.CreateProject(b.Name)
+		ps, err := a.CreateProject(b.Name, b.Github)
 		reply(w, ps, err)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/sync", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			On bool `json:"on"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetSync(r.PathValue("slug"), b.On))
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -422,6 +433,9 @@ func (a *App) routes() http.Handler {
 		a.mu.RUnlock()
 		if info := restartInfo(p); info != nil {
 			out["restart"] = info
+		}
+		if st := a.syncState(p); st != nil {
+			out["sync"] = st
 		}
 		reply(w, out, nil)
 	})
