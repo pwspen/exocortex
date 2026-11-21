@@ -170,12 +170,12 @@ test("search routes keep the project, and a result opens its chat at the message
 });
 
 test("the RunPod bar shows spending, burn, and what most needs a look", () => {
-  const meter = { today: 3.5, cap: 20, burn: 0.69, pods: 1, orphans: 0 };
-  assert.deepEqual(runpodBar(meter), { spent: "$3.50 of $20.00", pods: "1 pod · $0.69/h", warn: "" });
-  assert.equal(runpodBar({ ...meter, pods: 0, burn: 0 }).pods, "No pods");
+  const meter = { spent: 3.5, cap: 20, burn: 0.69, pods: 1, orphans: 0 };
+  assert.deepEqual(runpodBar(meter), { spent: "$3.50 of $20.00", pods: "1 rental · $0.69/h", warn: "" });
+  assert.equal(runpodBar({ ...meter, pods: 0, burn: 0 }).pods, "No rentals");
   assert.equal(runpodBar({ ...meter, orphans: 1 }).warn, "1 from ended chats");
-  assert.equal(runpodBar({ ...meter, today: 25 }).warn, "Over the daily cap");
-  assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "Can't reach RunPod");
+  assert.equal(runpodBar({ ...meter, spent: 25 }).warn, "At the 24-hour cap");
+  assert.equal(runpodBar({ ...meter, orphans: 1, error: "RunPod: 401" }).warn, "GPU rental status unavailable");
 });
 
 test("the meter names each agent that used tokens, whatever agents there are", () => {

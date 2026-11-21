@@ -32,11 +32,11 @@ func TestRunPodDiskLimits(t *testing.T) {
 	if err := a.SetRunPodConfig(c); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := a.rent([]byte(`{"gpu":"x","hours":1,"purpose":"p"}`))
+	r, _, _, _ := a.rent([]byte(`{"gpu":"RTX4090","hours":1,"purpose":"p"}`))
 	if r.DiskGB != 60 {
 		t.Errorf("default disk = %d, want 60", r.DiskGB)
 	}
-	if _, err := a.rent([]byte(`{"gpu":"x","hours":1,"purpose":"p","disk_gb":101}`)); err == nil || !strings.Contains(err.Error(), "1 to 100") {
+	if _, _, _, err := a.rent([]byte(`{"gpu":"x","hours":1,"purpose":"p","disk_gb":101}`)); err == nil || !strings.Contains(err.Error(), "1 to 100") {
 		t.Errorf("disk over the max: %v", err)
 	}
 	for _, bad := range []RunPodConfig{{DiskGB: 0, MaxDiskGB: 10, ReadyMinutes: 1}, {DiskGB: 20, MaxDiskGB: 10, ReadyMinutes: 1}, {DiskGB: 1, MaxDiskGB: 10}} {

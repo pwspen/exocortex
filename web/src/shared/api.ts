@@ -234,10 +234,9 @@ export interface UsageReport {
   chats: UsageRow[];
   flows: UsageRow[];
 }
-// RunPodMeter is set once a RunPod key is saved. Burn is dollars per hour of the
-// pods charging for compute; orphans are pods whose chat has ended.
+// RunPodMeter tracks estimated SkyPilot spending and the hourly rate of active rentals.
 export interface RunPodMeter {
-  today: number;
+  spent: number;
   cap: number;
   burn: number;
   pods: number;
@@ -264,14 +263,6 @@ export interface ToolView {
   policy: Policy;
   policies: Policy[];
   on: boolean;
-}
-export interface RunPodConfig {
-  max_hours: number;
-  daily_cap: number;
-  image: string;
-  disk_gb: number;
-  max_disk_gb: number;
-  ready_minutes: number;
 }
 // Field describes one flat setting. See fields/ in the Go code.
 export interface Field {
@@ -306,7 +297,6 @@ export interface SandboxSettings {
 
 export interface RunPodSettings {
   key_hint?: string;
-  config: RunPodConfig;
   pods: RentedPod[];
   tools: ToolView[];
 }
@@ -491,7 +481,7 @@ export async function closeChat(id: string): Promise<boolean> {
   );
   if (pods.length > 0) {
     const list = pods.map((p) => `${p.count}× ${p.gpu} at $${p.rate.toFixed(2)}/h`).join(", ");
-    const ask = `This chat rented ${list} on RunPod. Stop it now? Cancel leaves it running until its hours are up.`;
+    const ask = `This chat rented ${list} on RunPod. Terminate the rentals now? Cancel leaves them running until their deadlines.`;
     if (confirm(ask)) for (const p of pods) await post(`/api/runpod/pods/${p.id}/stop`);
   }
   await post(`/api/chats/${id}/close`);

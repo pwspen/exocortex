@@ -66,6 +66,27 @@ var sections = map[string]section{
 			return a.SetLimits(l)
 		},
 	},
+	"runpod": {
+		Section: fields.Section{
+			Help: "exo terminates clusters at their rental deadline. The spending cap blocks new launches once estimated spending in the past 24 hours reaches it.",
+			Fields: []fields.Field{
+				{Key: "max_hours", Label: "Longest rental, hours", Kind: fields.Decimal},
+				{Key: "daily_cap", Label: "24-hour spending cap, $", Kind: fields.Decimal},
+				{Key: "disk_gb", Label: "Default disk, GB", Kind: fields.Number, Min: 1},
+				{Key: "max_disk_gb", Label: "Largest disk, GB", Kind: fields.Number, Min: 1},
+				{Key: "ready_minutes", Label: "Boot deadline, minutes", Kind: fields.Number, Min: 1},
+				{Key: "image", Label: "Default Docker image", Kind: fields.Text},
+			},
+		},
+		get: func(a *App) any { return a.runpodConfig() },
+		set: func(a *App, v map[string]any) error {
+			var cfg RunPodConfig
+			if err := fields.Into(v, &cfg); err != nil {
+				return err
+			}
+			return a.SetRunPodConfig(cfg)
+		},
+	},
 	"search": {
 		Section: fields.Section{
 			Help: "How many chats a search returns. Agents get their number unless they ask for more, and nothing " +

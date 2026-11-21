@@ -4,7 +4,6 @@ import type {
   AllowlistInfo,
   ModelInfo,
   Policy,
-  RunPodConfig,
   RunPodSettings as RunPodSettingsInfo,
   SandboxSettings as SandboxSettingsInfo,
   Slot,
@@ -372,24 +371,15 @@ function ToolPolicies({
 function RunPodSettings() {
   const [info, setInfo] = useState<RunPodSettingsInfo | null>(null);
   const [key, setKey] = useState("");
-  const [draft, setDraft] = useState({ hours: "", cap: "", image: "", disk: "", maxDisk: "", ready: "" });
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const s = await api<RunPodSettingsInfo>("/api/runpod");
     setInfo(s);
-    setDraft({
-      hours: String(s.config.max_hours),
-      cap: String(s.config.daily_cap),
-      image: s.config.image,
-      disk: String(s.config.disk_gb),
-      maxDisk: String(s.config.max_disk_gb),
-      ready: String(s.config.ready_minutes),
-    });
   }, []);
   useEffect(() => {
     load().catch(fail);
   }, [load]);
-  if (!info) return <p class="sub">Loading RunPod settings</p>;
+  if (!info) return <p class="sub">Loading SkyPilot settings</p>;
   const run = async (f: () => Promise<unknown>, done = "Saved") => {
     setBusy(true);
     try {
@@ -402,26 +392,11 @@ function RunPodSettings() {
       setBusy(false);
     }
   };
-  const config: RunPodConfig = {
-    max_hours: Number(draft.hours),
-    daily_cap: Number(draft.cap),
-    image: draft.image.trim(),
-    disk_gb: Number(draft.disk),
-    max_disk_gb: Number(draft.maxDisk),
-    ready_minutes: Number(draft.ready),
-  };
-  const changed = (Object.keys(config) as (keyof RunPodConfig)[]).some((k) => config[k] !== info.config[k]);
-  const disksOK =
-    Number.isInteger(config.disk_gb) &&
-    Number.isInteger(config.max_disk_gb) &&
-    config.disk_gb >= 1 &&
-    config.max_disk_gb >= config.disk_gb;
-  const readyOK = Number.isInteger(config.ready_minutes) && config.ready_minutes >= 1;
   return (
     <>
       <p class="sub">
-        Agents can list GPUs, rent a pod once you approve it, reach it over ssh and stop it. exo keeps the key
-        and makes every RunPod call itself, so agents never see it.
+        SkyPilot launches RunPod clusters after you approve the rental in exo. Connect by SSH when a cluster
+        is up. The RunPod API key stays on this machine.
       </p>
       <div class="row">
         <input
@@ -456,109 +431,16 @@ function RunPodSettings() {
           </button>
         )}
       </div>
-      <p class="sub">
-        Pods get exo's own ssh key, and the alias for each is in <code>~/.exo/ssh/config</code>, which exo
-        adds to <code>~/.ssh/config</code> the first time it rents one.
-      </p>
       <h2>Limits</h2>
-      <div class="row runpod-limits">
-        <label class="row">
-          Longest rental, hours
-          <input
-            class="field"
-            type="number"
-            min="0"
-            step="0.5"
-            value={draft.hours}
-            onInput={(e) => setDraft({ ...draft, hours: e.currentTarget.value })}
-          />
-        </label>
-        <label class="row">
-          Daily cap, $
-          <input
-            class="field"
-            type="number"
-            min="0"
-            step="1"
-            value={draft.cap}
-            onInput={(e) => setDraft({ ...draft, cap: e.currentTarget.value })}
-          />
-        </label>
-      </div>
-      <div class="row runpod-limits">
-        <label class="row">
-          Default disk, GB
-          <input
-            class="field"
-            type="number"
-            min="1"
-            step="1"
-            value={draft.disk}
-            onInput={(e) => setDraft({ ...draft, disk: e.currentTarget.value })}
-          />
-        </label>
-        <label class="row">
-          Largest disk, GB
-          <input
-            class="field"
-            type="number"
-            min="1"
-            step="1"
-            value={draft.maxDisk}
-            onInput={(e) => setDraft({ ...draft, maxDisk: e.currentTarget.value })}
-          />
-        </label>
-        <label class="row">
-          Boot wait, minutes
-          <input
-            class="field"
-            type="number"
-            min="1"
-            step="1"
-            value={draft.ready}
-            onInput={(e) => setDraft({ ...draft, ready: e.currentTarget.value })}
-          />
-        </label>
-      </div>
-      <label class="row">
-        Default image
-        <input
-          class="field runpod-image"
-          value={draft.image}
-          onInput={(e) => setDraft({ ...draft, image: e.currentTarget.value })}
-        />
-      </label>
-      <p class="sub">
-        exo terminates a pod when its hours are up, and refuses a rental if today's spending plus the most it
-        could cost would pass the cap. Agents get the default disk unless they ask for more, up to the
-        largest. ssh waits the boot wait for a new pod before giving up.
-      </p>
-      <div class="row">
-        <button
-          type="button"
-          class="btn primary"
-          disabled={
-            busy ||
-            !changed ||
-            !(config.max_hours > 0) ||
-            !(config.daily_cap > 0) ||
-            !config.image ||
-            !disksOK ||
-            !readyOK
-          }
-          onClick={() => run(() => api("/api/runpod/config", "PUT", config))}
-        >
-          {busy ? "Saving" : "Save limits"}
-        </button>
-      </div>
+      <FieldsSection id="runpod" />
       <h2>Tools</h2>
       <p class="sub">
         New chats get changes right away. Open Claude Code chats keep their rules until their agent next
         starts.
       </p>
       <ToolPolicies tools={info.tools} busy={busy} run={run} />
-      <h2>Pods</h2>
-      {info.pods.length === 0 && <p class="sub">exo has no pods rented.</p>}
+      <h2>GPU rentals</h2>
+      {info.pods.length === 0 && <p class="sub">exo has no GPU rentals.</p>}
       {info.pods.map((p) => (
         <div key={p.id} class="row runpod-pod">
           <span>
@@ -570,9 +452,9 @@ function RunPodSettings() {
             type="button"
             class="btn danger"
             disabled={busy}
-            onClick={() => run(() => api(`/api/runpod/pods/${p.id}/stop`, "POST", {}), "Pod stopped")}
+            onClick={() => run(() => api(`/api/runpod/pods/${p.id}/stop`, "POST", {}), "Rental terminated")}
           >
-            Stop
+            Terminate
           </button>
         </div>
       ))}
@@ -621,7 +503,7 @@ const settingsSections = [
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
-  { id: "runpod", group: "Services", label: "RunPod", View: RunPodSettings },
+  { id: "runpod", group: "Services", label: "SkyPilot", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];
 

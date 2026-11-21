@@ -104,8 +104,7 @@ type SearchConfig struct {
 type RunPodConfig struct {
 	// MaxHours is the longest a rental may run before exo terminates the pod.
 	MaxHours float64 `json:"max_hours"`
-	// DailyCap is the most a day's RunPod spending may reach, counting the most
-	// each new rental could cost.
+	// DailyCap blocks new SkyPilot launches when estimated rolling 24-hour spend reaches it.
 	DailyCap float64 `json:"daily_cap"`
 	Image    string  `json:"image"`
 	// DiskGB is a pod's disk when the agent doesn't ask for a size, and
@@ -209,6 +208,7 @@ func readConfig() (Config, error) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	migrateTextFlows(&c)
+	migrateSkyPolicies(c.ToolPolicies)
 	return c, nil
 }
 

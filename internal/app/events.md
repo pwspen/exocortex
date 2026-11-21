@@ -44,3 +44,8 @@ messages for that response without caching them; reopening restores the live cac
 `{"tasks":true}` refreshes the work table, source-chat cards and overview reminders. Creating or
 deciding a request sends this event immediately; turn completion and close/merge send it to
 resurface outstanding work. It never invalidates unrelated project data. Reconnect refetches work.
+
+## GPU rentals
+
+`{"runpod":true}` refreshes application state when a rental changes or exo refreshes spending.
+The sidebar reads the rolling estimate from `/api/state`.

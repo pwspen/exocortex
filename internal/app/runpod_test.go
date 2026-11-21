@@ -2,57 +2,74 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
+	"time"
 )
 
-// fakeRunPod answers the parts of RunPod's API that exo uses, and records the
-// pods it is asked to create and delete.
-type fakeRunPod struct {
-	mu      sync.Mutex
-	today   float64
-	created []map[string]any
-	deleted []string
+type fakeSky struct {
+	spent         float64
+	launchID      string
+	clusters      []skyCluster
+	operations    []string
+	legacyDeleted chan string
+	downFails     bool
 }
 
-func (f *fakeRunPod) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if r.Header.Get("Authorization") != "Bearer rp-key" {
-		http.Error(w, `{"error":"bad key"}`, http.StatusUnauthorized)
-		return
+func (f *fakeSky) run(key string, _ time.Duration, args ...string) ([]byte, error) {
+	f.operations = append(f.operations, strings.Join(args, " "))
+	if args[0] != "catalog" && key != "rp-key" {
+		return nil, errors.New("missing RunPod key")
 	}
-	switch {
-	case r.Method == "GET" && r.URL.Path == "/v2/catalog/gpus":
-		_, _ = w.Write([]byte(`{"gpus":[
-			{"id":"NVIDIA H100","name":"H100","memory":80,"price":{"secure":2.5,"community":2},"availability":"NONE"},
-			{"id":"NVIDIA RTX 4090","name":"RTX 4090","memory":24,"price":{"secure":0.69,"community":0.34},"availability":"HIGH"}]}`))
-	case r.Method == "GET" && r.URL.Path == "/v2/billing":
-		_ = json.NewEncoder(w).Encode(map[string]any{"records": []any{map[string]any{"totalAmount": f.today}}})
-	case r.Method == "POST" && r.URL.Path == "/v2/pods":
-		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		f.created = append(f.created, body)
-		_, _ = w.Write([]byte(`{"id":"pod1","status":"PROVISIONING","cost":0.69}`))
-	case r.Method == "GET" && r.URL.Path == "/v2/pods":
-		_, _ = w.Write([]byte(`{"pods":[{"id":"pod1","status":"RUNNING","cost":0.69}]}`))
-	case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/v2/pods/"):
-		f.deleted = append(f.deleted, strings.TrimPrefix(r.URL.Path, "/v2/pods/"))
-		w.WriteHeader(http.StatusNoContent)
+	switch args[0] {
+	case "catalog":
+		return []byte(`[{"instance":"1x_RTX4090_SECURE","gpu":"RTX4090","count":1,"vram":24,"rate":0.69}]`), nil
+	case "status":
+		return json.Marshal(append([]skyCluster{}, f.clusters...))
+	case "cost-report":
+		now := time.Now().Unix()
+		return json.Marshal([]skyCost{{Name: "exo-closed", TotalCost: f.spent, Duration: 3600, Intervals: [][2]int64{{now - 3600, now}}}})
+	case "launch":
+		f.launchID = args[slices.Index(args, "--cluster")+1]
+		f.clusters = append(f.clusters, skyCluster{Name: f.launchID, Status: "UP"})
+	case "api":
+		if args[1] == "status" {
+			return json.Marshal([]map[string]string{
+				{"request_id": "pending-launch", "name": "sky.launch", "cluster_name": f.launchID},
+				{"request_id": "other-launch", "name": "sky.launch", "cluster_name": "exo-other"},
+			})
+		}
+	case "down":
+		if !f.downFails {
+			f.clusters = slices.DeleteFunc(f.clusters, func(c skyCluster) bool { return c.Name == args[2] })
+		}
+	case "shutdown":
 	default:
-		http.NotFound(w, r)
+		return nil, fmt.Errorf("unexpected command %v", args)
 	}
+	return nil, nil
 }
 
-func runpodApp(t *testing.T) (*App, *fakeRunPod, sendRunner) {
+func runpodApp(t *testing.T) (*App, *fakeSky, sendRunner) {
 	t.Helper()
 	t.Setenv("EXO_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	fake := &fakeRunPod{today: 1}
-	srv := httptest.NewServer(fake)
+	fake := &fakeSky{spent: 1, legacyDeleted: make(chan string, 1)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer rp-key" {
+			http.Error(w, "bad key", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == "DELETE" {
+			fake.legacyDeleted <- r.URL.Path
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	t.Cleanup(srv.Close)
 	old := runpodAPI
 	runpodAPI = srv.URL
@@ -63,6 +80,7 @@ func runpodApp(t *testing.T) (*App, *fakeRunPod, sendRunner) {
 	run := sendRunner{sent: make(chan string, 4)}
 	a := &App{cfg: defaultConfig(), chats: map[string]*Chat{"c": {ID: "c", Agent: "fake", Status: StatusIdle}},
 		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run}, hub: &Hub{}}
+	a.runpod.command = fake.run
 	return a, fake, run
 }
 
@@ -75,7 +93,7 @@ func callTool(t *testing.T, a *App, tool, args string) (string, bool) {
 
 func TestDecideWaitsForEveryCall(t *testing.T) {
 	a, _, run := runpodApp(t)
-	a.chats["c"].Calls = []Call{{ID: "1", Tool: "runpod_stop", Title: "a"}, {ID: "2", Tool: "runpod_stop", Title: "b"}}
+	a.chats["c"].Calls = []Call{{ID: "1", Tool: "sky_down", Title: "a"}, {ID: "2", Tool: "sky_down", Title: "b"}}
 	if err := a.Decide("c", "1", false); err != nil {
 		t.Fatal(err)
 	}
@@ -100,35 +118,38 @@ func TestDecideWaitsForEveryCall(t *testing.T) {
 
 func TestToolPolicies(t *testing.T) {
 	a, _, _ := runpodApp(t)
-	if err := a.SetToolPolicy("runpod_gpus", "nonsense"); err == nil {
+	if err := a.SetToolPolicy("sky_launch", PolicyAllow); err == nil {
+		t.Fatal("a paid launch must require an approval in exo")
+	}
+	if err := a.SetToolPolicy("sky_gpus", "nonsense"); err == nil {
 		t.Fatal("an unknown policy is refused")
 	}
-	if err := a.SetToolPolicy("runpod_stop", PolicyHidden); err != nil {
+	if err := a.SetToolPolicy("sky_down", PolicyHidden); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetToolPolicy("runpod_gpus", PolicyPrompt); err != nil {
+	if err := a.SetToolPolicy("sky_gpus", PolicyPrompt); err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range a.gatewayList("c") {
-		if tool["name"] == "runpod_stop" {
+		if tool["name"] == "sky_down" {
 			t.Fatal("a hidden tool isn't offered")
 		}
 	}
-	if _, isErr := callTool(t, a, "runpod_stop", `{"pod":"x"}`); !isErr {
+	if _, isErr := callTool(t, a, "sky_down", `{"pod":"x"}`); !isErr {
 		t.Fatal("a hidden tool can't be called")
 	}
-	if allowed := a.harnessAllowed(); allowed["runpod_gpus"] {
+	if allowed := a.harnessAllowed(); allowed["sky_gpus"] {
 		t.Fatal("a prompt tool is left to the harness")
 	}
 	cfg, err := loadConfig()
-	if err != nil || cfg.ToolPolicies["runpod_stop"] != PolicyHidden {
+	if err != nil || cfg.ToolPolicies["sky_down"] != PolicyHidden {
 		t.Fatalf("the policy should be saved, got %v %v", cfg.ToolPolicies, err)
 	}
-	if err := a.SetToolPolicy("runpod_stop", PolicyAllow); err != nil || a.cfg.ToolPolicies["runpod_stop"] != "" {
+	if err := a.SetToolPolicy("sky_down", PolicyAllow); err != nil || a.cfg.ToolPolicies["sky_down"] != "" {
 		t.Fatal("setting the default clears the override")
 	}
-	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList("c")) != 0 || a.runpodMeter() != nil {
-		t.Fatal("removing the key turns the integration off")
+	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList("c")) != 1 || a.runpodMeter() != nil {
+		t.Fatal("removing the key turns paid tools off and keeps the public catalog")
 	}
 }
 
@@ -155,5 +176,104 @@ func TestDurText(t *testing.T) {
 		if got := hoursText(h); got != want {
 			t.Errorf("%g: got %q, want %q", h, got, want)
 		}
+	}
+}
+
+func TestSkyLaunchApprovalRechecksAndRestartTerminates(t *testing.T) {
+	a, fake, _ := runpodApp(t)
+	args := json.RawMessage(`{"gpu":"RTX4090","hours":1,"purpose":"Train a test model"}`)
+	hold := func() (Call, error) {
+		result, err := a.callGateway("c", "sky_launch", args)
+		if err != nil {
+			return Call{}, err
+		}
+		calls := a.held.claim(Msg{Tools: []Tool{{Output: result}}}, callRef)
+		if len(calls) != 1 || !strings.Contains(calls[0].Detail, "$0.69/h") || fake.launchID != "" {
+			t.Fatalf("expected one approval and no launch, got %v (%q)", calls, fake.launchID)
+		}
+		return calls[0], nil
+	}
+	call, err := hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.spent = a.cfg.RunPod.DailyCap
+	if _, err := a.runCall("c", call); err == nil || !strings.Contains(err.Error(), "past 24 hours") {
+		t.Fatalf("approved launch should refresh spending, got %v", err)
+	}
+	if _, err := hold(); err == nil || fake.launchID != "" {
+		t.Fatalf("cap should also prevent holding a launch, got %v", err)
+	}
+	fake.spent = 1
+	call, err = hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.runCall("c", call)
+	if err != nil || !strings.Contains(result, "ssh "+fake.launchID) || !strings.HasPrefix(fake.launchID, "exo-c-") {
+		t.Fatalf("launch result %q, err %v", result, err)
+	}
+	launch := strings.Join(fake.operations, "\n")
+	for _, flag := range []string{"--infra runpod", "--instance-type 1x_RTX4090_SECURE", "--image-id docker:", "--disk-size 40"} {
+		if !strings.Contains(launch, flag) {
+			t.Errorf("launch missing %s", flag)
+		}
+	}
+
+	// A restart reloads the saved cluster before refreshing or expiring chats.
+	restarted := &App{cfg: a.cfg}
+	restarted.runpod.command = fake.run
+	pod, ok := restarted.runpod.get(fake.launchID)
+	if !ok || !restarted.runpod.renting("c") {
+		t.Fatalf("saved rental lost after restart: %+v", pod)
+	}
+	restarted.checkPods(time.UnixMilli(pod.Ends + 1))
+	if restarted.runpod.renting("c") || len(fake.clusters) != 0 {
+		t.Fatal("missed deadline should terminate the cluster after restart")
+	}
+	log := strings.Join(fake.operations, "\n")
+	if !strings.Contains(log, "api cancel pending-launch\ndown --yes "+pod.ID) || !strings.HasSuffix(log, "shutdown") {
+		t.Fatalf("expected pending request cancellation before down and server shutdown, got %s", log)
+	}
+}
+
+func TestSkyDownRetainsFailedTerminationAndLegacyRental(t *testing.T) {
+	a, fake, _ := runpodApp(t)
+	fake.clusters = []skyCluster{{Name: "exo-test", Status: "UP"}}
+	fake.downFails = true
+	if err := a.runpod.update(func([]RentedPod) []RentedPod {
+		return []RentedPod{{ID: "exo-test", Sky: true}, {ID: "old-pod"}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StopPod("exo-test"); err == nil || len(a.runpod.list()) != 2 {
+		t.Fatalf("down reported success with a live cluster: %v", err)
+	}
+	if err := a.SetRunPodKey(""); err == nil {
+		t.Fatal("can't disable the key while it is needed for cleanup")
+	}
+	if _, err := a.runCall("c", Call{Tool: "runpod_stop", Args: json.RawMessage(`{"pod":"runpod-old-pod"}`)}); err != nil || len(a.runpod.list()) != 1 {
+		t.Fatalf("old held stop did not terminate its original pod: %v", err)
+	}
+	select {
+	case path := <-fake.legacyDeleted:
+		if path != "/v2/pods/old-pod" {
+			t.Fatalf("wrong legacy target: %s", path)
+		}
+	default:
+		t.Fatal("did not request legacy termination")
+	}
+}
+
+func TestSkySpendClipsToRollingWindow(t *testing.T) {
+	now := time.Unix(100000, 0)
+	n := now.Unix()
+	cost := []skyCost{
+		{TotalCost: 4, Duration: 2 * 3600, Intervals: [][2]int64{{n - 25*3600, n - 23*3600}}},
+		{TotalCost: 2, Duration: 3600, Intervals: [][2]int64{{n - 3600, 0}}},
+		{TotalCost: 2, Duration: 3600, Intervals: [][2]int64{{n - 26*3600, n - 25*3600}}},
+	}
+	if got := skySpend(cost, now); got != 4 {
+		t.Fatalf("window spend = %g, want 4", got)
 	}
 }

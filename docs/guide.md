@@ -291,8 +291,7 @@ agent result counts (5 by default) and the maximum per search (30).
 
 **Limits.** **Settings → Rules → Limits** sets how long exo's own work may take and how much it keeps:
 a check step, a GitHub clone, how long unclaimed proposals and held calls
-are kept, and how many chats the Usage page lists. RunPod's default and largest disk and how long ssh
-waits for a pod to boot sit with RunPod's other limits. A limit left at 0 in `config.json` uses the
+are kept, and how many chats the Usage page lists. The default and largest GPU disks and the boot deadline sit with SkyPilot's other limits. A limit left at 0 in `config.json` uses the
 default.
 
 **Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
@@ -336,7 +335,7 @@ profiles last one turn), without modifying personal rules.
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see
-them. Each tool has a policy, changed under **Settings → RunPod**: it runs without asking, the
+them. Each tool has a policy, changed under **Settings → SkyPilot**: it runs without asking, the
 agent's harness asks, it is approved in exo, or it is hidden. A tool approved in exo doesn't run when
 called. exo holds the call, the agent ends its turn, and a card in the chat and the queue shows what it
 would do. Your harness's own auto-approval can't reach that card. Once you've approved or declined
@@ -345,21 +344,28 @@ deciding declines them. Browsers always send an Origin, so `/mcp` refuses any re
 and no web page can call it. Each agent's MCP config carries a token for its chat, derived from exo's
 API token, so `/mcp` refuses other programs too, and a gateway call knows which chat made it.
 
-**RunPod.** Save an API key under **Settings → RunPod** and agents get `runpod_gpus`, `runpod_rent`,
-`runpod_pods` and `runpod_stop`. A rental is approved in exo by default. Its card shows the GPU, the
-price per hour, the hours it asked for and the most it can cost. exo terminates a pod when its hours run
-out, at most the longest rental you set, and refuses a rental that could take today's spending past the
-daily cap. A pod belongs to the chat that rented it: that chat doesn't expire while the pod runs,
-closing it offers to stop the pod, and pods whose chat ended show in the top bar until you stop them
-there or in settings. The top bar's RunPod column shows today's spending against the cap and what
-running pods cost per hour.
+**SkyPilot.** Agents can look up catalog prices with `sky_gpus` before you add a key. Save a
+RunPod API key under **Settings → SkyPilot** to enable `sky_launch`, `sky_status` and `sky_down`.
+Each launch requires approval in exo. The card shows the GPU, hourly estimate, rental deadline,
+and estimated total. SkyPilot installs on first use under `~/.exo/tools/skypilot` with a pinned
+version and a fixed dependency publication cutoff. exo installs a verified copy of uv if needed.
+The host needs OpenSSH and rsync.
 
-Pods get exo's own key, `~/.exo/ssh/id_ed25519`, through the `PUBLIC_KEY` variable RunPod's images
-read, so your account's SSH keys are left alone. Each pod has an alias, `runpod-<id>`, in
-`~/.exo/ssh/config`, which exo includes from the top of `~/.ssh/config` the first time it rents one.
-The alias's `ProxyCommand` is `exo pod-proxy <id>`. It asks exo where the pod is, waits while it
-boots, then carries the connection, so `ssh`, `scp` and `rsync` work as soon as the rental is approved.
-ssh commands go through command approval like any other.
+The RunPod key and SkyPilot state live on this machine under exo's private home. exo gives
+SkyPilot an authenticated local API and excludes the RunPod credential from cluster mounts.
+When provisioning finishes, SkyPilot writes an SSH entry and exo includes its generated hosts
+from `~/.ssh/config`. Use `ssh <cluster>`, `scp` or `rsync` from this machine. Container chats
+can manage rentals through exo's tools and need approved `host_run` commands to use host SSH.
+
+The SkyPilot gauge shows estimated usage over the past 24 hours and the hourly rate of running
+rentals. exo refreshes the estimate before holding a request and again on approval. Reaching the
+cap blocks new launches. Existing rentals keep running until their deadline or earlier termination.
+exo checks deadlines once a minute and catches up after a restart. Termination deletes the
+cluster's disk. A chat with a rental stays open past its normal expiry. Closing it offers to
+terminate the rental. Rentals from ended chats appear in Settings and in the gauge's count.
+
+Pods rented before the upgrade keep their original aliases and deadlines until terminated. The
+rolling estimate comes from SkyPilot's cluster history. The RunPod console shows actual charges.
 
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API

@@ -28,15 +28,15 @@ export function untilShort(ms: number): string {
 
 export const money = (n: number) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 
-// runpodBar is RunPod's column of the top bar: today's spending against the
-// daily cap, what the pods burn, and the one thing most worth a look.
+// runpodBar summarizes spending, hourly rates and rental alerts.
 export function runpodBar(m: RunPodMeter): { spent: string; pods: string; warn: string } {
-  const pods = m.pods === 0 ? "No pods" : `${m.pods} pod${m.pods === 1 ? "" : "s"} · ${money(m.burn)}/h`;
+  const pods =
+    m.pods === 0 ? "No rentals" : `${m.pods} rental${m.pods === 1 ? "" : "s"} · ${money(m.burn)}/h`;
   let warn = "";
-  if (m.error) warn = "Can't reach RunPod";
+  if (m.error) warn = "GPU rental status unavailable";
   else if (m.orphans > 0) warn = `${m.orphans} from ended chats`;
-  else if (m.today >= m.cap) warn = "Over the daily cap";
-  return { spent: `${money(m.today)} of ${money(m.cap)}`, pods, warn };
+  else if (m.spent >= m.cap) warn = "At the 24-hour cap";
+  return { spent: `${money(m.spent)} of ${money(m.cap)}`, pods, warn };
 }
 
 export function compact(n: number): string {

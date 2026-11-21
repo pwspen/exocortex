@@ -241,7 +241,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
 }
 
 // SidebarMeter shows the subscription quotas, the budget for API-billed turns and
-// RunPod's spend today as one gauge per line at the foot of the sidebar, and
+// GPU spend over the last 24 hours as one gauge per line at the foot of the sidebar, and
 // links to the Usage page.
 function SidebarMeter({
   meter,
@@ -258,7 +258,7 @@ function SidebarMeter({
   const title = [
     ...agentTokens(meter, agents),
     `API budget: ${money(meter.spent)} of ${money(meter.limit)} in the last ${meter.period}`,
-    bar ? `RunPod: ${bar.spent} today, ${bar.pods}` : "",
+    bar ? `SkyPilot: ${bar.spent} in the past 24 hours, ${bar.pods}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -291,9 +291,9 @@ function SidebarMeter({
       {meter.spent >= meter.limit && <b class="meter-over">Over budget</b>}
       {runpod && bar && (
         <span class="meter-row">
-          <span class="meter-name">RunPod</span>
-          <Gauge used={runpod.today / runpod.cap} />
-          <span class="meter-value">{money(runpod.today)}</span>
+          <span class="meter-name">SkyPilot</span>
+          <Gauge used={runpod.spent / runpod.cap} />
+          <span class="meter-value">{money(runpod.spent)}</span>
         </span>
       )}
       {bar?.warn && <b class="meter-over">{bar.warn}</b>}

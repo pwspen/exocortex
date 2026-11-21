@@ -61,13 +61,6 @@
     grid-column: 1 / -1;
   }
 }
-.runpod-limits input {
-  width: 90px;
-}
-.runpod-image {
-  flex: 1;
-  min-width: 0;
-}
 .tool-policy,
 .runpod-pod {
   justify-content: space-between;

@@ -65,7 +65,8 @@ type integration struct {
 }
 
 var integrations = []integration{
-	{Name: "runpod", Title: "RunPod", Secret: runpodSecret, Tools: runpodTools},
+	{Name: "runpod", Title: "SkyPilot", Tools: []gatewayTool{skyGPUsTool}},
+	{Name: "runpod", Title: "SkyPilot", Secret: runpodSecret, Tools: skyTools},
 	{Name: "host", Title: "This machine", Chats: (*App).contained, Tools: hostTools},
 }
 
@@ -287,6 +288,16 @@ func (a *App) finishCalls(id string, calls []Call) {
 }
 
 func (a *App) runCall(id string, call Call) (string, error) {
+	switch call.Tool {
+	case "runpod_rent":
+		return "", errors.New("request the rental again with sky_launch so the approval shows the SkyPilot configuration")
+	case "runpod_stop":
+		call.Tool = "sky_down"
+	case "runpod_gpus":
+		call.Tool = "sky_gpus"
+	case "runpod_pods":
+		call.Tool = "sky_status"
+	}
 	for _, t := range a.chatTools(id) {
 		if t.Name == call.Tool {
 			return t.Run(a, id, call.Args)
@@ -396,4 +407,19 @@ func (a *App) SetToolPolicy(name, policy string) error {
 	set(&a.cfg)
 	a.mu.Unlock()
 	return nil
+}
+
+func migrateSkyPolicies(policies map[string]string) {
+	for old, current := range map[string]string{
+		"runpod_gpus": "sky_gpus", "runpod_rent": "sky_launch", "runpod_pods": "sky_status", "runpod_stop": "sky_down",
+	} {
+		if p := policies[old]; p != "" && policies[current] == "" && (current != "sky_launch" || skyTools[0].allows(p)) {
+			policies[current] = p
+		}
+		delete(policies, old)
+	}
+}
+
+func object(required []string, props map[string]any) map[string]any {
+	return map[string]any{"type": "object", "required": required, "properties": props}
 }
