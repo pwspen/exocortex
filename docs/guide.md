@@ -53,11 +53,6 @@ Existing and new projects use the same check policy. Enabled checks block commit
 failure. Turn individual checks off under **Checks & requirements** on the project page to relax
 requirements for an existing repo. **Fix these** starts a chat with the current failures as its prompt.
 
-**Past Claude Code chats.** The project page can import sessions that ran in that repo. A preview shows
-each session with its redaction count, and you pick which to keep. They become private read-only history: normalized messages only, with images left out. **Continue** makes one live, in a worktree
-from its original branch if that still exists. It forks the session, so the original is untouched, but
-files it left uncommitted back then aren't included. Subagent transcripts aren't imported.
-
 **Projects.** A project is a repo plus a path. Add a whole repo or a folder inside one.
 Chats only start inside a project.
 
@@ -281,8 +276,8 @@ export Markdown or JSONL text without tool payloads, attachments, context or raw
 
 **Search.** **Search** in the sidebar (or **/**) ranks private conversations by keyword using SQLite
 full-text search. Filter by project, status, agent, model and updated dates; filters work without
-keywords. By default only merged, closed and imported chats appear. The last word matches as a
-prefix while typing. Results open the matching message. Agents use the same search through `search`
+keywords. By default only merged, closed and previously imported chats appear. The last word matches
+as a prefix while typing. Results open the matching message. Agents use the same search through `search`
 and read ordered pages through `read_chat`, accepting a chat ID, opaque reference or commit hash.
 Tool output is readable but excluded from keyword indexing. **Settings → Rules → Search** controls
 agent result counts (5 by default) and the maximum per search (30).

@@ -636,8 +636,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
   });
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
-  const imported = chat.status === "imported";
-  const open = !imported && chat.status !== "merged" && chat.status !== "closed";
+  const open = !["merged", "closed", "imported"].includes(chat.status);
   const proposal = tab === "chat" && open && !live ? chat.proposal : undefined;
   const act = async (name: string) => {
     setBusy(name);
@@ -752,11 +751,6 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             >
               {tab === "chat" ? "Changes ⌥D" : "Chat ⌥D"}
             </button>
-            {imported && (
-              <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("continue")}>
-                {busy === "continue" ? "Continuing" : "Continue"}
-              </button>
-            )}
             {(chat.status === "closed" || chat.status === "merged") && (
               <button type="button" class="btn primary" disabled={!!busy} onClick={() => act("reopen")}>
                 {busy === "reopen" ? "Reopening" : "Reopen ⌥R"}

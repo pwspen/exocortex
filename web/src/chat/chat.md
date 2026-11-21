@@ -53,5 +53,7 @@ Add to project starts a linked destination chat with conversation text as backgr
 active project or create one through the normal repository creation flow. Stop a live chat first.
 Files, attachments and agent sessions stay with the source; implementation approval does not transfer.
 
+Previously imported chats remain read-only. Open them from the project page or from search results.
+
 Export Markdown and Export JSONL download saved conversation text without tools, attachments, context
 or raw sessions. Review the export before sharing.

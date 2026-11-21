@@ -121,8 +121,9 @@ still running. One left unanswered holds the restart until you answer it or rest
 
 ## Importing chats
 
-Session files are Claude Code's internal format, so check the import after upgrades. Sessions from
-folders that no longer exist only match if they were inside the repo's path.
+Add a shared importer for chats created outside exo by Claude Code, Codex and pi. Keep each
+adapter responsible for reading its own session format, with shared project matching, preview,
+redaction and deduplication before saving to private history.
 
 ## Usage
 

@@ -5,7 +5,7 @@ import { AskCard, CallCard, ChatView, PendingChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
 import { useChatStart } from "../chat/start";
 import { AddProject } from "../projects/add";
-import { ImportSessions, ProjectView } from "../projects/project";
+import { ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
 import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "../shared/api";
@@ -635,7 +635,6 @@ function App() {
             startChat={launch.start}
           />
         )}
-        {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "search" && <SearchPage state={state} slug={route.slug} />}
         {route.view === "starting" && (
           <div class="panes n1">

@@ -463,7 +463,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			}
 			for i := range p.msg.Tools {
 				if p.msg.Tools[i].ID == b.ToolUseID {
-					p.msg.Tools[i].Output = ToolText(b.Content)
+					p.msg.Tools[i].Output = toolText(b.Content)
 					p.msg.Tools[i].Error = b.IsError
 					p.msg.Tools[i].End = nowMs()
 				}
@@ -666,8 +666,8 @@ func (cl *Claude) Forget(id string) {
 	}
 }
 
-// ClaudeTranscript finds a session in any of the Claude Code folders.
-func ClaudeTranscript(homes []string, session string) string {
+// claudeTranscript finds a session in any of the Claude Code folders.
+func claudeTranscript(homes []string, session string) string {
 	for _, home := range homes {
 		if m, _ := filepath.Glob(filepath.Join(home, "projects", "*", session+".jsonl")); len(m) > 0 {
 			return m[0]
@@ -677,7 +677,7 @@ func ClaudeTranscript(homes []string, session string) string {
 }
 
 func (cl *Claude) Raw(c Chat) (string, []byte, error) {
-	path := ClaudeTranscript(cl.host.ClaudeHomes(), c.Session)
+	path := claudeTranscript(cl.host.ClaudeHomes(), c.Session)
 	if path == "" {
 		return "", nil, errors.New("no transcript")
 	}
@@ -688,7 +688,7 @@ func (cl *Claude) Raw(c Chat) (string, []byte, error) {
 // placeTranscript copies a session to the folder Claude Code looks in for this
 // worktree, so a fork can start there. The original stays where it is.
 func (cl *Claude) placeTranscript(home string, c Chat) error {
-	src := ClaudeTranscript(cl.host.ClaudeHomes(), c.Session)
+	src := claudeTranscript(cl.host.ClaudeHomes(), c.Session)
 	if src == "" {
 		return errors.New("Claude Code no longer has this session")
 	}
@@ -737,7 +737,7 @@ func (cl *Claude) restore(c Chat) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	if ClaudeTranscript(cl.host.ClaudeHomes(), c.Session) != "" {
+	if claudeTranscript(cl.host.ClaudeHomes(), c.Session) != "" {
 		return cl.placeTranscript(home, c)
 	}
 	data, err := os.ReadFile(filepath.Join(c.Logs, "claude.jsonl"))

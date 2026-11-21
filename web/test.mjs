@@ -297,7 +297,13 @@ test("chat actions stay in the side column in both conversation and Changes view
     assert.equal(nodes(title, n => n.type === "button").length, 1);
     const labels = nodes(actions, n => n.type === "button").map(n =>
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
-    assert.deepEqual(labels, [tab === "chat" ? "Changes ⌥D" : "Chat ⌥D", "Run approval classifier", "Merge ⌥M", "Close ⌥W"]);
+    assert.deepEqual(labels, [
+      tab === "chat" ? "Changes ⌥D" : "Chat ⌥D",
+      "Run approval classifier",
+      "Ask before web access",
+      "Merge ⌥M",
+      "Close ⌥W",
+    ]);
     const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
   }

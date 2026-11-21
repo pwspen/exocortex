@@ -574,7 +574,7 @@ func (p *piProc) handle(m piLine) {
 	case "tool_execution_end":
 		for i := range p.msg.Tools {
 			if t := &p.msg.Tools[i]; t.ID == m.ToolCallID {
-				t.Output, t.Error, t.End = ToolText(m.Result.Content), m.IsError, nowMs()
+				t.Output, t.Error, t.End = toolText(m.Result.Content), m.IsError, nowMs()
 			}
 		}
 		p.update()

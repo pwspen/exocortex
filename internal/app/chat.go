@@ -52,7 +52,7 @@ const (
 	StatusInterrupted = "interrupted"
 	StatusMerged      = "merged"
 	StatusClosed      = "closed"
-	StatusImported    = "imported" // read-only history until continued
+	StatusImported    = "imported" // read-only history from the retired importer
 )
 
 type Chat struct {
@@ -116,11 +116,11 @@ type Chat struct {
 	Proposal *Proposal `json:"proposal,omitempty"`
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
 	Calls []Call `json:"calls,omitempty"`
-	// Source is the Claude Code session an imported chat came from, and Origin
-	// its git branch. Fork makes the next run a copy, leaving that session alone.
+	// Source and Origin preserve the session ID and Git branch of legacy imports.
 	Source string `json:"source,omitempty"`
 	Origin string `json:"origin,omitempty"`
-	Fork   bool   `json:"fork,omitempty"`
+	// Fork makes the next run a copy of the agent session.
+	Fork bool `json:"fork,omitempty"`
 	// AutoApprove turns the approval classifier off: every shell command runs
 	// without asking, not just the allowlist.
 	AutoApprove bool `json:"auto_approve,omitempty"`

@@ -11,13 +11,12 @@ import type {
   ContextItem,
   LOCPoint,
   ProjectDetail,
-  SessionInfo,
   SyncState,
 } from "../shared/api";
 import { api, post } from "../shared/api";
 import { chatDot } from "../shared/chat";
 import { ChatRow, EditBars } from "../shared/components";
-import { fail, showToast } from "../shared/events";
+import { fail } from "../shared/events";
 import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
 import { CodeMap } from "./code-map";
@@ -272,93 +271,6 @@ function History({
           <LOCChart points={points} hover={hover} langs={lines} positions={positions} axis={axis} />
         </div>
       )}
-    </div>
-  );
-}
-
-export function ImportSessions({ slug }: { slug: string }) {
-  const [list, setList] = useState<SessionInfo[] | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api<SessionInfo[]>(`/api/projects/${slug}/sessions`).then(setList).catch(fail);
-  }, [slug]);
-  if (!list) return <div class="page sub">Reading Claude Code sessions</div>;
-  const available = list.filter((s) => !s.imported);
-  const toggle = (id: string) => {
-    const next = new Set(picked);
-    if (!next.delete(id)) next.add(id);
-    setPicked(next);
-  };
-  const chosen = available.filter((s) => picked.has(s.id));
-  const redactions = chosen.reduce((n, s) => n + s.redactions, 0);
-  const images = chosen.reduce((n, s) => n + s.images, 0);
-  const run = async () => {
-    setBusy(true);
-    try {
-      const r = await post<{ imported: number }>(`/api/projects/${slug}/sessions`, { sessions: [...picked] });
-      showToast(`Imported ${r.imported} ${r.imported === 1 ? "chat" : "chats"}`);
-      location.hash = `#/p/${slug}`;
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div class="page">
-      <h1>Import Claude Code chats</h1>
-      <p class="sub">
-        Chosen chats become private history in exo's database. Secrets are redacted on a best-effort basis, so
-        only import what you're comfortable keeping in git. Images are left out.
-      </p>
-      {list.length === 0 && <div class="empty">No Claude Code sessions ran in this project.</div>}
-      {available.length > 0 && (
-        <p>
-          <button
-            type="button"
-            class="btn"
-            onClick={() =>
-              setPicked(new Set(picked.size === available.length ? [] : available.map((s) => s.id)))
-            }
-          >
-            {picked.size === available.length ? "Select none" : "Select all"}
-          </button>
-        </p>
-      )}
-      {list.map((s) => (
-        <label key={s.id} class="item">
-          <input
-            type="checkbox"
-            disabled={s.imported}
-            checked={s.imported || picked.has(s.id)}
-            onChange={() => toggle(s.id)}
-          />
-          <span class="main">
-            <div class="t">{s.title}</div>
-            <div class="s">
-              {[
-                new Date(s.time).toLocaleDateString(),
-                `${s.messages} messages`,
-                s.branch,
-                s.redactions > 0 ? `${s.redactions} redactions` : "",
-                s.images > 0 ? `${s.images} images left out` : "",
-                s.imported ? "already imported" : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </div>
-          </span>
-        </label>
-      ))}
-      {chosen.length > 0 && (
-        <p class="sub">
-          {chosen.length} chosen, with {redactions} redactions and {images} images left out.
-        </p>
-      )}
-      <button type="button" class="btn primary" disabled={busy || chosen.length === 0} onClick={run}>
-        {busy ? "Importing" : "Import"}
-      </button>
     </div>
   );
 }
@@ -744,9 +656,6 @@ export function ProjectView({
           <ChatRow key={c.id} chat={c} dot="" />
         ))}
         <div class="row">
-          <a class="btn" href={`#/p/${slug}/import`}>
-            Import Claude Code chats
-          </a>
           <button type="button" class="btn" onClick={archive}>
             {d.project.archived ? "Reactivate project" : "Archive project"}
           </button>

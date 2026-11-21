@@ -351,8 +351,8 @@ func toolDescription(input json.RawMessage) string {
 	return v.Description
 }
 
-// ToolText is a tool result's text, given as a string or as content parts.
-func ToolText(raw json.RawMessage) string {
+// toolText is a tool result's text, given as a string or as content parts.
+func toolText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return tail(s, toolTail)

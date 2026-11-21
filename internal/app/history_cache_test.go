@@ -50,6 +50,33 @@ func TestEndedMessagesLoadOnDemandAndSurviveMetadataSaves(t *testing.T) {
 	}
 }
 
+func TestLegacyImportedChatRemainsReadableAndSearchable(t *testing.T) {
+	a := historyApp(t, Project{Slug: "p", Repo: t.TempDir()})
+	a.hub = &Hub{}
+	c := Chat{ID: "imp-old", Title: "Imported chat", Project: "p", Agent: "claude", Status: StatusImported}
+	c.Source, c.Origin = "old-session", "feature"
+	msg := Msg{Role: "user", Text: "Check the capybara report", Time: 1}
+	if err := a.storeChat(c, []Msg{msg}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.loadChats(); err != nil {
+		t.Fatal(err)
+	}
+	view, ok := a.syncChat(c.ID)
+	if !ok || view.Chat.open() || len(view.Messages) != 1 || view.Messages[0].Text != msg.Text {
+		t.Fatalf("could not read imported chat: %+v", view)
+	}
+	if view.Chat.Source != c.Source || view.Chat.Origin != c.Origin {
+		t.Fatalf("import provenance lost: %+v", view.Chat)
+	}
+	if hits, err := a.searchHistory("capybara", history.Filter{Project: c.Project}, 10); err != nil || len(hits) != 1 || hits[0].Chat != c.ID {
+		t.Fatalf("imported transcript missing from search: %+v %v", hits, err)
+	}
+	if _, err := a.Reopen(c.ID); err == nil {
+		t.Fatal("imported chat could be reopened")
+	}
+}
+
 func TestEndedMetadataEventsPreserveMessageCount(t *testing.T) {
 	a := historyApp(t, Project{Slug: "p", Repo: t.TempDir()})
 	a.hub = &Hub{}

@@ -702,7 +702,7 @@ func (p *codexProc) item(raw json.RawMessage, done bool) {
 			Content json.RawMessage `json:"content"`
 		}
 		_ = json.Unmarshal(i.Result, &result)
-		output = ToolText(result.Content)
+		output = toolText(result.Content)
 		if len(i.Error) > 0 && string(i.Error) != "null" {
 			output = string(i.Error)
 		}

@@ -344,16 +344,6 @@ export interface AppState {
   boot: number;
   restart: RestartStatus;
 }
-export interface SessionInfo {
-  id: string;
-  title: string;
-  messages: number;
-  time: number;
-  branch?: string;
-  images: number;
-  redactions: number;
-  imported: boolean;
-}
 export interface RestartInfo {
   backend: boolean;
 }

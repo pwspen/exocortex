@@ -466,21 +466,6 @@ func (a *App) routes() http.Handler {
 		a.mu.Unlock()
 		reply(w, res, nil)
 	})
-	mux.HandleFunc("GET /api/projects/{slug}/sessions", func(w http.ResponseWriter, r *http.Request) {
-		list, err := a.ClaudeSessions(r.PathValue("slug"))
-		reply(w, list, err)
-	})
-	mux.HandleFunc("POST /api/projects/{slug}/sessions", func(w http.ResponseWriter, r *http.Request) {
-		var b struct {
-			Sessions []string `json:"sessions"`
-		}
-		if err := readBody(r, &b); err != nil {
-			reply(w, nil, err)
-			return
-		}
-		n, err := a.ImportSessions(r.PathValue("slug"), b.Sessions)
-		reply(w, map[string]int{"imported": n}, err)
-	})
 	mux.HandleFunc("POST /api/chats", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Project string `json:"project"`
@@ -648,7 +633,6 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.Decide(id, b.Call, b.Approve)
 	})
-	act("continue", func(id string, _ *http.Request) (any, error) { return a.Continue(id) })
 	act("reopen", func(id string, _ *http.Request) (any, error) { return a.Reopen(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
