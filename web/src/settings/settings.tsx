@@ -440,6 +440,12 @@ function RunPodSettings() {
       </p>
       <ToolPolicies tools={info.tools} busy={busy} run={run} />
       <h2>GPU rentals</h2>
+      {!!info.legacy_pods?.length && (
+        <p class="sub warn">
+          Check the RunPod console for these older pod IDs and terminate any still running.{" "}
+          {info.legacy_pods.join(", ")}
+        </p>
+      )}
       {info.pods.length === 0 && <p class="sub">exo has no GPU rentals.</p>}
       {info.pods.map((p) => (
         <div key={p.id} class="row runpod-pod">

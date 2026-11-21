@@ -288,16 +288,6 @@ func (a *App) finishCalls(id string, calls []Call) {
 }
 
 func (a *App) runCall(id string, call Call) (string, error) {
-	switch call.Tool {
-	case "runpod_rent":
-		return "", errors.New("request the rental again with sky_launch so the approval shows the SkyPilot configuration")
-	case "runpod_stop":
-		call.Tool = "sky_down"
-	case "runpod_gpus":
-		call.Tool = "sky_gpus"
-	case "runpod_pods":
-		call.Tool = "sky_status"
-	}
 	for _, t := range a.chatTools(id) {
 		if t.Name == call.Tool {
 			return t.Run(a, id, call.Args)

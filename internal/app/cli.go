@@ -69,11 +69,6 @@ func Main() {
 		stopHook(os.Args[2])
 		return
 	}
-	// ssh's ProxyCommand for a rented pod. See runpod.go.
-	if os.Args[1] == "pod-proxy" && len(os.Args) == 3 {
-		podProxy(os.Args[2])
-		return
-	}
 	// Loads only the config, so it still works when app state is what broke.
 	if os.Args[1] == "status" {
 		if err := statusCommand(); err != nil {

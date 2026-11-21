@@ -71,8 +71,7 @@ func bearerToken(r *http.Request) string {
 // and no projects, so a screenshot shows the app rather than its sign-in.
 func noAuth() bool { return os.Getenv("EXO_NO_AUTH") == "1" }
 
-// signedIn is a browser with the cookie, or a tool like pod-proxy that read
-// the token file.
+// signedIn accepts the browser cookie or an API bearer token.
 func signedIn(r *http.Request) bool {
 	if noAuth() {
 		return true

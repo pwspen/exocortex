@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"net/url"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,7 +30,7 @@ type RentedPod struct {
 	GPU   string  `json:"gpu"`
 	Count int     `json:"count"`
 	Rate  float64 `json:"rate"`
-	// Status comes from SkyPilot, or from RunPod for pre-upgrade rentals.
+	// Status comes from SkyPilot.
 	Status string `json:"status,omitempty"`
 	// Ends is when exo terminates the pod, in ms.
 	Ends    int64 `json:"ends"`
@@ -38,16 +38,9 @@ type RentedPod struct {
 	ReadyBy int64 `json:"ready_by,omitempty"`
 }
 
-func (p RentedPod) alias() string {
-	if p.Sky {
-		return p.ID
-	}
-	return "runpod-" + p.ID
-}
-
 // billing reports whether the pod is still charging for compute.
 func (p RentedPod) billing() bool {
-	return p.Status == "UP" || p.Status == "INIT" || p.Status == "" || p.Status == "PROVISIONING" || p.Status == "STARTING" || p.Status == "RUNNING"
+	return p.Status == "UP" || p.Status == "INIT" || p.Status == ""
 }
 
 type runpodState struct {
@@ -56,6 +49,7 @@ type runpodState struct {
 	loaded   bool
 	loadErr  error
 	pods     []RentedPod
+	legacy   []RentedPod
 	cost     []skyCost
 	err      string
 	readCost bool
@@ -68,7 +62,17 @@ func runpodPath() string { return filepath.Join(exoHome(), "runpod.json") }
 func (s *runpodState) load() {
 	if !s.loaded {
 		s.loaded = true
-		s.loadErr = jsonfile.Read(runpodPath(), &s.pods)
+		var saved []RentedPod
+		s.loadErr = jsonfile.Read(runpodPath(), &saved)
+		if s.loadErr == nil {
+			for _, p := range saved {
+				if p.Sky {
+					s.pods = append(s.pods, p)
+				} else {
+					s.legacy = append(s.legacy, p)
+				}
+			}
+		}
 		if errors.Is(s.loadErr, os.ErrNotExist) {
 			s.loadErr = nil
 		}
@@ -97,7 +101,7 @@ func (s *runpodState) update(change func([]RentedPod) []RentedPod) error {
 	if slices.Equal(next, s.pods) {
 		return nil
 	}
-	if err := jsonfile.Write(runpodPath(), next); err != nil {
+	if err := jsonfile.Write(runpodPath(), append(slices.Clone(next), s.legacy...)); err != nil {
 		return err
 	}
 	s.pods = next
@@ -209,15 +213,13 @@ func (a *App) refreshClusters() error {
 	return a.runpod.update(func(pods []RentedPod) []RentedPod {
 		var keep []RentedPod
 		for _, p := range pods {
-			if p.Sky {
-				if i := slices.IndexFunc(clusters, func(c skyCluster) bool { return c.Name == p.ID }); i >= 0 {
-					p.Status = clusters[i].Status
-					if p.Status == "UP" {
-						p.ReadyBy = 0
-					}
-				} else if p.ReadyBy == 0 {
-					continue
+			if i := slices.IndexFunc(clusters, func(c skyCluster) bool { return c.Name == p.ID }); i >= 0 {
+				p.Status = clusters[i].Status
+				if p.Status == "UP" {
+					p.ReadyBy = 0
 				}
+			} else if p.ReadyBy == 0 {
+				continue
 			}
 			keep = append(keep, p)
 		}
@@ -243,10 +245,8 @@ func (a *App) refreshSkyCosts() (float64, error) {
 	a.runpod.readCost = true
 	return skySpend(cost, time.Now()), a.runpod.update(func(pods []RentedPod) []RentedPod {
 		for i, p := range pods {
-			if p.Sky {
-				if j := slices.IndexFunc(cost, func(c skyCost) bool { return c.Name == p.ID }); j >= 0 {
-					pods[i].Rate = cmp.Or(cost[j].rate(), p.Rate)
-				}
+			if j := slices.IndexFunc(cost, func(c skyCost) bool { return c.Name == p.ID }); j >= 0 {
+				pods[i].Rate = cmp.Or(cost[j].rate(), p.Rate)
 			}
 		}
 		return pods
@@ -411,7 +411,7 @@ func skyLaunch(a *App, chat string, args json.RawMessage) (string, error) {
 
 func skyStatus(a *App, _ string, _ json.RawMessage) (string, error) {
 	defer a.skyOperation()()
-	if slices.ContainsFunc(a.runpod.list(), func(p RentedPod) bool { return p.Sky }) {
+	if len(a.runpod.list()) != 0 {
 		if err := a.refreshClusters(); err != nil {
 			return "", err
 		}
@@ -419,7 +419,7 @@ func skyStatus(a *App, _ string, _ json.RawMessage) (string, error) {
 	var b strings.Builder
 	for _, p := range a.runpod.list() {
 		fmt.Fprintf(&b, "- %s (`ssh %s`): %d× %s, %s, %s/h, terminates in %s",
-			p.ID, p.alias(), p.Count, p.GPU, cmp.Or(p.Status, "STARTING"), money(p.Rate), durText(time.Until(time.UnixMilli(p.Ends))))
+			p.ID, p.ID, p.Count, p.GPU, cmp.Or(p.Status, "STARTING"), money(p.Rate), durText(time.Until(time.UnixMilli(p.Ends))))
 		if c, ok := a.chat(p.Chat); ok {
 			fmt.Fprintf(&b, ", rented by chat %q", cmp.Or(c.Short, c.Title, c.ID))
 		}
@@ -431,12 +431,11 @@ func skyStatus(a *App, _ string, _ json.RawMessage) (string, error) {
 func skyDown(a *App, _ string, args json.RawMessage) (string, error) {
 	var in struct {
 		Cluster string `json:"cluster"`
-		Pod     string `json:"pod"` // Older held stop calls.
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", err
 	}
-	id := strings.TrimPrefix(strings.TrimSpace(cmp.Or(in.Cluster, in.Pod)), "runpod-")
+	id := strings.TrimSpace(in.Cluster)
 	if err := a.StopPod(id); err != nil {
 		return "", err
 	}
@@ -453,56 +452,46 @@ func (a *App) StopPod(id string) error {
 }
 
 func (a *App) stopPod(p RentedPod) error {
-	if p.Sky {
-		s := &a.runpod
-		// A queued launch may not yet show in cluster status. Cancel its
-		// requests before asking SkyPilot to clean up any allocated cluster.
-		if p.ReadyBy != 0 {
-			type request struct {
-				ID      string `json:"request_id"`
-				Name    string `json:"name"`
-				Cluster string `json:"cluster_name"`
-			}
-			requests, err := skyRead[request](s, "api", "status", "--verbose", "--limit", "none", "-o", "json")
-			if err != nil {
-				return err
-			}
-			args := []string{"api", "cancel"}
-			for _, r := range requests {
-				if r.ID != "" && r.Name == "sky.launch" && r.Cluster == p.ID {
-					args = append(args, r.ID)
-				}
-			}
-			if len(args) > 2 {
-				if _, err := s.sky(skyTimeout, args...); err != nil {
-					return err
-				}
-			}
+	s := &a.runpod
+	// A queued launch may not yet show in cluster status. Cancel its
+	// requests before asking SkyPilot to clean up any allocated cluster.
+	if p.ReadyBy != 0 {
+		type request struct {
+			ID      string `json:"request_id"`
+			Name    string `json:"name"`
+			Cluster string `json:"cluster_name"`
 		}
-		if _, err := s.sky(skyTimeout, "down", "--yes", p.ID); err != nil {
-			return err
-		}
-		// sky down can exit zero after reporting a per-cluster error.
-		live, err := s.status()
+		requests, err := skyRead[request](s, "api", "status", "--verbose", "--limit", "none", "-o", "json")
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(live, func(c skyCluster) bool { return c.Name == p.ID }) {
-			return fmt.Errorf("SkyPilot still reports %s after down; exo will keep tracking it", p.ID)
+		args := []string{"api", "cancel"}
+		for _, r := range requests {
+			if r.ID != "" && r.Name == "sky.launch" && r.Cluster == p.ID {
+				args = append(args, r.ID)
+			}
 		}
-	} else if err := runpodDo(runpodKey(), "DELETE", "/v2/pods/"+url.PathEscape(p.ID), nil); err != nil && !errors.Is(err, errRunPodMissing) {
+		if len(args) > 2 {
+			if _, err := s.sky(skyTimeout, args...); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := s.sky(skyTimeout, "down", "--yes", p.ID); err != nil {
 		return err
+	}
+	// sky down can exit zero after reporting a per-cluster error.
+	live, err := s.status()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(live, func(c skyCluster) bool { return c.Name == p.ID }) {
+		return fmt.Errorf("SkyPilot still reports %s after down; exo will keep tracking it", p.ID)
 	}
 	if err := a.runpod.update(func(pods []RentedPod) []RentedPod {
 		return slices.DeleteFunc(pods, func(q RentedPod) bool { return q.ID == p.ID })
 	}); err != nil {
 		return err
-	}
-	if !p.Sky {
-		if !slices.ContainsFunc(a.runpod.list(), func(p RentedPod) bool { return !p.Sky }) {
-			return retireLegacySSHConfig()
-		}
-		return nil
 	}
 	// Capture final usage before the server idles.
 	if _, err := a.refreshSkyCosts(); err != nil {
@@ -515,7 +504,7 @@ func (a *App) stopPod(p RentedPod) error {
 func (a *App) skyOperation() func() {
 	a.runpod.op.Lock()
 	return func() {
-		if a.runpod.snapshotError() == nil && !slices.ContainsFunc(a.runpod.list(), func(p RentedPod) bool { return p.Sky }) {
+		if a.runpod.snapshotError() == nil && len(a.runpod.list()) == 0 {
 			if err := a.runpod.stopServer(); err != nil {
 				log.Printf("sky: %v", err)
 			}
@@ -551,31 +540,15 @@ func (a *App) checkPods(now time.Time) {
 			failure = errors.Join(failure, a.stopPod(p))
 		}
 	}
-	hasSky := slices.ContainsFunc(a.runpod.list(), func(p RentedPod) bool { return p.Sky })
+	hasSky := len(a.runpod.list()) != 0
 	_, installed := os.Stat(filepath.Join(skyHome(), "endpoint.json"))
 	if hasSky || !a.runpod.readCost && installed == nil {
 		_, err := a.refreshSky()
 		failure = errors.Join(failure, err)
 	}
 	for _, p := range a.runpod.list() {
-		if p.Sky {
-			if p.ReadyBy != 0 && p.ReadyBy <= now.UnixMilli() && p.Ends > now.UnixMilli() {
-				failure = errors.Join(failure, a.stopPod(p))
-			}
-			continue
-		}
-		var live rpPod
-		err := runpodDo(runpodKey(), "GET", "/v2/pods/"+url.PathEscape(p.ID), &live)
-		if errors.Is(err, errRunPodMissing) || live.Status == "TERMINATED" {
+		if p.ReadyBy != 0 && p.ReadyBy <= now.UnixMilli() && p.Ends > now.UnixMilli() {
 			failure = errors.Join(failure, a.stopPod(p))
-		} else if err != nil {
-			failure = errors.Join(failure, err)
-		} else if p.Status != live.Status || live.Cost > 0 && p.Rate != live.Cost {
-			failure = errors.Join(failure, a.runpod.update(func(pods []RentedPod) []RentedPod {
-				i := slices.IndexFunc(pods, func(q RentedPod) bool { return q.ID == p.ID })
-				pods[i].Status, pods[i].Rate = live.Status, cmp.Or(live.Cost, p.Rate)
-				return pods
-			}))
 		}
 	}
 	a.runpod.mu.Lock()
@@ -651,7 +624,7 @@ type PodView struct {
 func (a *App) podViews() []PodView {
 	out := []PodView{}
 	for _, p := range a.runpod.list() {
-		v := PodView{RentedPod: p, Alias: p.alias()}
+		v := PodView{RentedPod: p, Alias: p.ID}
 		if c, ok := a.chat(p.Chat); ok {
 			v.ChatTitle, v.ChatOpen = cmp.Or(c.Short, c.Title, c.ID), c.open()
 		}
@@ -663,14 +636,20 @@ func (a *App) podViews() []PodView {
 // RunPodSettings is the RunPod section of settings. The key itself never
 // leaves exo: the page only learns its last four characters.
 type RunPodSettings struct {
-	KeyHint string       `json:"key_hint,omitempty"`
-	Config  RunPodConfig `json:"config"`
-	Pods    []PodView    `json:"pods"`
-	Tools   []ToolView   `json:"tools"`
+	KeyHint    string       `json:"key_hint,omitempty"`
+	Config     RunPodConfig `json:"config"`
+	Pods       []PodView    `json:"pods"`
+	Tools      []ToolView   `json:"tools"`
+	LegacyPods []string     `json:"legacy_pods,omitempty"`
 }
 
 func (a *App) runpodSettings() RunPodSettings {
 	s := RunPodSettings{Config: a.runpodConfig(), Pods: a.podViews(), Tools: a.ToolViews("runpod")}
+	a.runpod.mu.Lock()
+	for _, p := range a.runpod.legacy {
+		s.LegacyPods = append(s.LegacyPods, p.ID)
+	}
+	a.runpod.mu.Unlock()
 	if k := runpodKey(); len(k) > 4 {
 		s.KeyHint = k[len(k)-4:]
 	} else if k != "" {
@@ -694,7 +673,7 @@ func (a *App) SetRunPodKey(key string) error {
 		return errors.New("stop active rentals before changing the RunPod key")
 	}
 	if key != "" {
-		if err := runpodDo(key, "GET", "/v2/pods?limit=1", nil); err != nil {
+		if err := validateRunPodKey(key); err != nil {
 			return err
 		}
 	}
@@ -782,4 +761,24 @@ var skyTools = []gatewayTool{
 		Schema: object([]string{"cluster"}, map[string]any{"cluster": map[string]any{"type": "string"}}),
 		Policy: PolicyAllow, Run: skyDown,
 	},
+}
+
+// Validate against a read-only endpoint before accepting a replacement key.
+var runpodAPI = "https://api.runpod.io"
+
+func validateRunPodKey(key string) error {
+	req, err := http.NewRequest(http.MethodGet, runpodAPI+"/v2/pods?limit=1", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("RunPod: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("RunPod key check: %s", resp.Status)
+	}
+	return nil
 }

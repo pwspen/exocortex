@@ -296,6 +296,7 @@ export interface SandboxSettings {
 }
 
 export interface RunPodSettings {
+  legacy_pods?: string[];
   key_hint?: string;
   pods: RentedPod[];
   tools: ToolView[];

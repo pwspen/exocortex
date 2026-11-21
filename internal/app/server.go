@@ -251,11 +251,6 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/runpod/pods/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.StopPod(r.PathValue("id")))
 	})
-	// pod-proxy asks here where a pod is. It sends no Origin, like any non-browser client.
-	mux.HandleFunc("GET /api/runpod/pods/{id}/ssh", func(w http.ResponseWriter, r *http.Request) {
-		v, err := a.podSSH(r.PathValue("id"))
-		reply(w, v, err)
-	})
 	mux.HandleFunc("GET /api/flows", func(w http.ResponseWriter, r *http.Request) { reply(w, a.FlowViews(), nil) })
 	mux.HandleFunc("PUT /api/flows/{flow}/use", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

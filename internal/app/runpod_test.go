@@ -10,15 +10,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"exocortex/internal/jsonfile"
 )
 
 type fakeSky struct {
-	spent         float64
-	launchID      string
-	clusters      []skyCluster
-	operations    []string
-	legacyDeleted chan string
-	downFails     bool
+	spent      float64
+	launchID   string
+	clusters   []skyCluster
+	operations []string
+	downFails  bool
 }
 
 func (f *fakeSky) run(key string, _ time.Duration, args ...string) ([]byte, error) {
@@ -59,14 +60,15 @@ func runpodApp(t *testing.T) (*App, *fakeSky, sendRunner) {
 	t.Helper()
 	t.Setenv("EXO_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	fake := &fakeSky{spent: 1, legacyDeleted: make(chan string, 1)}
+	fake := &fakeSky{spent: 1}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer rp-key" {
 			http.Error(w, "bad key", http.StatusUnauthorized)
 			return
 		}
-		if r.Method == "DELETE" {
-			fake.legacyDeleted <- r.URL.Path
+		if r.Method != http.MethodGet || r.URL.Path != "/v2/pods" {
+			http.Error(w, "unexpected request", http.StatusMethodNotAllowed)
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -237,31 +239,49 @@ func TestSkyLaunchApprovalRechecksAndRestartTerminates(t *testing.T) {
 	}
 }
 
-func TestSkyDownRetainsFailedTerminationAndLegacyRental(t *testing.T) {
+func TestSkyDownRetainsFailedTermination(t *testing.T) {
 	a, fake, _ := runpodApp(t)
 	fake.clusters = []skyCluster{{Name: "exo-test", Status: "UP"}}
 	fake.downFails = true
 	if err := a.runpod.update(func([]RentedPod) []RentedPod {
-		return []RentedPod{{ID: "exo-test", Sky: true}, {ID: "old-pod"}}
+		return []RentedPod{{ID: "exo-test", Sky: true}}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.StopPod("exo-test"); err == nil || len(a.runpod.list()) != 2 {
+	if err := a.StopPod("exo-test"); err == nil || len(a.runpod.list()) != 1 {
 		t.Fatalf("down reported success with a live cluster: %v", err)
 	}
 	if err := a.SetRunPodKey(""); err == nil {
 		t.Fatal("can't disable the key while it is needed for cleanup")
 	}
-	if _, err := a.runCall("c", Call{Tool: "runpod_stop", Args: json.RawMessage(`{"pod":"runpod-old-pod"}`)}); err != nil || len(a.runpod.list()) != 1 {
-		t.Fatalf("old held stop did not terminate its original pod: %v", err)
+}
+
+func TestSkySettingsSurfaceOldPodsWithoutManagingThem(t *testing.T) {
+	a, fake, _ := runpodApp(t)
+	if err := validateRunPodKey("rp-key"); err != nil {
+		t.Fatal(err)
 	}
-	select {
-	case path := <-fake.legacyDeleted:
-		if path != "/v2/pods/old-pod" {
-			t.Fatalf("wrong legacy target: %s", path)
-		}
-	default:
-		t.Fatal("did not request legacy termination")
+	if err := validateRunPodKey("invalid"); err == nil {
+		t.Fatal("accepted an invalid key")
+	}
+	old := RentedPod{ID: "old-pod", Chat: "c"}
+	if err := jsonfile.Write(runpodPath(), []RentedPod{old}); err != nil {
+		t.Fatal(err)
+	}
+	a.checkPods(time.Now())
+	if a.runpod.renting("c") || slices.ContainsFunc(fake.operations, func(op string) bool { return strings.HasPrefix(op, "down ") }) {
+		t.Fatal("exo treated an old pod as a SkyPilot rental")
+	}
+	if got := a.runpodSettings().LegacyPods; !slices.Equal(got, []string{old.ID}) {
+		t.Fatalf("settings show old pods %v", got)
+	}
+	cluster := RentedPod{ID: "exo-test", Sky: true}
+	if err := a.runpod.update(func(pods []RentedPod) []RentedPod { return append(pods, cluster) }); err != nil {
+		t.Fatal(err)
+	}
+	var saved []RentedPod
+	if err := jsonfile.Read(runpodPath(), &saved); err != nil || !slices.Equal(saved, []RentedPod{cluster, old}) {
+		t.Fatalf("saving a SkyPilot rental lost the old record: %v, %v", saved, err)
 	}
 }
 
