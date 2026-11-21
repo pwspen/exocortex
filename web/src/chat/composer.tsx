@@ -65,6 +65,7 @@ export function Composer(props: {
   const [busy, setBusy] = useState(false);
   const [effortBusy, setEffortBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const composition = useRef<{ initial?: string; ended: boolean } | null>(null);
   const draftText = useRef(text);
   draftText.current = text;
   const updateText = (value: string) => {
@@ -124,6 +125,7 @@ export function Composer(props: {
   const send = async (action?: string) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
     if (
+      composition.current ||
       sending.current ||
       !canSend({ ...draft, picked: action ? 1 : draft.picked, saving: busy || effortBusy })
     )
@@ -135,6 +137,7 @@ export function Composer(props: {
     localStorage.removeItem(key);
     localStorage.removeItem(ctxKey);
     draftImages.delete(key);
+    if (box.current) box.current.value = "";
     updateText("");
     setImages([]);
     setItems(defaults);
@@ -159,6 +162,16 @@ export function Composer(props: {
       setBusy(false);
     }
   };
+  const edited = (value: string) => {
+    // Only edits trigger the codeword, never a draft restored on load.
+    const initial = composition.current?.initial;
+    composition.current = null;
+    const rest = value === initial ? null : withoutCodeword(value, codeword());
+    updateText(rest ?? value);
+    if (rest !== null) void send();
+  };
+  const latestEdit = useRef(edited);
+  latestEdit.current = edited;
   return (
     <section
       aria-label="Message"
@@ -197,15 +210,30 @@ export function Composer(props: {
         rows={2}
         value={text}
         placeholder={props.placeholder}
+        onCompositionStart={(e) => {
+          composition.current = { initial: e.currentTarget.value, ended: false };
+        }}
+        onCompositionEnd={(e) => {
+          const input = e.currentTarget;
+          // The final input can arrive on either side of compositionend.
+          // Let it handle the edit if it follows, otherwise read the committed value.
+          const ending = { initial: composition.current?.initial, ended: true };
+          composition.current = ending;
+          setTimeout(() => {
+            if (box.current === input && composition.current === ending) latestEdit.current(input.value);
+          }, 0);
+        }}
         onInput={(e) => {
-          // Only edits trigger the codeword, never a draft restored on load.
-          const rest = withoutCodeword(e.currentTarget.value, codeword());
-          updateText(rest ?? e.currentTarget.value);
-          if (rest !== null) void send();
+          const value = e.currentTarget.value;
+          if (e.isComposing || composition.current?.ended === false) {
+            updateText(value);
+            return;
+          }
+          edited(value);
         }}
         onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !composition.current) {
             e.preventDefault();
             void send();
           }

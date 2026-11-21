@@ -469,6 +469,44 @@ test("typing the codeword sends the draft without it, through the usual checks",
   storage.delete("exo.draft.codeword");
 });
 
+test("the send codeword waits for committed text and sends once", async () => {
+  for (const [inputAfterEnd, finalText, expected] of [
+    [false, "Final. Computer, send message.", ["Final."]],
+    [true, "Final. Computer, send message.", ["Final."]],
+    [true, "Final without the codeword.", []],
+  ]) {
+    const sent = [];
+    snapshot(composerState());
+    const tree = Composer({ draft: "dictation", placeholder: "Reply",
+      onSend: async text => { sent.push(text); } });
+    const box = nodes(tree, n => n.type === "textarea")[0];
+    const textarea = { value: "" };
+    box.ref.current = textarea;
+    const event = { currentTarget: textarea };
+
+    box.props.onCompositionStart(event);
+    textarea.value = "Interim. Computer, send message.";
+    box.props.onInput({ ...event, isComposing: true });
+    box.props.onKeyDown(keyEvent({ key: "Enter", isComposing: true, preventDefault: assert.fail }));
+    assert.deepEqual(sent, []);
+
+    if (!inputAfterEnd) {
+      textarea.value = finalText;
+      box.props.onInput({ ...event, isComposing: false });
+      assert.deepEqual(sent, []);
+    }
+    box.props.onCompositionEnd(event);
+    if (inputAfterEnd) {
+      textarea.value = finalText;
+      box.props.onInput({ ...event, isComposing: false });
+      assert.equal(textarea.value, expected.length ? "" : finalText);
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(sent, expected);
+    assert.equal(textarea.value, expected.length ? "" : finalText);
+  }
+});
+
 test("Enter clears the draft at once, sends once, and a failed send restores it", async () => {
   let finish;
   const sent = [];
@@ -476,8 +514,11 @@ test("Enter clears the draft at once, sends once, and a failed send restores it"
   const tree = Composer({ draft: "once", placeholder: "Reply",
     onSend: (text) => { sent.push(text); return new Promise((_, reject) => { finish = reject; }); } });
   const box = nodes(tree, n => n.type === "textarea")[0];
+  const textarea = { value: "hello" };
+  box.ref.current = textarea;
   localStorage.setItem("exo.draft.once", "hello");
   box.props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
+  assert.equal(textarea.value, "");
   assert.equal(localStorage.getItem("exo.draft.once"), null);
   box.props.onKeyDown(keyEvent({ key: "Enter", ctrlKey: false }));
   assert.deepEqual(sent, ["hello"]);
