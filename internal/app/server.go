@@ -75,6 +75,7 @@ func (a *App) state() map[string]any {
 	ps := slices.Clone(a.projects)
 	views := make([]projectView, 0, len(ps))
 	for _, p := range ps {
+		p.Toolchains, p.LanguageChoices = nil, nil
 		v := projectView{Project: p, Top: -1}
 		for _, c := range a.chats {
 			if c.Project != p.Slug || !c.open() {
@@ -193,6 +194,36 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		reply(w, nil, a.SetBudget(b))
+	})
+	mux.HandleFunc("GET /api/toolchains", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]any{"catalog": a.toolchainDefaults(), "builtins": builtinToolchains}, nil)
+	})
+	mux.HandleFunc("PUT /api/toolchains", func(w http.ResponseWriter, r *http.Request) {
+		var catalog []Toolchain
+		if err := readBody(r, &catalog); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.saveToolchainDefaults(catalog))
+	})
+	mux.HandleFunc("POST /api/toolchains/apply", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.applyToolchainDefaults(""))
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/toolchains/apply", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, a.applyToolchainDefaults(r.PathValue("slug")))
+	})
+	mux.HandleFunc("PUT /api/projects/{slug}/toolchains/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Enabled *bool `json:"enabled"`
+		}
+		err := readBody(r, &b)
+		if err == nil && b.Enabled == nil {
+			err = errors.New("enabled is required")
+		}
+		if err == nil {
+			err = a.setProjectLanguage(r.PathValue("slug"), r.PathValue("id"), *b.Enabled)
+		}
+		reply(w, nil, err)
 	})
 	mux.HandleFunc("GET /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.Settings(r.PathValue("id"))
@@ -413,6 +444,12 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, errors.New("no such project"))
 			return
 		}
+		p.Toolchains = effectiveToolchains(p.Toolchains)
+		choices := make(map[string]bool, len(p.Toolchains))
+		for _, chain := range p.Toolchains {
+			choices[chain.ID] = p.languageEnabled(chain.ID)
+		}
+		p.LanguageChoices = choices
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
 		// A LOC failure shouldn't take the rest of the project page with it.
 		h, err := a.loc.History(p, p.Base)
@@ -907,7 +944,7 @@ func (a *App) AddProject(path string, opt AddOptions) (Project, error) {
 	for n := 2; slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == slug }); n++ {
 		slug = fmt.Sprintf("%s-%d", slugify(name), n)
 	}
-	p := Project{Slug: slug, Name: name, Repo: repo, Path: rel, Base: base}
+	p := Project{Slug: slug, Name: name, Repo: repo, Path: rel, Base: base, Toolchains: effectiveToolchains(a.cfg.Toolchains)}
 	a.projects = append(a.projects, p)
 	// The import report already ran these, so the project page can show them.
 	if r, ok := a.reports[p.Dir()]; ok {

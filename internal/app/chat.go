@@ -1068,8 +1068,15 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return fail(errors.New(setupErr))
 	}
 	timing.phase("wait-setup")
-	a.chatCheckSteps(c, p, dir, true, true)
+	formatted := a.chatCheckSteps(c, p, dir, true, true)
 	timing.phase("format")
+	if !formatted.OK {
+		a.mu.Lock()
+		a.chats[id].Checks = &formatted
+		a.mu.Unlock()
+		return failFix(errors.New("autoformat failed, so nothing was merged"),
+			checkFailures("Merging this chat failed during autoformat. exo merges again when your turn ends.", formatted))
+	}
 	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
 		return fail(err)
 	}

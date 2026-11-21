@@ -48,17 +48,41 @@ func (p CheckPolicy) readmeLimit(rc RepoConfig) int {
 }
 
 func (a *App) SetCheckPolicy(slug string, policy CheckPolicy) error {
-	if slug == chatsProject {
+	if slug == "" || slug == chatsProject {
 		return errors.New("the Chats workspace is managed by exo")
 	}
 	if err := policy.validate(); err != nil {
 		return err
 	}
 	policy.Disabled = slices.Clone(policy.Disabled)
+	return a.changeProjectChecks(slug, func(p *Project) error {
+		p.CheckPolicy = policy
+		return nil
+	})
+}
+
+// An empty slug updates active projects together. The managed workspace has its own policy.
+func (a *App) changeProjectChecks(slug string, change func(*Project) error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Slug == slug })
-	if i < 0 {
+	projects := slices.Clone(a.projects)
+	changed := map[string]Project{}
+	for i, p := range projects {
+		if slug != "" && p.Slug != slug || slug == "" && (p.Archived || p.Slug == chatsProject) {
+			continue
+		}
+		if p.Slug == chatsProject {
+			return errors.New("the Chats workspace is managed by exo")
+		}
+		if err := change(&projects[i]); err != nil {
+			return err
+		}
+		changed[p.Slug] = projects[i]
+	}
+	if len(changed) == 0 {
+		if slug == "" {
+			return nil
+		}
 		return errors.New("no such project")
 	}
 	projectHomesMu.Lock()
@@ -79,17 +103,20 @@ func (a *App) SetCheckPolicy(slug string, policy CheckPolicy) error {
 		if err := jsonfile.Read(file, &projects); err != nil {
 			return err
 		}
+		before := slices.Clone(projects)
+		touched := false
 		for j := range projects {
-			if projects[j].Slug == slug {
-				before := slices.Clone(projects)
-				projects[j].CheckPolicy = policy
-				updates = append(updates, homeUpdate{file, before, projects})
-				break
+			if p, ok := changed[projects[j].Slug]; ok {
+				projects[j].CheckPolicy = p.CheckPolicy
+				projects[j].Toolchains = p.Toolchains
+				projects[j].LanguageChoices = p.LanguageChoices
+				touched = true
 			}
 		}
+		if touched {
+			updates = append(updates, homeUpdate{file, before, projects})
+		}
 	}
-	projects := slices.Clone(a.projects)
-	projects[i].CheckPolicy = policy
 	rollback := func(cause error, written int) error {
 		for _, update := range updates[:written] {
 			cause = errors.Join(cause, jsonfile.Write(update.file, update.before))
@@ -105,7 +132,9 @@ func (a *App) SetCheckPolicy(slug string, policy CheckPolicy) error {
 		return rollback(err, len(updates))
 	}
 	a.projects = projects
-	delete(a.checks, slug) // Results from the old policy no longer describe it.
+	for slug := range changed {
+		delete(a.checks, slug)
+	}
 	a.hub.send([]byte(`{"projects":true}`))
 	return nil
 }
@@ -127,6 +156,19 @@ func checkPolicyGuide(p Project, dir string) string {
 		text += " Skipped: " + strings.Join(disabled, ", ") + "."
 	}
 	text += " Enabled checks run after turns, on commits and before merges."
+	if policy.enabled("language") {
+		var allowed []string
+		for _, t := range effectiveToolchains(p.Toolchains) {
+			if p.languageEnabled(t.ID) {
+				allowed = append(allowed, fmt.Sprintf("%s (%s)", t.Name, strings.Join(t.Extensions, ", ")))
+			}
+		}
+		if len(allowed) == 0 {
+			text += " This project allows no source languages."
+		} else {
+			text += " Only add or edit source in these languages: " + strings.Join(allowed, "; ") + "."
+		}
+	}
 	if policy.enabled("readme") {
 		text += " Every folder with files needs a short README.md saying what it is and the rules that apply there."
 	}

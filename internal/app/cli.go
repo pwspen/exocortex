@@ -200,7 +200,10 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 	}
 	staged := ""
 	if hook {
-		staged, _ = gitEnv(top, indexEnv(index), "diff", "--cached", "--name-only")
+		staged, err = gitEnvRaw(top, indexEnv(index), "diff", "--cached", "--no-renames", "--name-only", "-z", "--")
+		if err != nil {
+			return err
+		}
 		// git runs the hook even for an empty commit, which it then refuses.
 		if staged == "" {
 			return nil
@@ -213,11 +216,15 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 		if p.Path != "." {
 			prefix = p.Path + "/"
 		}
-		if hook && !slices.ContainsFunc(strings.Split(strings.TrimSpace(staged), "\n"), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
+		if hook && !slices.ContainsFunc(nulPaths(staged), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
 			continue
 		}
 		touched = append(touched, p)
-		res := a.runChecks(p, filepath.Join(top, p.Path), format)
+		var stagedIndex *string
+		if hook {
+			stagedIndex = &index
+		}
+		res := a.runProjectChecks(p, filepath.Join(top, p.Path), format, false, stagedIndex)
 		for _, s := range res.Steps {
 			if !s.OK {
 				failed = true

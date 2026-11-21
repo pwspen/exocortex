@@ -14,7 +14,7 @@ func TestMissingGofmt(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
 	root := t.TempDir()
-	ok, out := runStep(root, command{"format", root, []string{"exo-gofmt-check"}}, time.Minute)
+	ok, out := runStep(root, command{"format", root, []string{"gofmt", "-l", "."}}, time.Minute)
 	if ok || out != "gofmt is not installed" {
 		t.Fatalf("got %v %q", ok, out)
 	}

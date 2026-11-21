@@ -14,6 +14,7 @@ import { fail, showToast } from "../shared/events";
 import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry } from "./flows";
+import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
 
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
@@ -502,6 +503,7 @@ const settingsSections = [
   },
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
+  { id: "toolchains", group: "Rules", label: "Languages & Toolchains", View: ToolchainSettings },
   { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
   { id: "runpod", group: "Services", label: "SkyPilot", View: RunPodSettings },
 ];

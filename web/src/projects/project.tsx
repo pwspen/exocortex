@@ -20,6 +20,7 @@ import { fail } from "../shared/events";
 import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
 import { CodeMap } from "./code-map";
+import { ProjectToolchains } from "./toolchains";
 import "./project.css";
 
 // The LOC chart and the commit list share hover by commit.
@@ -611,6 +612,7 @@ export function ProjectView({
             }}
           />
         )}
+        <ProjectToolchains key={slug} project={d.project} />
         <Composer
           key={slug}
           draft={newChatDraft(slug)}

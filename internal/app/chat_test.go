@@ -413,9 +413,11 @@ func TestMergeConflictRestartsFailedOrInterruptedAgent(t *testing.T) {
 }
 
 func TestMergeCheckFailureGoesToAgent(t *testing.T) {
-	a, _, run, repo := mergeSetup(t)
-	write(t, repo, "x.zzz", "no toolchain\n")
-	commitAll(t, repo, "unchecked file")
+	a, c, run, repo := mergeSetup(t)
+	write(t, repo, "legacy.zzz", "untouched legacy source\n")
+	commitAll(t, repo, "legacy source")
+	write(t, c.Worktree, "x.zzz", "no toolchain\n")
+	commitAll(t, c.Worktree, "unchecked file")
 	if _, err := a.Merge("c"); err == nil {
 		t.Fatal("failing checks should fail the merge")
 	}

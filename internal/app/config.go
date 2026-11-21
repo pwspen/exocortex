@@ -74,6 +74,8 @@ type Config struct {
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
 	Search SearchConfig          `json:"search"`
 	Limits Limits                `json:"limits"`
+	// Toolchains is the catalog copied to projects on registration or explicit apply.
+	Toolchains []Toolchain `json:"toolchains,omitzero"`
 }
 
 // Limits are how long exo's own work may take and how much it keeps or shows.
@@ -135,6 +137,9 @@ type Project struct {
 	AutoRestart bool `json:"auto_restart,omitempty"`
 	// Sync pulls the base from GitHub and pushes merges. See sync.go.
 	Sync bool `json:"sync,omitempty"`
+	// Toolchains is the adopted catalog. Choices are local to the project.
+	Toolchains      []Toolchain     `json:"toolchains,omitzero"`
+	LanguageChoices map[string]bool `json:"language_choices,omitempty"`
 }
 
 func (p Project) Dir() string { return filepath.Join(p.Repo, p.Path) }
@@ -205,6 +210,9 @@ func readConfig() (Config, error) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := validateToolchains(c.Toolchains); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil

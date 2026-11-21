@@ -4,36 +4,57 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 // A controlled toolchain exercises the real merge pipeline without installing
 // dependencies or launching an agent. Each command records which work ran.
-func mergeToolchain(t *testing.T, dir string, validate func()) string {
+func mergeToolchain(t *testing.T, a *App, validate func()) string {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
-	old := languages
-	languages = []Language{{Name: "Fixture", Exts: []string{".txt"}, Steps: func(_ string, _ []string, format bool) []command {
-		step := func(name string) command {
-			return command{name, dir, []string{"sh", "-c", `printf '%s\n' "$1" >> "$2"`, "fixture", name, calls}}
-		}
-		if format {
-			return []command{step("format"), step("lint"), step("types")}
-		}
-		if validate != nil {
-			validate()
-		}
-		return []command{step("format"), step("lint"), step("types")}
-	}}}
-	t.Cleanup(func() { languages = old })
+	step := func(name, script string) []string {
+		return []string{"sh", "-c", `printf '%s\n' "$1" >> "$2"; ` + script, "fixture", name, calls}
+	}
+	var validation string
+	if validate != nil {
+		// Hand off each format check to the Go fixture before continuing the merge.
+		validation = `: > "$2.ready"; i=0; while [ "$i" -lt 500 ]; do
+			i=$((i + 1))
+			if [ -f "$2.done" ]; then rm "$2.done"; exit 0; fi
+			sleep 0.01
+		done; exit 1`
+		stop, exited := make(chan struct{}), make(chan struct{})
+		t.Cleanup(func() { close(stop); <-exited })
+		go func() {
+			defer close(exited)
+			ticker := time.NewTicker(5 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					if os.Remove(calls+".ready") == nil {
+						validate()
+						write(t, filepath.Dir(calls), "calls.done", "")
+					}
+				}
+			}
+		}()
+	}
+	a.projects[0].Toolchains = []Toolchain{{ID: "fixture", Name: "Fixture", Extensions: []string{".txt"},
+		Commands: map[string][]string{formatWrite: step("format", ""), formatCheck: step("format", validation),
+			"lint": step("lint", ""), "types": step("types", "")}}}
+	a.projects[0].LanguageChoices = map[string]bool{"fixture": true}
 	return calls
 }
 
 func TestMergeFormatsWithoutDuplicateValidation(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, _, _, repo := mergeSetup(t)
-	calls := mergeToolchain(t, repo, func() {
+	calls := mergeToolchain(t, a, func() {
 		// The repository lock is available throughout validation.
 		lock := repoLock(repo)
 		if !lock.TryLock() {
@@ -57,10 +78,9 @@ func TestMergeFormatsWithoutDuplicateValidation(t *testing.T) {
 func TestMergeRevalidatesIfBaseMovesDuringChecks(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, _, _, repo := mergeSetup(t)
-	validations := 0
-	calls := mergeToolchain(t, repo, func() {
-		validations++
-		if validations == 1 {
+	var validations atomic.Int32
+	calls := mergeToolchain(t, a, func() {
+		if validations.Add(1) == 1 {
 			write(t, repo, "other.txt", "another chat landed\n")
 			commitAll(t, repo, "advance while checking")
 		}
@@ -68,8 +88,8 @@ func TestMergeRevalidatesIfBaseMovesDuringChecks(t *testing.T) {
 	if _, err := a.Merge("c"); err != nil {
 		t.Fatal(err)
 	}
-	if validations != 2 {
-		t.Fatalf("validated %d times, want 2", validations)
+	if validations.Load() != 2 {
+		t.Fatalf("validated %d times, want 2", validations.Load())
 	}
 	if _, err := os.Stat(filepath.Join(repo, "other.txt")); err != nil {
 		t.Fatal(err)
@@ -87,17 +107,16 @@ func TestMergeRevalidatesIfBaseMovesDuringChecks(t *testing.T) {
 func TestMergeBaseChurnIsBounded(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, _, _, repo := mergeSetup(t)
-	validations := 0
-	mergeToolchain(t, repo, func() {
-		validations++
-		write(t, repo, "other.txt", strings.Repeat("advance\n", validations))
+	var validations atomic.Int32
+	mergeToolchain(t, a, func() {
+		write(t, repo, "other.txt", strings.Repeat("advance\n", int(validations.Add(1))))
 		commitAll(t, repo, "advance while checking")
 	})
 	if _, err := a.Merge("c"); err == nil || !strings.Contains(err.Error(), "three times") {
 		t.Fatalf("got %v", err)
 	}
-	if validations != 3 {
-		t.Fatalf("validated %d times", validations)
+	if validations.Load() != 3 {
+		t.Fatalf("validated %d times", validations.Load())
 	}
 	c, _ := a.chat("c")
 	if c.Status == StatusMerged {
@@ -119,8 +138,8 @@ func (r slowForgetRunner) Forget(string) { close(r.entered); <-r.release }
 
 func TestMergePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
-	a, c, _, repo := mergeSetup(t)
-	mergeToolchain(t, repo, nil)
+	a, c, _, _ := mergeSetup(t)
+	mergeToolchain(t, a, nil)
 	run := slowForgetRunner{entered: make(chan struct{}), release: make(chan struct{})}
 	a.runners["fake"] = run
 	released := false

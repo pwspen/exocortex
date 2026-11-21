@@ -1,0 +1,48 @@
+.project-toolchains {
+  margin: 12px 0;
+
+  & > summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+
+  & fieldset {
+    border: 0;
+    min-width: 0;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+
+  & .project-toolchain {
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  & label {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  & .project-toolchain > details {
+    margin: 2px 0 0 26px;
+  }
+
+  & .project-toolchain summary {
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  & dl {
+    margin: 6px 0 0;
+  }
+
+  & dt {
+    color: var(--muted);
+  }
+
+  & dd {
+    margin: 2px 0 6px;
+    overflow-wrap: anywhere;
+  }
+}

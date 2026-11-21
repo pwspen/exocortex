@@ -38,12 +38,9 @@ type ImportReport struct {
 }
 
 var (
-	githubURLRe   = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
-	githubNameRe  = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
-	newNameRe     = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*$`)
-	languageTools = map[string][]string{
-		"Go": {"go", "gofmt"}, "Python": {"uvx"}, "TypeScript": {"node", "npm"}, "Rust": {"cargo"},
-	}
+	githubURLRe  = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$`)
+	githubNameRe = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
+	newNameRe    = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*$`)
 )
 
 // githubRepo reads owner/name from a GitHub URL or shorthand. Anything starting
@@ -187,38 +184,51 @@ func (a *App) Inspect(source string) (*ImportReport, error) {
 	r.Path, r.Repo, r.Name = abs, repo, filepath.Base(abs)
 	r.Base, r.Branches = baseBranch(repo), localBranches(repo)
 	r.OtherHook = otherHook(repo)
+	project := Project{Repo: repo, Path: rel, Base: r.Base}
 	a.mu.RLock()
-	r.Added = slices.ContainsFunc(a.projects, func(p Project) bool { return p.Repo == repo && p.Path == rel })
+	project.Toolchains = effectiveToolchains(a.cfg.Toolchains)
+	for _, p := range a.projects {
+		if p.Repo == repo && p.Path == rel {
+			project, r.Added = p, true
+			break
+		}
+	}
 	a.mu.RUnlock()
 	files, err := listFiles(abs)
 	if err != nil {
 		return nil, err
 	}
-	env := toolEnv(abs)
-	for _, f := range files {
-		lang := langFor(f)
-		if lang == "" {
+	catalog := effectiveToolchains(project.Toolchains)
+	byLang := toolchainSources(catalog, files)
+	r.Checks = a.runChecks(project, abs, false)
+	for _, chain := range catalog {
+		sources := byLang[chain.ID]
+		if len(sources) == 0 {
 			continue
 		}
-		r.Languages[lang]++
-	}
-	// Without its dependencies a repo's type check fails for the wrong reason.
-	if r.Languages["TypeScript"] > 0 {
-		for _, dir := range markerDirs(files, "package.json") {
-			if _, err := os.Stat(filepath.Join(abs, dir, "node_modules")); err != nil {
-				r.NotInstalled = true
+		r.Languages[chain.Name] += len(sources)
+		if !project.languageEnabled(chain.ID) {
+			continue
+		}
+		if chain.ID == "typescript" {
+			// Without its dependencies a repo's type check fails for the wrong reason.
+			for _, dir := range markerDirs(files, "package.json") {
+				if _, err := os.Stat(filepath.Join(abs, dir, "node_modules")); err != nil {
+					r.NotInstalled = true
+				}
 			}
 		}
-	}
-	for lang := range r.Languages {
-		for _, tool := range languageTools[lang] {
-			if _, ok := lookPath(tool, env); !ok && !slices.Contains(r.MissingTools, tool) {
+		for _, command := range chain.plan(abs, files, sources, false) {
+			tool := command.args[0]
+			if !project.CheckPolicy.enabled(command.step) {
+				continue
+			}
+			if _, ok := lookPath(tool, toolEnv(abs, command.dir)); !ok && !slices.Contains(r.MissingTools, tool) {
 				r.MissingTools = append(r.MissingTools, tool)
 			}
 		}
 	}
 	slices.Sort(r.MissingTools)
-	r.Checks = a.runChecks(Project{Repo: repo, Path: rel, Base: r.Base}, abs, false)
 	a.mu.Lock()
 	a.reports[abs] = &r.Checks
 	a.mu.Unlock()

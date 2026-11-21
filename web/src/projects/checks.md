@@ -29,3 +29,33 @@ Not run; a failure offers Fix these, and clicking Failed opens its output below 
 Every agent turn receives the current policy so resumed chats learn about changes without replacing
 their cached briefing. Exo stops requesting disabled requirements; repository-authored instructions
 remain applicable. Reading README context remains available even when README checks are disabled.
+
+## Languages and toolchains
+
+Open **Settings → Languages & Toolchains** to edit the global catalog. It starts with Go,
+Python, JavaScript/TypeScript and Rust. Each definition covers file extensions and has separate
+commands for format-check, autoformat, lint and type-check. Commands are arrays containing an
+executable name and its arguments. Leave a command empty to skip it. With only a format-check
+command, exo checks formatting during the automatic check pass too.
+
+Go and Rust keep using their module manifests. JavaScript/TypeScript finds Biome and TypeScript
+configurations and offers a fallback command for projects without tsconfig.json. Python and new
+languages run commands from the project root. An argument of `${files}` expands into matching paths
+relative to the command's working directory. The defaults also use `${null}` for the system's null
+device and `${cutoff}` for the dependency age cutoff. Exo resolves commands against module-local and
+project-local Node binaries, the shared tools and PATH, in that order. Custom executables must be
+installed in the environment running the check, including containers for contained chats.
+
+New projects copy the saved global definitions on registration. Existing projects start with
+the built-in definitions. Saving the global catalog only changes the defaults. **Apply to all
+active projects** and **Update from global defaults** copy the saved definitions to active projects
+or one project, respectively. The project page shows the adopted commands and has an **Enabled**
+checkbox per language. Built-ins start checked and other languages start unchecked. The copy
+preserves project choices by language ID, even if a definition is removed and later restored.
+
+Disabled languages run no commands. With the Files check enabled, exo blocks edits and additions
+for disabled languages and flags unsupported text. Untouched legacy files and deletions can stay.
+The commit hook uses staged paths, and chat validation compares against the base so it sees work
+already committed on the chat branch. The existing file exemptions apply to paths outside the
+catalog, including common documentation, configuration, assets and build files, plus repo-specific
+exceptions in exo.json.

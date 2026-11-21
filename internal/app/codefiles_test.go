@@ -31,7 +31,7 @@ func TestCountsAsCode(t *testing.T) {
 }
 
 func TestBiomeGroups(t *testing.T) {
-	got := biomeGroups([]string{"web/biome.json", "web/src/a.ts", "tools/b.ts", "main.go"})
+	got := biomeGroups([]string{"web/biome.json", "web/src/a.ts", "tools/b.ts", "main.go"}, []string{"web/src/a.ts", "tools/b.ts"})
 	if len(got) != 2 || len(got["web"]) != 1 || got["web"][0] != "src/a.ts" || got["."][0] != "tools/b.ts" {
 		t.Errorf("%v", got)
 	}

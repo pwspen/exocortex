@@ -32,13 +32,18 @@ func git(dir string, args ...string) (string, error) {
 
 // gitEnv is git with extra environment, for the hook's own index file.
 func gitEnv(dir string, env []string, args ...string) (string, error) {
+	out, err := gitEnvRaw(dir, env, args...)
+	return strings.TrimSpace(out), err
+}
+
+func gitEnvRaw(dir string, env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir, cmd.Env = dir, append(append(os.Environ(), pinWorktree(dir)...), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, tail(string(out), cmdTail))
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 // clearGitEnv detaches CLI startup from the caller's repository, including when

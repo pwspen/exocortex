@@ -1,0 +1,47 @@
+.toolchain-settings {
+  & fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+
+  & .toolchain-editor {
+    border-top: 1px solid var(--line);
+    padding: 10px 0;
+  }
+
+  & summary {
+    cursor: pointer;
+  }
+
+  & summary .sub {
+    margin-left: 8px;
+  }
+
+  & .toolchain-fields {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+    justify-items: start;
+  }
+
+  & .toolchain-fields label {
+    display: grid;
+    gap: 4px;
+    width: 100%;
+  }
+
+  & .toolchain-fields input {
+    min-width: 0;
+  }
+
+  & .toolchain-command {
+    font-family: ui-monospace, monospace;
+  }
+
+  & .toolchain-actions {
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+}

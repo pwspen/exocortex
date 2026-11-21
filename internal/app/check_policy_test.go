@@ -95,7 +95,7 @@ func TestPolicyChecksSkipCommandsAndKeepIndependentRequirements(t *testing.T) {
 		}
 		t.Fatalf("missing %s: %+v", name, res)
 	}
-	res := a.runPolicyChecks(policy, root, true, false)
+	res := a.runCheckSteps(Project{CheckPolicy: policy}, root, true, false)
 	if !res.OK || len(res.Steps) != len(checkNames) {
 		t.Fatalf("disabled checks: %+v", res)
 	}
@@ -112,18 +112,18 @@ func TestPolicyChecksSkipCommandsAndKeepIndependentRequirements(t *testing.T) {
 	for _, name := range []string{"readme", "readme_length", "language"} {
 		one := policy
 		one.Disabled = slices.DeleteFunc(slices.Clone(policy.Disabled), func(s string) bool { return s == name })
-		res := a.runPolicyChecks(one, root, false, false)
+		res := a.runCheckSteps(Project{CheckPolicy: one}, root, false, false)
 		assertStep(res, name, false, false)
 		if name == "readme" && strings.Contains(res.Steps[len(res.Steps)-1].Output, "excepted") {
 			t.Fatal("lost folder exemption")
 		}
 		if name == "readme_length" {
 			one.ReadmeMaxLines = 3
-			assertStep(a.runPolicyChecks(one, root, false, false), name, true, false)
+			assertStep(a.runCheckSteps(Project{CheckPolicy: one}, root, false, false), name, true, false)
 		}
 	}
 	// The merge's format-only pass also honors disabled formatting.
-	res = a.runPolicyChecks(policy, root, true, true)
+	res = a.runCheckSteps(Project{CheckPolicy: policy}, root, true, true)
 	if !res.OK || len(res.Steps) != 1 {
 		t.Fatalf("format-only: %+v", res)
 	}
@@ -135,19 +135,13 @@ func TestLanguageCheckToggles(t *testing.T) {
 	root := t.TempDir()
 	gitInit(t, root)
 	write(t, root, "main.go", "package main\n")
-	original := languages
-	t.Cleanup(func() { languages = original })
 	// Controlled commands make accidental execution of a disabled step fail.
-	languages = []Language{{Name: "Go", Exts: []string{".go"}, Steps: func(root string, files []string, format bool) []command {
-		return []command{
-			{"format", root, []string{"sh", "-c", "exit 1"}},
-			{"lint", root, []string{"sh", "-c", "exit 1"}},
-			{"types", root, []string{"sh", "-c", "exit 1"}},
-		}
-	}}}
+	fail := []string{"sh", "-c", "exit 1"}
+	catalog := []Toolchain{{ID: "fixture", Name: "Fixture", Extensions: []string{".go"},
+		Commands: map[string][]string{formatWrite: fail, "lint": fail, "types": fail}}}
 	for _, name := range []string{"format", "lint", "types"} {
 		disabled := slices.DeleteFunc(slices.Clone(checkNames), func(s string) bool { return s == name })
-		a := &App{projects: []Project{{Slug: "p", CheckPolicy: CheckPolicy{Disabled: disabled}}}}
+		a := &App{projects: []Project{{Slug: "p", CheckPolicy: CheckPolicy{Disabled: disabled}, Toolchains: catalog, LanguageChoices: map[string]bool{"fixture": true}}}}
 		// A stale Project snapshot must use the current policy, as after-turn and merge do.
 		res := a.runCheckSteps(Project{Slug: "p"}, root, true, false)
 		failures := 0

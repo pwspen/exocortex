@@ -22,8 +22,17 @@ export interface AllowlistInfo {
   bash: string[];
   defaults: string[];
 }
+export interface Toolchain {
+  id: string;
+  name: string;
+  extensions: string[];
+  commands: Partial<Record<ToolchainPhase, string[]>> | null;
+}
+export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback";
 export interface Project {
   check_policy?: CheckPolicy;
+  toolchains?: Toolchain[];
+  language_choices?: Record<string, boolean>;
   archived?: boolean;
   slug: string;
   name: string;
