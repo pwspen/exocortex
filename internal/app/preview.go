@@ -96,11 +96,6 @@ func (a *App) savePreview(dir string) error {
 // seedPreview writes the snapshot a first serve uses, from the source home. A
 // repo that home doesn't know gets an empty one, so the page still renders.
 func seedPreview(dir, path string) error {
-	home := os.Getenv("EXO_HOME")
-	if source := os.Getenv("EXO_PREVIEW_SOURCE_HOME"); source != "" {
-		_ = os.Setenv("EXO_HOME", source)
-		defer os.Setenv("EXO_HOME", home)
-	}
 	a, err := newApp()
 	if err == nil {
 		err = a.savePreview(dir)

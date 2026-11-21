@@ -208,7 +208,6 @@ func readConfig() (Config, error) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	migrateTextFlows(&c)
-	migrateSkyPolicies(c.ToolPolicies)
 	return c, nil
 }
 

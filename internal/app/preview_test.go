@@ -74,7 +74,6 @@ func TestPreviewSnapshot(t *testing.T) {
 
 func TestPreviewSeedsEmptyWithoutProjects(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
-	t.Setenv("EXO_PREVIEW_SOURCE_HOME", t.TempDir())
 	repo := t.TempDir()
 	if _, err := git(repo, "init"); err != nil {
 		t.Fatal(err)

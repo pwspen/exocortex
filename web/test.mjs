@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend } from "./src/chat/composer";
-      export { ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
@@ -56,7 +56,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -269,13 +269,6 @@ test("a message's time shows the date only when it isn't today", () => {
   const sent = new Date(2026, 10, 7, 14, 32).getTime();
   assert.doesNotMatch(sentAt(sent, new Date(2026, 10, 7, 20, 0).getTime()), /Nov/);
   assert.match(sentAt(sent, new Date(2026, 10, 9, 9, 0).getTime()), /Nov/);
-});
-
-test("look's screenshots are found by the reference in its output", () => {
-  const out = "http://127.0.0.1:5000/\nexo\n\n(exo screenshot 0123456789abcdef.png)";
-  assert.deepEqual(screenshots(out), ["0123456789abcdef.png"]);
-  assert.deepEqual(screenshots("(exo screenshot ../../etc.png)"), []);
-  assert.deepEqual(screenshots(undefined), []);
 });
 
 test("chat actions stay in the side column in both conversation and Changes views", () => {

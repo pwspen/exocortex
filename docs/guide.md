@@ -362,11 +362,7 @@ rentals. exo refreshes the estimate before holding a request and again on approv
 cap blocks new launches. Existing rentals keep running until their deadline or earlier termination.
 exo checks deadlines once a minute and catches up after a restart. Termination deletes the
 cluster's disk. A chat with a rental stays open past its normal expiry. Closing it offers to
-terminate the rental. Rentals from ended chats appear in Settings and in the gauge's count.
-
-Settings lists saved pod IDs from before SkyPilot. Check those IDs in the RunPod console and terminate
-any still running there. The rolling estimate comes from SkyPilot's cluster history. The RunPod
-console shows actual charges.
+terminate the rental. Rentals from ended chats appear in Settings and in the gauge's count. The RunPod console shows actual charges.
 
 **Hosted pages.** A project's `site/` folder is served at `http://<project>.localhost:<port>/`. That's
 a separate origin from the app on purpose: pages an agent wrote must not be able to reach the API

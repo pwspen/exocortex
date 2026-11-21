@@ -399,17 +399,6 @@ func (a *App) SetToolPolicy(name, policy string) error {
 	return nil
 }
 
-func migrateSkyPolicies(policies map[string]string) {
-	for old, current := range map[string]string{
-		"runpod_gpus": "sky_gpus", "runpod_rent": "sky_launch", "runpod_pods": "sky_status", "runpod_stop": "sky_down",
-	} {
-		if p := policies[old]; p != "" && policies[current] == "" && (current != "sky_launch" || skyTools[0].allows(p)) {
-			policies[current] = p
-		}
-		delete(policies, old)
-	}
-}
-
 func object(required []string, props map[string]any) map[string]any {
 	return map[string]any{"type": "object", "required": required, "properties": props}
 }

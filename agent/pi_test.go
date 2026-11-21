@@ -265,7 +265,7 @@ func TestPiPolicy(t *testing.T) {
 	wt := t.TempDir()
 	c := Chat{Worktree: wt, Dir: filepath.Join(wt, "sub")}
 	allow := []string{"go", "git status", "tail"}
-	tools := map[string]bool{"propose": true, "runpod_rent": false}
+	tools := map[string]bool{"propose": true, "sky_gpus": false}
 	in := func(k, v string) json.RawMessage { b, _ := json.Marshal(map[string]string{k: v}); return b }
 	cases := []struct {
 		chat  Chat
@@ -283,7 +283,7 @@ func TestPiPolicy(t *testing.T) {
 		{c, "write", in("path", "../../outside.go"), "ask"},
 		{Chat{Worktree: wt, Dir: wt}, "edit", in("path", "main.go"), "allow"},
 		{c, "mcp__exo__propose", in("x", "y"), "allow"},
-		{c, "mcp__exo__runpod_rent", in("x", "y"), "ask"},
+		{c, "mcp__exo__sky_gpus", in("x", "y"), "ask"},
 		{c, "mcp__other__thing", in("x", "y"), "ask"},
 	}
 	for _, tc := range cases {

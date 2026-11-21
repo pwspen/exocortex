@@ -241,10 +241,6 @@
   display: block;
   margin-top: 6px;
 }
-.msg img.shot {
-  max-width: min(100%, 640px);
-  border: 1px solid var(--line);
-}
 .tool {
   position: relative;
   font-size: 12.5px;

@@ -90,8 +90,7 @@ func (h host) Sandbox(id string) (agent.Sandbox, error) {
 func (h host) Prompt(id, session string, resume bool) (string, error) {
 	file := filepath.Join(exoHome(), "cache", "prompts", id+".txt")
 	if b, err := os.ReadFile(file); err == nil && resume {
-		const oldBrowserGuide = "To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser."
-		return strings.Replace(string(b), oldBrowserGuide, browserGuide, 1), nil
+		return string(b), nil
 	}
 	c, p, err := h.chat(id)
 	if err != nil {

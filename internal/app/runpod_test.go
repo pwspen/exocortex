@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"exocortex/internal/jsonfile"
 )
 
 type fakeSky struct {
@@ -244,7 +242,7 @@ func TestSkyDownRetainsFailedTermination(t *testing.T) {
 	fake.clusters = []skyCluster{{Name: "exo-test", Status: "UP"}}
 	fake.downFails = true
 	if err := a.runpod.update(func([]RentedPod) []RentedPod {
-		return []RentedPod{{ID: "exo-test", Sky: true}}
+		return []RentedPod{{ID: "exo-test"}}
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -256,32 +254,13 @@ func TestSkyDownRetainsFailedTermination(t *testing.T) {
 	}
 }
 
-func TestSkySettingsSurfaceOldPodsWithoutManagingThem(t *testing.T) {
-	a, fake, _ := runpodApp(t)
+func TestRunPodKeyValidation(t *testing.T) {
+	runpodApp(t)
 	if err := validateRunPodKey("rp-key"); err != nil {
 		t.Fatal(err)
 	}
 	if err := validateRunPodKey("invalid"); err == nil {
 		t.Fatal("accepted an invalid key")
-	}
-	old := RentedPod{ID: "old-pod", Chat: "c"}
-	if err := jsonfile.Write(runpodPath(), []RentedPod{old}); err != nil {
-		t.Fatal(err)
-	}
-	a.checkPods(time.Now())
-	if a.runpod.renting("c") || slices.ContainsFunc(fake.operations, func(op string) bool { return strings.HasPrefix(op, "down ") }) {
-		t.Fatal("exo treated an old pod as a SkyPilot rental")
-	}
-	if got := a.runpodSettings().LegacyPods; !slices.Equal(got, []string{old.ID}) {
-		t.Fatalf("settings show old pods %v", got)
-	}
-	cluster := RentedPod{ID: "exo-test", Sky: true}
-	if err := a.runpod.update(func(pods []RentedPod) []RentedPod { return append(pods, cluster) }); err != nil {
-		t.Fatal(err)
-	}
-	var saved []RentedPod
-	if err := jsonfile.Read(runpodPath(), &saved); err != nil || !slices.Equal(saved, []RentedPod{cluster, old}) {
-		t.Fatalf("saving a SkyPilot rental lost the old record: %v, %v", saved, err)
 	}
 }
 

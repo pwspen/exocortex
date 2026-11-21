@@ -20,6 +20,7 @@ import (
 )
 
 const runpodSecret = "runpod_api_key"
+const skyClusterPrefix = "exo-"
 const skyTimeout = 45 * time.Second
 
 // RentedPod is a pod exo rented. They're kept in ~/.exo/runpod.json, so the
@@ -34,7 +35,6 @@ type RentedPod struct {
 	Status string `json:"status,omitempty"`
 	// Ends is when exo terminates the pod, in ms.
 	Ends    int64 `json:"ends"`
-	Sky     bool  `json:"sky,omitempty"`
 	ReadyBy int64 `json:"ready_by,omitempty"`
 }
 
@@ -49,7 +49,6 @@ type runpodState struct {
 	loaded   bool
 	loadErr  error
 	pods     []RentedPod
-	legacy   []RentedPod
 	cost     []skyCost
 	err      string
 	readCost bool
@@ -62,17 +61,8 @@ func runpodPath() string { return filepath.Join(exoHome(), "runpod.json") }
 func (s *runpodState) load() {
 	if !s.loaded {
 		s.loaded = true
-		var saved []RentedPod
-		s.loadErr = jsonfile.Read(runpodPath(), &saved)
-		if s.loadErr == nil {
-			for _, p := range saved {
-				if p.Sky {
-					s.pods = append(s.pods, p)
-				} else {
-					s.legacy = append(s.legacy, p)
-				}
-			}
-		}
+		s.loadErr = jsonfile.Read(runpodPath(), &s.pods)
+		s.pods = slices.DeleteFunc(s.pods, func(p RentedPod) bool { return !strings.HasPrefix(p.ID, skyClusterPrefix) })
 		if errors.Is(s.loadErr, os.ErrNotExist) {
 			s.loadErr = nil
 		}
@@ -101,7 +91,7 @@ func (s *runpodState) update(change func([]RentedPod) []RentedPod) error {
 	if slices.Equal(next, s.pods) {
 		return nil
 	}
-	if err := jsonfile.Write(runpodPath(), append(slices.Clone(next), s.legacy...)); err != nil {
+	if err := jsonfile.Write(runpodPath(), next); err != nil {
 		return err
 	}
 	s.pods = next
@@ -391,8 +381,8 @@ func skyLaunch(a *App, chat string, args json.RawMessage) (string, error) {
 	}
 	readyMinutes := a.runpodConfig().ReadyMinutes
 	now := time.Now()
-	id := "exo-" + cmp.Or(chat, "unassigned") + "-" + newID()
-	p := RentedPod{ID: id, Chat: chat, GPU: o.GPU, Count: o.Count, Rate: o.Rate, Status: "INIT", Sky: true,
+	id := skyClusterPrefix + cmp.Or(chat, "unassigned") + "-" + newID()
+	p := RentedPod{ID: id, Chat: chat, GPU: o.GPU, Count: o.Count, Rate: o.Rate, Status: "INIT",
 		Ends:    now.Add(time.Duration(r.Hours * float64(time.Hour))).UnixMilli(),
 		ReadyBy: now.Add(time.Duration(readyMinutes) * time.Minute).UnixMilli()}
 	if err := a.runpod.update(func(pods []RentedPod) []RentedPod { return append(pods, p) }); err != nil {
@@ -636,20 +626,14 @@ func (a *App) podViews() []PodView {
 // RunPodSettings is the RunPod section of settings. The key itself never
 // leaves exo: the page only learns its last four characters.
 type RunPodSettings struct {
-	KeyHint    string       `json:"key_hint,omitempty"`
-	Config     RunPodConfig `json:"config"`
-	Pods       []PodView    `json:"pods"`
-	Tools      []ToolView   `json:"tools"`
-	LegacyPods []string     `json:"legacy_pods,omitempty"`
+	KeyHint string       `json:"key_hint,omitempty"`
+	Config  RunPodConfig `json:"config"`
+	Pods    []PodView    `json:"pods"`
+	Tools   []ToolView   `json:"tools"`
 }
 
 func (a *App) runpodSettings() RunPodSettings {
 	s := RunPodSettings{Config: a.runpodConfig(), Pods: a.podViews(), Tools: a.ToolViews("runpod")}
-	a.runpod.mu.Lock()
-	for _, p := range a.runpod.legacy {
-		s.LegacyPods = append(s.LegacyPods, p.ID)
-	}
-	a.runpod.mu.Unlock()
 	if k := runpodKey(); len(k) > 4 {
 		s.KeyHint = k[len(k)-4:]
 	} else if k != "" {
