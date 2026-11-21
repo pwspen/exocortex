@@ -24,6 +24,13 @@ back unless a new draft was started. One send is in flight at a time, so a quick
 nothing. The shared project and chat composer grows with typed, pasted or restored text,
 including wrapped lines, up to half the viewport height. Longer drafts scroll inside the field;
 removing text or sending shrinks it again. Resizing the pane recalculates wrapping and height.
+
+Starting a chat from a project or Chats opens its first message immediately. Starting workspace
+stays visible until the create request succeeds, then the chat takes over the same history entry.
+A failed start keeps the message, images and context visible and offers to restore them to the
+original composer when its draft is empty. Navigating away leaves startup running in that tab.
+Returning to the pending page shows its outcome.
+
 While a turn is live, a pulsing run bar above the reply box
 shows the latest nonempty line of agent commentary from the current turn, with the turn's run time at its top right. Running tools appear underneath with their description (when supplied), otherwise their name and input, and elapsed time. All concurrent tools remain visible. Without commentary the headline is Running tools or Working; blocked chats show Waiting on you. Commentary is the agent's last stated activity and can remain visible between tool calls.
 Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with

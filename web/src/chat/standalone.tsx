@@ -6,8 +6,17 @@ import { ChatRow } from "../shared/components";
 import { fail } from "../shared/events";
 import { chatsProject } from "../shared/navigation";
 import { Composer } from "./composer";
+import { newChatDraft, type StartChat } from "./start";
 
-export function StandaloneChats({ state, focus }: { state: AppState | null; focus?: unknown }) {
+export function StandaloneChats({
+  state,
+  focus,
+  startChat,
+}: {
+  state: AppState | null;
+  focus?: unknown;
+  startChat: StartChat;
+}) {
   const [slot, setSlot] = useState("auto");
   return (
     <div class="page">
@@ -16,16 +25,13 @@ export function StandaloneChats({ state, focus }: { state: AppState | null; focu
         Questions and ideas outside a project. Add a conversation to a project when it’s ready.
       </p>
       <Composer
-        draft="standalone"
+        draft={newChatDraft(chatsProject)}
         roster={state?.roster}
         slot={slot}
         onSlot={setSlot}
         placeholder="What’s on your mind?"
         focus={focus}
-        onSend={async (text, images) => {
-          const c = await post<Chat>("/api/chats", { project: chatsProject, slot, text, images });
-          location.hash = `#/c/${c.id}`;
-        }}
+        onSend={(text, images, context) => startChat({ project: chatsProject, slot, text, images, context })}
       />
       {state?.chats
         .filter((c) => c.project === chatsProject)

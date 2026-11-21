@@ -11,6 +11,19 @@ import "./composer.css";
 // then, because they can overflow its quota.
 const draftImages = new Map<string, Attachment[]>();
 
+export function restoreDraft(
+  draft: string,
+  { text, images, context }: { text: string; images: Attachment[]; context: ContextItem[] },
+): boolean {
+  const key = `exo.draft.${draft}`;
+  const ctxKey = `exo.ctx.${draft}`;
+  if (localStorage.getItem(key) || draftImages.get(key)?.length || localStorage.getItem(ctxKey)) return false;
+  if (text) localStorage.setItem(key, text);
+  if (images.length) draftImages.set(key, images);
+  localStorage.setItem(ctxKey, JSON.stringify(context));
+  return true;
+}
+
 // cacheExpired is true when replying would rewrite a large history: Claude
 // Code's prompt cache lasts an hour after the last model call.
 export function cacheExpired(c: Chat): boolean {

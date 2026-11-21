@@ -1,8 +1,9 @@
 import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AskCard, CallCard, ChatView } from "../chat/chat";
+import { AskCard, CallCard, ChatView, PendingChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
+import { useChatStart } from "../chat/start";
 import { AddProject } from "../projects/add";
 import { ImportSessions, ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
@@ -465,6 +466,7 @@ function App() {
     return () => removeEventListener(signedOutEvent, out);
   }, []);
   const [route, setRoute] = useState<Route>(parseRoute);
+  const launch = useChatStart(route.view === "starting" ? route.id : undefined);
   const composerFocus = "fresh" in route && route.fresh ? route : undefined;
   useLayoutEffect(() => {
     if (!composerFocus) return;
@@ -617,16 +619,29 @@ function App() {
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}
-        {route.view === "chats" && <StandaloneChats state={state} focus={composerFocus} />}
+        {route.view === "chats" && (
+          <StandaloneChats state={state} focus={composerFocus} startChat={launch.start} />
+        )}
         {route.view === "tasks" && <TasksPage state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
         {route.view === "project" && (
-          <ProjectView slug={route.slug} state={state} tick={tick} focus={composerFocus} />
+          <ProjectView
+            slug={route.slug}
+            state={state}
+            tick={tick}
+            focus={composerFocus}
+            startChat={launch.start}
+          />
         )}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "search" && <SearchPage state={state} slug={route.slug} />}
+        {route.view === "starting" && (
+          <div class="panes n1">
+            <PendingChatView key={route.id} pending={launch.pending} onRestore={launch.restore} />
+          </div>
+        )}
         {route.view === "chat" && (
           <div class={`panes n${route.ids.length}`}>
             {route.ids.map((id) => (

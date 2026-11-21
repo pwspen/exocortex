@@ -26,7 +26,7 @@ const hooks = `
 `;
 const { outputFiles } = await build({
   stdin: {
-     contents: `export { Composer, canSend } from "./src/chat/composer";
+     contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
       export { ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
@@ -58,7 +58,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource, packCode } = await import(
+  dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource, packCode, restoreDraft } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("code pack sums folders and preserves file area across depths", () => {
@@ -545,6 +545,27 @@ test("a draft sends only with content, no live turn, and nothing saving", () => 
   assert.equal(canSend({ ...draft, text: "", picked: 1 }), true);
   assert.equal(canSend({ ...draft, status: "working" }), false);
   assert.equal(canSend({ ...draft, saving: true }), false);
+});
+
+test("restoring a failed start preserves an empty context and protects a newer draft", () => {
+  const draft = "project.restore-start";
+  const key = `exo.draft.${draft}`;
+  const contextKey = `exo.ctx.${draft}`;
+  const message = { text: "First message", images: [], context: [] };
+  try {
+    localStorage.setItem(key, "Newer message");
+    assert.equal(restoreDraft(draft, message), false);
+    assert.equal(localStorage.getItem(key), "Newer message");
+    assert.equal(localStorage.getItem(contextKey), null);
+
+    localStorage.removeItem(key);
+    assert.equal(restoreDraft(draft, message), true);
+    assert.equal(localStorage.getItem(key), "First message");
+    assert.equal(localStorage.getItem(contextKey), "[]");
+  } finally {
+    localStorage.removeItem(key);
+    localStorage.removeItem(contextKey);
+  }
 });
 
 test("LOC lines: languages reaching 2% of the peak, largest now first, the rest as Other", () => {

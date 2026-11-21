@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Composer } from "../chat/composer";
+import { newChatDraft, type StartChat } from "../chat/start";
 import { newChatItems } from "../chat/tray";
 import type {
   AppState,
   Attachment,
-  Chat,
   CheckPolicy,
   CheckResult,
   Commit,
@@ -469,11 +469,13 @@ export function ProjectView({
   state,
   tick,
   focus,
+  startChat,
 }: {
   slug: string;
   state: AppState | null;
   tick: number;
   focus?: unknown;
+  startChat: StartChat;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -518,17 +520,8 @@ export function ProjectView({
   const effortTarget = effortQuery;
   const effort = effortChoice.target === effortTarget ? effortChoice.value : "";
   if (!d || d.project.slug !== slug) return null;
-  const start = async (text: string, images: Attachment[], context: ContextItem[]) => {
-    const c = await post<Chat>("/api/chats", {
-      project: slug,
-      slot: current,
-      text,
-      images,
-      context,
-      effort,
-    });
-    location.hash = `#/c/${c.id}`;
-  };
+  const start = (text: string, images: Attachment[], context: ContextItem[]) =>
+    startChat({ project: slug, slot: current, text, images, context, effort });
   const check = async () => {
     setRunning(true);
     try {
@@ -584,11 +577,7 @@ export function ProjectView({
       .filter((s) => !s.ok)
       .map((s) => `${[s.lang, s.step].filter(Boolean).join(" ")}:\n${s.output ?? ""}`)
       .join("\n\n");
-    return start(
-      `Fix these exo check failures. Keep behavior the same.\n\n${failures}`,
-      [],
-      newChatItems,
-    ).catch(fail);
+    return start(`Fix these exo check failures. Keep behavior the same.\n\n${failures}`, [], newChatItems);
   };
   const restart = async (part: "frontend" | "backend") => {
     const busy = state?.chats.filter((c) => c.status === "working" || c.status === "blocked").length ?? 0;
@@ -712,7 +701,7 @@ export function ProjectView({
         )}
         <Composer
           key={slug}
-          draft={`project.${slug}`}
+          draft={newChatDraft(slug)}
           roster={roster}
           slot={current}
           onSlot={setSlot}

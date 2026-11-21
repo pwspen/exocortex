@@ -13,6 +13,7 @@ export type Route =
   // fresh means the page was opened to start a chat, so its composer takes focus.
   | { view: "project"; slug: string; fresh?: boolean }
   | { view: "search"; slug?: string }
+  | { view: "starting"; id: string }
   // at is a message's time to scroll to, from a search result.
   | { view: "chat"; ids: string[]; at?: number };
 
@@ -23,6 +24,7 @@ export function parseRoute(): Route {
   if (kind === "tasks") return { view: "tasks" };
   if (kind === "p" && id && sub === "import") return { view: "sessions", slug: id };
   if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
+  if (kind === "starting" && id) return { view: "starting", id };
   if (kind === "c" && id)
     return { view: "chat", ids: id.split(",").filter(Boolean), at: Number(sub) || undefined };
   if (kind === "search") return { view: "search", slug: id || undefined };

@@ -10,6 +10,7 @@ import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
 import { ProjectHandoff } from "./standalone";
+import { newChatSource, type PendingChat } from "./start";
 import { applyChatEvent, type ChatSync } from "./sync";
 import { dragPath } from "./tray";
 import "./chat.css";
@@ -276,6 +277,105 @@ export function sentAt(time: number, now: number): string {
   return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm}`;
 }
 
+function UserMessage({ m, images }: { m: Msg; images: string[] }) {
+  return (
+    <div class="msg user" data-time={m.time}>
+      <div class="who">You · {sentAt(m.time, Date.now())}</div>
+      <div class="bubble">
+        {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
+        {m.text}
+        {m.context && m.context.length > 0 && (
+          <div class="attached">
+            Attached:{" "}
+            {m.context
+              .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
+              .join(", ")}
+          </div>
+        )}
+        {images.map((src) => (
+          <img key={src} src={src} alt="Attachment" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PendingChatView({
+  pending,
+  onRestore,
+}: {
+  pending?: PendingChat | { chatId: string };
+  onRestore: () => boolean;
+}) {
+  const [conflict, setConflict] = useState(false);
+  if (!pending || "chatId" in pending) {
+    return (
+      <div class="chat">
+        <div class="chat-body">
+          {pending ? (
+            <div role="status">Opening chat…</div>
+          ) : (
+            <div class="notice">
+              This startup is no longer available. <a href="#/">Go to Overview</a>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  const { request, time, error } = pending;
+  const source = newChatSource(request.project);
+  return (
+    <div class="chat">
+      <div class="chat-grid">
+        <div class="chat-side">
+          <div class="chat-title">
+            <div class="t">New chat</div>
+          </div>
+          <div class="chat-facts">
+            <a href={source}>{request.project === chatsProject ? "Chats" : request.project}</a>
+            <span>{request.slot}</span>
+          </div>
+        </div>
+        <div class="chat-main">
+          <div class="chat-body">
+            <div class="chat-inner">
+              <UserMessage
+                m={{ role: "user", text: request.text, time, context: request.context }}
+                images={request.images.map((img) => `data:${img.mime};base64,${img.data}`)}
+              />
+            </div>
+          </div>
+        </div>
+        <div class="chat-foot">
+          <div class="chat-inner">
+            {error === undefined ? (
+              <div class="runbar" role="status">
+                <div class="doing">Starting workspace…</div>
+              </div>
+            ) : (
+              <>
+                <div class="notice bad" role="alert">
+                  Couldn’t start chat. {error}
+                </div>
+                {conflict ? (
+                  <div class="notice">
+                    The <a href={source}>original composer</a> has a draft. Clear or send it, then return here
+                    to restore this message.
+                  </div>
+                ) : null}
+                <button type="button" class="btn" onClick={() => setConflict(!onRestore())}>
+                  Restore draft
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Message renders one message. Lead marks the agent's first message after the
 // person's, which gets the "Agent" label that opens its reply.
 function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean }) {
@@ -292,24 +392,7 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
   }
   if (m.role === "user") {
     return (
-      <div class="msg user" data-time={m.time}>
-        <div class="who">You · {sentAt(m.time, Date.now())}</div>
-        <div class="bubble">
-          {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
-          {m.text}
-          {m.context && m.context.length > 0 && (
-            <div class="attached">
-              Attached:{" "}
-              {m.context
-                .map((c) => `${c.label ?? c.path ?? c.kind}${c.err ? ` (not attached: ${c.err})` : ""}`)
-                .join(", ")}
-            </div>
-          )}
-          {m.images?.map((name) => (
-            <img key={name} src={`/api/chats/${chatId}/images/${name}`} alt="Attachment" />
-          ))}
-        </div>
-      </div>
+      <UserMessage m={m} images={m.images?.map((name) => `/api/chats/${chatId}/images/${name}`) ?? []} />
     );
   }
   return (
