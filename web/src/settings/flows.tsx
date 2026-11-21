@@ -4,14 +4,12 @@ import type { FlowInfo, FlowProvider, FlowRun, Tier } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, showToast } from "../shared/events";
 import { money } from "../shared/format";
-import { Dictation, engineFor, forgetEngine, type MicState, runSpeech } from "../speech/stt";
 import "./flows.css";
 
 // The settings pages of exo's flows: which provider each uses, their URLs,
 // models and keys, and a Try it that runs one input through two providers.
 
 const tierLabels: Record<Tier, string> = {
-  browser: "In this browser",
   local: "On this machine",
   cloud: "Cloud API",
 };
@@ -29,7 +27,6 @@ function useFlow(id: string) {
 }
 
 function price(p: FlowProvider): string {
-  if (p.per_minute) return `${money(p.per_minute)}/min`;
   if (p.per_mtok_in || p.per_mtok_out) {
     const out = p.per_mtok_out ? `, ${money(p.per_mtok_out)} out` : ", output free";
     return `${money(p.per_mtok_in ?? 0)}/M tokens in${out}`;
@@ -68,8 +65,7 @@ function ProviderRow({
   };
   const used = flow.use === p.id;
   const edited = url !== (p.url ?? "") || model !== (p.model ?? "");
-  const appleSpeech = p.protocol === "apple-stt";
-  const showModel = !p.agent && p.protocol !== "parakeet";
+  const showModel = !p.agent;
   return (
     <div class={`provider${used ? " on" : ""}`}>
       <label class="row">
@@ -79,10 +75,10 @@ function ProviderRow({
           checked={used}
           disabled={busy}
           onChange={() =>
-            run(async () => {
-              await api(`/api/flows/${flow.id}/use`, "PUT", { provider: p.id });
-              if (flow.id === "speech") forgetEngine();
-            }, `${flow.title} now uses ${p.name}`)
+            run(
+              () => api(`/api/flows/${flow.id}/use`, "PUT", { provider: p.id }),
+              `${flow.title} now uses ${p.name}`,
+            )
           }
         />
         <strong>{p.name}</strong>
@@ -109,8 +105,8 @@ function ProviderRow({
             <input
               class="field"
               value={model}
-              aria-label={appleSpeech ? "Language" : "Model"}
-              placeholder={appleSpeech ? "System language (e.g. en-US)" : "Model"}
+              aria-label="Model"
+              placeholder="Model"
               onInput={(e) => setModel(e.currentTarget.value)}
             />
           )}
@@ -127,12 +123,6 @@ function ProviderRow({
             </button>
           )}
         </div>
-      )}
-      {appleSpeech && (
-        <p class="sub">
-          On-device recognition on this Mac. First use builds the helper with Xcode Command Line Tools (macOS
-          26 SDK) and may download Apple's language model. It can take several minutes.
-        </p>
       )}
       {p.secret && (
         <div class="row provider-fields">
@@ -173,32 +163,28 @@ function ProviderRow({
   );
 }
 
-// FlowPage is a flow's settings section: what it's for, its providers, then
-// anything the flow adds, such as dictation's shortcut, and Try it.
+// FlowPage is a flow's settings section: what it's for, its providers, then Try it.
 export function FlowPage({
   id,
   intro,
   Try,
-  children,
 }: {
   id: string;
   intro: ComponentChildren;
   Try: (p: { flow: FlowInfo }) => ComponentChildren;
-  children?: (flow: FlowInfo) => ComponentChildren;
 }) {
   const { flow, load } = useFlow(id);
   if (!flow) return <p class="sub">Loading</p>;
   return (
     <div class="flows">
       <p class="sub">{intro}</p>
-      <h2>{flow.id === "speech" ? "Provider" : "Model or provider"}</h2>
+      <h2>Model or provider</h2>
       {flow.error && (
         <p class="bad" role="alert">
           {flow.error}
         </p>
       )}
       <FlowProviders flow={flow} onChange={load} />
-      {children?.(flow)}
       <Try flow={flow} />
     </div>
   );
@@ -212,12 +198,7 @@ function FlowProviders({ flow, onChange }: { flow: FlowInfo; onChange: () => Pro
         <ProviderRow key={p.id} flow={flow} p={p} onChange={onChange} />
       ))}
       <p class="sub">
-        {flow.id !== "speech" && (
-          <>
-            Roster models use their agent’s existing sign-in. Edit them in{" "}
-            <a href="#/settings/models">Agents</a>.{" "}
-          </>
-        )}
+        Roster models use their agent’s existing sign-in. Edit them in <a href="#/settings/models">Agents</a>.{" "}
         Provider API keys stay in exo’s <code>~/.exo/secrets.json</code>. Every call shows up on the Usage
         page.
       </p>
@@ -226,13 +207,6 @@ function FlowProviders({ flow, onChange }: { flow: FlowInfo; onChange: () => Pro
 }
 
 type Outcome = { run?: FlowRun; error?: string };
-
-// timed runs a call in the page, for providers that run in the browser.
-async function timed(f: () => Promise<string>): Promise<FlowRun> {
-  const start = performance.now();
-  const output = await f();
-  return { output, ms: Math.round(performance.now() - start), cost: 0, billing: "" };
-}
 
 async function outcome(f: () => Promise<FlowRun>): Promise<Outcome> {
   try {
@@ -329,55 +303,6 @@ function TryIt({
         </p>
       )}
     </>
-  );
-}
-
-const micLabels: Record<MicState, string> = {
-  off: "Speak to compare",
-  loading: "Loading",
-  listening: "Listening, click to stop",
-  hearing: "Hearing you",
-  transcribing: "Transcribing",
-};
-
-// SpeechTry records clips and sends each to both providers.
-export function SpeechTry({ flow }: { flow: FlowInfo }) {
-  const mic = useRef<Dictation | null>(null);
-  const [state, setState] = useState<MicState>("off");
-  useEffect(() => () => mic.current?.stop(), []);
-  return (
-    <TryIt flow={flow}>
-      {(run) => (
-        <div class="row">
-          <button
-            type="button"
-            class="btn primary"
-            aria-pressed={state !== "off"}
-            onClick={() => {
-              if (mic.current?.active) return mic.current.stop();
-              const speech = (provider: string, pcm: Float32Array) =>
-                provider === "parakeet"
-                  ? timed(async () => (await engineFor(provider, () => {})).transcribe(pcm))
-                  : runSpeech(provider, pcm);
-              mic.current = new Dictation(
-                () => {},
-                (s) => setState(s),
-                fail,
-                async () => ({
-                  transcribe: async (pcm) => {
-                    run((provider) => speech(provider, pcm));
-                    return "";
-                  },
-                }),
-              );
-              void mic.current.start();
-            }}
-          >
-            {micLabels[state]}
-          </button>
-        </div>
-      )}
-    </TryIt>
   );
 }
 

@@ -216,7 +216,7 @@ func TestHistoryMigrationRetryVerifiesEarlierImports(t *testing.T) {
 
 func TestFlowMigrationDoesNotReopenImportedFiles(t *testing.T) {
 	a := historyApp(t, Project{})
-	dir := filepath.Join(exoHome(), "flows", FlowSpeech)
+	dir := filepath.Join(exoHome(), "flows", FlowDecide)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

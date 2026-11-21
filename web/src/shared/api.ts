@@ -310,10 +310,9 @@ export interface RunPodSettings {
   pods: RentedPod[];
   tools: ToolView[];
 }
-// A flow is one of exo's model calls that isn't an agent turn: dictation,
-// decisions or small tasks. Its providers run in the browser, on this machine,
-// or in the cloud. See flows.go.
-export type Tier = "browser" | "local" | "cloud";
+// A flow is one of exo's model calls that isn't an agent turn: decisions or
+// small tasks. Its providers run on this machine or in the cloud. See flows.go.
+export type Tier = "local" | "cloud";
 export interface FlowProvider {
   id: string;
   name: string;
@@ -323,7 +322,6 @@ export interface FlowProvider {
   url?: string;
   model?: string;
   secret?: string;
-  per_minute?: number;
   per_mtok_in?: number;
   per_mtok_out?: number;
   key_hint?: string;

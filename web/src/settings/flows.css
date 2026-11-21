@@ -32,9 +32,6 @@
   color: var(--muted);
   font-size: 12px;
 }
-.flows .tier-browser {
-  color: var(--good);
-}
 .flows .tier-local {
   color: var(--accent);
 }

@@ -1,4 +1,4 @@
 {
   "preview": "make && EXO_LISTEN=127.0.0.1:$PORT exec ./exo preview serve",
-  "exempt": ["sandbox/Containerfile", "internal/applespeech/speech.swift"]
+  "exempt": ["sandbox/Containerfile"]
 }

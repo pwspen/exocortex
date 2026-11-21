@@ -25,7 +25,7 @@ paths and policy data explicitly and never import app. Agent drivers and setting
 their existing independent agent/ and fields/ boundaries.
 
 web/src/app composes the browser application. Views, styles and topic docs live together under
-chat, projects, settings, speech, tasks, search and usage. Shared API contracts and focused helpers
+chat, projects, settings, tasks, search and usage. Shared API contracts and focused helpers
 live in web/src/shared, which never imports a feature view. Keep imports explicit; avoid compatibility
 re-export files that preserve obsolete ownership. Component test snapshots remain in web/test.mjs;
 Go tests stay beside the implementation they exercise.

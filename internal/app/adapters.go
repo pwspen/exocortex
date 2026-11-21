@@ -5,55 +5,14 @@ package app
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"mime/multipart"
 	"net/http"
-	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
-
-	"exocortex/internal/applespeech"
 )
-
-// wav16k encodes 16 kHz mono samples as 16-bit WAV, which every speech API takes.
-func wav16k(pcm []float32) []byte {
-	var b bytes.Buffer
-	n := uint32(len(pcm) * 2)
-	b.WriteString("RIFF")
-	_ = binary.Write(&b, binary.LittleEndian, 36+n)
-	b.WriteString("WAVEfmt ")
-	// PCM, one channel, 16 kHz, 2 bytes a sample.
-	_ = binary.Write(&b, binary.LittleEndian, struct {
-		Size                   uint32
-		Format, Channels       uint16
-		Rate, ByteRate         uint32
-		BlockAlign, SampleBits uint16
-	}{16, 1, 1, 16000, 32000, 2, 16})
-	b.WriteString("data")
-	_ = binary.Write(&b, binary.LittleEndian, n)
-	for _, s := range pcm {
-		_ = binary.Write(&b, binary.LittleEndian, int16(math.Round(float64(max(-1, min(1, s)))*32767)))
-	}
-	return b.Bytes()
-}
-
-// pcmFloats reads little-endian float32 samples, as the page sends them.
-func pcmFloats(b []byte) ([]float32, error) {
-	if len(b)%4 != 0 {
-		return nil, errors.New("audio must be 32-bit float samples")
-	}
-	out := make([]float32, len(b)/4)
-	for i := range out {
-		out[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
-	}
-	return out, nil
-}
 
 // doJSON sends a request and decodes a JSON reply, turning an error status into
 // an error that quotes the start of the body.
@@ -94,76 +53,6 @@ func bearer(key string) string {
 		return ""
 	}
 	return "Bearer " + key
-}
-
-func deepgramTranscribe(ctx context.Context, p Provider, key string, wav []byte, _ float64) (string, Turn, error) {
-	u, err := url.Parse(p.URL)
-	if err != nil {
-		return "", Turn{}, err
-	}
-	q := u.Query()
-	q.Set("model", p.Model)
-	q.Set("smart_format", "true")
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, "POST", u.String(), bytes.NewReader(wav))
-	if err != nil {
-		return "", Turn{}, err
-	}
-	req.Header.Set("Content-Type", "audio/wav")
-	req.Header.Set("Authorization", "Token "+key)
-	var res struct {
-		Results struct {
-			Channels []struct {
-				Alternatives []struct {
-					Transcript string `json:"transcript"`
-				} `json:"alternatives"`
-			} `json:"channels"`
-		} `json:"results"`
-	}
-	if err := doJSON(req, &res); err != nil {
-		return "", Turn{}, err
-	}
-	var parts []string
-	for _, c := range res.Results.Channels {
-		if len(c.Alternatives) > 0 {
-			parts = append(parts, c.Alternatives[0].Transcript)
-		}
-	}
-	return strings.Join(parts, " "), Turn{}, nil
-}
-
-func appleTranscribe(ctx context.Context, p Provider, _ string, wav []byte, _ float64) (string, Turn, error) {
-	text, err := applespeech.Transcribe(ctx, filepath.Join(exoHome(), "cache", "apple-speech"), p.Model, wav)
-	return text, Turn{}, err
-}
-
-func openaiTranscribe(ctx context.Context, p Provider, key string, wav []byte, _ float64) (string, Turn, error) {
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("model", p.Model)
-	fw, err := mw.CreateFormFile("file", "clip.wav")
-	if err != nil {
-		return "", Turn{}, err
-	}
-	_, _ = fw.Write(wav)
-	if err := mw.Close(); err != nil {
-		return "", Turn{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.URL, "/")+"/audio/transcriptions", &body)
-	if err != nil {
-		return "", Turn{}, err
-	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	if key != "" {
-		req.Header.Set("Authorization", bearer(key))
-	}
-	var res struct {
-		Text string `json:"text"`
-	}
-	if err := doJSON(req, &res); err != nil {
-		return "", Turn{}, err
-	}
-	return res.Text, Turn{}, nil
 }
 
 const decideSystem = "You make decisions about software work. Reply with JSON only."

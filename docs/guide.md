@@ -424,31 +424,11 @@ an exo chat or worktree. Existing explicit Claude choices map to a matching rost
 old choices show a configuration error until reassigned. Local text servers now belong in pi's model
 configuration and the roster, rather than a separate flow URL.
 
-Dictation keeps its speech providers. Decisions can also use the specialized Jev or Kev classifiers;
-these retain their own model, URL and key settings. Every successful call is recorded in private
-SQLite history and shown on Usage with the adapter's billing and token counts. **Try it** compares
-two roster entries or specialized providers side by side. Decisions ask text models for their own
-probability estimate; nothing in exo uses decisions yet.
-
-**Dictation.** The mic button in a composer listens hands-free. Each stretch of speech, ended by a
-pause of about 0.7 s, is transcribed and put in the draft at the cursor. Clicking the mic again stops
-without sending. In **Settings → Models → Dictation**, record a shortcut with Ctrl, Alt / Option, or Meta /
-Command: press it once to start and again to stop, finish transcription, and send the whole draft
-with its attachments. No shortcut is enabled until recorded; Clear shortcut disables it. The shortcut
-works while the app is focused and targets the focused or last-focused composer in split view (the
-first composer if none has been focused). Failed transcription or an unavailable Send leaves the draft
-for review instead. By default NVIDIA Parakeet TDT 0.6B v2 runs in the browser through `parakeet.js`
-and ONNX Runtime Web, so audio never leaves the machine. Choosing Deepgram, OpenAI or a local
-OpenAI-style server instead sends each clip to exo as 16 kHz samples, and exo sends it on as WAV
-with the key. On macOS 26 or later with Apple silicon, **Apple speech (macOS 26+)** runs Apple's
-SpeechTranscriber on the server's Mac for free. First use needs Xcode Command Line Tools with a
-macOS 26 SDK and may download a language model; see [Apple speech setup](../web/src/speech/dictation.md#apple-speech-on-macos-26).
-Parakeet downloads from Hugging Face the first time and stays in the
-browser's IndexedDB: 1.2 GB for WebGPU with an fp16 encoder, or 650 MB for int8 on the CPU when the
-GPU can't do fp16. The Dictation page picks the backend and can download or delete the model
-ahead of time. Those settings belong to the browser, not exo. Threaded wasm needs a cross-origin
-isolated page, so the app is served with COOP and COEP and can't load images or scripts from other
-origins.
+Decisions can also use the specialized Jev or Kev classifiers; these retain their own model, URL and
+key settings. Every successful call is recorded in private SQLite history and shown on Usage with the
+adapter's billing and token counts. **Try it** compares two roster entries or specialized providers
+side by side. Decisions ask text models for their own probability estimate; nothing in exo uses
+decisions yet.
 
 ## Codex lifecycle and recovery
 

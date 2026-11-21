@@ -156,7 +156,7 @@ type UsageReport struct {
 	Projects []UsageRow `json:"projects"`
 	Models   []UsageRow `json:"models"`
 	Chats    []UsageRow `json:"chats"`
-	// Flows are dictation, decisions and small tasks, by provider. See flows.go.
+	// Flows are decisions and small tasks, by provider. See flows.go.
 	Flows []UsageRow `json:"flows"`
 }
 

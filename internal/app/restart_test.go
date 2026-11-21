@@ -10,10 +10,9 @@ func TestServeUIHeaders(t *testing.T) {
 	a := &App{}
 	h := a.serveUI(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	for path, cache := range map[string]string{
-		"/":                         "no-cache",
-		"/app.js":                   "no-cache",
-		"/chunks/parakeet-AB12.js":  "public, max-age=31536000, immutable",
-		"/ort/1.24.1/ort.jsep.wasm": "public, max-age=31536000, immutable",
+		"/":                    "no-cache",
+		"/app.js":              "no-cache",
+		"/chunks/chat-AB12.js": "public, max-age=31536000, immutable",
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -37,7 +36,7 @@ func TestRestartNeeded(t *testing.T) {
 		{[]string{"web/src/chat/chat.css", "internal/app/server.go"}, "backend"},
 		{[]string{"internal/app/allowlist.json"}, "backend"},
 		{[]string{"web/assets.go"}, "backend"},
-		{[]string{"web/src/speech/stt.ts", "internal/deps/deps.go"}, "backend"},
+		{[]string{"web/src/chat/sync.ts", "internal/deps/deps.go"}, "backend"},
 		{[]string{"web/src/chat/chat.md"}, ""},
 		{[]string{""}, ""},
 	} {

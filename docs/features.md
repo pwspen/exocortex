@@ -18,7 +18,7 @@
 - exo's MCP server holds outside services' keys. Agents rent RunPod GPUs once you approve, over SSH.
 - Agents in a container can ask to run one script on your own machine, such as a macOS-only build; each runs only after you approve it, and every request is logged.
 - Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.
-- Dictation, decisions and small tasks each pick a provider in the browser, on the machine or in the cloud. All harnesses name chats through Small tasks.
+- Decisions and small tasks each pick a provider on the machine or in the cloud. All harnesses name chats through Small tasks.
 
 
 See [the guide](guide.md) for usage and configuration.

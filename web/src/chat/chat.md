@@ -18,7 +18,7 @@ Ideating chats omit `mode` from JSON. Chat controls request 1–3 concrete plans
 Effort changes apply between turns and must not interrupt a running agent. New chats start at the last browser-local effort position, mapped to the nearest level with each model’s levels evenly spaced from 0 to 1. Without a saved position, use the adapter default or the middle supported level. Initialization submits that actual level before sending is enabled. Existing chats retain their explicit effort; unset chats initialize between turns with the same preference; successful slider changes update the remembered position. Models without effort controls remain unavailable.
 There is no send button: Enter sends. The draft clears the moment it sends, and a failed send puts it
 back unless a new draft was started. One send is in flight at a time, so a quick second Enter sends
-nothing. The shared project and chat composer grows with typed, pasted, dictated or restored text,
+nothing. The shared project and chat composer grows with typed, pasted or restored text,
 including wrapped lines, up to half the viewport height. Longer drafts scroll inside the field;
 removing text or sending shrinks it again. Resizing the pane recalculates wrapping and height.
 While a turn is live, a pulsing run bar above the reply box

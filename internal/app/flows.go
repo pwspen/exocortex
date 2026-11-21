@@ -1,10 +1,10 @@
 package app
 
-// Flows are exo's model calls that aren't agent turns: speech to text, context
-// to a decision, and text to short text. Each flow has one interface and a
-// list of providers that implement it. Providers sit in tiers by where they run
-// (in the browser, on this machine, or a cloud API), and switching between them
-// is a setting, so a laptop with no GPU can make every flow an API call.
+// Flows are exo's model calls that aren't agent turns: context to a decision,
+// and text to short text. Each flow has one interface and a list of providers
+// that implement it. Providers sit in tiers by where they run (on this machine
+// or a cloud API), and switching between them is a setting, so a laptop with no
+// GPU can make every flow an API call.
 //
 // Most providers, local ones included, are HTTP servers, so an adapter belongs
 // to a protocol rather than a vendor: one Jev adapter serves hosted Jev and a
@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"slices"
@@ -25,18 +24,15 @@ import (
 	"time"
 
 	"exocortex/agent"
-	"exocortex/internal/applespeech"
 	"exocortex/internal/history"
 )
 
 const (
-	FlowSpeech = "speech"
 	FlowDecide = "decide"
 	FlowText   = "text"
 
-	TierBrowser = "browser"
-	TierLocal   = "local"
-	TierCloud   = "cloud"
+	TierLocal = "local"
+	TierCloud = "cloud"
 )
 
 // Provider is one way to run a flow. URL and Model can be changed in settings;
@@ -52,7 +48,6 @@ type Provider struct {
 	// Secret is the key's name in secrets.json. Without one, no key is sent.
 	Secret string `json:"secret,omitempty"`
 	// Prices in dollars, for services that don't report what a call cost.
-	PerMinute  float64 `json:"per_minute,omitempty"`
 	PerMTokIn  float64 `json:"per_mtok_in,omitempty"`
 	PerMTokOut float64 `json:"per_mtok_out,omitempty"`
 }
@@ -65,16 +60,6 @@ type flow struct {
 }
 
 var flows = []flow{
-	{ID: FlowSpeech, Title: "Dictation", Providers: []Provider{
-		{ID: "parakeet", Name: "Parakeet in this browser", Tier: TierBrowser, Protocol: "parakeet", Model: "parakeet-tdt-0.6b-v2"},
-		{ID: "apple-stt", Name: "Apple speech (macOS 26+)", Tier: TierLocal, Protocol: "apple-stt"},
-		{ID: "deepgram", Name: "Deepgram", Tier: TierCloud, Protocol: "deepgram", URL: "https://api.deepgram.com/v1/listen",
-			Model: "nova-3", Secret: "deepgram", PerMinute: 0.0043},
-		{ID: "openai-stt", Name: "OpenAI", Tier: TierCloud, Protocol: "openai-stt", URL: "https://api.openai.com/v1",
-			Model: "gpt-4o-mini-transcribe", Secret: "openai", PerMinute: 0.003},
-		{ID: "local-stt", Name: "OpenAI-style server on this machine", Tier: TierLocal, Protocol: "openai-stt",
-			URL: "http://127.0.0.1:8000/v1", Model: "Systran/faster-distil-whisper-small.en"},
-	}},
 	{ID: FlowDecide, Title: "Decisions", Providers: []Provider{
 		{ID: "jev", Name: "Jev, from TypeSafe", Tier: TierCloud, Protocol: "jev", URL: "https://api.typesafe.ai", Model: "jev-1.13.0",
 			Secret: "typesafe", PerMTokIn: 0.042},
@@ -110,9 +95,7 @@ func (a *App) providers(f flow) []Provider {
 	fc := a.cfg.Flows[f.ID]
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
-	out := slices.DeleteFunc(slices.Clone(f.Providers), func(p Provider) bool {
-		return p.Protocol == "apple-stt" && !applespeech.Available()
-	})
+	out := slices.Clone(f.Providers)
 	if f.ID == FlowText || f.ID == FlowDecide {
 		var models []Provider
 		for _, slot := range roster {
@@ -319,50 +302,13 @@ func (d Decision) check() error {
 // The adapters, one per protocol. Each returns the call's usage as a Turn with
 // no time; the caller stamps it and records it.
 type (
-	transcriber func(ctx context.Context, p Provider, key string, wav []byte, seconds float64) (string, Turn, error)
-	decider     func(ctx context.Context, p Provider, key string, d Decision) (Verdict, Turn, error)
-	writer      func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error)
+	decider func(ctx context.Context, p Provider, key string, d Decision) (Verdict, Turn, error)
+	writer  func(ctx context.Context, p Provider, key, system, prompt string) (string, Turn, error)
 )
 
-var (
-	transcribers = map[string]transcriber{"deepgram": deepgramTranscribe, "openai-stt": openaiTranscribe, "apple-stt": appleTranscribe}
-	deciders     = map[string]decider{"jev": jevDecide}
-)
+var deciders = map[string]decider{"jev": jevDecide}
 
 const flowTimeout = time.Minute
-
-// Transcribe turns 16 kHz mono audio into text on the server's side of the
-// speech flow. Browser providers run in the page instead.
-func (a *App) Transcribe(ctx context.Context, providerID string, pcm []float32) (string, Turn, error) {
-	p, err := a.provider(FlowSpeech, providerID)
-	if err != nil {
-		return "", Turn{}, err
-	}
-	run := transcribers[p.Protocol]
-	if run == nil {
-		return "", Turn{}, fmt.Errorf("%s runs in the browser, not in exo", p.Name)
-	}
-	key, err := p.key()
-	if err != nil {
-		return "", Turn{}, err
-	}
-	timeout := flowTimeout
-	if p.Protocol == "apple-stt" {
-		// First use compiles the helper and may download Apple's language assets.
-		timeout = 10 * time.Minute
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	seconds := float64(len(pcm)) / 16000
-	text, t, err := run(ctx, p, key, wav16k(pcm), seconds)
-	if err != nil {
-		return "", Turn{}, fmt.Errorf("%s: %w", p.Name, err)
-	}
-	if t.Cost == 0 {
-		t.Cost = p.PerMinute * seconds / 60
-	}
-	return strings.TrimSpace(text), a.flowUsed(FlowSpeech, p, t), nil
-}
 
 // Choose asks the decision flow's provider, or the one named, to choose.
 func (a *App) Choose(ctx context.Context, providerID string, d Decision) (Verdict, Turn, error) {
@@ -457,7 +403,7 @@ func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
 	return t
 }
 
-// FlowRun is one call's result, for dictation and the settings' Try it.
+// FlowRun is one call's result, for the settings' Try it.
 type FlowRun struct {
 	Output  string   `json:"output"`
 	Verdict *Verdict `json:"verdict,omitempty"`
@@ -467,22 +413,14 @@ type FlowRun struct {
 }
 
 // runFlow runs one call of a flow on the provider in use, or the one named by
-// ?provider=. Speech takes 16 kHz float32 samples as the body; decisions take
-// a Decision; small tasks take {"text"} and name it as a chat.
+// ?provider=. Decisions take a Decision; small tasks take {"text"} and name it
+// as a chat.
 func (a *App) runFlow(w http.ResponseWriter, r *http.Request) {
 	provider, start := r.URL.Query().Get("provider"), time.Now()
 	var out FlowRun
 	var t Turn
 	var err error
 	switch r.PathValue("flow") {
-	case FlowSpeech:
-		var body []byte
-		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxResponse)); err == nil {
-			var pcm []float32
-			if pcm, err = pcmFloats(body); err == nil {
-				out.Output, t, err = a.Transcribe(r.Context(), provider, pcm)
-			}
-		}
 	case FlowDecide:
 		var d Decision
 		if err = readBody(r, &d); err == nil {

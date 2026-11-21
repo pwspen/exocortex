@@ -33,7 +33,7 @@ const (
 	maxBody = 64 << 20
 	// maxMCPBody caps one call to exo's MCP server.
 	maxMCPBody = 1 << 20
-	// maxResponse caps an outside service's reply, and an audio clip sent to a flow.
+	// maxResponse caps an outside service's reply.
 	maxResponse = 8 << 20
 )
 

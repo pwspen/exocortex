@@ -299,9 +299,8 @@ func (a *App) restartStatus() RestartStatus {
 }
 
 // serveUI serves the rebuilt frontend if there is one. Pages revalidate, so a
-// reload after a swap never runs an old app.js. Chunks are named by hash and
-// ONNX Runtime by version, so those cache for good. The page is cross-origin
-// isolated, which dictation's threaded wasm needs, so it can only load
+// reload after a swap never runs an old app.js. Chunks are named by hash, so
+// those cache for good. The page is cross-origin isolated, so it can only load
 // same-origin or CORS resources.
 func (a *App) serveUI(embedded http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +310,7 @@ func (a *App) serveUI(embedded http.Handler) http.Handler {
 		if h == nil {
 			h = embedded
 		}
-		if strings.HasPrefix(r.URL.Path, "/chunks/") || strings.HasPrefix(r.URL.Path, "/ort/") {
+		if strings.HasPrefix(r.URL.Path, "/chunks/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")

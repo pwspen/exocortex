@@ -70,7 +70,7 @@ type Config struct {
 	RunPod       RunPodConfig      `json:"runpod"`
 	// Sandbox is where new Claude Code, Codex and pi chats run. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
-	// Flows picks the provider for dictation, decisions and small tasks. See flows.go.
+	// Flows picks the provider for decisions and small tasks. See flows.go.
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
 	Search SearchConfig          `json:"search"`
 	Limits Limits                `json:"limits"`

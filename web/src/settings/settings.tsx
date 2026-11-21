@@ -12,17 +12,8 @@ import type {
 } from "../shared/api";
 import { api } from "../shared/api";
 import { fail, showToast } from "../shared/events";
-import { dictationHotkey, hotkeyLabel, recordHotkey, setDictationHotkey } from "../speech/hotkey";
-import {
-  type Backend,
-  backendChoice,
-  downloaded,
-  forgetModel,
-  loadParakeetEngine,
-  setBackendChoice,
-} from "../speech/stt";
 import { FieldsSection } from "./fields";
-import { DecideTry, FlowPage, SpeechTry, TextTry } from "./flows";
+import { DecideTry, FlowPage, TextTry } from "./flows";
 import "./settings.css";
 
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
@@ -588,137 +579,6 @@ function RunPodSettings() {
   );
 }
 
-const backendLabels: Record<Backend, string> = {
-  auto: "Auto: WebGPU if the GPU does fp16, else wasm",
-  webgpu: "WebGPU, fp16 encoder (1.2 GB download)",
-  wasm: "Wasm on the CPU, int8 (650 MB download)",
-};
-
-// DictationSettings is per browser, so it saves to localStorage, not exo.
-function DictationSettings() {
-  const [shortcut, setShortcut] = useState(dictationHotkey);
-  const [recording, setRecording] = useState(false);
-  const [backend, setBackend] = useState(backendChoice);
-  const [have, setHave] = useState(downloaded);
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!recording) return;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat) return;
-      if (e.key === "Escape") {
-        setRecording(false);
-        return;
-      }
-      const value = recordHotkey(e);
-      if (!value) return;
-      setDictationHotkey(value);
-      setShortcut(value);
-      setRecording(false);
-    };
-    addEventListener("keydown", onKey, true);
-    return () => removeEventListener("keydown", onKey, true);
-  }, [recording]);
-  const choose = (b: Backend) => {
-    setBackendChoice(b);
-    setBackend(b);
-  };
-  const download = async () => {
-    setBusy(true);
-    try {
-      await loadParakeetEngine(setStatus);
-      setHave(downloaded());
-      showToast("The speech model is ready");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-      setStatus("");
-    }
-  };
-  const intro = (
-    <>
-      The mic button in the message box dictates hands-free: each pause turns what you said into text in the
-      draft. Clicking the mic again stops without sending. The shortcut starts dictation; press it again to
-      stop, finish transcription, and send the whole draft with its attachments. Parakeet transcribes in this
-      browser, so audio never leaves the machine; a cloud provider gets each clip through exo.
-    </>
-  );
-  return (
-    <FlowPage id="speech" intro={intro} Try={SpeechTry}>
-      {() => (
-        <>
-          <h2>Shortcut</h2>
-          <p>
-            <strong>Dictation shortcut:</strong> {hotkeyLabel(shortcut)}
-          </p>
-          <div class="row">
-            <button
-              type="button"
-              class="btn"
-              aria-pressed={recording}
-              onClick={() => setRecording(!recording)}
-            >
-              {recording ? "Cancel recording" : "Record shortcut"}
-            </button>
-            <button
-              type="button"
-              class="btn"
-              disabled={!shortcut || recording}
-              onClick={() => {
-                setDictationHotkey(null);
-                setShortcut(null);
-              }}
-            >
-              Clear shortcut
-            </button>
-          </div>
-          <p class="sub" role="status">
-            {recording
-              ? "Press a key with Ctrl, Alt / Option, or Meta / Command. Escape cancels."
-              : "Saved automatically for this browser. Works while exo is focused, using the last-focused message box in split view. Avoid shortcuts reserved by your browser or operating system."}
-          </p>
-          <h2>Parakeet</h2>
-          <p class="sub">
-            NVIDIA Parakeet TDT 0.6B downloads from Hugging Face once and stays in this browser's storage.
-            These settings belong to the browser, not exo.
-          </p>
-          {(Object.keys(backendLabels) as Backend[]).map((b) => (
-            <p key={b}>
-              <label class="row">
-                <input type="radio" name="stt-backend" checked={backend === b} onChange={() => choose(b)} />
-                {backendLabels[b]}
-              </label>
-            </p>
-          ))}
-          <p class="sub">
-            {status ||
-              (have ? `Downloaded for ${have === "webgpu" ? "WebGPU" : "wasm"}.` : "Not downloaded yet.")}
-          </p>
-          <div class="row">
-            <button type="button" class="btn primary" disabled={busy} onClick={download}>
-              {busy ? "Loading" : have ? "Load now" : "Download now"}
-            </button>
-            <button
-              type="button"
-              class="btn"
-              disabled={busy || !have}
-              onClick={() => {
-                forgetModel();
-                setHave("");
-              }}
-            >
-              Delete the model
-            </button>
-          </div>
-        </>
-      )}
-    </FlowPage>
-  );
-}
-
 function DecisionSettings() {
   return (
     <FlowPage
@@ -743,7 +603,6 @@ function SmallTaskSettings() {
 const firstSection = { id: "models", group: "Models", label: "Agents", View: ModelsSettings };
 const settingsSections = [
   firstSection,
-  { id: "dictation", group: "Models", label: "Dictation", View: DictationSettings },
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },

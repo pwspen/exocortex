@@ -4,9 +4,8 @@ The exo UI: Preact and TypeScript, bundled with esbuild into `dist/` and embedde
 without restarting the binary.
 
 `npm run build` runs `build.mjs` and `npm run check` lints and typechecks it. Anything loaded with
-`import()` is split into `dist/chunks/`, so heavy code like the dictation runtime stays out of `app.js`.
-ONNX Runtime's wasm is copied to `dist/ort/<version>/` and served by exo, never from a CDN. The page
-is cross-origin isolated (see `serveUI` in `internal/app/restart.go`), so it can't load images or scripts from other
+`import()` is split into `dist/chunks/`, so heavy code stays out of `app.js`. The page is cross-origin
+isolated (see `serveUI` in `internal/app/restart.go`), so it can't load images or scripts from other
 origins.
 
 `src/manifest.json` and the icons make the page installable as its own app window (Chrome's Install app,

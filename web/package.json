@@ -16,7 +16,6 @@
     "dompurify": "3.4.17",
     "katex": "0.19.1",
     "marked": "18.1.1",
-    "parakeet.js": "1.4.4",
     "preact": "11.0.2"
   }
 }
