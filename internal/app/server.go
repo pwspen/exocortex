@@ -124,7 +124,6 @@ func (a *App) chatsFor(slug string) []Chat {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	a.historyRoutes(mux)
-	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.machineView(), nil) })
 	mux.HandleFunc("POST /api/chats/{id}/handoff", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Project string `json:"project"`

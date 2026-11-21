@@ -154,7 +154,6 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
-	machines    machineState
 	previewMode bool
 	tasks       sync.Mutex
 	finishing   sync.Map // chats whose end-of-turn checks are still running

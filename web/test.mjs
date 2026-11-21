@@ -38,7 +38,6 @@ const { outputFiles } = await build({
       export { EditBars, editWidth, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
-      export { machineHealth, resourceText, uptime, containerGroups } from "./src/machines/machines";
       export { dismissable, taskActions, visibleWork, workStatus, WorkTable } from "./src/tasks/tasks";
       export * from "./src/speech/hotkey";
       export { Dictation as TestDictation } from "./src/speech/stt";
@@ -69,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, TestDictation,
-  machineHealth, resourceText, uptime, containerGroups, dismissable, taskActions, visibleWork, workStatus, WorkTable, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
+  dismissable, taskActions, visibleWork, workStatus, WorkTable, dictationHotkey, setDictationHotkey, recordHotkey, matchesHotkey, hotkeyLabel, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const storage = new Map();
@@ -846,31 +845,6 @@ test("workflow actions require a selection to approve", () => {
  state.projects[1].archived = false;
  assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "2", "3"]);
  });
-
-test("machine health distinguishes stale and partial readings", () => {
-  assert.equal(machineHealth({ ready: false, success: 10 }), "Unreachable · stale readings");
-  assert.equal(machineHealth({ ready: false, success: 0 }), "Unreachable");
-  assert.equal(machineHealth({ ready: true, errors: ["stats timed out"] }), "Connected · incomplete readings");
-  assert.equal(machineHealth({ ready: true, errors: null }), "Connected");
-  assert.equal(resourceText(null), "—");
-  assert.equal(resourceText({ used: 2 ** 30, total: 2 ** 31 }), "1.0 / 2.0 GiB");
-  assert.equal(resourceText({ used: 512 * 2 ** 20, total: 2 ** 31 }), "512 MiB / 2.0 GiB");
-});
-
-test("container uptime and grouping", () => {
-  assert.equal(uptime(30_000), "<1m");
-  assert.equal(uptime(12 * 60_000), "12m");
-  assert.equal(uptime((3 * 60 + 12) * 60_000), "3h 12m");
-  assert.equal(uptime((2 * 24 + 4) * 3_600_000 + 59_000), "2d 4h");
-  const { running, stopped } = containerGroups([
-    { id: "a", state: "running", started: 1, exited: 0 },
-    { id: "b", state: "exited", started: 1, exited: 5 },
-    { id: "c", state: "running", started: 9, exited: 0 },
-    { id: "d", state: "created", started: 0, exited: 0 },
-  ]);
-  assert.deepEqual(running.map(c => c.id), ["c", "a"]);
-  assert.deepEqual(stopped.map(c => c.id), ["b", "d"]);
-});
 
 
 test("project checks default on, preserve independent choices and mark skipped results", async () => {

@@ -3,7 +3,6 @@ import { Fragment, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { AskCard, CallCard, ChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
-import { Machines } from "../machines/machines";
 import { AddProject } from "../projects/add";
 import { ImportSessions, ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
@@ -391,7 +390,6 @@ function Overview({ state }: { state: AppState | null }) {
           </section>
         );
       })}
-      <Machines />
       {state.projects.some((p) => p.archived) && (
         <section>
           <h2>Archived projects</h2>
