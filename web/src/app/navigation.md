@@ -6,6 +6,7 @@ Overview offers reactivation. Usage gauges live at the foot of the sidebar.
 
 Chats sits above Projects with a global New chat action. Overview groups its conversations separately;
 it does not occupy a numbered project shortcut. See [chat behavior](../chat/chat.md).
+Clicking Chats, New chat or a project's **+** focuses the composer, including on repeated clicks.
 
 Overview resurfaces pending work approvals and deferred work from finished source chats;
 see [work behavior](../tasks/work.md). Work queue is a global table with project filtering.

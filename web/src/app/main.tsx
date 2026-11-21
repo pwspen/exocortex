@@ -1,6 +1,6 @@
 import "../shared/base.css";
 import { Fragment, render } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AskCard, CallCard, ChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
 import { AddProject } from "../projects/add";
@@ -46,6 +46,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   const projects = state ? activeProjects(state) : [];
   const n = waiting(state);
   const shown = shownChats(route);
+  const newChat = "#/chats/new";
   return (
     <aside>
       <div class="brand">exo</div>
@@ -64,10 +65,10 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <span class="name">Search</span>
         <kbd>/</kbd>
       </a>
-      <a class="nav" href="#/chats/new">
+      <a class="nav" href={newChat}>
         + New chat
       </a>
-      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
+      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href={newChat}>
         Chats
       </a>
       {state?.chats
@@ -464,6 +465,13 @@ function App() {
     return () => removeEventListener(signedOutEvent, out);
   }, []);
   const [route, setRoute] = useState<Route>(parseRoute);
+  const composerFocus = "fresh" in route && route.fresh ? route : undefined;
+  useLayoutEffect(() => {
+    if (!composerFocus) return;
+    // Consume /new without a hashchange so the next click can request focus again.
+    const hash = composerFocus.view === "project" ? `#/p/${composerFocus.slug}` : "#/chats";
+    history.replaceState(null, "", hash);
+  }, [composerFocus]);
   const [state, setState] = useState<AppState | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -609,13 +617,13 @@ function App() {
       <Sidebar state={state} route={route} />
       <main>
         {route.view === "overview" && <Overview state={state} />}
-        {route.view === "chats" && <StandaloneChats state={state} focus={route.fresh ? route : undefined} />}
+        {route.view === "chats" && <StandaloneChats state={state} focus={composerFocus} />}
         {route.view === "tasks" && <TasksPage state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
         {route.view === "project" && (
-          <ProjectView slug={route.slug} state={state} tick={tick} focus={route.fresh ? route : undefined} />
+          <ProjectView slug={route.slug} state={state} tick={tick} focus={composerFocus} />
         )}
         {route.view === "sessions" && <ImportSessions slug={route.slug} />}
         {route.view === "search" && <SearchPage state={state} slug={route.slug} />}

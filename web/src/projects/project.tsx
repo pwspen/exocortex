@@ -362,7 +362,6 @@ export function ImportSessions({ slug }: { slug: string }) {
   );
 }
 
-// focus, when set, puts the cursor in the new-chat composer. Each new value focuses it again.
 export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & CommitHover) {
   return (
     <details
@@ -485,10 +484,6 @@ export function ProjectView({
   useEffect(() => {
     api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
   }, [slug, tick]);
-  // Drop /new from the address without a hashchange, so the next + click is one.
-  useEffect(() => {
-    if (focus) history.replaceState(null, "", `#/p/${slug}`);
-  }, [focus, slug]);
   const roster = state?.roster ?? [];
   // A saved roster may have dropped the picked slot.
   const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
