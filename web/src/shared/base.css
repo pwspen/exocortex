@@ -16,16 +16,6 @@
   --code: #f1efea;
   --add: #e2f3e8;
   --del: #fae6e4;
-  /* LOC chart lines per language, the same palette as langPalette in plot.go */
-  --lang-1: #0e8a9a;
-  --lang-2: #7b4fd0;
-  --lang-3: #b8860b;
-  --lang-4: #4f8a2a;
-  --lang-5: #c8553b;
-  --lang-6: #c2408a;
-  --lang-7: #8a6a45;
-  --lang-8: #5d6b7a;
-  --lang-other: #aaa59c;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -45,15 +35,6 @@
     --code: #24221f;
     --add: #1e3328;
     --del: #3b2422;
-    --lang-1: #4cc3d1;
-    --lang-2: #ad8cf0;
-    --lang-3: #e2b84e;
-    --lang-4: #8fc65a;
-    --lang-5: #ee8a6f;
-    --lang-6: #ea7dbb;
-    --lang-7: #c4a27a;
-    --lang-8: #9aa8b6;
-    --lang-other: #6a665f;
   }
 }
 * {

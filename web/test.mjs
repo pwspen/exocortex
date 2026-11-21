@@ -31,7 +31,7 @@ const { outputFiles } = await build({
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
-      export { historyRows, CommitRow, laneRows, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
+      export { historyRows, CommitRow, syncLabel } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
@@ -55,7 +55,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, laneRows, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects,
   dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -453,22 +453,6 @@ test("a draft sends only with content, no live turn, and nothing saving", () => 
   assert.equal(canSend({ ...draft, saving: true }), false);
 });
 
-test("branch lanes stack only when they overlap, and open lanes run to the end", () => {
-  const lane = (from, to) => ({ name: "", status: "merged", from, to, count: 1, start: 0 });
-  assert.deepEqual(laneRows([lane(0, 3), lane(1, 2), lane(4, 6), lane(3, -1)], 8), [0, 1, 0, 1]);
-  assert.deepEqual(laneRows([lane(2, -1), lane(5, 6)], 8), [0, 1]);
-  assert.deepEqual(laneRows([], 8), []);
-});
-
-test("LOC lines: languages reaching 2% of the peak, largest now first, the rest as Other", () => {
-  const pt = (by_lang) => ({ commit: "", time: 0, total: Object.values(by_lang).reduce((a, b) => a + b, 0), by_lang });
-  const pts = [pt({ Go: 100 }), pt({ Go: 900, TypeScript: 1000, CSS: 10, Shell: 5 })];
-  const lines = langLines(pts);
-  assert.deepEqual(lines, ["TypeScript", "Go", "Other"]);
-  assert.equal(langCount(pts[1], "Other", lines), 15);
-  assert.deepEqual(langLines([pt({ Go: 5 }), pt({ Go: 9 })]), []);
-});
-
 test("sync label: divergence first, then what's left to move, then when it last matched", () => {
   assert.equal(syncLabel(undefined), "syncing with GitHub");
   assert.equal(syncLabel({ ahead: 2, behind: 3 }), "diverged from GitHub");
@@ -576,19 +560,6 @@ test("edit bars distinguish counts and cap at 1000", () => {
  assert.equal(fills[1].props.style.width, "64px");
  assert.equal(nodes(bars, n => n.type === "small").length, 1);
  assert.equal(bars.props["aria-label"], "10 additions, 1001 deletions");
-});
-
-test("history spacing and hover share commit and elapsed-time positions", () => {
-  const points = [0, 10, 100].map(time => ({ time }));
-  const commits = historyPositions(points, "commits");
-  const times = historyPositions(points, "time");
-  assert.equal(commits[1], (commits[0] + commits[2]) / 2);
-  assert.ok(Math.abs(times[1] - times[0] - (times[2] - times[0]) / 10) < 1e-9);
-  assert.equal(historyNearest(times, times[1] + 1), 1);
-  assert.equal(historyNearest(times, -100), 0);
-  assert.equal(historyNearest(times, 900), 2);
-  assert.deepEqual(historyPositions([{time: 1}, {time: 1}], "time"), historyPositions([{time: 1}, {time: 1}], "commits"));
-  assert.deepEqual(historyPositions([], "time"), []);
 });
 
  test("task heartbeats do not invalidate project data", () => {

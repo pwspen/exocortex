@@ -418,17 +418,9 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, errors.New("no such project"))
 			return
 		}
-		// A LOC failure shouldn't take the rest of the project page with it.
-		chats := a.chatsFor(p.Slug)
-		out := map[string]any{"project": p, "chats": chats, "site": a.siteURL(r, p)}
-		loc, err := a.loc.Series(p)
-		if err != nil {
-			loc = []LOCPoint{}
-			out["loc_error"] = err.Error()
-		}
-		out["lanes"] = lanes(p, loc, chats)
+		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
 		a.mu.RLock()
-		out["loc"], out["checks"] = loc, a.checks[p.Slug]
+		out["checks"] = a.checks[p.Slug]
 		a.mu.RUnlock()
 		if info := restartInfo(p); info != nil {
 			out["restart"] = info

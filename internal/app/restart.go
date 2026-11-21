@@ -232,13 +232,13 @@ func (a *App) restartWhenIdle(p Project) {
 	}()
 }
 
-// restartNeeded is the restart a merge changing these files calls for. Docs and
-// the LOC chart need none, and a backend restart rebuilds the frontend too.
+// restartNeeded is the restart a merge changing these files calls for. Docs
+// need none, and a backend restart rebuilds the frontend too.
 func restartNeeded(files []string) string {
 	need := ""
 	for _, f := range files {
 		switch {
-		case f == "" || f == "loc.svg" || strings.HasSuffix(f, ".md"):
+		case f == "" || strings.HasSuffix(f, ".md"):
 		case strings.HasPrefix(f, "web/") && !strings.HasSuffix(f, ".go"):
 			need = "frontend"
 		default:

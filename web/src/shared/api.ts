@@ -388,29 +388,11 @@ export interface SearchHit {
   parts: { text: string; hit?: boolean }[];
   score: number;
 }
-export interface LOCPoint {
-  commit: string;
-  time: number;
-  total: number;
-  by_lang: Record<string, number>;
-}
-export interface Lane {
-  chat?: string;
-  name: string;
-  status: string;
-  from: number;
-  // to is the series index the lane landed at, or -1 while it is still open.
-  to: number;
-  commits?: number[];
-}
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
-  loc: LOCPoint[];
-  lanes: Lane[];
   checks?: CheckResult;
   site?: string;
-  loc_error?: string;
   restart?: RestartInfo;
   sync?: SyncState;
 }

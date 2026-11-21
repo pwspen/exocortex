@@ -82,7 +82,7 @@ func TestHookPreservesCallerIndex(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	repo := t.TempDir()
 	gitInit(t, repo)
-	for name, body := range map[string]string{"README.md": "# Fixture\n![Lines of code](loc.svg)\n", "code.sh": "echo base\n"} {
+	for name, body := range map[string]string{"README.md": "# Fixture\n", "code.sh": "echo base\n"} {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -125,10 +125,8 @@ func TestHookPreservesCallerIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"code.sh", "loc.svg", ".gitattributes"} {
-		if !slices.Contains(strings.Split(staged, "\n"), name) {
-			t.Fatalf("caller index missing %s: %s", name, staged)
-		}
+	if !slices.Contains(strings.Split(staged, "\n"), "code.sh") {
+		t.Fatalf("caller index missing code.sh: %s", staged)
 	}
 	if got, err := os.ReadFile(filepath.Join(repo, ".git", "index")); err != nil || !bytes.Equal(got, ordinary) {
 		t.Fatalf("hook changed the ordinary index: %v", err)

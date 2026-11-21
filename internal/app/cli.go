@@ -26,7 +26,7 @@ func newApp() (*App, error) {
 		return nil, err
 	}
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
-		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), loc: newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"))}
+		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json"))}
 	a.sandboxes = newSandboxes()
 	a.runners = agent.New(host{a})
 	return a, nil
@@ -43,8 +43,6 @@ const usage = `exo: run coding agents across your repos from a local website
                                 optionally as a private GitHub repo that syncs
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
-  exo loc                       print LOC per commit for the current project
-  exo plot                      draw loc.svg for the current project
 `
 
 // Main dispatches the exo command using the process arguments and environment.
@@ -165,10 +163,6 @@ func Main() {
 		}
 	case "check":
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"), index)
-	case "loc":
-		err = a.locCommand()
-	case "plot":
-		err = a.plotCommand()
 	default:
 		fmt.Print(usage)
 		os.Exit(2)
@@ -217,7 +211,6 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 		}
 	}
 	failed := false
-	var touched []Project
 	for _, p := range ps {
 		prefix := ""
 		if p.Path != "." {
@@ -226,7 +219,6 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 		if hook && !slices.ContainsFunc(strings.Split(strings.TrimSpace(staged), "\n"), func(f string) bool { return strings.HasPrefix(f, prefix) }) {
 			continue
 		}
-		touched = append(touched, p)
 		res := a.runChecks(p, filepath.Join(top, p.Path), format)
 		for _, s := range res.Steps {
 			if !s.OK {
@@ -242,73 +234,13 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 	if failed {
 		os.Exit(1)
 	}
-	if hook {
-		for _, p := range touched {
-			// A plot problem shouldn't stop a commit that passed its checks.
-			if err := a.plotOnCommit(p, top, index); err != nil {
-				fmt.Fprintf(os.Stderr, "exo: LOC plot for %s: %v\n", p.Name, err)
-			}
-		}
-	}
 	return nil
 }
 
-// plotCommand redraws the plot for the current folder's projects, for a repo
-// that only just opted in. It leaves the file for the next commit to pick up.
-func (a *App) plotCommand() error {
-	wd, err := os.Getwd()
-	if err != nil {
-		return err
+// indexEnv points git at the index a hook was given.
+func indexEnv(index string) []string {
+	if index == "" {
+		return nil
 	}
-	ps, top, err := a.projectsHere(wd)
-	if err != nil {
-		return err
-	}
-	for _, p := range ps {
-		dir := filepath.Join(top, p.Path)
-		if !strings.HasPrefix(wd+"/", dir+"/") {
-			continue
-		}
-		if !wantsPlot(dir) {
-			fmt.Printf("%s: add ![Lines of code](%s) to its README first\n", p.Name, plotFile)
-			continue
-		}
-		sha, err := gitLine(top, "rev-parse", "HEAD")
-		if err != nil {
-			return err
-		}
-		pts, err := a.loc.SeriesAt(p, sha)
-		if err != nil {
-			return err
-		}
-		if _, err := writePlot(p, dir, pts); err != nil {
-			return err
-		}
-		fmt.Println(filepath.Join(dir, plotFile))
-	}
-	return nil
-}
-
-func (a *App) locCommand() error {
-	wd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	ps, top, err := a.projectsHere(wd)
-	if err != nil {
-		return err
-	}
-	for _, p := range ps {
-		if !strings.HasPrefix(wd+"/", filepath.Join(top, p.Path)+"/") {
-			continue
-		}
-		pts, err := a.loc.Series(p)
-		if err != nil {
-			return err
-		}
-		for _, pt := range pts {
-			fmt.Printf("%s %d %v\n", pt.Commit[:8], pt.Total, pt.ByLang)
-		}
-	}
-	return nil
+	return []string{"GIT_INDEX_FILE=" + index}
 }

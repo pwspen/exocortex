@@ -173,7 +173,6 @@ type App struct {
 	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
 	sent    sentChats
-	loc     *LOCIndex
 	deps    *deps.Index
 	checks  map[string]*CheckResult
 	reports map[string]*CheckResult // import reports by folder
@@ -1116,8 +1115,6 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 				checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
 					". exo merges again when your turn ends.", result))
 		}
-		sha = a.plotOnMerge(p, c.Worktree, sha)
-		timing.phase("plot")
 		l.Lock()
 		current, err := gitLine(p.Repo, "rev-parse", p.Base)
 		if err == nil && current != from {

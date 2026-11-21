@@ -109,14 +109,10 @@ for small lookups.
 - The AGENTS.md links exist from chat start, so a README an agent creates or a repo's own
   `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
 
-## LOC plot
+## LOC
 
-- `git commit <path>` commits the new plot but leaves `loc.svg` showing as modified, because git
-  keeps a separate index for that commit. The next commit clears it.
-- `git commit --no-verify` skips the plot, so it lags until the next normal commit.
-- Dark mode uses a CSS media query, which follows the system setting. The panel is opaque so it
-  stays readable if a site's theme differs. Check this on GitHub once a real repo uses it.
-- It's a static image, so there's no hover. The latest value is labeled instead.
+Removed: the per-commit count, `loc.svg` and branch lanes. `scc` or `tokei` counts a checkout on
+demand, and a merge no longer amends the commit it lands.
 
 ## Self-hosting
 

@@ -47,33 +47,6 @@ func TestGithubRepo(t *testing.T) {
 	}
 }
 
-// A branch named like a folder made git refuse the revision. Seen on a real repo.
-func TestSeriesWithBranchNamedLikeFolder(t *testing.T) {
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	gitInit(t, dir)
-	if err := os.MkdirAll(filepath.Join(dir, "feature"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "feature", "a.py"), []byte("x = 1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	commitAll(t, dir, "init")
-	if out, err := exec.Command("git", "-C", dir, "branch", "feature").CombinedOutput(); err != nil {
-		t.Fatalf("%s", out)
-	}
-	l := newLOCIndex(filepath.Join(t.TempDir(), "loc.json"))
-	pts, err := l.Series(Project{Repo: dir, Path: ".", Base: "feature"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pts) != 1 || pts[0].Total != 1 {
-		t.Errorf("%+v", pts)
-	}
-}
-
 func TestBaseBranchPrefersDefaultOverCheckout(t *testing.T) {
 	dir := t.TempDir()
 	gitInit(t, dir)

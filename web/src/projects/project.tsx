@@ -9,8 +9,6 @@ import type {
   CheckResult,
   Commit,
   ContextItem,
-  Lane,
-  LOCPoint,
   ProjectDetail,
   SessionInfo,
   SyncState,
@@ -23,172 +21,6 @@ import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
 import "./project.css";
 
-// The LOC chart and branch lanes share the selected horizontal scale.
-const W = 800;
-const L = 44;
-const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
-
-type HistoryAxis = "commits" | "time";
-export function historyPositions(points: LOCPoint[], axis: HistoryAxis): number[] {
-  const times = points.map((p) => p.time);
-  const min = Math.min(...times);
-  const span = Math.max(...times) - min;
-  return points.map((_, i) =>
-    axis === "time" && Number.isFinite(span) && span > 0
-      ? L + (((times[i] ?? min) - min) / span) * (W - L - 10)
-      : colX(i, points.length),
-  );
-}
-export function historyNearest(positions: number[], x: number): number {
-  return positions.reduce(
-    (best, value, i) => (Math.abs(value - x) < Math.abs((positions[best] ?? x) - x) ? i : best),
-    0,
-  );
-}
-
-const otherLang = "Other";
-
-// A fixed palette slot per language, the same table as langSlots in plot.go.
-const langSlots: Record<string, number> = {
-  Go: 1,
-  TypeScript: 2,
-  Python: 3,
-  JavaScript: 4,
-  Rust: 5,
-  CSS: 6,
-  HTML: 7,
-  Shell: 8,
-  C: 5,
-  "C++": 6,
-  Java: 7,
-  Kotlin: 8,
-  Swift: 1,
-  Ruby: 2,
-  SQL: 3,
-};
-
-export const langColor = (lang: string) =>
-  langSlots[lang] ? `var(--lang-${langSlots[lang]})` : "var(--lang-other)";
-
-// langLines mirrors plot.go: languages that ever reach 2% of the peak total,
-// largest now first, then Other. One language gets none, since it is the total.
-export function langLines(points: LOCPoint[]): string[] {
-  const last = points[points.length - 1];
-  if (!last) return [];
-  let peak = 0;
-  const top: Record<string, number> = {};
-  for (const p of points) {
-    peak = Math.max(peak, p.total);
-    for (const [l, n] of Object.entries(p.by_lang ?? {})) top[l] = Math.max(top[l] ?? 0, n);
-  }
-  const all = Object.entries(top).filter(([, n]) => n > 0);
-  const shown = all.filter(([, n]) => n * 50 >= peak).map(([l]) => l);
-  const now = (l: string) => last.by_lang?.[l] ?? 0;
-  shown.sort((a, b) => now(b) - now(a) || (a < b ? -1 : 1));
-  if (all.length > shown.length) shown.push(otherLang);
-  return shown.length < 2 ? [] : shown;
-}
-
-// langCount is one line's value; Other is what the shown languages leave.
-export function langCount(p: LOCPoint, lang: string, shown: string[]): number {
-  if (lang !== otherLang) return p.by_lang?.[lang] ?? 0;
-  return shown.reduce((n, l) => n - (p.by_lang?.[l] ?? 0), p.total);
-}
-
-function LOCChart({
-  points,
-  hover,
-  langs,
-  positions,
-  axis,
-}: {
-  points: LOCPoint[];
-  hover: number | null;
-  langs: string[];
-  positions: number[];
-  axis: HistoryAxis;
-}) {
-  const H = 170;
-  const B = 22;
-  const last = points[points.length - 1];
-  if (!last) return null;
-  const maxY = Math.max(...points.map((p) => p.total), 1);
-  const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
-  const x = (i: number) => positions[i] ?? L;
-  const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
-  const line = (value: (p: LOCPoint) => number) =>
-    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(value(p)).toFixed(1)}`).join("");
-  const path = line((p) => p.total);
-  const shown = hover === null ? null : (points[hover] ?? null);
-  const shownX = hover === null ? 0 : x(hover);
-  return (
-    <div class="chart">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={axis === "time" ? "Lines of code over time" : "Lines of code per commit"}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line class="grid" x1={L} x2={W - 10} y1={y(t)} y2={y(t)} vector-effect="non-scaling-stroke" />
-            <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
-              {t.toLocaleString()}
-            </text>
-          </g>
-        ))}
-        {axis === "time" &&
-          [0, 0.5, 1].map((fraction) => {
-            const times = points.map((p) => p.time);
-            const min = Math.min(...times);
-            const max = Math.max(...times);
-            const date = new Date(min + fraction * (max - min));
-            return (
-              <text
-                class="axis"
-                x={L + fraction * (W - L - 10)}
-                y={H - 3}
-                text-anchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"}
-              >
-                {max - min < 86400000
-                  ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                  : date.toLocaleDateString()}
-              </text>
-            );
-          })}
-        {langs.map((l) => (
-          <path
-            key={l}
-            class="lang"
-            style={{ stroke: langColor(l) }}
-            d={line((p) => langCount(p, l, langs))}
-            vector-effect="non-scaling-stroke"
-          />
-        ))}
-        <path class="line" d={path} vector-effect="non-scaling-stroke" />
-        {shown && (
-          <>
-            <line class="cross" x1={shownX} x2={shownX} y1={10} y2={H} vector-effect="non-scaling-stroke" />
-            <circle class="mark" cx={shownX} cy={y(shown.total)} r={4} />
-          </>
-        )}
-      </svg>
-      {shown && (
-        <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 220px))` }}>
-          {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
-          {new Date(shown.time).toLocaleDateString()}
-          {langs.map((l) => (
-            <div key={l} class="tip-lang">
-              <i class="loc-swatch" style={{ background: langColor(l) }} />
-              {l} <b>{langCount(shown, l, langs).toLocaleString()}</b>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // syncLabel summarizes GitHub sync for the project's subtitle. Errors show
 // separately, as a notice.
 export function syncLabel(s: SyncState | undefined): string {
@@ -197,180 +29,6 @@ export function syncLabel(s: SyncState | undefined): string {
   if (s.ahead > 0) return `${s.ahead} to push`;
   if (s.behind > 0) return `${s.behind} to pull`;
   return s.synced ? `synced ${ago(s.synced)}` : "not synced yet";
-}
-
-// laneRows stacks lanes that overlap in time onto separate rows, filling the
-// first row that is free by the time each lane forks. Open lanes run to n.
-export function laneRows(lanes: Lane[], n: number): number[] {
-  const rows = new Array<number>(lanes.length).fill(0);
-  const ends: number[] = [];
-  const order = lanes.map((_, i) => i).sort((a, b) => (lanes[a]?.from ?? 0) - (lanes[b]?.from ?? 0));
-  for (const i of order) {
-    const l = lanes[i];
-    if (!l) continue;
-    const end = l.to < 0 ? n : Math.max(l.to, l.from + 1);
-    let r = ends.findIndex((e) => e < l.from);
-    if (r < 0) r = ends.length;
-    ends[r] = end;
-    rows[i] = r;
-  }
-  return rows;
-}
-
-const laneClass = (l: Lane) =>
-  l.status === "merged"
-    ? "merged"
-    : l.status === "closed"
-      ? "closed"
-      : l.status === "working"
-        ? "working"
-        : "open";
-
-function BranchLanes({
-  points,
-  lanes,
-  hover,
-  positions,
-}: {
-  points: LOCPoint[];
-  lanes: Lane[];
-  hover: number | null;
-  positions: number[];
-}) {
-  const [over, setOver] = useState<number | null>(null);
-  const n = points.length;
-  if (n < 2) return null;
-  const rows = laneRows(lanes, n);
-  const T = 8;
-  const R = 16;
-  const H = T + (Math.max(-1, ...rows) + 1) * R + 6;
-  const x = (i: number) => positions[Math.max(0, Math.min(n - 1, i))] ?? L;
-  const now = W - 4;
-  const dot = (cx: number, cy: number, cls: string, key: string | number) => (
-    <line key={key} class={`dot ${cls}`} x1={cx} x2={cx} y1={cy} y2={cy} vector-effect="non-scaling-stroke" />
-  );
-  return (
-    <div class="chart lanes">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        style={{ height: `${H}px` }}
-        role="img"
-        aria-label="Chats and branches beside the base"
-      >
-        <line class="trunk" x1={x(0)} x2={x(n - 1)} y1={T} y2={T} vector-effect="non-scaling-stroke" />
-        {n <= 200 && points.map((p, i) => dot(x(i), T, "base", p.commit))}
-        {lanes.map((l, i) => {
-          const y = T + ((rows[i] ?? 0) + 1) * R;
-          const a = x(l.from);
-          const b = l.to < 0 ? now : x(l.to);
-          const d = Math.min(10, (b - a) / 3);
-          const back = l.to < 0 ? "" : ` C${b - d / 2} ${y} ${b} ${y} ${b} ${T}`;
-          const path = `M${a} ${T} C${a} ${y} ${a + d / 2} ${y} ${a + d} ${y} L${l.to < 0 ? b : b - d} ${y}${back}`;
-          const cls = laneClass(l);
-          const click = l.chat
-            ? () => {
-                location.hash = `#/c/${l.chat}`;
-              }
-            : undefined;
-          return (
-            // biome-ignore lint/a11y/noStaticElementInteractions: a shortcut; the same chats are listed below
-            <g
-              key={l.chat ?? `${l.name}-${l.to}`}
-              class={`lane ${cls} ${over === i ? "over" : ""} ${click ? "link" : ""}`}
-              onMouseEnter={() => setOver(i)}
-              onMouseLeave={() => setOver(null)}
-              onClick={click}
-            >
-              <path class="hit" d={path} vector-effect="non-scaling-stroke" />
-              <path class="bar" d={path} vector-effect="non-scaling-stroke" />
-              {(l.commits ?? []).map((c) => dot(x(c), y, cls, c))}
-              {l.to < 0 && dot(now, y, cls, "now")}
-            </g>
-          );
-        })}
-        {hover !== null && (
-          <line class="cross" x1={x(hover)} x2={x(hover)} y1={0} y2={H} vector-effect="non-scaling-stroke" />
-        )}
-      </svg>
-    </div>
-  );
-}
-
-// History is the LOC chart with the branch lanes under it, one crosshair across both.
-type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
-
-function History({
-  points,
-  lanes,
-  hovered,
-  onHover,
-  slug,
-}: { points: LOCPoint[]; lanes: Lane[]; slug: string } & CommitHover) {
-  const key = `exo.history-axis.${slug}`;
-  const [axis, setAxis] = useState<HistoryAxis>(() => {
-    try {
-      return localStorage.getItem(key) === "time" ? "time" : "commits";
-    } catch {
-      return "commits";
-    }
-  });
-  const positions = historyPositions(points, axis);
-  const index = points.findIndex((p) => p.commit === hovered);
-  const hover = index < 0 ? null : index;
-  const box = useRef<HTMLDivElement>(null);
-  const last = points[points.length - 1];
-  if (!last) return null;
-  const move = (e: MouseEvent) => {
-    const r = box.current?.getBoundingClientRect();
-    if (!r) return;
-    const x = ((e.clientX - r.left) / r.width) * W;
-    onHover?.(points[historyNearest(positions, x)]?.commit ?? null);
-  };
-  const lines = points.length > 1 ? langLines(points) : [];
-  const langs = lines.length
-    ? lines.map((l) => [l, langCount(last, l, lines)] as const)
-    : Object.entries(last.by_lang ?? {}).sort((a, b) => b[1] - a[1]);
-  return (
-    <div>
-      <div class="row">
-        <span class="stat">{last.total.toLocaleString()}</span>
-        <span class="sub" style={{ margin: 0 }}>
-          lines of code{langs.length > 0 ? ":" : ""}
-          {langs.map(([l, n], i) => (
-            <span key={l}>
-              {i ? ", " : " "}
-              {lines.length > 0 && <i class="loc-swatch" style={{ background: langColor(l) }} />}
-              {l} {n.toLocaleString()}
-            </span>
-          ))}
-        </span>
-      </div>
-      <button
-        type="button"
-        class="history-axis"
-        title="Switch between equal commit spacing and elapsed time"
-        onClick={() => {
-          const next = axis === "commits" ? "time" : "commits";
-          setAxis(next);
-          try {
-            localStorage.setItem(key, next);
-          } catch {
-            /* Storage can be unavailable. */
-          }
-        }}
-      >
-        X-axis: {axis === "commits" ? "Commits" : "Date & time"} ⇄
-      </button>
-      {points.length > 1 && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
-        <div ref={box} onMouseMove={move} onMouseLeave={() => onHover?.(null)}>
-          <LOCChart points={points} hover={hover} langs={lines} positions={positions} axis={axis} />
-          <BranchLanes points={points} lanes={lanes} hover={hover} positions={positions} />
-        </div>
-      )}
-    </div>
-  );
 }
 
 export function ImportSessions({ slug }: { slug: string }) {
@@ -461,15 +119,9 @@ export function ImportSessions({ slug }: { slug: string }) {
 }
 
 // focus, when set, puts the cursor in the new-chat composer. Each new value focuses it again.
-export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & CommitHover) {
+export function CommitRow({ commit: c }: { commit: Commit }) {
   return (
-    <details
-      class={`history-commit ${hovered === c.sha ? "highlighted" : ""}`}
-      onMouseEnter={() => onHover?.(c.sha)}
-      onMouseLeave={() => onHover?.(null)}
-      onFocusIn={() => onHover?.(c.sha)}
-      onFocusOut={() => onHover?.(null)}
-    >
+    <details class="history-commit">
       <summary>
         <EditBars adds={c.adds} dels={c.dels} />
         <span class="history-title">{c.title}</span>
@@ -503,13 +155,7 @@ export async function historyRows(
   return rows;
 }
 
-function CommitHistory({
-  slug,
-  base,
-  tick,
-  hovered,
-  onHover,
-}: { slug: string; base: string; tick: number } & CommitHover) {
+function CommitHistory({ slug, base, tick }: { slug: string; base: string; tick: number }) {
   const [commits, setCommits] = useState<Commit[]>([]);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -550,7 +196,7 @@ function CommitHistory({
       <p class="sub">{base}</p>
       {error && <div class="notice bad">{error}</div>}
       {commits.map((c) => (
-        <CommitRow key={c.sha} commit={c} hovered={hovered} onHover={onHover} />
+        <CommitRow key={c.sha} commit={c} />
       ))}
       {!commits.length && !error && <p class="sub">No commits to show.</p>}
       {more && (
@@ -574,7 +220,6 @@ export function ProjectView({
   focus?: unknown;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
   const [slot, setSlot] = useState("auto");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const [running, setRunning] = useState(false);
@@ -819,16 +464,6 @@ export function ProjectView({
           const o = live.get(c.id);
           return <ChatRow key={c.id} chat={o ?? c} dot={o ? chatDot(o) : "idle"} reason={o?.reason} />;
         })}
-        <h2>Code</h2>
-        {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-        <History
-          key={slug}
-          slug={slug}
-          points={d.loc}
-          lanes={d.lanes ?? []}
-          hovered={hovered}
-          onHover={setHovered}
-        />
         {done.length > 0 && <h2>Finished chats</h2>}
         {done.slice(0, 20).map((c) => (
           <ChatRow key={c.id} chat={c} dot="" />
@@ -849,14 +484,7 @@ export function ProjectView({
           </button>
         </div>
       </div>
-      <CommitHistory
-        key={`${slug}:${d.project.base}`}
-        slug={slug}
-        base={d.project.base}
-        tick={tick}
-        hovered={hovered}
-        onHover={setHovered}
-      />
+      <CommitHistory key={`${slug}:${d.project.base}`} slug={slug} base={d.project.base} tick={tick} />
     </div>
   );
 }

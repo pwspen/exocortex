@@ -70,7 +70,7 @@ project's new-chat box with the cursor in it.
 Startup and merge timings appear in the server log as `timing chat=… operation=… phase=… elapsed=…`.
 Creation separates agent/effort selection, checkout, guidance and first send; send separates context,
 recording, workspace state and agent startup. Setup and cleanup have separate totals because they
-run in the background. Merge separates setup wait, formatting, snapshot, rebase, validation, plot,
+run in the background. Merge separates setup wait, formatting, snapshot, rebase, validation,
 base advancement and publication/persistence. Individual formatter, lint and type-check commands
 also log their duration. Timings contain identifiers and phase names, without message contents.
 
@@ -219,11 +219,6 @@ has expired, so the chat warns that a reply will pay to write the whole history 
 reads `package-lock.json`, `go.mod`, `uv.lock` and `Cargo.lock` and asks each registry for the
 publish date. `allow_deps` is the only exception, and it needs a reason. Install scripts stay off.
 
-**LOC.** Counted per commit from git, per project. Tests, blank lines, vendored and generated code
-don't count, and neither do prose or config. To mark something else, use `linguist-vendored` or
-`linguist-generated` in `.gitattributes`. Results are cached by blob, so history backfills on its
-own when you add a repo.
-
 **Usage.** Each turn records its tokens and cost by model in private SQLite history. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
 cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
@@ -251,20 +246,7 @@ script restores the previous one. Output goes to `~/.exo/restart.log`.
 The "Restart on merge" switch restarts whatever each merge changed, as long as the main checkout is
 on the base branch. A merge that only touches `web/` restarts the frontend. Anything else restarts
 the backend, once no chat is working or waiting on you, so merges meanwhile share one restart. Docs
-and `loc.svg` need neither.
-
-**LOC plot.** Add `![Lines of code](loc.svg)` to a project's README and exo keeps that chart current.
-It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct
-commits, and a merge amends it into the commit being landed. Run `exo plot` to draw it right away. In a
-monorepo each project gets its own, counting only commits that changed its total. The file adapts to
-light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs. Besides the total it
-and the project page draw a line per language that ever reaches 2% of the total, with the rest as Other.
-
-**Branch lanes.** Under the LOC chart on a project's page, on the same commit axis, each chat with
-commits gets a lane: it forks from the base where the chat started and rejoins at the commit it landed
-in, with a dot per landed commit. Open chats run to the right edge, closed ones are dashed, and merge
-commits no chat made get lanes too. exo rebases chats, so a landed chat's fork point is estimated from
-when the chat started. Click a lane to open its chat.
+need neither.
 
 **History.** Chats live in `$EXO_HOME/history/history.sqlite` (normally `~/.exo/history/`),
 outside source repositories. Images and raw resume artifacts live in private adjacent storage.
