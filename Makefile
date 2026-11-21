@@ -6,10 +6,10 @@ UI_SOURCES := $(shell find web/src -type f)
 
 all: exo exo-linux-$(ARCH)
 
-exo: web/dist/app.js internal/app/allowlist.json internal/app/look.mjs sandbox/Containerfile $(APP_SOURCES)
+exo: web/dist/app.js internal/app/allowlist.json sandbox/Containerfile $(APP_SOURCES)
 	go build -o exo .
 
-exo-linux-$(ARCH): web/dist/app.js internal/app/allowlist.json internal/app/look.mjs sandbox/Containerfile $(APP_SOURCES)
+exo-linux-$(ARCH): web/dist/app.js internal/app/allowlist.json sandbox/Containerfile $(APP_SOURCES)
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go build -o $@ .
 
 web/dist/app.js: web/node_modules web/build.mjs $(UI_SOURCES)

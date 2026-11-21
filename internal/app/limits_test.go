@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -13,19 +12,12 @@ func TestLimits(t *testing.T) {
 		t.Fatalf("unset limits should be the defaults, got %+v", got)
 	}
 	l := defaultConfig().Limits
-	l.LookSteps, l.CheckStepMinutes = 3, 7
+	l.CheckStepMinutes = 7
 	if err := a.SetLimits(l); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := loadConfig(); err != nil || got.Limits != l {
 		t.Fatalf("saved %+v %v", got.Limits, err)
-	}
-	look, _ := lookTool(a.limits().LookSteps)["inputSchema"].(map[string]any)["properties"].(map[string]any)["steps"].(map[string]any)
-	if look["maxItems"] != 3 {
-		t.Errorf("look's schema allows %v steps", look["maxItems"])
-	}
-	if _, err := runLook("http://127.0.0.1:1/", lookInput{Steps: make([]json.RawMessage, 4)}, a.limits()); err == nil || !strings.Contains(err.Error(), "at most 3") {
-		t.Errorf("look took 4 steps: %v", err)
 	}
 	l.PendingHours = 0
 	if a.SetLimits(l) == nil {

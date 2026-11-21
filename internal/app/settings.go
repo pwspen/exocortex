@@ -51,8 +51,6 @@ var sections = map[string]section{
 				"dropped after their hours.",
 			Fields: []fields.Field{
 				{Key: "check_step_minutes", Label: "One check step, minutes", Kind: fields.Number, Min: 1},
-				{Key: "look_seconds", Label: "One look, seconds", Kind: fields.Number, Min: 1},
-				{Key: "look_steps", Label: "Steps in one look", Kind: fields.Number, Min: 1},
 				{Key: "clone_minutes", Label: "Cloning a GitHub repo, minutes", Kind: fields.Number, Min: 1},
 				{Key: "pending_hours", Label: "Unclaimed proposals and calls, hours", Kind: fields.Number, Min: 1},
 				{Key: "usage_top_chats", Label: "Chats on the Usage page", Kind: fields.Number, Min: 1},

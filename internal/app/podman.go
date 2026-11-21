@@ -17,8 +17,6 @@ package app
 //   - a private /tmp in memory, for temp files and per-run caches;
 //   - a shared volume for Go, uv and npm caches, which lives in the container
 //     VM, not on your disk.
-//
-// One port is published on 127.0.0.1, for look's preview.
 
 import (
 	"bytes"
@@ -33,7 +31,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,10 +39,7 @@ import (
 	"exocortex/sandbox"
 )
 
-const (
-	previewInside = 4000
-	cacheVolume   = "exo-cache"
-)
+const cacheVolume = "exo-cache"
 
 type ociSandbox struct {
 	tool string
@@ -329,7 +323,6 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		"-v", readmes + ":/exo-home/cache/readmes",
 		"-v", cacheVolume + ":/cache",
 		"--tmpfs", "/tmp:rw,mode=1777",
-		"-p", "127.0.0.1::" + strconv.Itoa(previewInside),
 	}
 	if _, err := os.Stat(filepath.Join(common, "packed-refs")); err == nil {
 		args = append(args, "-v", rw(filepath.Join(common, "packed-refs")))
@@ -410,51 +403,6 @@ func gitIdentity(dir string) []string {
 	}
 	return []string{"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email,
 		"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email}
-}
-
-// Serve runs the command in its own session inside the container, so stopping
-// it can signal the whole group from inside; signaling the exec client here
-// wouldn't reach it.
-func (o *ociSandbox) Serve(c Chat, dir, command string, env []string, logw io.Writer) (*served, error) {
-	mapped, err := o.run("port", containerName(c.ID), strconv.Itoa(previewInside)+"/tcp")
-	if err != nil {
-		return nil, err
-	}
-	_, portText, ok := strings.Cut(strings.Split(mapped, "\n")[0], ":")
-	port, perr := strconv.Atoi(portText)
-	if !ok || perr != nil {
-		return nil, fmt.Errorf("unexpected port mapping %q", mapped)
-	}
-	pidFile := "/tmp/exo-serve.pid"
-	script := `setsid sh -c "$1" & echo $! > ` + pidFile + `; wait $!`
-	// Servers must listen on all interfaces for the published port to reach them.
-	env = append(env, "PORT="+strconv.Itoa(previewInside), "HOST=0.0.0.0")
-	cmd, err := o.Command(c, dir, env, "sh", "-c", script, "sh", command)
-	if err != nil {
-		return nil, err
-	}
-	cmd.Stdout, cmd.Stderr = logw, logw
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	s := &served{port: port, exit: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(s.exit) }()
-	signal := func(sig string) {
-		if k, err := o.Command(c, "/", nil, "sh", "-c", "kill -"+sig+" -- -$(cat "+pidFile+") 2>/dev/null"); err == nil {
-			_ = k.Run()
-		}
-	}
-	s.stop = func() {
-		signal("TERM")
-		select {
-		case <-s.exit:
-		case <-time.After(5 * time.Second):
-			signal("KILL")
-			_ = cmd.Process.Kill()
-			<-s.exit
-		}
-	}
-	return s, nil
 }
 
 func (o *ociSandbox) Exo() (string, error) { return "/opt/exo/exo", nil }

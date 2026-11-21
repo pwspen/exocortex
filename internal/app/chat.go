@@ -182,11 +182,9 @@ type App struct {
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends, and held
 	// the gateway calls waiting for approval. See mcp.go and gateway.go.
-	proposed pending[Proposal]
-	held     pending[Call]
-	runpod   runpodState
-	// previews are the chats' running preview servers. See look.go.
-	previews  previews
+	proposed  pending[Proposal]
+	held      pending[Call]
+	runpod    runpodState
 	restart   restartState
 	syncs     sync.Map // syncKey -> SyncState; see sync.go
 	historyMu sync.Mutex
@@ -979,7 +977,6 @@ func (a *App) startExpiry() {
 	go func() {
 		for range time.Tick(expiryEvery) {
 			a.expireChats(nowMs())
-			a.previews.stopIdle(time.Now())
 			a.stopIdleSandboxes(time.Now())
 		}
 	}()
@@ -1272,9 +1269,8 @@ func (a *App) finish(id, status, commit string) {
 		// Dependency setup can still be using the workspace when a chat closes.
 		a.waitSetup(id)
 		run.Forget(id)
-		a.previews.stop(id)
 		sb.Remove(id)
-		timing.phase("agent-preview-sandbox")
+		timing.phase("agent-sandbox")
 		if p, ok := a.project(snap.Project); ok && snap.Worktree != "" {
 			if status == StatusMerged {
 				removeWorktree(p.Repo, snap.Worktree, snap.Branch)
@@ -1376,6 +1372,28 @@ func attention(c *Chat) (int, string) {
 	return -1, ""
 }
 
+// chatAt finds the open chat whose worktree holds dir.
+func (a *App) chatAt(dir string) (Chat, Project, bool) {
+	if !filepath.IsAbs(dir) {
+		return Chat{}, Project{}, false
+	}
+	dir = filepath.Clean(dir)
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, c := range a.chats {
+		if c.open() && c.Worktree != "" && (dir == c.Worktree || strings.HasPrefix(dir, c.Worktree+string(filepath.Separator))) {
+			for _, p := range a.projects {
+				if p.Slug == c.Project {
+					return *c, p, true
+				}
+			}
+		}
+	}
+	return Chat{}, Project{}, false
+}
+
+const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
+
 // agentGuide is the short briefing every agent gets about how exo works.
 func agentGuide(p Project) string {
 	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicyGuide(p, p.Dir()) +
@@ -1384,7 +1402,7 @@ func agentGuide(p Project) string {
 		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. Agents receive the README of each folder from the repo root down to wherever they work. " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
-		"To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser. " +
+		browserGuide + " " +
 		"In a container, exo's host_run tool asks the person to run a script on their own machine, for what only it can do, such as macOS-only tools or the microphone. Each call waits for their approval, so use it rarely and put everything in one script.\n\n" +
 		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
 		"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +

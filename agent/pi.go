@@ -284,6 +284,10 @@ func (pi *Pi) launch(c Chat, session string, extra ...string) (*piProc, error) {
 func (pi *Pi) prepare(p *piProc, run procRun, env *[]string) (string, error) {
 	url, token := pi.host.MCP(p.id)
 	*env = append(*env, "EXO_PI_MCP_URL="+url, "EXO_PI_MCP_TOKEN="+token)
+	if len(p.chat.Browser) > 0 {
+		command, _ := json.Marshal(p.chat.Browser)
+		*env = append(*env, "EXO_PI_PLAYWRIGHT="+string(command))
+	}
 	dir, inside := filepath.Join(pi.host.Settings("pi").Home, "pi"), ""
 	if sb, ok := run.(Sandbox); ok && run.Contained() {
 		dir, inside = sb.PiHome()

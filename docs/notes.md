@@ -45,11 +45,6 @@ from the tool output when the turn ends. Waiting inside the call would hit each 
 lose the question on an exo restart, and mean switching modes mid-turn. The cost is one extra turn per
 answer, on a warm cache. A proposal nobody claims within a day, from a stopped turn for example, is dropped.
 
-`look` can identify its chat by the `dir` argument. Its screenshot is found by a reference in the tool output, like a proposal, since the
-adapters replace the streaming message wholesale. Previews run in their own process group but aren't
-tied to exo's life, so a crashed exo leaves them running until something kills them. A preview of exo
-starts empty: copying real projects into it would let steps merge or start agents on real repos.
-
 ## Gateway and RunPod
 
 - A secret in `~/.exo/secrets.json` (mode 0600) is out of the agent's environment, worktree, config

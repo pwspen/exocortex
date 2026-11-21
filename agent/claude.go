@@ -152,9 +152,13 @@ func stopHookConfig(self, worktree string) []any {
 // connectors and synced skills add thousands of tokens to every chat and are
 // rarely about code. The repo's own MCP servers and skills still load, and so
 // does exo's, in place of Claude Code's own question and plan tools.
-func leanArgs(dir, mcp, token string) []string {
-	exo, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{MCPServer: map[string]any{"type": "http", "url": mcp,
-		"headers": map[string]string{"Authorization": "Bearer " + token}}}})
+func leanArgs(dir, mcp, token string, browser []string) []string {
+	servers := map[string]any{MCPServer: map[string]any{"type": "http", "url": mcp,
+		"headers": map[string]string{"Authorization": "Bearer " + token}}}
+	if len(browser) > 0 {
+		servers["playwright"] = map[string]any{"command": browser[0], "args": browser[1:]}
+	}
+	exo, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	configs := []string{string(exo)}
 	if top, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
 		dir = strings.TrimSpace(string(top))
@@ -162,7 +166,7 @@ func leanArgs(dir, mcp, token string) []string {
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
 		configs = append(configs, filepath.Join(dir, ".mcp.json"))
 	}
-	// Claude in Chrome drives the person's own browser; exo's look tool replaces it.
+	// Claude in Chrome drives the person's own browser; Playwright uses a private browser instead.
 	args := []string{"--strict-mcp-config", "--no-chrome", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
 	args = append(args, configs...)
 	for _, d := range []string{"skills", "commands"} {
@@ -268,7 +272,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		"--permission-mode", mode, "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", prompt}
 	mcp, token := cl.host.MCP(c.ID)
-	args = append(args, leanArgs(c.Dir, mcp, token)...)
+	args = append(args, leanArgs(c.Dir, mcp, token, c.Browser)...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -276,6 +280,9 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		}
 	} else {
 		args = append(args, "--session-id", session)
+	}
+	if len(c.Browser) > 0 {
+		env = append(env, "MCP_TIMEOUT=180000")
 	}
 	env = claudeEffortEnv(env, c.Effort)
 	if subagent := cl.host.Settings("claude").text("subagent_model"); subagent != "" {

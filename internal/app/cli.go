@@ -81,6 +81,12 @@ func Main() {
 		}
 		return
 	}
+	if os.Args[1] == "playwright-mcp" && len(os.Args) == 6 {
+		if err := playwrightMCP(os.Args[2], os.Args[3], os.Args[4], os.Args[5]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	index := clearGitEnv()
 	if os.Args[1] == "preview" {
 		if err := previewCommand(os.Args[2:]); err != nil {

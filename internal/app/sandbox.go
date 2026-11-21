@@ -1,7 +1,7 @@
 package app
 
 // Sandboxes are where a chat's agent runs, along with what exo runs for it:
-// worktree setup, checks and the look preview. Like flows, a sandbox is chosen
+// worktree setup and checks. Like flows, a sandbox is chosen
 // in settings from a catalog, and each entry names the adapter that runs it.
 // The host sandbox is no sandbox: the agent runs as you, with your files and
 // keys, as exo always did. The container one gives each chat a container that
@@ -14,15 +14,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"exocortex/agent"
@@ -61,8 +57,6 @@ type Sandbox interface {
 	Stop(chatID string) error
 	// Command runs args in dir inside the sandbox. env adds to the sandbox's own.
 	Command(c Chat, dir string, env []string, args ...string) (*exec.Cmd, error)
-	// Serve runs a long-lived shell command on a port this machine can reach.
-	Serve(c Chat, dir, command string, env []string, log io.Writer) (*served, error)
 	// Exo is the exo binary inside, for Claude Code's hooks.
 	Exo() (string, error)
 	// MCP is the URL of exo's MCP server as seen from inside.
@@ -82,13 +76,6 @@ type Sandbox interface {
 	Contained() bool
 	// Remove ends the chat's sandbox for good.
 	Remove(chatID string)
-}
-
-// served is a running Serve command.
-type served struct {
-	port int
-	exit chan struct{}
-	stop func()
 }
 
 func newSandboxes() map[string]Sandbox {
@@ -324,35 +311,6 @@ func (hostSandbox) Command(_ Chat, dir string, env []string, args ...string) (*e
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir, cmd.Env = dir, append(agent.Env(), env...)
 	return cmd, nil
-}
-
-func (hostSandbox) Serve(_ Chat, dir, command string, env []string, log io.Writer) (*served, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
-	cmd := exec.Command("sh", "-c", command)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
-	cmd.Env = append(append(toolEnv(dir), env...), "PORT="+strconv.Itoa(port))
-	// Its own process group, so stopping it also stops what the command started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	s := &served{port: port, exit: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(s.exit) }()
-	s.stop = func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		select {
-		case <-s.exit:
-		case <-time.After(5 * time.Second):
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			<-s.exit
-		}
-	}
-	return s, nil
 }
 
 func (hostSandbox) Exo() (string, error) { return os.Executable() }

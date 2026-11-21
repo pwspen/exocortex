@@ -5,7 +5,7 @@ Install the pinned version with `npm install -g --ignore-scripts @earendil-works
 Sign in with pi and use `pi --list-models` for provider/model roster entries; custom and local
 providers belong in pi's models.json. Credentials and provider names are not imported from OpenCode.
 
-The embedded extension registers exo's MCP server with direct exposure and sends tool calls back
+The embedded extension registers exo and Playwright as direct MCP servers and sends tool calls back
 as extension dialogs. Reads and allowlisted commands run; worktree edits run in either workflow
 mode. Other calls reach the approval queue. Always remembers an exact tool and input until that
 process exits. Shell substitution, redirection and commands outside the allowlist require approval.

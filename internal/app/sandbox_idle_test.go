@@ -77,8 +77,6 @@ func TestIdleContainerUsesAgentTimeoutAndKeepsChat(t *testing.T) {
 	c.Unseen, c.Proposal = true, &Proposal{Plan: true}
 	c.Updated = now.UnixMilli()
 	before := *c
-	previewStopped := false
-	a.previews.m = map[string]*preview{"c": {served: &served{stop: func() { previewStopped = true }}}}
 	a.stopIdleSandboxes(now.Add(14 * time.Minute))
 	if sb.stops != 0 {
 		t.Fatal("stopped before the default agent timeout")
@@ -93,9 +91,6 @@ func TestIdleContainerUsesAgentTimeoutAndKeepsChat(t *testing.T) {
 	a.stopIdleSandboxes(now.Add(30 * time.Minute))
 	if sb.stops != 1 || run.forgot != 1 || !reflect.DeepEqual(*c, before) {
 		t.Fatalf("idle shutdown changed the chat or repeated: stops=%d, forgot=%d, chat=%+v", sb.stops, run.forgot, c)
-	}
-	if !previewStopped || len(a.previews.m) != 0 {
-		t.Fatal("stopped container kept a stale preview")
 	}
 }
 
@@ -138,7 +133,7 @@ func TestIdleContainerGuards(t *testing.T) {
 }
 
 func TestIdleContainerWaitsForSandboxWork(t *testing.T) {
-	for _, work := range []string{"setup", "setup retry", "checks", "look"} {
+	for _, work := range []string{"setup", "setup retry", "checks"} {
 		t.Run(work, func(t *testing.T) {
 			a, sb, _, now := idleApp(t)
 			entered, release := make(chan struct{}), make(chan struct{})
@@ -148,16 +143,10 @@ func TestIdleContainerWaitsForSandboxWork(t *testing.T) {
 				}
 				close(entered)
 				<-release
-				if work == "look" {
-					return errors.New("fixture preview failed")
-				}
 				return nil
 			}
 			c := *a.chats["c"]
 			c.Worktree = t.TempDir()
-			if err := os.WriteFile(filepath.Join(c.Worktree, "exo.json"), []byte(`{"preview":"fixture"}`), 0o600); err != nil {
-				t.Fatal(err)
-			}
 			a.chats["c"].Worktree = c.Worktree
 			a.projects = []Project{{Slug: "p", Repo: c.Worktree}}
 			a.chats["c"].Project = "p"
@@ -168,8 +157,6 @@ func TestIdleContainerWaitsForSandboxWork(t *testing.T) {
 				go func() { a.waitSetup("c"); close(done) }()
 			case "checks":
 				go func() { a.chatChecks(c, a.projects[0], c.Worktree, false); close(done) }()
-			case "look":
-				go func() { a.look("c", []byte(`{"dir":"`+c.Worktree+`"}`)); close(done) }()
 			}
 			<-entered
 			a.stopIdleSandboxes(now.Add(time.Hour))

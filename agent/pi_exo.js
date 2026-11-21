@@ -11,6 +11,16 @@ export default function (pi) {
 			exposure: "direct",
 		});
 	}
+	const browser = process.env.EXO_PI_PLAYWRIGHT;
+	if (browser) {
+		const [command, ...args] = JSON.parse(browser);
+		pi.registerMcpServer("playwright", {
+			command,
+			args,
+			exposure: "direct",
+			timeout: 180,
+		});
+	}
 	pi.on("tool_call", async (event, ctx) => {
 		const call = {
 			id: event.toolCallId,

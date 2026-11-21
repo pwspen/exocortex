@@ -44,6 +44,17 @@ func (a *App) agentChat(c Chat) agent.Chat {
 		out.Dir = filepath.Join(c.Worktree, p.Path)
 		out.Logs = filepath.Join(chatAssetsDir(c.ID), "raw")
 	}
+	if c.Worktree != "" {
+		sb := a.sandbox(c)
+		if self, err := sb.Exo(); err == nil {
+			home := exoHome()
+			if sb.Contained() {
+				home = containerHome
+			}
+			url, _ := (host{a}).MCP(c.ID)
+			out.Browser = []string{self, "playwright-mcp", home, c.ID, out.Dir, url}
+		}
+	}
 	return out
 }
 
@@ -79,7 +90,8 @@ func (h host) Sandbox(id string) (agent.Sandbox, error) {
 func (h host) Prompt(id, session string, resume bool) (string, error) {
 	file := filepath.Join(exoHome(), "cache", "prompts", id+".txt")
 	if b, err := os.ReadFile(file); err == nil && resume {
-		return string(b), nil
+		const oldBrowserGuide = "To check a page, use exo's look tool, which serves your worktree as a throwaway preview and returns a screenshot with console errors. Never open or ask for the person's browser."
+		return strings.Replace(string(b), oldBrowserGuide, browserGuide, 1), nil
 	}
 	c, p, err := h.chat(id)
 	if err != nil {

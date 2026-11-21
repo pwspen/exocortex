@@ -20,7 +20,7 @@ func (a *App) sandboxUse(id string) *sandboxUse {
 	return v.(*sandboxUse)
 }
 
-// useSandbox pins setup, checks and screenshots until their caller finishes.
+// useSandbox pins setup and checks until their caller finishes.
 // The returned function starts the idle interval afresh, even for failed work.
 func (a *App) useSandbox(id string) func() {
 	u := a.sandboxUse(id)
@@ -100,7 +100,6 @@ func (a *App) stopIdleSandbox(id string, now time.Time) {
 	if run != nil {
 		run.Forget(id)
 	}
-	a.previews.stop(id)
 	if err := sb.Stop(id); err != nil {
 		log.Printf("stop idle sandbox %s: %v", id, err)
 		return

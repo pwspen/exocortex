@@ -143,8 +143,7 @@ function exoToolLabel(t: Tool): string | undefined {
   }
 }
 
-// screenshots are the images exo's look tool saved, which it names in its
-// output. See look.go.
+// Older chat logs reference saved screenshots in the tool output.
 export function screenshots(output: string | undefined): string[] {
   return [...(output ?? "").matchAll(/\(exo screenshot ([0-9a-f]{16}\.png)\)/g)].map((m) => m[1] ?? "");
 }

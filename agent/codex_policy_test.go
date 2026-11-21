@@ -35,12 +35,16 @@ func TestCodexNativeApprovals(t *testing.T) {
 func TestCodexMCPProcessPolicy(t *testing.T) {
 	cx := fakeCodex(t)
 	cx.host.(*fakeHost).tools = map[string]bool{"queue": true, "host_run": true, "prompted": false}
-	args, env, cleanup, err := cx.processConfig(&codexProc{id: "chat"}, hostRun{})
+	chat := Chat{Browser: []string{"/path with spaces/exo", "playwright-mcp", "chat"}}
+	args, env, cleanup, err := cx.processConfig(&codexProc{id: "chat", chat: chat}, hostRun{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	config := args[len(args)-1]
+	config := args[len(args)-3]
+	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.playwright={command="/path with spaces/exo",args=["playwright-mcp","chat"]`) {
+		t.Fatalf("bad Playwright server config: %s", got)
+	}
 	for _, want := range []string{`mcp_servers.exo={`, `"queue"={approval_mode="approve"}`, `"host_run"={approval_mode="approve"}`, `"prompted"={approval_mode="prompt"}`} {
 		if !strings.Contains(config, want) {
 			t.Fatalf("missing %s in %s", want, config)

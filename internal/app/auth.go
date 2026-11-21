@@ -67,7 +67,7 @@ func bearerToken(r *http.Request) string {
 	return tok
 }
 
-// noAuth is for a preview of exo, which look starts with a throwaway EXO_HOME
+// noAuth is for a preview of exo, which serves with a throwaway EXO_HOME
 // and no projects, so a screenshot shows the app rather than its sign-in.
 func noAuth() bool { return os.Getenv("EXO_NO_AUTH") == "1" }
 

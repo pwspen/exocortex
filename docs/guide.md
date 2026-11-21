@@ -91,7 +91,7 @@ clean. Merge repair can restart failed or interrupted chats too. This shares the
 Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
-Completion is published before background cleanup stops the agent, preview and sandbox and removes
+Completion is published before background cleanup stops the agent and sandbox and removes
 the worktree. **Reopen** waits for that cleanup, puts the worktree back on its branch and resumes
 the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
@@ -290,7 +290,7 @@ Tool output is readable but excluded from keyword indexing. **Settings → Rules
 agent result counts (5 by default) and the maximum per search (30).
 
 **Limits.** **Settings → Rules → Limits** sets how long exo's own work may take and how much it keeps:
-a check step, a `look` call and its steps, a GitHub clone, how long unclaimed proposals and held calls
+a check step, a GitHub clone, how long unclaimed proposals and held calls
 are kept, and how many chats the Usage page lists. RunPod's default and largest disk and how long ssh
 waits for a pod to boot sit with RunPod's other limits. A limit left at 0 in `config.json` uses the
 default.
@@ -343,7 +343,7 @@ would do. Your harness's own auto-approval can't reach that card. Once you've ap
 every call the turn held, the approved ones run and the agent hears how each went. Replying without
 deciding declines them. Browsers always send an Origin, so `/mcp` refuses any request that has one,
 and no web page can call it. Each agent's MCP config carries a token for its chat, derived from exo's
-API token, so `/mcp` refuses other programs too, and a gateway call or `look` knows which chat made it.
+API token, so `/mcp` refuses other programs too, and a gateway call knows which chat made it.
 
 **RunPod.** Save an API key under **Settings → RunPod** and agents get `runpod_gpus`, `runpod_rent`,
 `runpod_pods` and `runpod_stop`. A rental is approved in exo by default. Its card shows the GPU, the
@@ -378,20 +378,19 @@ chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and r
 The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
 can't plant something that runs when exo runs git out here, and exo's own git names each chat's git
 folder outright. Commits made inside are by the repo's `user.name` and `user.email` on this
-machine, or `exo <exo@localhost>` without them. Claude Code, the pre-commit hook, exo's checks, worktree setup and `look`'s preview
+machine, or `exo <exo@localhost>` without them. Claude Code, the pre-commit hook, exo's checks, and worktree setup
 all run inside, through a Linux build of exo that `make` puts beside `exo`. From inside, exo is only
 reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
 is built the first time it's needed, and is renamed when the file changes. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
 its container goes when the chat merges or closes. `idle_minutes` (15 by default) also stops idle
-containers, using the same timeout as agent processes. Setup, checks, screenshots and live agent
+containers, using the same timeout as agent processes. Setup, checks and live agent
 approvals keep the container awake; the idle interval starts again when work finishes. exo checks
-once a minute. The chat stays open, and the next message, check or preview starts the same container
+once a minute. The chat stays open, and the next message or check starts the same container
 and resumes saved agent sessions when needed, without rebuilding the image or reinstalling dependencies.
 Worktree files, the container's writable layer and saved sessions stay; background servers,
 in-memory state and `/tmp` do not. On macOS, the shared Podman VM stays running.
 This is separate from `chat_lifetime_minutes`, which closes read, unanswered chats.
-Previews inside must listen on `$HOST` (0.0.0.0).
 
 Codex in a container uses the image's pinned Codex and a Codex home of its own,
 `~/.exo/sandbox/<chat>/codex`, which keeps its threads for a reopened chat. It never sees your
@@ -403,17 +402,8 @@ ideating or not, runs with the container as its only boundary: commands reach th
 the repo's shared git objects and refs, and run without a card unless Codex asks to go further.
 `/tmp` is private to each container.
 
-**Looking at pages.** Agents check a frontend with exo's `look` tool, not your browser, and Claude in
-Chrome is off in every chat (`--no-chrome`). `look` runs the repo's `preview` command from `exo.json`
-in the chat's worktree, with `$PORT` set and a throwaway `EXO_HOME`. Then it loads a path in headless
-Chromium, runs up to 20 steps (click, fill, press, hover, wait, read) and returns a screenshot with
-console errors and failed requests. exo's own command is `make && EXO_LISTEN=127.0.0.1:$PORT exec ./exo
-serve`, which gives an empty exo. The preview restarts when the worktree changes, stops after 15 idle
-minutes, and stops when its chat ends. An agent can pass a loopback `url` it started itself instead,
-but never exo's own port, so a step can't click through your real chats. Both the preview and Chromium
-run from exo's process, outside the agent's sandbox. The first look installs `playwright-core` into
-`~/.exo/tools` under the dependency age rule, along with the headless Chromium that version pins.
-Screenshots are saved with the chat's images and shown under the tool call.
+**Looking at pages.** Agents start the repo’s preview command and inspect it with Playwright MCP.
+See [preview and image handling](preview.md) for setup, screenshots and related commands.
 
 Chat naming uses the roster entry selected under **Settings → Models → Small tasks**, regardless
 of which agent runs the chat. Select your Luna roster entry there to name chats through Codex.
@@ -457,7 +447,7 @@ recorded only for exact model IDs with verified public rates; other costs remain
 Verification on 2026-11-07 used Codex CLI 0.167.0 and a disposable repository: ideation → exo proposal
 → selected implementation → approval denial/allow → commit and checks → checked merge. The same
 native thread survived an exo restart and close/reopen; an attached red image was identified correctly.
-The Usage UI was inspected through exo look with separate agent quota fixtures. Automated tests use
+The Usage UI was inspected in a headless browser with separate agent quota fixtures. Automated tests use
 fake processes only and cover ordering, effort reset, forks, missing threads, concurrent chats,
 interruption, crashes, token baselines and redaction.
 

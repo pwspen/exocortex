@@ -104,6 +104,8 @@ type Chat struct {
 	// agent works.
 	Worktree string
 	Dir      string
+	// Browser is the command and arguments for this chat’s Playwright MCP server.
+	Browser []string
 	// Logs holds the chat's raw transcripts, for a session the agent has lost.
 	Logs string
 	// Fork makes the next run a copy of Session, leaving that one alone.

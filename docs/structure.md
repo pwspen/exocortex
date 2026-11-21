@@ -31,7 +31,7 @@ re-export files that preserve obsolete ownership. Component test snapshots remai
 Go tests stay beside the implementation they exercise.
 
 The web Go package embeds its own dist build; sandbox embeds its own pinned Containerfile.
-The headless browser script and default command allowlist live in internal/app beside their consumers.
+The default command allowlist lives in internal/app beside its consumer.
 Make discovers nested source files so frontend and backend rebuilds include feature-local changes.
 Public UI asset URLs and root build/service commands stay stable.
 

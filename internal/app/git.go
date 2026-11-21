@@ -87,7 +87,7 @@ const (
 	gitTail     = 800  // a failed git command, its errors and output together
 	restartTail = 1200 // the restart log on the project page
 	msgTail     = 2000 // a browser's errors
-	outputTail  = 3000 // a preview's output, look's console, a failed check sent back
+	outputTail  = 3000 // a failed check sent back
 	checkTail   = 6000 // a failed check step
 )
 

@@ -81,10 +81,6 @@ type Config struct {
 type Limits struct {
 	// CheckStepMinutes is how long one check, like a linter run, may take.
 	CheckStepMinutes int `json:"check_step_minutes"`
-	// LookSeconds is how long one call to the look tool may take, and
-	// LookSteps how many steps it takes at most.
-	LookSeconds int `json:"look_seconds"`
-	LookSteps   int `json:"look_steps"`
 	// CloneMinutes is how long cloning a GitHub repo to import it may take.
 	CloneMinutes int `json:"clone_minutes"`
 	// PendingHours is how long proposals and held calls whose turn never
@@ -149,8 +145,7 @@ type RepoConfig struct {
 	Exempt    []string        `json:"exempt"`
 	AllowDeps []deps.AllowDep `json:"allow_deps"`
 	Site      string          `json:"site"`
-	// Preview is a shell command that serves the worktree on $PORT for the look
-	// tool. It gets a throwaway EXO_HOME. See look.go.
+	// Preview serves the worktree on $PORT for local browser testing.
 	Preview string `json:"preview"`
 	// ReadmeMaxLines overrides the limit for repos with a long public README.
 	ReadmeMaxLines int `json:"readme_max_lines"`
@@ -180,7 +175,7 @@ func defaultConfig() Config {
 		ChatLifetimeMinutes: 60,
 		Budget:              Budget{20, "day"},
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
-		Limits: Limits{CheckStepMinutes: 5, LookSeconds: 120, LookSteps: 20, CloneMinutes: 10, PendingHours: 24,
+		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
 			UsageTopChats: 10, HostRunMinutes: 10},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
 			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
@@ -188,7 +183,7 @@ func defaultConfig() Config {
 }
 
 // loadConfig reads config.json. EXO_LISTEN overrides the address without
-// saving it, so a preview of exo can serve on the port look gave it.
+// saving it, so a preview of exo can serve on a separate port.
 func loadConfig() (Config, error) {
 	c, err := readConfig()
 	if l := os.Getenv("EXO_LISTEN"); l != "" {
@@ -339,8 +334,6 @@ func (a *App) limits() Limits {
 	d := defaultConfig().Limits
 	return Limits{
 		CheckStepMinutes: cmp.Or(l.CheckStepMinutes, d.CheckStepMinutes),
-		LookSeconds:      cmp.Or(l.LookSeconds, d.LookSeconds),
-		LookSteps:        cmp.Or(l.LookSteps, d.LookSteps),
 		CloneMinutes:     cmp.Or(l.CloneMinutes, d.CloneMinutes),
 		PendingHours:     cmp.Or(l.PendingHours, d.PendingHours),
 		UsageTopChats:    cmp.Or(l.UsageTopChats, d.UsageTopChats),
@@ -360,7 +353,7 @@ func (a *App) SetLimits(l Limits) error {
 }
 
 func saveLimits(l Limits) error {
-	for _, v := range []int{l.CheckStepMinutes, l.LookSeconds, l.LookSteps, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes} {
+	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes} {
 		if v < 1 {
 			return errors.New("every limit needs to be at least 1")
 		}
