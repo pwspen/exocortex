@@ -117,17 +117,8 @@ func Main() {
 		if err := a.prepareChats(); err != nil {
 			log.Fatal("exo: ", err)
 		}
-		if err := a.migrateLogs(); err != nil {
-			log.Fatal(err)
-		}
 		if err := a.loadChats(); err != nil {
 			log.Fatal(err)
-		}
-		if err := a.migrateFlowUsage(); err != nil {
-			log.Fatal(err)
-		}
-		if err := a.loadTasks(); err != nil {
-			log.Fatal("task queue: ", err)
 		}
 		go a.sweepSandboxes()
 		a.startRestarts()

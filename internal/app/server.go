@@ -909,9 +909,6 @@ func (a *App) AddProject(path string, opt AddOptions) (Project, error) {
 	if err := prepareRepo(repo); err != nil {
 		return Project{}, err
 	}
-	if err := a.migrateRepoLogs(repo); err != nil {
-		return Project{}, err
-	}
 	a.mu.Lock()
 	if i := slices.IndexFunc(a.projects, func(p Project) bool { return p.Repo == repo && p.Path == rel }); i >= 0 {
 		p := a.projects[i]

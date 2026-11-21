@@ -240,7 +240,7 @@ them apart from what Claude Code reports about its login; pi uses its provider's
 Cache reads are shown apart from tokens, since they can outnumber everything else.
 
 The usage meter keeps Claude and Codex limits independent, with one labelled gauge per reported
-window. Existing Claude readings migrate automatically. Below them, an API gauge shows billed dollars over a rolling hour, day, week or
+window. Below them, an API gauge shows billed dollars over a rolling hour, day, week or
 month against a limit you set on the **Usage** page, or as `budget` in `config.json`. That one covers
 pi and any Claude Code or Codex API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
@@ -273,9 +273,7 @@ as Other.
 
 **History.** Chats live in `$EXO_HOME/history/history.sqlite` (normally `~/.exo/history/`),
 outside source repositories. Images and raw resume artifacts live in private adjacent storage.
-Startup migrates old `exo/logs` branches, verifying imported records and copied files before removing
-the old worktree and branch. Private recovery copies preserve committed history and uncommitted files.
-See [storage and recovery](../internal/app/history.md).
+See [storage and recovery](../internal/app/history.md) for backups and reading archived Git transcripts.
 
 New chat commits carry a random `Exo-Chat` trailer. Project history links it to the local conversation;
 it reveals no conversation contents, but commits sharing a reference can be grouped. Chat actions

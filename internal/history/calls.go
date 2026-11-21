@@ -10,36 +10,6 @@ type Call struct {
 	Decision, Result, Error     string
 }
 
-func (s *Store) upgradeCalls() error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	_, err = tx.Exec(`
-CREATE TABLE held_calls (
- id TEXT PRIMARY KEY,
- chat TEXT NOT NULL,
- tool TEXT NOT NULL,
- title TEXT NOT NULL,
- args TEXT NOT NULL,
- held INTEGER NOT NULL,
- decision TEXT NOT NULL DEFAULT '',
- decided INTEGER NOT NULL DEFAULT 0,
- finished INTEGER NOT NULL DEFAULT 0,
- result TEXT NOT NULL DEFAULT '',
- error TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX held_calls_chat ON held_calls(chat,held);
-CREATE INDEX held_calls_tool ON held_calls(tool,held);
-PRAGMA user_version=3;
-`)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // HoldCall records a call as the agent makes it.
 func (s *Store) HoldCall(c Call) error {
 	_, err := s.db.Exec("INSERT INTO held_calls(id,chat,tool,title,args,held) VALUES(?,?,?,?,?,?)",

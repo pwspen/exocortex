@@ -1,26 +1,11 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 )
-
-func TestUsageRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	turns := []Turn{{Time: 1, Model: "opus", Billing: BillingAPI, Cost: 0.5, Input: 1}, {Time: 2, Model: "haiku", Cost: 1}}
-	if err := writeUsage(dir, turns); err != nil {
-		t.Fatal(err)
-	}
-	got, err := readLegacyRecords[Turn](filepath.Join(dir, "usage.jsonl"))
-	if err != nil || !reflect.DeepEqual(got, turns) {
-		t.Fatalf("got %+v, %v", got, err)
-	}
-}
 
 func usageApp(t *testing.T, now time.Time) *App {
 	t.Helper()
@@ -200,18 +185,6 @@ func TestUnknownCostIsNotFree(t *testing.T) {
 	if r.UnknownEquivalent != 1 || r.Tokens != 10 {
 		t.Fatalf("%+v", r)
 	}
-}
-
-// Legacy fixture writer; active usage is stored only in SQLite.
-func writeUsage(dir string, turns []Turn) error {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	for _, t := range turns {
-		if err := enc.Encode(t); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(filepath.Join(dir, "usage.jsonl"), b.Bytes(), 0o644)
 }
 
 func (r *UsageRow) add(t Turn) {

@@ -1,15 +1,14 @@
 package app
 
 import (
+	"database/sql"
 	"encoding/json"
-	"exocortex/internal/history"
-	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"exocortex/internal/jsonfile"
+	"exocortex/internal/history"
 )
 
 func historyApp(t *testing.T, p Project) *App {
@@ -20,123 +19,112 @@ func historyApp(t *testing.T, p Project) *App {
 	return a
 }
 
-func legacyHistory(t *testing.T) (*App, Project, string) {
-	t.Helper()
-	isolatedGitHooks(t)
-	p := Project{Slug: "p", Repo: t.TempDir(), Base: "main"}
-	gitInit(t, p.Repo)
-	if err := os.WriteFile(filepath.Join(p.Repo, "README.md"), []byte("source\n"), 0o600); err != nil {
-		t.Fatal(err)
+func TestHistoryReadsBeforeAndAfterSchemaConsolidation(t *testing.T) {
+	for _, version := range []int{0, 1, 2, 3, 4} {
+		t.Run(fmt.Sprintf("schema_%d", version), func(t *testing.T) {
+			a := historyApp(t, Project{Slug: "p"})
+			c := Chat{ID: "c", Ref: newChatRef(), Project: "p", Title: "Repair plan", Status: StatusClosed, Agent: "pi"}
+			msgs := []Msg{{Role: "user", Text: "Fix the merge", Time: 1}, {Role: "assistant", Text: "Checks have passed", Time: 2}}
+			if err := a.storeChat(c, msgs, []Turn{{Time: 1, Input: 7}}); err != nil {
+				t.Fatal(err)
+			}
+			a.closeHistory()
+
+			if version > 0 {
+				// Recreate the objects present in the old version while preserving history rows.
+				db, err := sql.Open("sqlite", filepath.Join(exoHome(), "history", "history.sqlite"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				schema := "CREATE TABLE flow_imports (flow TEXT PRIMARY KEY);"
+				if version < 4 {
+					schema += `DROP VIEW approvals; DROP TABLE work_items;
+CREATE VIEW approvals AS SELECT id AS chat,-1 AS position,json_extract(data,'$.approval') AS data,1 AS current
+FROM chats WHERE json_type(data,'$.approval')='object';`
+				} else {
+					schema += "CREATE TABLE work_imports (name TEXT PRIMARY KEY);"
+				}
+				if version < 3 {
+					schema += "DROP TABLE held_calls;"
+				}
+				if version < 2 {
+					schema += "DROP VIEW usage_records; DROP INDEX flow_usage_time;"
+				}
+				if _, err := db.Exec(schema + fmt.Sprintf("PRAGMA user_version=%d;", version)); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := a.loadChats(); err != nil {
+				t.Fatal(err)
+			}
+			db, err := a.historyDB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.WorkItems(); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.HoldCall(history.Call{ID: "call", Chat: c.ID, Tool: "example"}); err != nil {
+				t.Fatal(err)
+			}
+			usage, err := db.UsageMeter(history.UsageScope{Projects: []string{"p"}}, 0, 10)
+			if err != nil || len(usage.Agents) != 1 || usage.Agents[0].Input != 7 {
+				t.Fatalf("usage: %+v %v", usage, err)
+			}
+			page, err := a.readHistory(historyRequest{Ref: c.Ref})
+			if err != nil || len(page.Messages) != 2 || page.Messages[0].Text != msgs[0].Text || page.Messages[1].Text != msgs[1].Text {
+				t.Fatalf("read: %+v %v", page, err)
+			}
+			hits, err := a.searchHistory("passed", history.Filter{Project: "p"}, 10)
+			if err != nil || len(hits) != 1 || hits[0].Ref != c.Ref {
+				t.Fatalf("search: %+v %v", hits, err)
+			}
+			exported, err := a.exportHistory(c.Ref, "markdown")
+			if err != nil || !strings.Contains(string(exported), msgs[0].Text) || !strings.Contains(string(exported), msgs[1].Text) {
+				t.Fatalf("export: %s %v", exported, err)
+			}
+		})
 	}
-	commitAll(t, p.Repo, "source")
-	// An orphan logs branch, matching the old storage without provisioning new logs.
-	tree, e := gitLine(p.Repo, "hash-object", "-t", "tree", "/dev/null")
-	if e != nil {
-		t.Fatal(e)
-	}
-	sha, e := gitLine(p.Repo, "commit-tree", tree, "-m", "logs")
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, e = git(p.Repo, "update-ref", "refs/heads/"+logsBranch, sha); e != nil {
-		t.Fatal(e)
-	}
-	dir := legacyLogsDir(p.Repo)
-	if _, e = git(p.Repo, "worktree", "add", dir, logsBranch); e != nil {
-		t.Fatal(e)
-	}
-	c := Chat{ID: "chat", Project: p.Slug, Title: "merge repair", Status: StatusClosed, Agent: "pi", Updated: 10, Approval: &Approval{Scope: "fix checks"}}
-	chat := filepath.Join(dir, p.Slug, c.ID)
-	if e = jsonfile.Write(filepath.Join(chat, "chat.json"), c); e != nil {
-		t.Fatal(e)
-	}
-	if e = os.WriteFile(filepath.Join(chat, "messages.jsonl"), []byte("{\"role\":\"user\",\"text\":\"repair checks\",\"time\":1}\n"), 0o600); e != nil {
-		t.Fatal(e)
-	}
-	if e = writeUsage(chat, []Turn{{Agent: "pi", Cost: 1, Time: 2}}); e != nil {
-		t.Fatal(e)
-	}
-	if e = os.MkdirAll(filepath.Join(chat, "raw"), 0o700); e != nil {
-		t.Fatal(e)
-	}
-	if e = os.WriteFile(filepath.Join(chat, "raw", "session.jsonl"), []byte("resume artifact\n"), 0o600); e != nil {
-		t.Fatal(e)
-	}
-	commitAll(t, dir, "record chat")
-	// Uncommitted attachments must be preserved too.
-	if e = os.MkdirAll(filepath.Join(chat, "images"), 0o700); e != nil {
-		t.Fatal(e)
-	}
-	if e = os.WriteFile(filepath.Join(chat, "images", "a.png"), []byte("image"), 0o600); e != nil {
-		t.Fatal(e)
-	}
-	return historyApp(t, p), p, chat
 }
 
-func TestHistoryMigrationAndRestart(t *testing.T) {
-	a, p, _ := legacyHistory(t)
-	base, _ := gitLine(p.Repo, "rev-parse", "main")
-	if err := a.migrateLogs(); err != nil {
+func TestHistoryClosesRetiredParkedChat(t *testing.T) {
+	a := historyApp(t, Project{Slug: "p"})
+	c := Chat{ID: "c", Ref: newChatRef(), Project: "p", Status: StatusIdle, Mode: ModeImplement,
+		Task: true, QueueTask: "old", Approval: approval("proposal", "old scope")}
+	record, err := historyRecord(c, []Msg{{Role: "user", Text: "Keep this transcript"}}, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if branchExists(p.Repo, logsBranch) {
-		t.Fatal("logs branch remains pushable")
+	record.Chat, err = json.Marshal(struct {
+		Chat
+		Deferred bool `json:"deferred"`
+	}{c, true})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(legacyLogsDir(p.Repo)); !os.IsNotExist(err) {
-		t.Fatalf("legacy worktree remains: %v", err)
+	db, err := a.historyDB()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if now, _ := gitLine(p.Repo, "rev-parse", "main"); now != base {
-		t.Fatal("source branch changed")
+	if err := db.Save(c.ID, record); err != nil {
+		t.Fatal(err)
 	}
 	if err := a.loadChats(); err != nil {
 		t.Fatal(err)
 	}
-	c := a.chats["chat"]
-	if c == nil || !publicRef.MatchString(c.Ref) || len(mustChatMessages(t, a, c.ID)) != 1 || len(savedUsage(t, a, c.ID)) != 1 || c.Approval.Scope != "fix checks" {
-		t.Fatalf("lost records: %+v", c)
+	if _, err := a.Send(c.ID, Reply{Text: "Continue"}); err == nil {
+		t.Fatal("retired parked chat accepted a turn")
 	}
-	for name, want := range map[string]string{"raw/session.jsonl": "resume artifact\n", "images/a.png": "image"} {
-		b, e := os.ReadFile(filepath.Join(chatAssetsDir(c.ID), name))
-		if e != nil || string(b) != want {
-			t.Fatalf("asset %s: %q %v", name, b, e)
-		}
+	page, err := a.readHistory(historyRequest{Ref: c.Ref})
+	if err != nil || page.Chat.Status != StatusClosed || !page.Chat.ideating() || page.Chat.approved() || page.Chat.Task || page.Chat.QueueTask != "" {
+		t.Fatalf("retired scope still active: %+v %v", page.Chat, err)
 	}
-	backups, _ := filepath.Glob(filepath.Join(exoHome(), "history", "recovery", "*", "*", "logs.bundle"))
-	if len(backups) != 1 {
-		t.Fatalf("backups: %v", backups)
-	}
-	if _, err := git(p.Repo, "bundle", "verify", backups[0]); err != nil {
-		t.Fatal(err)
-	}
-	ref := c.Ref
-	a.closeHistory()
-	if err := a.migrateLogs(); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.loadChats(); err != nil {
-		t.Fatal(err)
-	}
-	if a.chats["chat"].Ref != ref {
-		t.Fatal("reference changed after restart")
-	}
-	if hits, e := a.searchHistory("repair", history.Filter{Project: "p"}, 10); e != nil || len(hits) != 1 {
-		t.Fatalf("search %+v %v", hits, e)
-	}
-}
-
-func TestHistoryMigrationRefusesCorruption(t *testing.T) {
-	a, p, dir := legacyHistory(t)
-	if err := os.WriteFile(filepath.Join(dir, "messages.jsonl"), []byte("broken"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if a.migrateLogs() == nil {
-		t.Fatal("corrupt history accepted")
-	}
-	if !branchExists(p.Repo, logsBranch) {
-		t.Fatal("source removed after failed import")
-	}
-	if b, e := os.ReadFile(filepath.Join(dir, "messages.jsonl")); e != nil || string(b) != "broken" {
-		t.Fatal("source modified")
+	if len(page.Messages) != 1 || page.Messages[0].Text != "Keep this transcript" {
+		t.Fatalf("parked chat lost its messages: %+v", page.Messages)
 	}
 }
 
@@ -178,63 +166,6 @@ func TestHistoryReadExportAndAgentParity(t *testing.T) {
 		if e != nil || strings.Contains(string(b), "private-tool") || strings.Contains(string(b), "private-image") || strings.Contains(string(b), "x.png") {
 			t.Fatalf("export %s: %s %v", format, b, e)
 		}
-	}
-}
-
-func TestHistoryMigrationRetryVerifiesEarlierImports(t *testing.T) {
-	a, p, _ := legacyHistory(t)
-	dir := filepath.Join(legacyLogsDir(p.Repo), "p", "zchat")
-	c := Chat{ID: "zchat", Project: "p", Status: StatusClosed}
-	if err := jsonfile.Write(filepath.Join(dir, "chat.json"), c); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "messages.jsonl"), []byte("corrupt"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if a.migrateLogs() == nil {
-		t.Fatal("corrupt second chat accepted")
-	}
-	db, _ := a.historyDB()
-	before, err := db.Resolve("chat")
-	if err != nil {
-		t.Fatal("first chat was not imported before failure", err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, "messages.jsonl"), []byte("{\"role\":\"user\",\"text\":\"retry works\"}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err = a.migrateLogs(); err != nil {
-		t.Fatal(err)
-	}
-	after, err := db.Resolve("chat")
-	if err != nil || string(before) != string(after) {
-		t.Fatal("retry changed earlier import", err)
-	}
-	if branchExists(p.Repo, logsBranch) {
-		t.Fatal("retry did not retire branch")
-	}
-}
-
-func TestFlowMigrationDoesNotReopenImportedFiles(t *testing.T) {
-	a := historyApp(t, Project{})
-	dir := filepath.Join(exoHome(), "flows", FlowDecide)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeUsage(dir, []Turn{{Cost: 2, Time: 1}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.migrateFlowUsage(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "usage.jsonl"), []byte("corrupt obsolete file"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.migrateFlowUsage(); err != nil {
-		t.Fatal("completed import reopened legacy file", err)
-	}
-	report, err := a.usageReport("all", time.Now())
-	if err != nil || report.Total.Turns != 1 {
-		t.Fatalf("import changed: %+v %v", report, err)
 	}
 }
 

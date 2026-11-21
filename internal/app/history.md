@@ -2,7 +2,7 @@
 
 `$EXO_HOME/history/history.sqlite` is the authoritative store for chats, messages, usage and approvals.
 The history package owns SQLite, schema versions, filtering and FTS5. App owns redaction, live caches,
-agent sessions, migration and presentation. JSON snapshots retain provider-specific fields; generated
+agent sessions and presentation. JSON snapshots retain provider-specific fields; generated
 SQL columns expose query fields without duplicate values to synchronize. Tools and approvals are
 SQL views over their owning records. Saves replace a chat and its search documents atomically.
 Held gateway calls are an append-and-update log in `held_calls`, whose rows outlive their chat.
@@ -11,32 +11,25 @@ loaded into Go caches; only uncommitted usage is retained for retry until its ch
 Turn completion publishes immediately and saves pending usage in the background completion worker.
 Agent event callbacks must never wait for persistence: capturing raw sessions may call back into
 the same adapter's protocol reader, which cannot answer until its event callback returns.
-Schema upgrades repair old token counters and preserve attribution before an adapter changes.
 Open chats keep messages in memory for streaming and agent resume. Ended chats keep metadata only;
 reading and handoff query stored messages without retaining transcript caches.
 Successful close/merge cleanup releases messages; failed persistence keeps them for recovery.
 Metadata-only saves preserve message rows, usage and body search documents.
 Work items and their scope approvals live in `work_items`; app owns human approval and manual execution.
-Legacy queue JSON and follow-up suggestions import once in a transaction, retaining approvals and links.
 Settings and credentials retain their own storage.
 
 The history directory is owner-only. Images and raw resume files live under `history/assets/<chat>/`;
 these files are never mounted into agent containers. Adapters receive their own resume data through
 Host. Structured data is redacted before storage. Images cannot be scanned for secrets.
 
-## Migration and recovery
+## Recovery
 
-Server startup migrates each repository once its projects are registered. New repositories never
-get a logs branch. Migration retains a verified Git bundle and byte-verified working files under
-`history/recovery/<repository-key>/migration-*/`. This includes uncommitted attachments and all old
-committed revisions. Recovery copies are never an active data source. Legacy flow files are read only until their
-import marker is committed; subsequent starts use SQLite even if those old files change.
-
-Import preserves metadata, message ordering, usage attribution, approvals and resume artifacts.
-Records are read back and compared before removal. Failures leave the old source intact; retry skips
-already imported chats. A changed branch or conflicting asset stops migration. The old worktree and
-branch are removed only after verification. No remote is changed, and previously published history
-is not removed from remote repositories. Existing source commits are never rewritten for migration.
+SQLite schema setup creates missing database objects and preserves saved chat and message rows.
+A chat parked by the retired scheduler loads as closed and its active approval is revoked.
+Old task queue JSON and flow usage files are archival. Chat transcripts stored only in Git can be
+read in the old logs worktree or with `git show exo/logs:<project>/<chat>/messages.jsonl`. Use a
+previous exo release to import those into the app before upgrading. Existing recovery bundles
+and copied transcripts can also be read directly.
 
 For a complete backup, stop exo and copy the history directory, including assets. While running, use
 SQLite's backup API or `.backup` command for the database; copying only the database file can omit

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"exocortex/internal/jsonfile"
 )
 
 func taskTestApp(t *testing.T) *App {
@@ -103,7 +101,8 @@ func TestWorkStartClaimsOnceAndCarriesApproval(t *testing.T) {
 	}
 	a.persist(child.ID, "test")
 	// Reloading never executes anything, and keeps the reserved chat identity.
-	if err := a.loadTasks(); err != nil {
+	a.closeHistory()
+	if err := a.loadChats(); err != nil {
 		t.Fatal(err)
 	}
 	rows, _ := a.workItems()
@@ -111,38 +110,6 @@ func TestWorkStartClaimsOnceAndCarriesApproval(t *testing.T) {
 		t.Fatal("restart duplicated execution")
 	}
 }
-func TestWorkMigrationPreservesApprovalSuggestionsAndMissingClaims(t *testing.T) {
-	a := taskTestApp(t)
-	original := approval("proposal", "Approved x")
-	a.chats["c"].Deferred = true
-	a.chats["c"].Approval = original
-	a.chats["c"].Followups = []Followup{{ID: "f", Title: "Future idea", Detail: "Discuss this first", Chat: "discussion"}}
-	old := struct {
-		Items []QueueTask `json:"items"`
-	}{[]QueueTask{{ID: "x", Project: "p", Chat: "c", Text: "Approved x", ApprovalID: original.ID, State: "ready"}, {ID: "lost", Project: "p", Chat: "missing", Text: "Uncertain execution", State: "running"}}}
-	if err := jsonfile.Write(taskPath(), old); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.loadTasks(); err != nil {
-		t.Fatal(err)
-	}
-	rows, _ := a.workItems()
-	if len(rows) != 3 || rows[0].State != "queued" || rows[0].Chat != "" || rows[0].Approval.ID != original.ID || rows[0].Approval.Revoked != 0 || rows[1].Chat != "missing" || rows[2].State != "pending" || rows[2].DiscussionChat != "discussion" {
-		t.Fatalf("migration lost work: %+v", rows)
-	}
-	if a.chats["c"].Deferred {
-		t.Fatal("source remains parked")
-	}
-	decideWork(t, a, rows[0], "dismiss")
-	if err := a.loadTasks(); err != nil {
-		t.Fatal(err)
-	}
-	rows, _ = a.workItems()
-	if len(rows) != 3 || rows[0].State != "dismissed" {
-		t.Fatal("migration replayed old state")
-	}
-}
-
 func TestSaveForLaterSurvivesSourceReplyAndStartsFresh(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
@@ -153,7 +120,7 @@ func TestSaveForLaterSurvivesSourceReplyAndStartsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, _ := a.workItems()
-	if len(rows) != 1 || c.Deferred || !c.ideating() || len(run.sent) != 0 || rows[0].State != "queued" || !strings.Contains(rows[0].Abstract, "Keep existing output") {
+	if len(rows) != 1 || !c.ideating() || len(run.sent) != 0 || rows[0].State != "queued" || !strings.Contains(rows[0].Abstract, "Keep existing output") {
 		t.Fatalf("source parked or scope lost: %+v %+v", c, rows)
 	}
 	if _, err := a.Send(c.ID, Reply{Text: "Let's discuss y first"}); err != nil {
@@ -194,7 +161,8 @@ func TestInterruptedPreparationReusesReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.loadTasks(); err != nil {
+	a.closeHistory()
+	if err := a.loadChats(); err != nil {
 		t.Fatal(err)
 	}
 	if len(run.sent) != 0 {
@@ -215,16 +183,15 @@ func TestInterruptedPreparationReusesReservation(t *testing.T) {
 	}
 	a.persist(child.ID, "test")
 }
-func TestOldImplementActionRequiresConcreteProposal(t *testing.T) {
+func TestOldImplementActionIsRejected(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
-	if _, err := a.Send(c.ID, Reply{Action: "implement", Text: "Use your judgment"}); err != nil {
-		t.Fatal(err)
+	if _, err := a.Send(c.ID, Reply{Action: "implement", Text: "Use your judgment"}); err == nil {
+		t.Fatal("retired action accepted")
 	}
-	if !c.ideating() || c.approved() || !strings.Contains(<-run.sent, "Call exo propose") {
+	if !c.ideating() || c.approved() || len(run.sent) != 0 {
 		t.Fatal("old client bypassed scope approval")
 	}
-	a.persist(c.ID, "test")
 }
 
 func TestWorkRemindersFollowSourceCompletion(t *testing.T) {

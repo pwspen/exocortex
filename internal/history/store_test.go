@@ -64,29 +64,6 @@ func TestAtomicHistoryAndSearch(t *testing.T) {
 	}
 }
 
-func TestFlowImportIsOnce(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	old := []json.RawMessage{json.RawMessage(`{"cost":1}`)}
-	if err = s.ImportFlow("speech", old); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.AppendFlow("speech", json.RawMessage(`{"cost":2}`)); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.ImportFlow("speech", old); err != nil {
-		t.Fatal(err)
-	}
-	var n int
-	err = s.db.QueryRow("SELECT count(*) FROM flow_usage WHERE flow=?", "speech").Scan(&n)
-	if err != nil || n != 2 {
-		t.Fatalf("flow rows %d %v", n, err)
-	}
-}
-
 func TestMetadataSavePreservesBodyAndExplicitEmptyClearsIt(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {

@@ -35,23 +35,3 @@ func TestHeldCallLog(t *testing.T) {
 		t.Fatal("an unknown call isn't found")
 	}
 }
-
-func TestCallsUpgrade(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db")
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Recreate the previous schema.
-	if _, err = s.db.Exec("DROP TABLE held_calls; DROP TABLE work_items; DROP TABLE work_imports; PRAGMA user_version=2;"); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	if s, err = Open(path); err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if err = s.HoldCall(Call{ID: "x", Chat: "a", Tool: "t", Title: "t", Args: "{}", Held: 1}); err != nil {
-		t.Fatal(err)
-	}
-}

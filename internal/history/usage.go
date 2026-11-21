@@ -33,45 +33,6 @@ type BudgetUsage struct {
 	Agents  []AgentUsage
 }
 
-func (s *Store) upgradeUsage() error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	_, err = tx.Exec(`
-UPDATE usage SET data=json_set(data,'$.agent',(SELECT agent FROM chats WHERE id=usage.chat))
- WHERE coalesce(agent,'')='';
-UPDATE chats SET data=json_set(data,'$.counts',json_object(
- 'input',coalesce((SELECT sum(json_extract(data,'$.input')) FROM usage WHERE chat=chats.id),0),
- 'output',coalesce((SELECT sum(json_extract(data,'$.output')) FROM usage WHERE chat=chats.id),0),
- 'cache_read',coalesce((SELECT sum(json_extract(data,'$.cache_read')) FROM usage WHERE chat=chats.id),0),
- 'cache_write',coalesce((SELECT sum(json_extract(data,'$.cache_write')) FROM usage WHERE chat=chats.id),0)));
-CREATE INDEX flow_usage_time ON flow_usage(json_extract(data,'$.time'));
-CREATE VIEW usage_records AS
- SELECT u.chat,c.project,json_extract(c.data,'$.title') AS title,'' AS flow,
- coalesce(u.model,'') AS model,coalesce(nullif(u.agent,''),c.agent,'') AS agent,coalesce(u.time,0) AS time,
- coalesce(json_extract(u.data,'$.billing'),'') AS billing,coalesce(u.cost,0) AS cost,
- coalesce(json_extract(u.data,'$.cost_unknown'),0) AS unknown,
- coalesce(json_extract(u.data,'$.input'),0) AS input,
- coalesce(json_extract(u.data,'$.output'),0) AS output,
- coalesce(json_extract(u.data,'$.cache_read'),0) AS cache_read,
- coalesce(json_extract(u.data,'$.cache_write'),0) AS cache_write
- FROM usage u JOIN chats c ON c.id=u.chat
- UNION ALL
- SELECT '','','',f.flow,coalesce(json_extract(data,'$.model'),''),'',coalesce(json_extract(data,'$.time'),0),
- coalesce(json_extract(data,'$.billing'),''),coalesce(json_extract(data,'$.cost'),0),
- coalesce(json_extract(data,'$.cost_unknown'),0),coalesce(json_extract(data,'$.input'),0),
- coalesce(json_extract(data,'$.output'),0),coalesce(json_extract(data,'$.cache_read'),0),
- coalesce(json_extract(data,'$.cache_write'),0) FROM flow_usage f;
-PRAGMA user_version=2;
-`)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (scope UsageScope) args() []any {
 	p, _ := json.Marshal(scope.Projects)
 	f, _ := json.Marshal(scope.Flows)

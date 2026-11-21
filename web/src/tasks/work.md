@@ -27,7 +27,4 @@ outstanding requests and queued items. Overview shows pending requests and resur
 when its source conversation finishes, closes or merges. A reminder doesn't claim a blocker is fixed.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 
-Work is stored in the private history SQLite database. A one-time transactional import retains
-old queue approvals and existing execution links, releases parked source chats, and keeps old
-follow-up suggestions as unapproved requests, with any opened discussions still linked. The legacy JSON file remains as recovery data.
-There is no automatic dispatch, queue auto-merge, concurrency target or dependency scheduler.
+Work is stored in the private history SQLite database. Starting work always requires a manual action.

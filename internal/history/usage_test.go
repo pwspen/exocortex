@@ -59,50 +59,6 @@ func TestSQLUsageBoundariesAndScope(t *testing.T) {
 	}
 }
 
-func TestUsageUpgradePreservesAdapterAttribution(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "db")
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := Record{Chat: json.RawMessage(`{"id":"a","project":"p","agent":"old"}`), Usage: []json.RawMessage{json.RawMessage(`{"time":1,"input":7,"cache_read":9}`)}}
-	if err = s.Save("a", r); err != nil {
-		t.Fatal(err)
-	}
-	// Recreate the previous schema's ledger and stale snapshot counters.
-	if _, err = s.db.Exec("DROP VIEW usage_records; DROP INDEX flow_usage_time; DROP TABLE held_calls; DROP TABLE work_items; DROP TABLE work_imports; PRAGMA user_version=1;"); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	s, err = Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	b, err := s.Resolve("a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var c struct {
-		Counts struct {
-			Input int64 `json:"input"`
-			Read  int64 `json:"cache_read"`
-		} `json:"counts"`
-	}
-	if err = json.Unmarshal(b, &c); err != nil || c.Counts.Input != 7 || c.Counts.Read != 9 {
-		t.Fatalf("counters %s %v", b, err)
-	}
-	r.Chat = json.RawMessage(`{"id":"a","project":"p","agent":"new"}`)
-	r.Usage = nil
-	if err = s.Save("a", r); err != nil {
-		t.Fatal(err)
-	}
-	m, e := s.UsageMeter(UsageScope{Projects: []string{"p"}}, 0, 10)
-	if e != nil || len(m.Agents) != 1 || m.Agents[0].Agent != "old" {
-		t.Fatalf("attribution %+v %v", m, e)
-	}
-}
-
 func TestUsageAppendRollsBackWithChat(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {

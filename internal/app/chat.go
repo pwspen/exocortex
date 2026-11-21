@@ -57,10 +57,6 @@ const (
 
 type Chat struct {
 	Parent          string     `json:"parent,omitempty"`
-	Followups       []Followup `json:"followups,omitempty"`
-	FollowupState   string     `json:"followup_state,omitempty"`
-	FollowupBase    string     `json:"followup_base,omitempty"`
-	Deferred        bool       `json:"deferred,omitempty"`
 	Approval        *Approval  `json:"approval,omitempty"`
 	ApprovalHistory []Approval `json:"approval_history,omitempty"`
 	QueueTask       string     `json:"queue_task,omitempty"`
@@ -420,9 +416,6 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if len(r.Picks) > 0 && c.Proposal == nil {
 		return c, errors.New("there are no options to pick from")
 	}
-	if r.Action == "implement" {
-		r.Action = "propose"
-	} // Old clients must also obtain concrete scope approval.
 	if r.Action != "" && r.Action != "propose" && r.Action != "now" && r.Action != "later" {
 		return c, errors.New("unknown chat action")
 	}
@@ -1209,7 +1202,6 @@ func (a *App) Reopen(id string) (Chat, error) {
 	live := a.chats[id]
 	a.msgs[id] = msgs
 	live.Worktree = dir
-	live.Deferred = false
 	if live.Status == StatusMerged {
 		live.Commit, live.Commits = "", nil
 	}
@@ -1245,7 +1237,6 @@ func (a *App) finish(id, status, commit string) {
 	c.Commit, c.Unseen, c.Error, c.Updated = commit, false, "", nowMs()
 	c.set(status)
 	c.Mode, c.Task = "", false
-	c.Deferred = false
 	if c.approved() {
 		done := *c.Approval
 		if status == StatusMerged {

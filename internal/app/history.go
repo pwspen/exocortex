@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,11 +19,6 @@ func newChatRef() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func repoHistoryKey(repo string) string {
-	s := sha256.Sum256([]byte(filepath.Clean(repo)))
-	return hex.EncodeToString(s[:16])
 }
 
 func chatAssetsDir(id string) string {
@@ -142,10 +136,14 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 		return err
 	}
 	for _, b := range rows {
-		var c Chat
-		if err = json.Unmarshal(b, &c); err != nil {
+		var saved struct {
+			Chat
+			Parked bool `json:"deferred"`
+		}
+		if err = json.Unmarshal(b, &saved); err != nil {
 			return err
 		}
+		c := saved.Chat
 		a.mu.RLock()
 		_, loaded := a.chats[c.ID]
 		a.mu.RUnlock()
@@ -154,6 +152,15 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 		}
 		if _, ok := a.project(c.Project); !ok {
 			continue
+		}
+		// A retired queue entry never authorized running in its parked chat.
+		if saved.Parked {
+			c.set(StatusClosed)
+			c.Mode, c.Task, c.QueueTask, c.MergeRetry = "", false, "", false
+			c.Proposal, c.Asks, c.Calls = nil, nil, nil
+			if c.approved() {
+				c.Approval.Revoked = nowMs()
+			}
 		}
 		var msgs []Msg
 		if c.open() {

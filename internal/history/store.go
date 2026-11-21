@@ -10,6 +10,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+const schemaVersion = 5
+
 type Store struct{ db *sql.DB }
 
 // Record is one authoritative chat snapshot, its ordered messages and usage.
@@ -69,38 +71,22 @@ func (s *Store) init() error {
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 4 {
+	if version > schemaVersion {
 		return fmt.Errorf("history schema %d is newer than this exo supports", version)
 	}
-	if version == 0 {
-		if err := s.create(); err != nil {
-			return err
-		}
+	if version == schemaVersion {
+		return nil
 	}
-	if version < 2 {
-		if err := s.upgradeUsage(); err != nil {
-			return err
-		}
-	}
-	if version < 3 {
-		if err := s.upgradeCalls(); err != nil {
-			return err
-		}
-	}
-	if version < 4 {
-		return s.upgradeWork()
-	}
-	return nil
-}
 
-func (s *Store) create() error {
+	// Older schemas have the same chat and message tables. Supply the missing
+	// feature objects in place, keeping all existing history rows.
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	_, err = tx.Exec(`
-CREATE TABLE chats (
+CREATE TABLE IF NOT EXISTS chats (
  id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
  data TEXT NOT NULL CHECK(json_valid(data)),
  ref TEXT GENERATED ALWAYS AS (json_extract(data,'$.ref')) STORED UNIQUE,
@@ -110,10 +96,10 @@ CREATE TABLE chats (
  model TEXT GENERATED ALWAYS AS (json_extract(data,'$.model')) STORED,
  updated INTEGER GENERATED ALWAYS AS (json_extract(data,'$.updated')) STORED
 );
-CREATE INDEX chats_project_time ON chats(project,updated);
-CREATE INDEX chats_status_time ON chats(status,updated);
-CREATE INDEX chats_agent_model ON chats(agent,model);
-CREATE TABLE messages (
+CREATE INDEX IF NOT EXISTS chats_project_time ON chats(project,updated);
+CREATE INDEX IF NOT EXISTS chats_status_time ON chats(status,updated);
+CREATE INDEX IF NOT EXISTS chats_agent_model ON chats(agent,model);
+CREATE TABLE IF NOT EXISTS messages (
  chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
  position INTEGER NOT NULL,
  data TEXT NOT NULL CHECK(json_valid(data)),
@@ -122,7 +108,7 @@ CREATE TABLE messages (
  time INTEGER GENERATED ALWAYS AS (json_extract(data,'$.time')) STORED,
  PRIMARY KEY(chat,position)
 );
-CREATE TABLE usage (
+CREATE TABLE IF NOT EXISTS usage (
  chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
  position INTEGER NOT NULL,
  data TEXT NOT NULL CHECK(json_valid(data)),
@@ -132,23 +118,66 @@ CREATE TABLE usage (
  cost REAL GENERATED ALWAYS AS (json_extract(data,'$.cost')) STORED,
  PRIMARY KEY(chat,position)
 );
-CREATE INDEX usage_time_model ON usage(time,model);
-CREATE VIEW tools AS SELECT m.chat,m.position AS message,j.key AS position,j.value AS data
+CREATE INDEX IF NOT EXISTS usage_time_model ON usage(time,model);
+CREATE VIEW IF NOT EXISTS tools AS SELECT m.chat,m.position AS message,j.key AS position,j.value AS data
  FROM messages m,json_each(m.data,'$.tools') j;
-CREATE VIEW approvals AS SELECT chats.id AS chat,j.key AS position,j.value AS data,0 AS current
- FROM chats,json_each(chats.data,'$.approval_history') j
- UNION ALL SELECT id,-1,json_extract(data,'$.approval'),1 FROM chats
- WHERE json_type(data,'$.approval')='object';
-CREATE TABLE flow_usage (
+CREATE TABLE IF NOT EXISTS flow_usage (
  position INTEGER PRIMARY KEY,
  flow TEXT NOT NULL,
  data TEXT NOT NULL CHECK(json_valid(data))
 );
-CREATE INDEX flow_usage_flow ON flow_usage(flow,position);
-CREATE TABLE flow_imports (flow TEXT PRIMARY KEY);
-CREATE VIRTUAL TABLE documents USING fts5(chat UNINDEXED,time UNINDEXED,role UNINDEXED,text UNINDEXED,terms,tokenize='unicode61');
-PRAGMA user_version=1;
-`)
+CREATE INDEX IF NOT EXISTS flow_usage_flow ON flow_usage(flow,position);
+CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(chat UNINDEXED,time UNINDEXED,role UNINDEXED,text UNINDEXED,terms,tokenize='unicode61');
+CREATE INDEX IF NOT EXISTS flow_usage_time ON flow_usage(json_extract(data,'$.time'));
+CREATE VIEW IF NOT EXISTS usage_records AS
+ SELECT u.chat,c.project,json_extract(c.data,'$.title') AS title,'' AS flow,
+ coalesce(u.model,'') AS model,coalesce(nullif(u.agent,''),c.agent,'') AS agent,coalesce(u.time,0) AS time,
+ coalesce(json_extract(u.data,'$.billing'),'') AS billing,coalesce(u.cost,0) AS cost,
+ coalesce(json_extract(u.data,'$.cost_unknown'),0) AS unknown,
+ coalesce(json_extract(u.data,'$.input'),0) AS input,
+ coalesce(json_extract(u.data,'$.output'),0) AS output,
+ coalesce(json_extract(u.data,'$.cache_read'),0) AS cache_read,
+ coalesce(json_extract(u.data,'$.cache_write'),0) AS cache_write
+ FROM usage u JOIN chats c ON c.id=u.chat
+ UNION ALL
+ SELECT '','','',f.flow,coalesce(json_extract(data,'$.model'),''),'',coalesce(json_extract(data,'$.time'),0),
+ coalesce(json_extract(data,'$.billing'),''),coalesce(json_extract(data,'$.cost'),0),
+ coalesce(json_extract(data,'$.cost_unknown'),0),coalesce(json_extract(data,'$.input'),0),
+ coalesce(json_extract(data,'$.output'),0),coalesce(json_extract(data,'$.cache_read'),0),
+ coalesce(json_extract(data,'$.cache_write'),0) FROM flow_usage f;
+CREATE TABLE IF NOT EXISTS held_calls (
+ id TEXT PRIMARY KEY,
+ chat TEXT NOT NULL,
+ tool TEXT NOT NULL,
+ title TEXT NOT NULL,
+ args TEXT NOT NULL,
+ held INTEGER NOT NULL,
+ decision TEXT NOT NULL DEFAULT '',
+ decided INTEGER NOT NULL DEFAULT 0,
+ finished INTEGER NOT NULL DEFAULT 0,
+ result TEXT NOT NULL DEFAULT '',
+ error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS held_calls_chat ON held_calls(chat,held);
+CREATE INDEX IF NOT EXISTS held_calls_tool ON held_calls(tool,held);
+CREATE TABLE IF NOT EXISTS work_items (
+ id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
+ data TEXT NOT NULL CHECK(json_valid(data)),
+ project TEXT GENERATED ALWAYS AS (json_extract(data,'$.project')) STORED,
+ source_chat TEXT GENERATED ALWAYS AS (json_extract(data,'$.source_chat')) STORED
+);
+CREATE INDEX IF NOT EXISTS work_source ON work_items(source_chat);
+DROP VIEW IF EXISTS approvals;
+CREATE VIEW approvals AS SELECT chats.id AS chat,j.key AS position,j.value AS data,0 AS current
+ FROM chats,json_each(chats.data,'$.approval_history') j
+ UNION ALL SELECT id,-1,json_extract(data,'$.approval'),1 FROM chats
+ WHERE json_type(data,'$.approval')='object'
+ UNION ALL SELECT source_chat,j.key,j.value,0 FROM work_items,json_each(work_items.data,'$.approval_history') j
+ UNION ALL SELECT source_chat,-1,json_extract(data,'$.approval'),1 FROM work_items
+ WHERE json_type(data,'$.approval')='object';
+DROP TABLE IF EXISTS flow_imports;
+DROP TABLE IF EXISTS work_imports;
+` + fmt.Sprintf("PRAGMA user_version=%d;", schemaVersion))
 	if err != nil {
 		return err
 	}
@@ -252,38 +281,6 @@ func (s *Store) Records(id, table string, offset, limit int) ([]json.RawMessage,
 func (s *Store) AppendFlow(flow string, data json.RawMessage) error {
 	_, err := s.db.Exec("INSERT INTO flow_usage(flow,data) VALUES(?,?)", flow, string(data))
 	return err
-}
-
-// ImportFlow imports legacy records once, atomically with its migration marker.
-func (s *Store) ImportFlow(flow string, records []json.RawMessage) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	result, err := tx.Exec("INSERT INTO flow_imports(flow) VALUES(?) ON CONFLICT DO NOTHING", flow)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return nil
-	}
-	for _, data := range records {
-		if _, err = tx.Exec("INSERT INTO flow_usage(flow,data) VALUES(?,?)", flow, string(data)); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-func (s *Store) FlowImported(flow string) (bool, error) {
-	var imported bool
-	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM flow_imports WHERE flow=?)", flow).Scan(&imported)
-	return imported, err
 }
 
 func (s *Store) MessageCount(id string) (int, error) {

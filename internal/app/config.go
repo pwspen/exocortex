@@ -207,32 +207,7 @@ func readConfig() (Config, error) {
 	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
-	migrateTextFlows(&c)
 	return c, nil
-}
-
-// migrateTextFlows maps the old Claude flow setting only when the same model is in the roster.
-// Unmatched settings remain visible as configuration errors, never a silent provider switch.
-func migrateTextFlows(c *Config) {
-	for _, id := range []string{FlowText, FlowDecide} {
-		f := c.Flows[id]
-		_, overridden := f.Providers["claude"]
-		if f.Use != "claude" && !(f.Use == "" && overridden) {
-			continue
-		}
-		model := f.Providers["claude"].Model
-		if model == "" {
-			model = "haiku"
-		}
-		for _, slot := range c.Roster {
-			if slot.Agent == "claude" && slot.Model == model {
-				f.Use = "roster:" + slot.Name
-				delete(f.Providers, "claude")
-				c.Flows[id] = f
-				break
-			}
-		}
-	}
 }
 
 func validateRoster(roster []Slot) error {
