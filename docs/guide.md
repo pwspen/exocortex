@@ -70,7 +70,7 @@ project's new-chat box with the cursor in it.
 Startup and merge timings appear in the server log as `timing chat=… operation=… phase=… elapsed=…`.
 Creation separates agent/effort selection, checkout, guidance and first send; send separates context,
 recording, workspace state and agent startup. Setup and cleanup have separate totals because they
-run in the background. Merge separates setup wait, formatting, snapshot, rebase, validation,
+run in the background. Merge separates setup wait, formatting, snapshot, rebase, validation, plot,
 base advancement and publication/persistence. Individual formatter, lint and type-check commands
 also log their duration. Timings contain identifiers and phase names, without message contents.
 
@@ -96,6 +96,12 @@ the worktree. **Reopen** waits for that cleanup, puts the worktree back on its b
 the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
 (60 by default, 0 for never), set under Settings, Chats.
+
+**Send codeword.** Typing, pasting or dictating the codeword into a message box sends the draft
+without it, with its attachments, through the same checks as Enter. The default is `computer send
+message`. Case, spacing and punctuation don't matter, so "Computer, send message." matches. Change
+the prefix and phrase, or turn it off, under **Settings → Rules → Chats**; it's saved per browser.
+exo has no speech code of its own: the system's dictation types into the box like a keyboard.
 
 **Tool waterfall.** When the window is wide enough, the gutter left of a chat shows each tool call as
 a bar on its message's time axis, like a browser's network tab, with its duration. Gaps are the model
@@ -219,6 +225,14 @@ has expired, so the chat warns that a reply will pay to write the whole history 
 reads `package-lock.json`, `go.mod`, `uv.lock` and `Cargo.lock` and asks each registry for the
 publish date. `allow_deps` is the only exception, and it needs a reason. Install scripts stay off.
 
+**LOC.** Counted with [scc](https://github.com/boyter/scc) per project, over the base branch's
+first-parent history, sampled to at most about 400 commits. The first count installs a pinned scc
+with `go install` into `~/.exo/tools/scc/`, once that version is at least a week old. Only files exo
+treats as code you wrote count, so tests, vendored and generated code, prose, config and binaries
+don't, and scc leaves out comments and blank lines. Counts are cached by tree, so a commit that didn't
+touch a project costs nothing. The project page backfills history in the background and says how many
+commits are still being counted.
+
 **Usage.** Each turn records its tokens and cost by model in private SQLite history. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
 cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
@@ -246,7 +260,16 @@ script restores the previous one. Output goes to `~/.exo/restart.log`.
 The "Restart on merge" switch restarts whatever each merge changed, as long as the main checkout is
 on the base branch. A merge that only touches `web/` restarts the frontend. Anything else restarts
 the backend, once no chat is working or waiting on you, so merges meanwhile share one restart. Docs
-need neither.
+and `loc.svg` need neither.
+
+**LOC plot.** Add `![Lines of code](loc.svg)` to a project's README and exo keeps that chart current.
+It goes inside the commit it describes, on the base branch only: the pre-commit hook adds it to direct
+commits, and a merge amends it into the commit being landed. Both draw what's counted so far plus the
+new commit, so committing stays quick while history backfills. `exo plot` counts everything and draws
+it right away. In a monorepo each project counts only commits that touched its folder. The file adapts
+to light and dark mode and is marked `linguist-generated`, so GitHub collapses it in diffs. Besides the
+total it and the project page draw a line per language that ever reaches 2% of the total, with the rest
+as Other.
 
 **History.** Chats live in `$EXO_HOME/history/history.sqlite` (normally `~/.exo/history/`),
 outside source repositories. Images and raw resume artifacts live in private adjacent storage.

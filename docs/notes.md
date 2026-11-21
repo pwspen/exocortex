@@ -109,10 +109,18 @@ for small lookups.
 - The AGENTS.md links exist from chat start, so a README an agent creates or a repo's own
   `AGENTS.md` isn't linked. Editing through a link changes the real README, which is fine.
 
-## LOC
+## LOC plot
 
-Removed: the per-commit count, `loc.svg` and branch lanes. `scc` or `tokei` counts a checkout on
-demand, and a merge no longer amends the commit it lands.
+- Counting moved to scc, so comments no longer count and totals dropped. The per-blob cache it
+  replaced counted every commit; trees are now sampled, at most about 400 a history.
+- `.gitattributes` `linguist-vendored` and `linguist-generated` are no longer read. exo's own path
+  rules and scc's generated-file markers decide.
+- `git commit <path>` commits the new plot but leaves `loc.svg` showing as modified, because git
+  keeps a separate index for that commit. The next commit clears it.
+- `git commit --no-verify` skips the plot, so it lags until the next normal commit.
+- Dark mode uses a CSS media query, which follows the system setting. The panel is opaque so it
+  stays readable if a site's theme differs. Check this on GitHub once a real repo uses it.
+- It's a static image, so there's no hover. The latest value is labeled instead.
 
 ## Self-hosting
 
@@ -151,8 +159,8 @@ folders that no longer exist only match if they were inside the repo's path.
 
 ## Dictation
 
-Removed: the OS's own dictation, or an open-source app like Handy, types into any field, exo's
-composer included, without exo carrying a speech runtime.
+Removed: the OS's own dictation types into any field, exo's composer included, and the send
+codeword works on whatever lands in the draft, so exo carries no speech runtime.
 
 ## Not built yet
 

@@ -12,6 +12,7 @@ import type {
 } from "../shared/api";
 import { api } from "../shared/api";
 import { fail, showToast } from "../shared/events";
+import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry } from "./flows";
 import "./settings.css";
@@ -606,7 +607,17 @@ const settingsSections = [
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
   { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
-  { id: "chats", group: "Rules", label: "Chats", View: () => <FieldsSection id="chats" /> },
+  {
+    id: "chats",
+    group: "Rules",
+    label: "Chats",
+    View: () => (
+      <>
+        <FieldsSection id="chats" />
+        <CodewordSettings />
+      </>
+    ),
+  },
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },

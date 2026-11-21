@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Attachment, Chat, ContextItem, Slot } from "../shared/api";
 import { readImage } from "../shared/api";
+import { codeword, withoutCodeword } from "../shared/codeword";
 import { fail } from "../shared/events";
 import { type EffortControl, EffortSlider } from "./effort";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
@@ -118,7 +119,7 @@ export function Composer(props: {
   // sending is set the moment a send starts. State would only show it after a
   // render, and a second Enter can land before that.
   const sending = useRef(false);
-  // There's no send button: Enter sends. The draft clears at once rather than when the server answers, and comes
+  // There's no send button: Enter sends, and so does the codeword. The draft clears at once rather than when the server answers, and comes
   // back if the send fails.
   const send = async (action?: string) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
@@ -196,7 +197,12 @@ export function Composer(props: {
         rows={2}
         value={text}
         placeholder={props.placeholder}
-        onInput={(e) => updateText(e.currentTarget.value)}
+        onInput={(e) => {
+          // Only edits trigger the codeword, never a draft restored on load.
+          const rest = withoutCodeword(e.currentTarget.value, codeword());
+          updateText(rest ?? e.currentTarget.value);
+          if (rest !== null) void send();
+        }}
         onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {

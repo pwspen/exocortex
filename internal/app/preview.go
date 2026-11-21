@@ -157,6 +157,7 @@ func previewCommand(args []string) error {
 	if _, err := git(repo, "clone", "--no-hardlinks", "--", repo, clone); err != nil {
 		return err
 	}
+	installed := sccPath()
 	_ = os.Setenv("EXO_HOME", filepath.Join(home, "home"))
 	_ = os.Setenv("EXO_NO_AUTH", "1")
 	a, err := newApp()
@@ -165,6 +166,13 @@ func previewCommand(args []string) error {
 	}
 	defer a.closeHistory()
 	a.previewMode = true
+	// Previews never install tools. They count with exo's own scc if it has one.
+	a.loc.scc = func() (string, error) {
+		if _, err := os.Stat(installed); err != nil {
+			return "", errors.New("previews count lines with exo's own scc, which isn't installed yet")
+		}
+		return installed, nil
+	}
 	a.projects = s.Projects
 	for i := range a.projects {
 		a.projects[i].Repo = clone

@@ -31,9 +31,10 @@ const { outputFiles } = await build({
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
-      export { historyRows, CommitRow, syncLabel } from "./src/projects/project";
+      export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
+      export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
       export { EditBars, editWidth, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
@@ -55,7 +56,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, screenshots, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -423,6 +424,51 @@ test("Enter sends", async () => {
   assert.equal(await pressEnter({ text: "hello" }), true);
 });
 
+test("the codeword matches across case, spacing and punctuation, and leaves the rest", () => {
+  const c = { on: true, prefix: "computer", phrase: "send message" };
+  assert.equal(withoutCodeword("Fix the bug. Computer, send message.", c), "Fix the bug.");
+  assert.equal(withoutCodeword("fix it computersendmessage", c), "fix it");
+  assert.equal(withoutCodeword("first COMPUTER  send-message then more", c), "first then more");
+  assert.equal(withoutCodeword("computer send message", c), "");
+  assert.equal(withoutCodeword("computer, please send message", c), null);
+  assert.equal(withoutCodeword("computer send messag", c), null);
+  assert.equal(withoutCodeword("computer send message", { ...c, on: false }), null);
+  assert.equal(withoutCodeword("anything", { ...c, prefix: " ", phrase: "!" }), null);
+});
+
+test("the codeword is a browser preference with defaults", () => {
+  assert.deepEqual(codeword(), { on: true, prefix: "computer", phrase: "send message" });
+  setCodeword({ on: false, prefix: "exo", phrase: "go" });
+  assert.deepEqual(codeword(), { on: false, prefix: "exo", phrase: "go" });
+  storage.set("exo.codeword", "broken json");
+  assert.equal(codeword().prefix, "computer");
+  setCodeword(null);
+  assert.equal(codeword().on, true);
+});
+
+// typeInto types into a composer's box and reports what it sent.
+async function typeInto(value, state = {}) {
+  const sent = [];
+  snapshot(composerState(state));
+  const tree = Composer({ draft: "codeword", placeholder: "Reply", status: state.status,
+    onSend: async (...args) => { sent.push(args); } });
+  nodes(tree, n => n.type === "textarea")[0].props.onInput({ currentTarget: { value } });
+  await Promise.resolve();
+  return sent;
+}
+
+test("typing the codeword sends the draft without it, through the usual checks", async () => {
+  const image = { mime: "image/png", data: "test" };
+  assert.deepEqual(await typeInto("ship it computer send message", { images: [image] }), [["ship it", [image], []]]);
+  assert.deepEqual(await typeInto("ship it computer send"), []);
+  assert.deepEqual(await typeInto("computer send message", { status: "working" }), []);
+  assert.deepEqual(await typeInto("computer send message"), []);
+  setCodeword({ on: false, prefix: "computer", phrase: "send message" });
+  assert.deepEqual(await typeInto("ship it computer send message"), []);
+  setCodeword(null);
+  storage.delete("exo.draft.codeword");
+});
+
 test("Enter clears the draft at once, sends once, and a failed send restores it", async () => {
   let finish;
   const sent = [];
@@ -451,6 +497,15 @@ test("a draft sends only with content, no live turn, and nothing saving", () => 
   assert.equal(canSend({ ...draft, text: "", picked: 1 }), true);
   assert.equal(canSend({ ...draft, status: "working" }), false);
   assert.equal(canSend({ ...draft, saving: true }), false);
+});
+
+test("LOC lines: languages reaching 2% of the peak, largest now first, the rest as Other", () => {
+  const pt = (by_lang) => ({ commit: "", time: 0, total: Object.values(by_lang).reduce((a, b) => a + b, 0), by_lang });
+  const pts = [pt({ Go: 100 }), pt({ Go: 900, TypeScript: 1000, CSS: 10, Shell: 5 })];
+  const lines = langLines(pts);
+  assert.deepEqual(lines, ["TypeScript", "Go", "Other"]);
+  assert.equal(langCount(pts[1], "Other", lines), 15);
+  assert.deepEqual(langLines([pt({ Go: 5 }), pt({ Go: 9 })]), []);
 });
 
 test("sync label: divergence first, then what's left to move, then when it last matched", () => {
@@ -560,6 +615,22 @@ test("edit bars distinguish counts and cap at 1000", () => {
  assert.equal(fills[1].props.style.width, "64px");
  assert.equal(nodes(bars, n => n.type === "small").length, 1);
  assert.equal(bars.props["aria-label"], "10 additions, 1001 deletions");
+});
+
+test("history spacing and hover share commit and elapsed-time positions", () => {
+  const points = [0, 10, 100].map(time => ({ time }));
+  const commits = historyPositions(points, "commits");
+  const times = historyPositions(points, "time");
+  assert.equal(commits[1], (commits[0] + commits[2]) / 2);
+  assert.ok(Math.abs(times[1] - times[0] - (times[2] - times[0]) / 10) < 1e-9);
+  assert.equal(historyNearest(times, times[1] + 1), 1);
+  assert.equal(historyNearest(times, -100), 0);
+  assert.equal(historyNearest(times, 900), 2);
+  assert.deepEqual(historyPositions([{time: 1}, {time: 1}], "time"), historyPositions([{time: 1}, {time: 1}], "commits"));
+  assert.deepEqual(historyPositions([], "time"), []);
+  // Sampled points sit at their commit's position in history.
+  const sampled = historyPositions([{ n: 1, time: 0 }, { n: 3, time: 1 }, { n: 9, time: 2 }], "commits");
+  assert.ok(Math.abs(sampled[1] - sampled[0] - (sampled[2] - sampled[0]) / 4) < 1e-9);
 });
 
  test("task heartbeats do not invalidate project data", () => {

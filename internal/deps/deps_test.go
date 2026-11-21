@@ -66,3 +66,22 @@ func TestCheckCachedPolicy(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckModule refuses a Go tool version until it is a week old, from the cache alone.
+func TestCheckModule(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "publication.json")
+	dates := map[string]int64{
+		"go:example.com/new@v1.0.0": time.Now().Add(-time.Hour).UnixMilli(),
+		"go:example.com/old@v1.0.0": time.Now().AddDate(0, 0, -MinAgeDays-1).UnixMilli(),
+	}
+	if err := jsonfile.Write(cache, dates); err != nil {
+		t.Fatal(err)
+	}
+	index := New(cache)
+	if err := index.CheckModule("example.com/old", "v1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := index.CheckModule("example.com/new", "v1.0.0"); err == nil || !strings.Contains(err.Error(), "less than 7 days") {
+		t.Fatalf("recent module allowed: %v", err)
+	}
+}

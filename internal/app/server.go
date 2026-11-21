@@ -419,6 +419,18 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
+		// A LOC failure shouldn't take the rest of the project page with it.
+		h, err := a.loc.History(p, p.Base)
+		out["loc"] = h.points
+		if err != nil {
+			out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
+		} else if msg := a.locError(p); msg != "" {
+			out["loc_error"] = msg
+		}
+		if len(h.missing) > 0 {
+			out["loc_pending"] = len(h.missing)
+			a.fillLOC(p, h.missing)
+		}
 		a.mu.RLock()
 		out["checks"] = a.checks[p.Slug]
 		a.mu.RUnlock()

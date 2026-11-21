@@ -167,6 +167,33 @@ func (d *Index) published(p dep) (time.Time, error) {
 	return time.Parse(time.RFC3339, stamp)
 }
 
+// CheckModule returns an error unless a Go module version was published at
+// least MinAgeDays ago, for tools exo installs itself with go install.
+func (d *Index) CheckModule(module, version string) error {
+	p := dep{"go", module, version}
+	d.mu.Lock()
+	stamp, known := d.time[p.key()]
+	d.mu.Unlock()
+	if !known {
+		t, err := d.published(p)
+		if err != nil {
+			return fmt.Errorf("publish date of %s %s: %w", module, version, err)
+		}
+		stamp = t.UnixMilli()
+		d.mu.Lock()
+		d.time[p.key()] = stamp
+		if err := jsonfile.Write(d.path, d.time); err != nil {
+			fmt.Fprintln(os.Stderr, "exo:", err)
+		}
+		d.mu.Unlock()
+	}
+	if stamp > time.Now().AddDate(0, 0, -MinAgeDays).UnixMilli() {
+		return fmt.Errorf("%s %s was published %s, less than %d days ago", module, version,
+			time.UnixMilli(stamp).Format("2006-01-02"), MinAgeDays)
+	}
+	return nil
+}
+
 // Check returns a description of every violation, or "" when clean. A registry
 // that can't be reached is reported as a note in the step, not a failure of
 // the rule, because it says nothing about the package.

@@ -388,11 +388,23 @@ export interface SearchHit {
   parts: { text: string; hit?: boolean }[];
   score: number;
 }
+export interface LOCPoint {
+  commit: string;
+  // n is the commit's position in the project's history; long histories are sampled.
+  n?: number;
+  time: number;
+  total: number;
+  by_lang: Record<string, number>;
+}
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
+  loc: LOCPoint[];
+  // loc_pending is how many commits are still being counted.
+  loc_pending?: number;
   checks?: CheckResult;
   site?: string;
+  loc_error?: string;
   restart?: RestartInfo;
   sync?: SyncState;
 }
