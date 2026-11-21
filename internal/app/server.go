@@ -419,12 +419,15 @@ func (a *App) routes() http.Handler {
 		out["loc"] = h.points
 		if err != nil {
 			out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
-		} else if msg := a.locError(p); msg != "" {
-			out["loc_error"] = msg
-		}
-		if len(h.missing) > 0 {
-			out["loc_pending"] = len(h.missing)
-			a.fillLOC(p, h.missing)
+		} else {
+			out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
+			if msg := a.locError(p); msg != "" {
+				out["loc_error"] = msg
+			}
+			if len(h.missing) > 0 {
+				out["loc_pending"] = len(h.missing)
+			}
+			a.fillLOC(p, h.missing, h.tree)
 		}
 		a.mu.RLock()
 		out["checks"] = a.checks[p.Slug]

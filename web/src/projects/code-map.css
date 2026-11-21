@@ -1,0 +1,111 @@
+.code-map {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  padding: 14px;
+}
+.code-map h3,
+.code-map .sub {
+  margin: 0;
+}
+.code-map .code-map-title {
+  justify-content: space-between;
+  gap: 8px;
+}
+.code-map .code-map-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  margin: 5px 0 9px;
+}
+.code-map .code-map-path > * + *::before {
+  content: "/";
+  color: var(--faint);
+  margin-right: 5px;
+}
+.code-map button {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: var(--accent);
+}
+.code-map button:hover {
+  text-decoration: underline;
+}
+.code-map .code-map-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: start;
+}
+.code-map svg {
+  flex: 1 1 238px;
+  display: block;
+  min-width: 0;
+  max-width: 400px;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.code-map circle {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 0.7px;
+}
+.code-map circle.root {
+  fill: var(--panel);
+  stroke: var(--line);
+}
+.code-map circle.folder {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--raised));
+  stroke: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.code-map circle[data-zoom="true"] {
+  cursor: zoom-in;
+}
+.code-map circle.file {
+  fill: color-mix(in srgb, var(--lang-1) 36%, var(--raised));
+  stroke: color-mix(in srgb, var(--lang-1) 65%, var(--line));
+}
+.code-map circle:hover:not(.root),
+.code-map circle[data-highlight="true"] {
+  stroke: var(--text);
+  stroke-width: 1.5px;
+}
+.code-map text {
+  fill: var(--text);
+  stroke: var(--raised);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+.code-map .code-map-entries {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-height: 320px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 3px;
+}
+.code-map .code-map-entries li > * {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 2px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.code-map .code-map-entries span:first-child {
+  overflow-wrap: anywhere;
+}
+.code-map .code-map-entries span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

@@ -386,12 +386,18 @@ export interface LOCPoint {
   total: number;
   by_lang: Record<string, number>;
 }
+export interface LOCSnapshot {
+  tree: string;
+  files: Record<string, number> | null;
+  error?: string;
+}
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
   loc: LOCPoint[];
   // loc_pending is how many commits are still being counted.
   loc_pending?: number;
+  loc_snapshot?: LOCSnapshot;
   checks?: CheckResult;
   site?: string;
   loc_error?: string;

@@ -32,6 +32,7 @@ const { outputFiles } = await build({
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
+      export { packCode } from "./src/projects/code-map";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
@@ -57,9 +58,22 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource } = await import(
+  dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource, packCode } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
+test("code pack sums folders and preserves file area across depths", () => {
+  const root = packCode({ "main.go": 25, "web/app.ts": 100, "web/shared/api.ts": 49 });
+  assert.equal(root.value, 174);
+  const nodes = new Map(root.descendants().map(node => [node.data.path, node]));
+  assert.equal(nodes.get("web").value, 149);
+  assert.equal(nodes.get("web/shared").value, 49);
+  assert.equal(nodes.get("web/shared/api.ts").parent, nodes.get("web/shared"));
+  for (const node of root.leaves()) {
+    assert.equal(node.r ** 2, node.value);
+    assert.ok(Math.hypot(node.x - node.parent.x, node.y - node.parent.y) + node.r <= node.parent.r + 1e-9);
+  }
+  assert.equal(packCode({}).value, 0);
+});
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,

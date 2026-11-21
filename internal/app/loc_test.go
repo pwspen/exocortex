@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,6 +105,17 @@ func TestLOCHistoryCountsCodeWithSCC(t *testing.T) {
 	if err != nil || len(h.points) != 0 || len(h.missing) != 2 || h.commits != 2 {
 		t.Fatalf("before counting: %+v %v", h, err)
 	}
+	if s := l.snapshot(p, h.tree); !s.needsCount() {
+		t.Fatalf("new tree already has file counts: %+v", s)
+	}
+	l.countSnapshot(p, h.tree)
+	s := l.snapshot(p, h.tree)
+	if !maps.Equal(s.Files, map[string]int{"main.go": 2, "web/app.ts": 2}) {
+		t.Fatalf("snapshot should count exactly the chart's files: %+v", s)
+	}
+	if old := l.snapshot(p, h.missing[0].tree); !old.needsCount() {
+		t.Fatalf("different tree should not reuse the current files: %+v", old)
+	}
 	if err := l.Fill(dir, h.missing); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +130,9 @@ func TestLOCHistoryCountsCodeWithSCC(t *testing.T) {
 	again := newLOCIndex(cache, func() (string, error) { return "", errors.New("no scc") })
 	if h, err := again.History(p, "main"); err != nil || len(h.missing) != 0 || h.points[0].Total != 3 {
 		t.Fatalf("cached history: %+v %v", h, err)
+	}
+	if s := again.snapshot(p, h.tree); !s.needsCount() {
+		t.Fatalf("file counts should stay in memory: %+v", s)
 	}
 }
 
@@ -137,6 +152,10 @@ func TestLOCHistoryOfMonorepoProject(t *testing.T) {
 	}
 	if n, err := l.Count(dir, h.missing[0].tree); err != nil || n.Total != 1 {
 		t.Fatalf("alpha counted %+v %v", n, err)
+	}
+	l.countSnapshot(p, h.tree)
+	if got := l.snapshot(p, h.tree); !maps.Equal(got.Files, map[string]int{"a.go": 1}) {
+		t.Fatalf("snapshot should be relative to the project folder: %+v", got)
 	}
 }
 

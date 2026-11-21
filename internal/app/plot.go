@@ -411,7 +411,7 @@ func (a *App) plotOnMerge(p Project, worktree, sha string) string {
 		n = locCount{Total: last.Total, ByLang: last.ByLang}
 	}
 	if err == nil {
-		a.fillLOC(p, h.missing)
+		a.fillLOC(p, h.missing, "")
 		var files []string
 		if files, err = writePlot(p, dir, h.points); err == nil && len(files) > 0 {
 			if _, err = git(dir, append([]string{"add", "--"}, files...)...); err == nil {

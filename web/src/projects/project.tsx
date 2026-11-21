@@ -20,6 +20,7 @@ import { ChatRow, EditBars } from "../shared/components";
 import { fail, showToast } from "../shared/events";
 import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
+import { CodeMap } from "./code-map";
 import "./project.css";
 
 // The LOC chart and the commit list share hover by commit.
@@ -482,7 +483,25 @@ export function ProjectView({
   const [shownChecks, setShownChecks] = useState(() => checksShown(slug));
   useEffect(() => setShownChecks(checksShown(slug)), [slug]);
   useEffect(() => {
-    api<ProjectDetail>(`/api/projects/${slug}`).then(setD).catch(fail);
+    let active = true;
+    api<ProjectDetail>(`/api/projects/${slug}`)
+      .then((next) => {
+        if (!active) return;
+        setD((previous) => {
+          const snapshot = previous?.loc_snapshot;
+          // Keep the existing layout when a project refresh has the same immutable tree.
+          if (snapshot?.files && snapshot.tree === next.loc_snapshot?.tree) {
+            return { ...next, loc_snapshot: snapshot };
+          }
+          return next;
+        });
+      })
+      .catch((err) => {
+        if (active) fail(err);
+      });
+    return () => {
+      active = false;
+    };
   }, [slug, tick]);
   const roster = state?.roster ?? [];
   // A saved roster may have dropped the picked slot.
@@ -726,6 +745,7 @@ export function ProjectView({
           hovered={hovered}
           onHover={setHovered}
         />
+        <CodeMap key={slug} snapshot={d.loc_snapshot} rootName={d.project.name} />
         {done.length > 0 && <h2>Finished chats</h2>}
         {done.slice(0, 20).map((c) => (
           <ChatRow key={c.id} chat={c} dot="" />

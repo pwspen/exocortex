@@ -100,12 +100,24 @@ type locHistory struct {
 	points  []LOCPoint
 	missing []locCommit
 	commits int
+	tree    string
 }
 
 // locFailure is a backfill's error, kept so page loads don't retry at once.
 type locFailure struct {
 	msg string
 	at  time.Time
+}
+
+type locSnapshot struct {
+	Tree  string         `json:"tree"`
+	Files map[string]int `json:"files"`
+	Error string         `json:"error,omitempty"`
+	tried time.Time
+}
+
+func (s locSnapshot) needsCount() bool {
+	return s.Files == nil && time.Since(s.tried) >= locRetry
 }
 
 // LOCIndex caches counts by tree. Counting runs outside the lock.
@@ -116,6 +128,7 @@ type LOCIndex struct {
 	scc     func() (string, error)
 	filling sync.Map // project slug -> true while a backfill runs
 	failed  sync.Map // project slug -> locFailure
+	current sync.Map // project slug -> locSnapshot, in memory only
 }
 
 func newLOCIndex(path string, scc func() (string, error)) *LOCIndex {
@@ -178,7 +191,11 @@ func subtrees(p Project, revs []string) ([]string, error) {
 // History reads the project's first-parent commits up to rev and splits the
 // sampled ones into counted points and commits still to count.
 func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
-	args := []string{"log", "--first-parent", "--reverse", "--format=%H %ct", rev, "--"}
+	tip, err := gitLine(p.Repo, "rev-parse", "--verify", rev+"^{commit}")
+	if err != nil {
+		return locHistory{}, err
+	}
+	args := []string{"log", "--first-parent", "--reverse", "--format=%H %ct", tip, "--"}
 	if p.Path != "." {
 		args = append(args, p.Path)
 	}
@@ -196,15 +213,19 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 		all = append(all, locCommit{sha: sha, n: len(all) + 1, time: ts * 1000})
 	}
 	cs := sampleCommits(all, locMaxPoints)
-	revs := make([]string, len(cs))
+	revs := make([]string, len(cs), len(cs)+1)
 	for i, c := range cs {
 		revs[i] = c.sha
+	}
+	// A subproject's last relevant commit can precede the branch tip.
+	if len(revs) == 0 || revs[len(revs)-1] != tip {
+		revs = append(revs, tip)
 	}
 	trees, err := subtrees(p, revs)
 	if err != nil {
 		return locHistory{}, err
 	}
-	h := locHistory{points: []LOCPoint{}, commits: len(all)}
+	h := locHistory{points: []LOCPoint{}, commits: len(all), tree: trees[len(trees)-1]}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i, c := range cs {
@@ -222,20 +243,51 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 
 // Count counts one tree with scc unless it's cached, and caches it.
 func (l *LOCIndex) Count(repo, tree string) (locCount, error) {
+	return l.count(repo, tree, nil)
+}
+
+func (l *LOCIndex) count(repo, tree string, files map[string]int) (locCount, error) {
 	l.mu.Lock()
 	n, ok := l.Trees[locKey(tree)]
 	l.mu.Unlock()
-	if ok {
+	if ok && files == nil {
 		return n, nil
 	}
 	bin, err := l.scc()
 	if err != nil {
 		return locCount{}, err
 	}
-	if n, err = countTree(repo, tree, bin); err != nil {
+	if n, err = countTree(repo, tree, bin, files); err != nil {
 		return locCount{}, err
 	}
+	if ok {
+		return n, nil
+	}
 	return n, l.remember(tree, n)
+}
+
+func (l *LOCIndex) snapshot(p Project, tree string) locSnapshot {
+	if tree == "" {
+		return locSnapshot{Files: map[string]int{}}
+	}
+	if v, ok := l.current.Load(p.Slug); ok {
+		if s := v.(locSnapshot); s.Tree == tree {
+			return s
+		}
+	}
+	return locSnapshot{Tree: tree}
+}
+
+// countSnapshot shares a scan with the history when the base tree is new.
+func (l *LOCIndex) countSnapshot(p Project, tree string) {
+	s := locSnapshot{Tree: tree}
+	files := map[string]int{}
+	if _, err := l.count(p.Repo, tree, files); err != nil {
+		s.Error, s.tried = err.Error(), time.Now()
+	} else {
+		s.Files = files
+	}
+	l.current.Store(p.Slug, s)
 }
 
 // remember caches a count, such as a tree that only gained loc.svg.
@@ -258,7 +310,7 @@ func (l *LOCIndex) Fill(repo string, missing []locCommit) error {
 
 // countTree writes a tree's code files to a temporary folder and counts them
 // with scc, which leaves out comments, blank lines and generated files.
-func countTree(repo, tree, bin string) (locCount, error) {
+func countTree(repo, tree, bin string, files map[string]int) (locCount, error) {
 	dir, err := os.MkdirTemp("", "exo-loc-")
 	if err != nil {
 		return locCount{}, err
@@ -312,9 +364,13 @@ func countTree(repo, tree, bin string) (locCount, error) {
 	}
 	for _, group := range res {
 		for _, f := range group.Files {
-			if lang := langs[path.Clean(filepath.ToSlash(f.Location))]; lang != "" && f.Code > 0 {
+			name := path.Clean(filepath.ToSlash(f.Location))
+			if lang := langs[name]; lang != "" && f.Code > 0 {
 				n.ByLang[lang] += f.Code
 				n.Total += f.Code
+				if files != nil {
+					files[name] = f.Code
+				}
 			}
 		}
 	}
@@ -358,23 +414,31 @@ func extractCode(tr *tar.Reader, dir string) (map[string]string, error) {
 // fillLOC counts a project's missing history in the background, one backfill
 // at a time, and tells open pages when it's done. A failure waits locRetry
 // before a page load tries again, so a broken install can't loop.
-func (a *App) fillLOC(p Project, missing []locCommit) {
-	if len(missing) == 0 {
-		return
-	}
+func (a *App) fillLOC(p Project, missing []locCommit, tree string) {
 	if f, ok := a.loc.failed.Load(p.Slug); ok && time.Since(f.(locFailure).at) < locRetry {
+		missing = nil
+	}
+	if len(missing) == 0 && !a.loc.snapshot(p, tree).needsCount() {
 		return
 	}
 	if _, busy := a.loc.filling.LoadOrStore(p.Slug, true); busy {
 		return
 	}
 	go func() {
-		defer a.loc.filling.Delete(p.Slug)
-		if err := a.loc.Fill(p.Repo, missing); err != nil {
-			a.loc.failed.Store(p.Slug, locFailure{err.Error(), time.Now()})
-		} else {
-			a.loc.failed.Delete(p.Slug)
+		if a.loc.snapshot(p, tree).needsCount() {
+			a.loc.countSnapshot(p, tree)
+			if len(missing) > 0 {
+				a.hub.send([]byte(`{"projects":true}`))
+			}
 		}
+		if len(missing) > 0 {
+			if err := a.loc.Fill(p.Repo, missing); err != nil {
+				a.loc.failed.Store(p.Slug, locFailure{err.Error(), time.Now()})
+			} else {
+				a.loc.failed.Delete(p.Slug)
+			}
+		}
+		a.loc.filling.Delete(p.Slug)
 		a.hub.send([]byte(`{"projects":true}`))
 	}()
 }
