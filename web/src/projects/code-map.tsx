@@ -48,23 +48,20 @@ export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootNa
   const root = useMemo(() => (files ? packCode(files) : null), [files]);
   const [path, setPath] = useState("");
   const [highlight, setHighlight] = useState<string>();
-  const heading = useRef<HTMLHeadingElement>(null);
-  if (!snapshot) return null;
+  const breadcrumb = useRef<HTMLElement>(null);
   if (!root?.value) {
     return (
-      <section class="code-map">
-        <h3>Code by folder and file</h3>
-        <p class="sub" role="status">
-          {snapshot.error || (root ? "No counted code files." : "Counting files…")}
-        </p>
-      </section>
+      <p class="sub" role="status">
+        {snapshot?.error ||
+          (root ? "No counted code files." : snapshot ? "Counting files…" : "No file counts available.")}
+      </p>
     );
   }
   const current = path ? (root.find((node) => node.data.path === path && !!node.children) ?? root) : root;
   const zoom = (node: Circle) => {
     setHighlight(undefined);
     setPath(node.data.path);
-    heading.current?.focus();
+    breadcrumb.current?.focus();
   };
   const zoomFromCircle = (node: Circle) => {
     while (node.parent && node.parent !== current) node = node.parent;
@@ -73,30 +70,27 @@ export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootNa
   const span = current.r * 2.06;
   const labelSize = span / 29;
   return (
-    <section class="code-map">
+    <div class="code-map">
       <div class="row code-map-title">
-        <h3 ref={heading} tabIndex={-1}>
-          Code by folder and file
-        </h3>
+        <nav ref={breadcrumb} tabIndex={-1} class="code-map-path" aria-label="Code map folder">
+          {current
+            .ancestors()
+            .reverse()
+            .map((node) => {
+              const name = node.data.name || rootName;
+              return node === current ? (
+                <span key={node.data.path} aria-current="location">
+                  {name}
+                </span>
+              ) : (
+                <button key={node.data.path} type="button" onClick={() => zoom(node)}>
+                  {name}
+                </button>
+              );
+            })}
+        </nav>
         <span class="sub">{total(current)} lines</span>
       </div>
-      <nav class="code-map-path" aria-label="Code map folder">
-        {current
-          .ancestors()
-          .reverse()
-          .map((node) => {
-            const name = node.data.name || rootName;
-            return node === current ? (
-              <span key={node.data.path} aria-current="location">
-                {name}
-              </span>
-            ) : (
-              <button key={node.data.path} type="button" onClick={() => zoom(node)}>
-                {name}
-              </button>
-            );
-          })}
-      </nav>
       <div class="code-map-content">
         <svg aria-hidden="true" viewBox={`${current.x - span / 2} ${current.y - span / 2} ${span} ${span}`}>
           {current.descendants().map((node) => {
@@ -154,6 +148,6 @@ export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootNa
           ))}
         </ul>
       </div>
-    </section>
+    </div>
   );
 }

@@ -7,7 +7,11 @@ Commit lists share square-root-scaled green/red edit bars (64px at 1,000, capped
 Commit details link to the locally stored conversation when its opaque Exo-Chat trailer resolves,
 with recorded commit associations as a fallback for older history.
 
-The Code section also shows a circle pack of the current base-branch tree, rooted at the project
+The Code card opens on Lines of code. The buttons switch plots within a fixed-height panel that
+scrolls when needed. Each plot keeps its controls and navigation state while hidden. To add a plot,
+add its id, label, and content to the list passed to CodePlots.
+
+Code by folder and file shows a circle pack of the current base-branch tree, rooted at the project
 folder. SCC supplies each file's code lines using the same filters as LOC history. File area is
 proportional to code lines. Folder circles enclose their children and show the sum of their lines.
 Hover a circle to see its path and count, and click a folder or use the list to zoom. The breadcrumb

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Composer } from "../chat/composer";
 import { newChatDraft, type StartChat } from "../chat/start";
@@ -200,9 +201,37 @@ export function syncLabel(s: SyncState | undefined): string {
   return s.synced ? `synced ${ago(s.synced)}` : "not synced yet";
 }
 
-// History is the LOC chart, with one crosshair shared with the commit list.
 type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
 
+function CodePlots({ plots }: { plots: { id: string; label: string; content: ComponentChildren }[] }) {
+  const [selected, setSelected] = useState(plots[0]?.id);
+  return (
+    <div class="code-plots">
+      <fieldset class="row code-plots-options" aria-label="Code plots">
+        {plots.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            class="btn"
+            aria-pressed={id === selected}
+            onClick={() => setSelected(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </fieldset>
+      <div class="code-plots-body">
+        {plots.map(({ id, content }) => (
+          <div key={id} class="code-plots-panel" hidden={id !== selected}>
+            {content}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// History is the LOC chart, with one crosshair shared with the commit list.
 function History({
   points,
   pending,
@@ -223,7 +252,9 @@ function History({
   const hover = index < 0 ? null : index;
   const box = useRef<HTMLDivElement>(null);
   const last = points[points.length - 1];
-  if (!last) return pending ? <p class="sub">Counting {pending} commits…</p> : null;
+  if (!last) {
+    return <p class="sub">{pending ? `Counting ${pending} commits…` : "No line counts available."}</p>;
+  }
   const move = (e: MouseEvent) => {
     const r = box.current?.getBoundingClientRect();
     if (!r) return;
@@ -640,15 +671,29 @@ export function ProjectView({
         })}
         <h2>Code</h2>
         {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-        <History
+        <CodePlots
           key={slug}
-          slug={slug}
-          points={d.loc}
-          pending={d.loc_pending}
-          hovered={hovered}
-          onHover={setHovered}
+          plots={[
+            {
+              id: "lines",
+              label: "Lines of code",
+              content: (
+                <History
+                  slug={slug}
+                  points={d.loc}
+                  pending={d.loc_pending}
+                  hovered={hovered}
+                  onHover={setHovered}
+                />
+              ),
+            },
+            {
+              id: "files",
+              label: "Code by folder and file",
+              content: <CodeMap snapshot={d.loc_snapshot} rootName={d.project.name} />,
+            },
+          ]}
         />
-        <CodeMap key={slug} snapshot={d.loc_snapshot} rootName={d.project.name} />
         {done.length > 0 && <h2>Finished chats</h2>}
         {done.slice(0, 20).map((c) => (
           <ChatRow key={c.id} chat={c} dot="" />

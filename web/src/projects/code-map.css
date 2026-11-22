@@ -1,17 +1,10 @@
-.code-map {
-  margin-top: 18px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--raised);
-  padding: 14px;
-}
-.code-map h3,
 .code-map .sub {
   margin: 0;
 }
 .code-map .code-map-title {
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 9px;
 }
 .code-map .code-map-path {
   display: flex;
@@ -19,7 +12,6 @@
   align-items: baseline;
   gap: 5px;
   overflow-wrap: anywhere;
-  margin: 5px 0 9px;
 }
 .code-map .code-map-path > * + *::before {
   content: "/";
