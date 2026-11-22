@@ -368,7 +368,10 @@ func TestMergeConflictGoesToAgentAndRetries(t *testing.T) {
 	a.event("c", Event{Kind: "end"})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if got, _ := a.chat("c"); got.Status == StatusMerged {
+		if got, _ := a.chat("c"); got.Commit != "" {
+			if got.Status != StatusIdle || got.Landed != len(got.Commits) {
+				t.Fatalf("a merge should leave the chat open with its commits landed: %+v", got)
+			}
 			break
 		}
 		if time.Now().After(deadline) {

@@ -86,7 +86,10 @@ type Chat struct {
 	AutoFixes int `json:"auto_fixes,omitempty"`
 	// MergeRetry means a merge failed and the agent is fixing it, so the merge
 	// runs again once its turn ends clean. See mergeFix.
-	MergeRetry  bool    `json:"merge_retry,omitempty"`
+	MergeRetry bool `json:"merge_retry,omitempty"`
+	// ManualMerge turns auto-merge off: otherwise a turn that ends clean with
+	// new commits merges them, as if the person clicked Merge. See autoMerge.
+	ManualMerge bool    `json:"manual_merge,omitempty"`
 	Commit      string  `json:"commit,omitempty"`
 	Cost        float64 `json:"cost"`
 	CostUnknown bool    `json:"cost_unknown,omitempty"`
@@ -130,8 +133,10 @@ type Chat struct {
 	Mode  string `json:"mode,omitempty"`
 	Task  bool   `json:"task,omitempty"`
 	Stray bool   `json:"stray,omitempty"`
-	// Commits are what the branch made, kept after the worktree goes.
+	// Commits are what the branch made, kept after the worktree goes. The first
+	// Landed of them are already on the base, since merging keeps the chat open.
 	Commits []Commit `json:"commits,omitempty"`
+	Landed  int      `json:"landed,omitempty"`
 }
 
 // set changes the status, and Since with it.
@@ -306,7 +311,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	}
 	c := &Chat{Parent: r.origin, Notice: notice, ID: id, Ref: newChatRef(), Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
-		Created: now, Updated: now, Since: now}
+		Created: now, Updated: now, Since: now, ManualMerge: a.cfg.ManualMerge}
 	if taskID != "" {
 		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true
 		c.Approval = r.authorization
@@ -715,28 +720,45 @@ func (a *App) afterTurn(id string) {
 		}
 	}
 	a.finishTask(id, c.Worktree)
-	a.retryMerge(id)
+	a.autoMerge(id, p)
 }
 
-// retryMerge merges again after a turn that fixed a failed merge, once that
-// turn left nothing for the person: no question, no uncommitted work.
-func (a *App) retryMerge(id string) {
+// autoMerge merges after a turn that fixed a failed merge, or that committed
+// in an auto-merge chat, once that turn left nothing for the person: no
+// question, no uncommitted work.
+func (a *App) autoMerge(id string, p Project) {
 	c, ok := a.chat(id)
-	if !ok || !c.MergeRetry || dirty(c.Worktree) {
+	if !ok || !c.MergeRetry && (c.ManualMerge || c.Project == chatsProject || !changed(c.Worktree, p.Base)) || dirty(c.Worktree) {
 		return
 	}
 	a.mu.Lock()
 	live := a.chats[id]
-	retry := live != nil && live.MergeRetry && live.Status == StatusIdle && live.Proposal == nil && len(live.Asks) == 0
-	if retry {
+	merge := live != nil && (live.MergeRetry || !live.ManualMerge) && live.Status == StatusIdle && live.Proposal == nil && len(live.Asks) == 0
+	if merge {
 		live.MergeRetry = false
 	}
 	a.mu.Unlock()
-	if retry {
+	if merge {
 		if _, err := a.merge(id, true); err != nil {
-			log.Printf("merge retry %s: %v", id, err)
+			log.Printf("auto-merge %s: %v", id, err)
 		}
 	}
+}
+
+// SetAutoMerge turns a chat's auto-merge on or off. It applies from the next
+// turn's end.
+func (a *App) SetAutoMerge(id string, on bool) error {
+	a.mu.Lock()
+	live := a.chats[id]
+	if live == nil || !live.open() {
+		a.mu.Unlock()
+		return errors.New("auto-merge can only change in an open chat")
+	}
+	live.ManualMerge = !on
+	a.mu.Unlock()
+	a.publish(id)
+	go a.persist(id, "settings")
+	return nil
 }
 
 // autoFix hands failed checks back to the agent, a limited number of times so
@@ -1027,6 +1049,9 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return c, errors.New("add this conversation to a project instead of merging the Chats workspace")
 	}
 	p, _ := a.project(c.Project)
+	if !changed(c.Worktree, p.Base) {
+		return c, errors.New("nothing to merge")
+	}
 	l := repoLock(p.Repo)
 	dir := filepath.Join(c.Worktree, p.Path)
 	failFix := func(err error, fix string) (Chat, error) {
@@ -1111,7 +1136,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 			return fail(err)
 		}
 		a.noteCommits(id, c.Worktree, from)
-		a.finish(id, StatusMerged, sha)
+		a.landed(id, sha)
 		timing.phase("publish-and-persist")
 		a.restartOnMerge(p, from, sha)
 		if p.Sync {
@@ -1190,7 +1215,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	a.msgs[id] = msgs
 	live.Worktree = dir
 	if live.Status == StatusMerged {
-		live.Commit, live.Commits = "", nil
+		live.Commit, live.Commits, live.Landed = "", nil, 0
 	}
 	live.set(StatusIdle)
 	// A stale SeenAt would let expiry close it again within the minute.
@@ -1203,16 +1228,40 @@ func (a *App) Reopen(id string) (Chat, error) {
 	return snap, nil
 }
 
-// noteCommits records the branch's commits on the chat. finish and persist
-// save them along with the rest of the chat.
+// noteCommits records the branch's commits on the chat, after those it
+// already landed. finish and persist save them along with the rest of the chat.
 func (a *App) noteCommits(id, dir, base string) {
 	commits := chatCommits(dir, base)
 	a.mu.Lock()
 	if live := a.chats[id]; live != nil {
-		live.Commits = commits
+		live.Commits = append(slices.Clone(live.Commits[:live.Landed]), commits...)
 	}
 	a.mu.Unlock()
 	a.publish(id)
+}
+
+// landed records a merge. The chat stays open on its worktree, which is now at
+// the base, so later turns can commit and merge again.
+func (a *App) landed(id, commit string) {
+	defer a.workChanged()
+	a.mu.Lock()
+	c := a.chats[id]
+	c.Commit, c.Landed, c.Error, c.Updated = commit, len(c.Commits), "", nowMs()
+	if c.Task {
+		c.Mode, c.Task = "", false
+	}
+	if c.approved() {
+		done := *c.Approval
+		done.Completed = nowMs()
+		c.Approval = &done
+	}
+	task := c.QueueTask
+	a.mu.Unlock()
+	if task != "" {
+		a.completeWork(task)
+	}
+	a.publish(id)
+	a.persist(id, StatusMerged)
 }
 
 func (a *App) finish(id, status, commit string) {

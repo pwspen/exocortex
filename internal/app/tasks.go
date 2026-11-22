@@ -4,6 +4,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"strings"
 )
 
@@ -52,6 +53,26 @@ func (a *App) saveWork(w WorkItem) error {
 	}
 	return db.SaveWork(w.ID, data)
 }
+
+// completeWork marks an execution chat's work done once the chat merges it.
+func (a *App) completeWork(id string) {
+	a.tasks.Lock()
+	defer a.tasks.Unlock()
+	items, err := a.workItems()
+	if err != nil {
+		log.Printf("complete work %s: %v", id, err)
+		return
+	}
+	for _, w := range items {
+		if w.ID == id && w.State == "active" {
+			w.State, w.Updated = "done", max(nowMs(), w.Updated+1)
+			if err := a.saveWork(w); err != nil {
+				log.Printf("complete work %s: %v", id, err)
+			}
+		}
+	}
+}
+
 func (a *App) workChanged() { a.hub.send([]byte(`{"tasks":true}`)) }
 
 func (a *App) taskView() (any, error) {

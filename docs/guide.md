@@ -86,7 +86,12 @@ clean. Merge repair can restart failed or interrupted chats too. This shares the
 Stopping the agent or writing to it cancels the retry. Other
 failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
 committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
-Completion is published before background cleanup stops the agent and sandbox and removes
+**Auto-merge**, on by default under Settings, Chats and switchable per chat, merges for you as soon
+as a turn ends clean with new commits: no proposal or question pending, nothing uncommitted. It's
+the same Merge, failures and repair included. A merge, by hand or automatic, leaves the chat open
+on its worktree, now at the base, so later turns can commit and merge again. Merging completes the
+chat's approved work and its queued work item.
+Close's completion is published before background cleanup stops the agent and sandbox and removes
 the worktree. **Reopen** waits for that cleanup, puts the worktree back on its branch and resumes
 the same session.
 A chat whose last reply you read but didn't answer closes on its own after `chat_lifetime_minutes`
@@ -316,7 +321,7 @@ task and without asking for plans again: once a turn ends with its work committe
 to ideating. While implementing, a turn can't end with uncommitted work.
 A Claude Code `Stop` hook sends the agent back to commit once, and after that exo sends a follow-up
 message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
-the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.
+the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and keeps the chat open.
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see

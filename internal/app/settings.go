@@ -112,17 +112,24 @@ var sections = map[string]section{
 	"chats": {
 		Section: fields.Section{
 			Help: "A chat closes this long after you read the agent's reply without answering. Its branch stays, " +
-				"with any uncommitted work committed to it. 0 keeps chats open until you close them.",
+				"with any uncommitted work committed to it. 0 keeps chats open until you close them. Auto-merge is " +
+				"what new chats start with: each turn that ends with new commits merges them, and the chat stays open.",
 			Fields: []fields.Field{
 				{Key: "chat_lifetime_minutes", Label: "Lifetime in minutes", Kind: fields.Number},
+				{Key: "auto_merge", Label: "Auto-merge", Kind: fields.Bool},
 			},
 		},
 		get: func(a *App) any {
 			a.mu.RLock()
 			defer a.mu.RUnlock()
-			return map[string]int{"chat_lifetime_minutes": a.cfg.ChatLifetimeMinutes}
+			return map[string]any{"chat_lifetime_minutes": a.cfg.ChatLifetimeMinutes, "auto_merge": !a.cfg.ManualMerge}
 		},
-		set: func(a *App, v map[string]any) error { return a.SetLifetime(v["chat_lifetime_minutes"].(int)) },
+		set: func(a *App, v map[string]any) error {
+			if err := a.SetLifetime(v["chat_lifetime_minutes"].(int)); err != nil {
+				return err
+			}
+			return a.SetAutoMergeDefault(v["auto_merge"].(bool))
+		},
 	},
 }
 

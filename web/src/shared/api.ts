@@ -148,8 +148,11 @@ export interface Chat {
   mode?: "implement";
   task?: boolean;
   stray?: boolean;
-  // What the branch committed, oldest first.
+  // What the branch committed, oldest first; the first landed are on the base.
   commits?: Commit[];
+  landed?: number;
+  // Auto-merge is off; otherwise a turn that ends with new commits merges them.
+  manual_merge?: boolean;
 }
 export interface Commit {
   chat?: string;

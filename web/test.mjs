@@ -299,6 +299,7 @@ test("chat actions stay in the side column in both conversation and Changes view
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
     assert.deepEqual(labels, [
       tab === "chat" ? "Changes ⌥D" : "Chat ⌥D",
+      "Auto-merge",
       "Merge ⌥M",
       "Close ⌥W",
     ]);
@@ -311,7 +312,7 @@ test("Merge requires commits and keeps its existing restrictions", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
   const commits = [{ sha: "abc1234", title: "x", adds: 1, dels: 0 }];
   for (const [changes, enabled] of [
-    [{}, false], [{ commits: [] }, false], [{ commits }, true],
+    [{}, false], [{ commits: [] }, false], [{ commits }, true], [{ commits, landed: 1 }, false],
     ...["working", "blocked", "closed", "merged", "imported"].map(status => [{ commits, status }, false]),
     [{ commits, project: "_chats" }, false],
   ]) {

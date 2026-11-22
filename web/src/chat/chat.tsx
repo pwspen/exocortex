@@ -435,7 +435,7 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
 
 export function canMerge(chat: Chat) {
   return (
-    !!chat.commits?.length &&
+    (chat.commits?.length ?? 0) > (chat.landed ?? 0) &&
     chat.project !== chatsProject &&
     !["working", "blocked", "closed", "merged", "imported"].includes(chat.status)
   );
@@ -741,6 +741,23 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             )}
             {open && (
               <>
+                {chat.project !== chatsProject && (
+                  <button
+                    type="button"
+                    class={`switch${chat.manual_merge ? "" : " on"}`}
+                    role="switch"
+                    aria-checked={!chat.manual_merge}
+                    title="Merge as soon as a turn ends with new commits. The chat stays open."
+                    onClick={() =>
+                      void post(`/api/chats/${id}/auto-merge`, { on: !!chat.manual_merge })
+                        .then(load)
+                        .catch(fail)
+                    }
+                  >
+                    <span class="knob" />
+                    Auto-merge
+                  </button>
+                )}
                 <button
                   type="button"
                   class="btn primary"

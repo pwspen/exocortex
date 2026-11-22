@@ -629,6 +629,15 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetEffort(id, b.Effort)
 	})
+	act("auto-merge", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			On bool `json:"on"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return nil, a.SetAutoMerge(id, b.On)
+	})
 	act("reopen", func(id string, _ *http.Request) (any, error) { return a.Reopen(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
@@ -815,6 +824,17 @@ func (a *App) SetLifetime(minutes int) error {
 	}
 	a.mu.Lock()
 	a.cfg.ChatLifetimeMinutes = minutes
+	a.mu.Unlock()
+	return nil
+}
+
+// SetAutoMergeDefault saves whether new chats start with auto-merge on.
+func (a *App) SetAutoMergeDefault(on bool) error {
+	if err := saveManualMerge(!on); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.ManualMerge = !on
 	a.mu.Unlock()
 	return nil
 }

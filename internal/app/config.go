@@ -57,6 +57,8 @@ type Config struct {
 	// ChatLifetimeMinutes closes a chat this long after the person read its last
 	// reply without answering. 0 turns it off.
 	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
+	// ManualMerge turns auto-merge off for new chats. See Chat.ManualMerge.
+	ManualMerge bool `json:"manual_merge,omitempty"`
 	// Agents are each agent's own settings, by agent and its Kind's field keys.
 	Agents map[string]map[string]any `json:"agents,omitempty"`
 	Budget Budget                    `json:"budget"`
@@ -283,6 +285,10 @@ func saveLifetime(minutes int) error {
 		return errors.New("the lifetime can't be negative")
 	}
 	return updateConfig(func(c *Config) { c.ChatLifetimeMinutes = minutes })
+}
+
+func saveManualMerge(manual bool) error {
+	return updateConfig(func(c *Config) { c.ManualMerge = manual })
 }
 
 func saveSearch(s SearchConfig) error {

@@ -119,7 +119,7 @@ func TestMergeBaseChurnIsBounded(t *testing.T) {
 		t.Fatalf("validated %d times", validations.Load())
 	}
 	c, _ := a.chat("c")
-	if c.Status == StatusMerged {
+	if c.Commit != "" {
 		t.Fatal("landed without checks against the current base")
 	}
 	body, err := os.ReadFile(filepath.Join(repo, "f.txt"))
@@ -136,7 +136,58 @@ type slowForgetRunner struct {
 
 func (r slowForgetRunner) Forget(string) { close(r.entered); <-r.release }
 
-func TestMergePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
+func TestMergeKeepsChatOpen(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, repo := mergeSetup(t)
+	mergeToolchain(t, a, nil)
+	if _, err := a.Merge("c"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := a.chat("c")
+	if got.Status != StatusIdle || got.Landed != 1 || len(got.Commits) != 1 {
+		t.Fatalf("merge should keep the chat open with its commit landed: %+v", got)
+	}
+	if _, err := os.Stat(c.Worktree); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Merge("c"); err == nil {
+		t.Fatal("nothing new should be left to merge")
+	}
+	write(t, c.Worktree, "g.txt", "more\n")
+	commitAll(t, c.Worktree, "second change")
+	if _, err := a.Merge("c"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "g.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.chat("c"); got.Landed != 2 || len(got.Commits) != 2 {
+		t.Fatalf("second merge lost commits: %+v", got)
+	}
+}
+
+func TestAutoMergeAfterCommittedTurn(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, _, _, repo := mergeSetup(t)
+	mergeToolchain(t, a, nil)
+	a.chats["c"].ManualMerge = true
+	a.afterTurn("c")
+	if got, _ := a.chat("c"); got.Commit != "" {
+		t.Fatal("a manual-merge chat merged on its own")
+	}
+	if err := a.SetAutoMerge("c", true); err != nil {
+		t.Fatal(err)
+	}
+	a.afterTurn("c")
+	if got, _ := a.chat("c"); got.Commit == "" || got.Status != StatusIdle {
+		t.Fatalf("an auto-merge chat should merge after a committed turn: %+v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "chat\n" {
+		t.Fatalf("main has %q", b)
+	}
+}
+
+func TestClosePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, _, _ := mergeSetup(t)
 	mergeToolchain(t, a, nil)
@@ -149,12 +200,12 @@ func TestMergePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
 		}
 		a.waitCleanup("c")
 	}()
-	if _, err := a.Merge("c"); err != nil {
+	if err := a.Close("c"); err != nil {
 		t.Fatal(err)
 	}
 	<-run.entered
 	got, _ := a.chat("c")
-	if got.Status != StatusMerged {
+	if got.Status != StatusClosed {
 		t.Fatalf("completion hidden by cleanup: %s", got.Status)
 	}
 	reopened := make(chan error, 1)
