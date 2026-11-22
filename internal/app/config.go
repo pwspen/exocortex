@@ -69,6 +69,8 @@ type Config struct {
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
 	Search SearchConfig          `json:"search"`
 	Limits Limits                `json:"limits"`
+	// Approval lets the decision model approve shell commands. See command_review.go.
+	Approval ApprovalConfig `json:"approval"`
 	// Toolchains is the catalog copied to projects on registration or explicit apply.
 	Toolchains []Toolchain `json:"toolchains,omitzero"`
 }
@@ -169,6 +171,7 @@ func defaultConfig() Config {
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
 			UsageTopChats: 10, HostRunMinutes: 10},
+		Approval: ApprovalConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
 			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
 	}

@@ -7,6 +7,7 @@
   Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.
 - Think and Build share permission policies. One attention queue covers every project, including paid approvals.
+  A decision model approves routine shell commands first, so only uncertain ones wait for you.
 - Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; the work table requires human approval and manual Start, with source-chat links and overview reminders.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.

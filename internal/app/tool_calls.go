@@ -60,6 +60,15 @@ func (a *App) decideTool(chat string, q Ask, decision, source string) {
 	a.logCall(id, func(db *history.Store) error { return db.DecideCall(id, decision, source, nowMs()) })
 }
 
+// resolveTool records a review's answer. An allowed request with no call to
+// observe, like a grant for the turn, is finished by its decision.
+func (a *App) resolveTool(chat string, q Ask, decision, source string) {
+	a.decideTool(chat, q, decision, source)
+	if decision == "allow" && (q.Scope == "turn" || q.CallID == "") {
+		a.finishTool(chat, toolLogID(chat, q), "", "")
+	}
+}
+
 func (a *App) finishTool(chat, id, result, failure string) {
 	clean := a.chatRedactor(chat).Clean
 	a.logCall(id, func(db *history.Store) error { return db.FinishCall(id, nowMs(), clean(result), clean(failure)) })

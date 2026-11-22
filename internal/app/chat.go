@@ -112,6 +112,8 @@ type Chat struct {
 	// Since is when Status last changed. Updated moves on every event.
 	Since int64 `json:"since,omitempty"`
 	Asks  []Ask `json:"asks,omitempty"`
+	// reviewing are asks the decision model has yet to answer. See command_review.go.
+	reviewing []Ask
 	// Proposal is the options the last turn ended on, until the person replies.
 	Proposal *Proposal `json:"proposal,omitempty"`
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
@@ -554,6 +556,9 @@ func (a *App) event(id string, e Event) {
 		}
 		a.toolContext(id, e.Ask)
 		a.recordTool(id, *e.Ask, "review")
+		if a.reviewCommand(id, *e.Ask) {
+			return
+		}
 	}
 	var previous []Tool
 	var resolved []Ask
@@ -583,19 +588,21 @@ func (a *App) event(id string, e Event) {
 		c.Unseen, c.SeenAt = true, 0
 		c.set(StatusBlocked)
 	case "ask_done":
-		for _, q := range c.Asks {
+		for _, q := range append(slices.Clone(c.Asks), c.reviewing...) {
 			if q.ID == e.AskID {
 				resolved = append(resolved, q)
 				break
 			}
 		}
-		c.Asks = slices.DeleteFunc(slices.Clone(c.Asks), func(q Ask) bool { return q.ID == e.AskID })
+		done := func(q Ask) bool { return q.ID == e.AskID }
+		c.Asks = slices.DeleteFunc(slices.Clone(c.Asks), done)
+		c.reviewing = slices.DeleteFunc(slices.Clone(c.reviewing), done)
 		if len(c.Asks) == 0 && c.Status == StatusBlocked {
 			c.set(StatusWorking)
 		}
 	case "end":
-		resolved, abandoned = c.Asks, c.held
-		c.held = nil
+		resolved, abandoned = append(slices.Clone(c.Asks), c.reviewing...), c.held
+		c.held, c.reviewing = nil, nil
 		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
@@ -638,10 +645,7 @@ func (a *App) event(id string, e Event) {
 		if decision == "" {
 			decision, source = "expired", "lifecycle"
 		}
-		a.decideTool(id, q, decision, source)
-		if decision == "allow" && (q.Scope == "turn" || q.CallID == "") {
-			a.finishTool(id, toolLogID(id, q), "", "")
-		}
+		a.resolveTool(id, q, decision, source)
 	}
 	if e.Kind == "update" {
 		for i, tool := range e.Msg.Tools {
@@ -1229,8 +1233,8 @@ func (a *App) finish(id, status, commit string) {
 		}
 		c.Approval = &done
 	}
-	asks, held := c.Asks, append(slices.Clone(c.Calls), c.held...)
-	c.held = nil
+	asks, held := append(slices.Clone(c.Asks), c.reviewing...), append(slices.Clone(c.Calls), c.held...)
+	c.held, c.reviewing = nil, nil
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	snap := *c
 	run, sb := a.runners[c.Agent], a.sandbox(snap)

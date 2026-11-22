@@ -86,6 +86,29 @@ var sections = map[string]section{
 			return a.SetSearchConfig(s)
 		},
 	},
+	"approval": {
+		Section: fields.Section{
+			Help: "When an agent asks to run a shell command, the decision model sees the command, its folder and " +
+				"whether it runs on this machine or in a container. It approves the command when its probability " +
+				"that the command is routine and safe reaches this threshold. Otherwise, or if the model fails, the " +
+				"command waits for you. The model never denies. 0 sends every command to you.",
+			Fields: []fields.Field{
+				{Key: "threshold", Label: "Approve at this probability or above", Kind: fields.Decimal, Max: 1},
+			},
+		},
+		get: func(a *App) any {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			return a.cfg.Approval
+		},
+		set: func(a *App, v map[string]any) error {
+			var cfg ApprovalConfig
+			if err := fields.Into(v, &cfg); err != nil {
+				return err
+			}
+			return a.SetApproval(cfg)
+		},
+	},
 	"chats": {
 		Section: fields.Section{
 			Help: "A chat closes this long after you read the agent's reply without answering. Its branch stays, " +

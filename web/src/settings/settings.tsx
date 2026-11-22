@@ -399,11 +399,14 @@ function RunPodSettings() {
 
 function DecisionSettings() {
   return (
-    <FlowPage
-      id="decide"
-      Try={DecideTry}
-      intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. Nothing in exo asks it yet; the command classifier and whether to offer plans will. Jev and Kev are trained for this and calibrated; a chat model is asked for its own estimate."
-    />
+    <>
+      <FlowPage
+        id="decide"
+        Try={DecideTry}
+        intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. It decides which shell commands agents may run without asking you. Jev and Kev are trained for this and calibrated; a chat model is asked for its own estimate."
+      />
+      <FieldsSection id="approval" />
+    </>
   );
 }
 
