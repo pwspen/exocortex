@@ -405,6 +405,12 @@ func (a *App) SetToolPolicy(name, policy string) error {
 	return nil
 }
 
+// object is a tool's input schema. Claude Code rejects every tool of a server
+// whose list has a null required, so a tool with no required argument omits it.
 func object(required []string, props map[string]any) map[string]any {
-	return map[string]any{"type": "object", "required": required, "properties": props}
+	schema := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
 }

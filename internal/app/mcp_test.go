@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +79,31 @@ func TestTurnProposal(t *testing.T) {
 	}
 	if got := toolInput("Read", json.RawMessage(`{"file_path":"a.go"}`)); got != "a.go" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// Claude Code drops every tool of a server if one schema's required is null.
+func TestToolSchemasListRequiredAsArrays(t *testing.T) {
+	schemas := map[string]any{}
+	for _, tool := range append(slices.Clone(mcpTools), searchTool, readChatTool) {
+		schemas[tool["name"].(string)] = tool["inputSchema"]
+	}
+	for _, in := range integrations {
+		for _, tool := range in.Tools {
+			schemas[tool.Name] = tool.Schema
+		}
+	}
+	for name, schema := range schemas {
+		b, err := json.Marshal(schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s map[string]json.RawMessage
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		if r, ok := s["required"]; ok && !strings.HasPrefix(string(r), "[") {
+			t.Errorf("%s: required is %s", name, r)
+		}
 	}
 }
