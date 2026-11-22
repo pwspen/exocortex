@@ -309,3 +309,37 @@ func TestClaudeManagedBrowserRules(t *testing.T) {
 		}
 	}
 }
+
+type stdinBuffer struct{ strings.Builder }
+
+func (*stdinBuffer) Close() error { return nil }
+
+func TestClaudeAnswersAPermissionRequest(t *testing.T) {
+	cl, h := claudeHost()
+	stdin := &stdinBuffer{}
+	p := &claudeProc{pending: map[string]json.RawMessage{}, stdin: stdin}
+	cl.procs["c"] = p
+	cl.line(Chat{ID: "c"}, p, []byte(`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls /tmp"},"tool_use_id":"t1"}}`))
+	if len(h.events) != 1 || h.events[0].Kind != "ask" || h.events[0].Ask.CallID != "t1" {
+		t.Fatalf("got %+v", h.events)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cl.Answer(Chat{ID: "c"}, "r1", Answer{Decision: "allow"}) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Answer deadlocked")
+	}
+	if !strings.Contains(stdin.String(), `"request_id":"r1"`) || !strings.Contains(stdin.String(), `"behavior":"allow"`) {
+		t.Fatalf("wrote %q", stdin.String())
+	}
+	if last := h.events[len(h.events)-1]; last.Kind != "ask_done" || last.Decision != "allow" {
+		t.Fatalf("got %+v", last)
+	}
+	if cl.Answer(Chat{ID: "c"}, "r1", Answer{Decision: "deny"}) == nil {
+		t.Fatal("answered the same request twice")
+	}
+}

@@ -638,9 +638,12 @@ func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
 	if !a.Valid() {
 		return errors.New("invalid approval decision")
 	}
+	// write takes p.mu itself, so the request is claimed first and put back
+	// if Claude Code can't be told.
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	pa, ok := p.pending[ask]
+	delete(p.pending, ask)
+	p.mu.Unlock()
 	if !ok {
 		return errors.New("that request is no longer open")
 	}
@@ -649,9 +652,13 @@ func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
 		resp = map[string]any{"behavior": "allow", "updatedInput": pa}
 	}
 	if err := p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}}); err != nil {
+		p.mu.Lock()
+		if !p.ending {
+			p.pending[ask] = pa
+		}
+		p.mu.Unlock()
 		return err
 	}
-	delete(p.pending, ask)
 	cl.host.Event(c.ID, Event{Kind: "ask_done", AskID: ask, Decision: a.Decision})
 	return nil
 }
