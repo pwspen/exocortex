@@ -24,18 +24,44 @@ export function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason
   );
 }
 
-export function editWidth(count: number): number {
-  return count > 0 ? Math.max(2, 64 * Math.sqrt(Math.min(count, 1000) / 1000)) : 0;
+// commitBlocks mirrors the commit size limit setting: one block per power of ten.
+let commitBlocks = 4;
+export function setCommitBlocks(blocks: number) {
+  if (blocks > 0) commitBlocks = blocks;
 }
 
-export function EditBars({ adds, dels }: { adds: number; dels: number }) {
-  const label = `${adds} additions, ${dels} deletions`;
+// editFills is how full each block is for a count of lines: +100 fills two,
+// +500 about 2.7. A single line still shows a sliver.
+export function editFills(count: number, blocks: number): number[] {
+  const level = count > 0 ? Math.max(Math.log10(count), 0.15) : 0;
+  return Array.from({ length: blocks }, (_, i) => Math.min(Math.max(level - i, 0), 1));
+}
+
+export function EditBars({
+  adds,
+  dels,
+  blocks = commitBlocks,
+}: {
+  adds: number;
+  dels: number;
+  blocks?: number;
+}) {
+  const limit = 10 ** blocks;
+  const over = adds > limit || dels > limit;
+  const label = `${adds} additions, ${dels} deletions${over ? `, over the ${limit.toLocaleString()} line limit` : ""}`;
   return (
     <span class="edit-bars" role="img" aria-label={label} data-tooltip={label}>
       {[adds, dels].map((count, i) => (
-        <span key={i} class="edit-track" aria-hidden="true">
-          <span class={i === 0 ? "edit-add" : "edit-del"} style={{ width: `${editWidth(count)}px` }} />
-          {count > 1000 && <small>1k+</small>}
+        <span
+          key={i}
+          class={`edit-track ${i === 0 ? "edit-add" : "edit-del"}${count > limit ? " over" : ""}`}
+          aria-hidden="true"
+        >
+          {editFills(count, blocks).map((fill, j) => (
+            <span key={j} class="edit-block">
+              <i style={{ width: `${fill * 100}%` }} />
+            </span>
+          ))}
         </span>
       ))}
     </span>

@@ -447,7 +447,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
 	}
 	approvedContext := attached
-	attached = checkPolicyGuide(p, filepath.Join(c.Worktree, p.Path)) + attached
+	attached = checkPolicyGuide(p, filepath.Join(c.Worktree, p.Path), a.limits().CommitMagnitude) + attached
 
 	timing.phase("validate-and-context")
 	if c.Task && c.approved() && len(r.Picks) == 0 {
@@ -705,6 +705,7 @@ func (a *App) afterTurn(id string) {
 		dir := filepath.Join(c.Worktree, p.Path)
 		setupErr := a.waitSetup(id)
 		result := a.chatChecks(c, p, dir, true)
+		a.addCommitSize(&result, p, c.Worktree)
 		if setupErr != "" {
 			result.OK = false
 			result.Steps = append(result.Steps, CheckStep{Step: "setup", Output: setupErr})
@@ -1112,6 +1113,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 			return fail(err)
 		}
 		result := a.chatChecks(c, p, dir, false)
+		a.addCommitSize(&result, p, c.Worktree)
 		timing.phase("validate")
 		a.mu.Lock()
 		a.chats[id].Checks = &result
@@ -1431,8 +1433,8 @@ func (a *App) chatAt(dir string) (Chat, Project, bool) {
 const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
 
 // agentGuide is the short briefing every agent gets about how exo works.
-func agentGuide(p Project) string {
-	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicyGuide(p, p.Dir()) +
+func agentGuide(p Project, commitMagnitude int) string {
+	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicyGuide(p, p.Dir(), commitMagnitude) +
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		commitDescriptionGuidance + " " +
 		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. Agents receive the README of each folder from the repo root down to wherever they work. " +

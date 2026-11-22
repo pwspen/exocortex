@@ -3,7 +3,7 @@
 The project page's Checks switch, beside the restart controls, shows a one-row checks strip above
 the chat composer. The switch is remembered per project in the browser and changes no policy.
 Each check saves independently and starts enabled: formatting, linting, types, supported files,
-folder READMEs, README length and dependency age. Unchecked checks dim without changing the strip's
+folder READMEs, README length, dependency age and commit size. Unchecked checks dim without changing the strip's
 height. A disabled check runs no commands and appears as skipped in results, including CLI output.
 Folder README presence and README length are independent requirements.
 
@@ -20,6 +20,12 @@ The project page does not edit the README line limit or base branch. A stored po
 (1–10,000 lines) still applies; otherwise `readme_max_lines` from `exo.json` (default 60) does.
 Disabling the length check preserves the limit for re-enabling it.
 Existing `exempt` paths and `allow_deps` exceptions in `exo.json` still apply.
+
+Commit size limits the lines one commit adds, and separately deletes, to 10 to the power set in
+**Settings → Limits** (1–6, default 4, so 10,000). It ignores binary files, lockfiles and
+`exempt` paths. The commit hook checks the staged change. After turns and before merges exo checks
+every commit since the base on this machine, since it only reads git, so commits that skipped the
+hook still fail. Container homes get the limits beside their projects and are refreshed on save.
 
 Existing and new projects use the same policy: enabled checks block commits and merges on failure
 and feed the bounded automatic fix flow after turns. Disable individual checks to relax requirements

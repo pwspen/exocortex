@@ -2,7 +2,7 @@
 
 History retains rows and depth, accepting only its newest refresh.
 
-Commit lists share square-root-scaled green/red edit bars (64px at 1,000, capped with 1k+ above that) in shared/components.tsx; exact counts use instant styled tooltips and accessible labels. Project chart and commit rows share hover by SHA. Its x-axis toggle saves per project; the chart and hover share commit or elapsed-time spacing, with sampled commits at their real position.
+Commit lists, including the sidebar's, share green/red edit bars in shared/components.tsx with one block per power of ten up to the commit size limit (+100 fills two blocks); counts over the limit are outlined; exact counts use instant styled tooltips and accessible labels. Project chart and commit rows share hover by SHA. Its x-axis toggle saves per project; the chart and hover share commit or elapsed-time spacing, with sampled commits at their real position.
 
 Commit details link to the locally stored conversation when its opaque Exo-Chat trailer resolves,
 with recorded commit associations as a fallback for older history.

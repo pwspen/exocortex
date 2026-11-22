@@ -91,6 +91,9 @@ type Limits struct {
 	UsageTopChats int `json:"usage_top_chats"`
 	// HostRunMinutes is the longest an approved host_run command may take.
 	HostRunMinutes int `json:"host_run_minutes"`
+	// CommitMagnitude is how many powers of ten one commit may add or delete:
+	// 4 allows 10,000 lines a side. Commit size bars draw one block per power.
+	CommitMagnitude int `json:"commit_magnitude"`
 }
 
 // SearchConfig is how many chats a search returns. See search.go.
@@ -172,7 +175,7 @@ func defaultConfig() Config {
 		Budget:              Budget{20, "day"},
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
-			UsageTopChats: 10, HostRunMinutes: 10},
+			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 4},
 		Approval: ApprovalConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
 			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
@@ -314,6 +317,7 @@ func (a *App) limits() Limits {
 		PendingHours:     cmp.Or(l.PendingHours, d.PendingHours),
 		UsageTopChats:    cmp.Or(l.UsageTopChats, d.UsageTopChats),
 		HostRunMinutes:   cmp.Or(l.HostRunMinutes, d.HostRunMinutes),
+		CommitMagnitude:  cmp.Or(l.CommitMagnitude, d.CommitMagnitude),
 	}
 }
 
@@ -329,12 +333,18 @@ func (a *App) SetLimits(l Limits) error {
 }
 
 func saveLimits(l Limits) error {
-	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes} {
+	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes, l.CommitMagnitude} {
 		if v < 1 {
 			return errors.New("every limit needs to be at least 1")
 		}
 	}
-	return updateConfig(func(c *Config) { c.Limits = l })
+	if l.CommitMagnitude > maxCommitMagnitude {
+		return fmt.Errorf("the commit size limit can be at most %d powers of ten", maxCommitMagnitude)
+	}
+	if err := updateConfig(func(c *Config) { c.Limits = l }); err != nil {
+		return err
+	}
+	return refreshHomeLimits(l)
 }
 
 func loadProjects() ([]Project, error) {

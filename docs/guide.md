@@ -164,7 +164,7 @@ needs you, and `⌥1`–`⌥9` to start a chat in that project.
 
 By default they run after every agent turn, in a pre-commit hook and before every merge.
 The **Checks & requirements** panel at the top of each project page toggles formatting, linting,
-type checks, supported-file enforcement, folder READMEs, README length and dependency age.
+type checks, supported-file enforcement, folder READMEs, README length, dependency age and commit size.
 Changes save in exo's project settings and apply to existing chats too. Disabled checks appear as
 skipped. See [project check controls](../web/src/projects/checks.md) for policy and limit behavior.
 

@@ -25,13 +25,15 @@ var sections = map[string]section{
 		Section: fields.Section{
 			Help: "How long exo's own work may take before it gives up, and how much it keeps or shows. A check step " +
 				"that runs out fails the checks. Proposals and approval requests from turns that never ended are " +
-				"dropped after their hours.",
+				"dropped after their hours. The largest commit is in powers of ten: 4 " +
+				"allows 10,000 added and 10,000 deleted lines, and commit bars draw one block per power.",
 			Fields: []fields.Field{
 				{Key: "check_step_minutes", Label: "One check step, minutes", Kind: fields.Number, Min: 1},
 				{Key: "clone_minutes", Label: "Cloning a GitHub repo, minutes", Kind: fields.Number, Min: 1},
 				{Key: "pending_hours", Label: "Unclaimed proposals and calls, hours", Kind: fields.Number, Min: 1},
 				{Key: "usage_top_chats", Label: "Chats on the Usage page", Kind: fields.Number, Min: 1},
 				{Key: "host_run_minutes", Label: "One approved command on this machine, minutes", Kind: fields.Number, Min: 1},
+				{Key: "commit_magnitude", Label: "Largest commit, powers of ten", Kind: fields.Number, Min: 1, Max: maxCommitMagnitude},
 			},
 		},
 		get: func(a *App) any { return a.limits() },

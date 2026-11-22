@@ -11,7 +11,7 @@ import { SettingsPage } from "../settings/settings";
 import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, projectDot, statusText } from "../shared/chat";
-import { Gauge } from "../shared/components";
+import { EditBars, Gauge, setCommitBlocks } from "../shared/components";
 import {
   chatListeners,
   fail,
@@ -208,8 +208,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
                   <div class="nav-commits">
                     {c.commits.map((m) => (
                       <div key={m.sha} class="commit" title={`${m.sha.slice(0, 7)} ${m.title}`}>
-                        <span class="add">+{m.adds}</span> <span class="del">−{m.dels}</span>{" "}
-                        <span class="ct">{m.title}</span>
+                        <EditBars adds={m.adds} dels={m.dels} /> <span class="ct">{m.title}</span>
                       </div>
                     ))}
                   </div>
@@ -482,7 +481,12 @@ function App() {
     setTimeout(() => setToast(""), 6000);
   });
   const reload = useCallback(() => {
-    api<AppState>("/api/state").then(setState).catch(fail);
+    api<AppState>("/api/state")
+      .then((s) => {
+        setCommitBlocks(s.commit_magnitude);
+        setState(s);
+      })
+      .catch(fail);
   }, []);
   useEffect(reload, [reload, route]);
   useEffect(() => {

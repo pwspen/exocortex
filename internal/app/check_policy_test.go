@@ -163,15 +163,15 @@ func TestCheckPolicyGuidance(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "exo.json", `{"readme_max_lines":90}`)
 	p := Project{Repo: root, Path: "."}
-	guide := agentGuide(p)
-	for _, want := range []string{"Every folder with files needs", "at most 90 lines", "at least a week old"} {
+	guide := agentGuide(p, 4)
+	for _, want := range []string{"Every folder with files needs", "at most 90 lines", "at least a week old", "add at most 10,000 lines"} {
 		if !strings.Contains(guide, want) {
 			t.Fatalf("missing %q: %s", want, guide)
 		}
 	}
 	p.CheckPolicy = CheckPolicy{Disabled: slices.Clone(checkNames)}
-	guide = agentGuide(p)
-	for _, unwanted := range []string{"Every folder with files needs", "at most 90 lines", "must be at least a week old", "Formatting, linting and type checks run automatically"} {
+	guide = agentGuide(p, 4)
+	for _, unwanted := range []string{"Every folder with files needs", "at most 90 lines", "must be at least a week old", "Each commit may add", "Formatting, linting and type checks run automatically"} {
 		if strings.Contains(guide, unwanted) {
 			t.Fatalf("disabled requirement still in briefing: %q", unwanted)
 		}

@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies"}
+var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -141,7 +141,7 @@ func (a *App) changeProjectChecks(slug string, change func(*Project) error) erro
 
 // Sent with every turn so a resumed agent's cached briefing cannot override a
 // policy changed since that chat started. Repository-authored rules still apply.
-func checkPolicyGuide(p Project, dir string) string {
+func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 	policy := p.CheckPolicy
 	var enabled, disabled []string
 	for _, name := range checkNames {
@@ -177,6 +177,11 @@ func checkPolicyGuide(p Project, dir string) string {
 	}
 	if policy.enabled("dependencies") {
 		text += " Dependencies must be at least a week old unless explicitly excepted in exo.json."
+	}
+	if policy.enabled("commit_size") {
+		limit := lines(commitLimit(commitMagnitude))
+		text += " Each commit may add at most " + limit + " lines and delete at most " + limit +
+			", not counting binary, lock and exempt files; split bigger work into several commits."
 	}
 	return text + " Repository-authored instructions still apply.\n\n"
 }

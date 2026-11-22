@@ -338,8 +338,9 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 // containerHome is EXO_HOME inside a container, from sandbox/Containerfile.
 const containerHome = "/exo-home"
 
-// prepareHome writes the private EXO_HOME: the projects in this repo, so the
-// pre-commit hook knows which checks apply, and a link to the image's JS tools.
+// prepareHome writes the private EXO_HOME: the projects in this repo and the
+// limits, so the pre-commit hook knows which checks apply, and a link to the
+// image's JS tools.
 func (o *ociSandbox) prepareHome(home string, p Project) error {
 	projectHomesMu.Lock()
 	defer projectHomesMu.Unlock()
@@ -359,6 +360,13 @@ func (o *ociSandbox) prepareHome(home string, p Project) error {
 		}
 	}
 	if err := jsonfile.Write(filepath.Join(home, "projects.json"), here); err != nil {
+		return err
+	}
+	cfg, err := readConfig()
+	if err != nil {
+		return err
+	}
+	if err := writeHomeLimits(home, cfg.Limits); err != nil {
 		return err
 	}
 	tools := filepath.Join(home, "tools")

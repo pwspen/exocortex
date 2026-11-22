@@ -37,7 +37,7 @@ const { outputFiles } = await build({
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
-      export { EditBars, editWidth, Checks } from "./src/shared/components";
+      export { EditBars, editFills, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { dismissable, taskActions, visibleWork, workStatus, WorkTable } from "./src/tasks/tasks";
@@ -57,7 +57,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editWidth, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource, packCode, restoreDraft } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -677,18 +677,20 @@ test("commit rows expose a native expandable full message", () => {
  assert.match(JSON.stringify(row),/12345678/);
 });
 
-test("edit bars distinguish counts and cap at 1000", () => {
- assert.equal(editWidth(0), 0);
- assert.equal(editWidth(1), 64 * Math.sqrt(0.001));
- assert.ok(editWidth(100) > editWidth(10) * 3);
- assert.equal(editWidth(1000), 64);
- assert.equal(editWidth(10000), 64);
- const bars = EditBars({adds:10,dels:1001});
- const fills = nodes(bars, n => n.props?.class === "edit-add" || n.props?.class === "edit-del");
- assert.equal(fills[0].props.style.width, `${editWidth(10)}px`);
- assert.equal(fills[1].props.style.width, "64px");
- assert.equal(nodes(bars, n => n.type === "small").length, 1);
- assert.equal(bars.props["aria-label"], "10 additions, 1001 deletions");
+test("edit bars fill one block per power of ten up to the limit", () => {
+ assert.deepEqual(editFills(0, 4), [0, 0, 0, 0]);
+ assert.ok(editFills(1, 4)[0] > 0);
+ assert.deepEqual(editFills(100, 4), [1, 1, 0, 0]);
+ assert.deepEqual(editFills(10, 3), [1, 0, 0]);
+ assert.ok(Math.abs(editFills(500, 4)[2] - Math.log10(5)) < 1e-9);
+ assert.deepEqual(editFills(50000, 4), [1, 1, 1, 1]);
+ const bars = EditBars({adds:100,dels:10001,blocks:4});
+ const tracks = nodes(bars, n => n.props?.class?.startsWith?.("edit-track"));
+ assert.equal(tracks[0].props.class, "edit-track edit-add");
+ assert.equal(tracks[1].props.class, "edit-track edit-del over");
+ assert.equal(nodes(tracks[0], n => n.type === "i").map(n => n.props.style.width).join(), "100%,100%,0%,0%");
+ assert.equal(nodes(EditBars({adds:1,dels:1,blocks:6}), n => n.props?.class === "edit-block").length, 12);
+ assert.equal(bars.props["aria-label"], "100 additions, 10001 deletions, over the 10,000 line limit");
 });
 
 test("history spacing and hover share commit and elapsed-time positions", () => {
@@ -756,7 +758,7 @@ test("project checks default on, preserve independent choices and mark skipped r
   snapshot(projectChecksState());
   const view = ProjectChecks(props);
   const toggles = nodes(view, n => n.type === "input" && n.props.type === "checkbox");
-  assert.equal(toggles.length, 7);
+  assert.equal(toggles.length, 8);
   assert.ok(toggles.every(n => n.props.checked));
   assert.equal(nodes(view, n => n.type === "input" && n.props.type !== "checkbox").length, 0);
   assert.equal(nodes(view, n => n.type === "select").length, 0);

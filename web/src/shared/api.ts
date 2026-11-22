@@ -356,6 +356,8 @@ export interface AppState {
   runpod?: RunPodMeter;
   boot: number;
   restart: RestartStatus;
+  // commit_magnitude is the commit size limit in powers of ten, one bar block each.
+  commit_magnitude: number;
 }
 export interface RestartInfo {
   backend: boolean;

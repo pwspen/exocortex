@@ -93,7 +93,7 @@ func (a *App) state() map[string]any {
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
 	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
-		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus()}
+		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus(), "commit_magnitude": a.limits().CommitMagnitude}
 }
 
 func (a *App) chatsFor(slug string) []Chat {

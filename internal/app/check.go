@@ -209,6 +209,9 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 			add(CheckStep{Step: "language", Output: output})
 		}
 	}
+	if !formatOnly && index != nil && policy.enabled("commit_size") {
+		add(stagedSize(dir, *index, rc.Exempt, commitLimit(a.limits().CommitMagnitude)))
+	}
 	byLang := toolchainSources(catalog, files)
 	if !formatOnly {
 		for _, name := range []string{"readme", "readme_length"} {

@@ -341,35 +341,35 @@ pre {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
-  width: 64px;
   height: 16px;
   vertical-align: middle;
   flex-shrink: 0;
 }
+/* One block per power of ten, so the filled length reads as the line count's digits. */
 .edit-bars .edit-track {
-  display: block;
-  position: relative;
+  display: flex;
+  gap: 2px;
   height: 6px;
 }
-.edit-bars .edit-add,
-.edit-bars .edit-del {
+.edit-bars .edit-block {
   display: block;
-  height: 6px;
+  width: 12px;
   border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
 }
-.edit-bars .edit-add {
+.edit-bars .edit-block i {
+  display: block;
+  height: 100%;
+}
+.edit-bars .edit-add i {
   background: var(--good);
 }
-.edit-bars .edit-del {
+.edit-bars .edit-del i {
   background: var(--bad);
 }
-.edit-bars small {
-  position: absolute;
-  right: 1px;
-  top: -2px;
-  font-size: 8px;
-  line-height: 10px;
-  color: var(--bg);
+.edit-bars .over .edit-block {
+  outline: 1px solid var(--text);
 }
 .commit .ct {
   color: var(--text);
