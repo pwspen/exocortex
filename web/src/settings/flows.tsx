@@ -88,7 +88,11 @@ function ProviderRow({
         ) : null}
         <span class="sub">{price(p)}</span>
       </label>
-      {p.tier === "local" && <LocalDecisionInstall onChange={onChange} />}
+      {p.tier === "local" && (
+        <p class="sub provider-fields">
+          {p.managed ? "Switch to a custom endpoint" : "Current local endpoint"}
+        </p>
+      )}
       {(p.url !== undefined || showModel) && (
         <div class="row provider-fields">
           {(p.url !== undefined || p.managed) && (
@@ -158,13 +162,14 @@ function ProviderRow({
           )}
         </div>
       )}
+      {p.tier === "local" && <LocalDecisionInstall managed={p.managed} onChange={onChange} />}
     </div>
   );
 }
 
 const localDecisionPath = "/api/decisions/local";
 
-function LocalDecisionInstall({ onChange }: { onChange: () => Promise<void> }) {
+function LocalDecisionInstall({ managed, onChange }: { managed?: string; onChange: () => Promise<void> }) {
   const [status, setStatus] = useState<LocalDecisionStatus>();
   const [preset, setPreset] = useState("");
   const [starting, setStarting] = useState(false);
@@ -201,7 +206,7 @@ function LocalDecisionInstall({ onChange }: { onChange: () => Promise<void> }) {
       </p>
     );
   }
-  const selected = preset || status.preset || status.presets[0]?.id || "";
+  const selected = preset || status.preset || managed || status.presets[0]?.id || "";
   const install = async () => {
     setStarting(true);
     try {
@@ -216,10 +221,14 @@ function LocalDecisionInstall({ onChange }: { onChange: () => Promise<void> }) {
   };
   return (
     <>
+      <p class="sub provider-fields" id="local-install-help">
+        Installing a managed model updates the Local endpoint after verification.
+      </p>
       <div class="row provider-fields">
         <select
           class="field"
-          aria-label="Local model to install"
+          aria-label="Managed model to install"
+          aria-describedby="local-install-help"
           value={selected}
           disabled={starting || status.busy}
           onChange={(e) => setPreset(e.currentTarget.value)}
@@ -231,7 +240,13 @@ function LocalDecisionInstall({ onChange }: { onChange: () => Promise<void> }) {
           ))}
         </select>
         <button type="button" class="btn" disabled={starting || status.busy || !selected} onClick={install}>
-          {status.busy ? "Installing…" : status.error && selected === status.preset ? "Retry" : "Install"}
+          {status.busy
+            ? "Installing…"
+            : status.error && selected === status.preset
+              ? "Retry"
+              : selected === managed
+                ? "Reinstall"
+                : "Install"}
         </button>
       </div>
       {status.message && (
