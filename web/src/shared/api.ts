@@ -313,6 +313,7 @@ export interface FlowProvider {
   agent?: string;
   url?: string;
   model?: string;
+  managed?: string;
   secret?: string;
   per_mtok_in?: number;
   per_mtok_out?: number;
@@ -325,8 +326,18 @@ export interface FlowInfo {
   use: string;
   providers: FlowProvider[];
 }
+export interface LocalDecisionStatus {
+  supported: boolean;
+  presets: { id: string; label: string }[];
+  busy: boolean;
+  preset?: string;
+  message?: string;
+  error?: string;
+}
 export interface Verdict {
   choice: string;
+  model?: string;
+  review?: string;
   probabilities: Record<string, number>;
 }
 export interface FlowRun {

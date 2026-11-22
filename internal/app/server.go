@@ -269,6 +269,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/runpod/pods/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.StopPod(r.PathValue("id")))
 	})
+	mux.HandleFunc("GET /api/decisions/local", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, a.localDecisions.view(), nil)
+	})
+	mux.HandleFunc("POST /api/decisions/local", a.installLocalDecision)
 	mux.HandleFunc("GET /api/flows", func(w http.ResponseWriter, r *http.Request) { reply(w, a.FlowViews(), nil) })
 	mux.HandleFunc("PUT /api/flows/{flow}/use", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

@@ -101,7 +101,7 @@ func (a *App) finishReview(id string, q Ask, d Decision, threshold float64) {
 	if err != nil {
 		log.Printf("review %s: %v", id, err)
 	}
-	approve := err == nil && v.Probs[reviewRun] >= threshold
+	approve := err == nil && v.Review == "" && v.Choice == reviewRun && v.Probs[reviewRun] >= threshold
 	a.mu.Lock()
 	c, ok := a.chats[id]
 	// The turn ended, or the harness withdrew the request, while the model thought.

@@ -403,7 +403,7 @@ function DecisionSettings() {
       <FlowPage
         id="decide"
         Try={DecideTry}
-        intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. It decides which shell commands agents may run without asking you. Jev and Kev are trained for this and calibrated; a chat model is asked for its own estimate."
+        intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. It decides which shell commands agents may run without asking you. Local and Hosted connect to a System One API. Roster chat models report their own confidence estimates."
       />
       <FieldsSection id="approval" />
     </>

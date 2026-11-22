@@ -14,38 +14,37 @@ import (
 	"strings"
 )
 
-// doJSON sends a request and decodes a JSON reply, turning an error status into
-// an error that quotes the start of the body.
-func doJSON(req *http.Request, out any) error {
-	res, err := http.DefaultClient.Do(req)
+// System One credentials belong to the configured endpoint.
+var decisionHTTP = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func postDecisionJSON(ctx context.Context, u, key string, in, out any) (bool, error) {
+	b, err := json.Marshal(in)
 	if err != nil {
-		return err
+		return false, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", bearer(key))
+	}
+	res, err := decisionHTTP.Do(req)
+	if err != nil {
+		return false, err
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponse))
 	if err != nil {
-		return err
+		return false, err
 	}
 	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: %s", res.Status, tail(strings.TrimSpace(string(body)), serviceTail))
+		return false, fmt.Errorf("%s: %s", res.Status, tail(strings.TrimSpace(string(body)), serviceTail))
 	}
-	return json.Unmarshal(body, out)
-}
-
-func postJSON(ctx context.Context, u, auth string, in, out any) error {
-	b, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, "POST", u, bytes.NewReader(b))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
-	}
-	return doJSON(req, out)
+	return strings.EqualFold(res.Header.Get("X-MLX-Decision-Truncated"), "true"), json.Unmarshal(body, out)
 }
 
 func bearer(key string) string {
@@ -136,25 +135,66 @@ func jevDecide(ctx context.Context, p Provider, key string, d Decision) (Verdict
 		},
 	}
 	var res struct {
-		Answers map[string]struct {
-			Probs map[string]float64 `json:"probabilities"`
+		Model     string `json:"model"`
+		Truncated bool   `json:"truncated"`
+		Answers   map[string]struct {
+			Choice json.RawMessage    `json:"choice"`
+			Probs  map[string]float64 `json:"probabilities"`
+			None   float64            `json:"none_probability"`
 		} `json:"answers"`
 		Usage struct {
 			Input  int64 `json:"input_tokens"`
 			Output int64 `json:"output_tokens"`
 		} `json:"usage"`
 	}
-	if err := postJSON(ctx, strings.TrimRight(p.URL, "/")+"/v1/systemone", bearer(key), in, &res); err != nil {
+	truncated, err := postDecisionJSON(ctx, strings.TrimRight(p.URL, "/")+"/v1/systemone", key, in, &res)
+	if err != nil {
 		return Verdict{}, Turn{}, err
 	}
 	t := Turn{Input: res.Usage.Input, Output: res.Usage.Output}
+	answer, ok := res.Answers["decision"]
+	v := Verdict{Model: res.Model, Probs: answer.Probs}
+	switch {
+	case truncated || res.Truncated:
+		v.Review = "The server truncated the decision context"
+	case string(answer.Choice) == "null" || answer.None >= 0.2:
+		v.Review = "The model abstained"
+	}
+	if v.Review != "" {
+		return v, t, nil
+	}
+	if !ok || len(answer.Probs) != len(d.Options) || answer.None < 0 {
+		return Verdict{}, t, errors.New("the reply did not include a valid choice distribution")
+	}
 	var sum float64
-	probs := res.Answers["decision"].Probs
 	for _, o := range d.Options {
-		sum += probs[o]
+		prob, ok := answer.Probs[o]
+		if !ok || prob < 0 || prob > 1 {
+			return Verdict{}, t, errors.New("the reply did not give every option a valid probability")
+		}
+		sum += prob
+		if v.Choice == "" || prob > answer.Probs[v.Choice] {
+			v.Choice = o
+		}
 	}
-	if sum == 0 {
-		return Verdict{}, t, errors.New("the reply gave no option a probability")
+	if sum+answer.None < 0.99 || sum > 1.01 {
+		return Verdict{}, t, errors.New("the reply probabilities do not sum to one")
 	}
-	return verdictOf(probs, sum, d.Options), t, nil
+	// Some APIs include abstention mass in the total and some return
+	// probabilities conditional on a choice. Never boost the option scores.
+	if sum+answer.None > 1.01 && answer.None > 0 {
+		for o, prob := range v.Probs {
+			v.Probs[o] = prob * (1 - answer.None)
+		}
+	}
+	if answer.Choice != nil {
+		var choice string
+		if err := json.Unmarshal(answer.Choice, &choice); err != nil {
+			return Verdict{}, t, err
+		}
+		if choice != v.Choice {
+			v.Review = "The declared choice differs from the highest probability"
+		}
+	}
+	return v, t, nil
 }

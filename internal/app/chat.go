@@ -186,6 +186,9 @@ type App struct {
 	historyMu sync.Mutex
 	history   *history.Store
 	boot      int64
+
+	localDecisions managedDecisions
+	flowConfigMu   sync.Mutex
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.

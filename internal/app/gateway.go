@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"exocortex/agent"
 	"exocortex/internal/history"
@@ -92,9 +93,13 @@ func readSecrets() map[string]string {
 	return m
 }
 
+var secretsMu sync.Mutex
+
 // saveSecret sets or, given "", removes one secret. The file is private, and
 // replaced whole so a crash never leaves half of it.
 func saveSecret(name, value string) error {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
 	m := readSecrets()
 	if value == "" {
 		delete(m, name)

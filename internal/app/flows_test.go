@@ -92,6 +92,34 @@ func TestFlowKeys(t *testing.T) {
 	}
 }
 
+func TestCustomSystemOneProfileKey(t *testing.T) {
+	a := flowApp(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("incorrect profile authorization")
+		}
+		_, _ = w.Write([]byte(`{"model":"custom","answers":{"decision":{"choice":"a","probabilities":{"a":0.9,"b":0.1}}}}`))
+	}))
+	defer server.Close()
+	d := Decision{Question: "?", Options: []string{"a", "b"}}
+	if err := a.SetProviderOverride(FlowDecide, "jev", ProviderOverride{URL: server.URL, Model: "custom"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _, err := a.Choose(t.Context(), "jev", d); err != nil || v.Model != "custom" {
+		t.Fatalf("unauthenticated hosted profile: %+v, %v", v, err)
+	}
+	if err := SetFlowKey("decision-local", "example-key"); err != nil {
+		t.Fatal(err)
+	}
+	local, err := a.provider(FlowDecide, localDecisionProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, err := local.key(); err != nil || key != "example-key" {
+		t.Fatalf("local profile key was not saved: %v", err)
+	}
+}
+
 func TestDecisionAdapters(t *testing.T) {
 	a := flowApp(t)
 	var asked map[string]any

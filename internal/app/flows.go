@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ type Provider struct {
 	Agent    string `json:"agent,omitempty"`
 	URL      string `json:"url,omitempty"`
 	Model    string `json:"model,omitempty"`
+	Managed  string `json:"managed,omitempty"`
 	// Secret is the key's name in secrets.json. Without one, no key is sent.
 	Secret string `json:"secret,omitempty"`
 	// Prices in dollars, for services that don't report what a call cost.
@@ -61,9 +63,9 @@ type flow struct {
 
 var flows = []flow{
 	{ID: FlowDecide, Title: "Decisions", Providers: []Provider{
-		{ID: "jev", Name: "Jev, from TypeSafe", Tier: TierCloud, Protocol: "jev", URL: "https://api.typesafe.ai", Model: "jev-1.13.0",
+		{ID: "jev", Name: "Hosted", Tier: TierCloud, Protocol: "jev", URL: "https://api.typesafe.ai", Model: "jev-1.13.0",
 			Secret: "typesafe", PerMTokIn: 0.042},
-		{ID: "kev", Name: "Kev on this machine", Tier: TierLocal, Protocol: "jev", URL: "http://127.0.0.1:8009", Model: "kev-latest"},
+		{ID: localDecisionProfile, Name: "Local", Tier: TierLocal, Protocol: "jev", URL: "http://127.0.0.1:8009", Model: "kev-latest", Secret: "decision-local"},
 	}},
 	{ID: FlowText, Title: "Small tasks", Providers: []Provider{}},
 }
@@ -76,8 +78,9 @@ type FlowConfig struct {
 }
 
 type ProviderOverride struct {
-	URL   string `json:"url,omitempty"`
-	Model string `json:"model,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Managed string `json:"managed,omitempty"`
 }
 
 func findFlow(id string) (flow, error) {
@@ -108,12 +111,18 @@ func (a *App) providers(f flow) []Provider {
 			continue
 		}
 		if o, ok := fc.Providers[p.ID]; ok {
-			if o.URL != "" {
+			out[i].Managed = o.Managed
+			if o.Managed != "" || o.URL != "" {
 				out[i].URL = o.URL
 			}
 			if o.Model != "" {
 				out[i].Model = o.Model
 			}
+		}
+	}
+	for i := range out {
+		if out[i].ID == "jev" && (out[i].URL != "https://api.typesafe.ai" || out[i].Model != "jev-1.13.0") {
+			out[i].PerMTokIn = 0
 		}
 	}
 	return out
@@ -147,13 +156,21 @@ func (a *App) provider(flowID, id string) (Provider, error) {
 
 // key is the provider's saved key. A provider that needs one fails without it.
 func (p Provider) key() (string, error) {
-	if p.Secret == "" {
+	if p.Secret == "" || p.Managed != "" {
 		return "", nil
 	}
 	if k := readSecrets()[p.Secret]; k != "" {
 		return k, nil
 	}
-	return "", fmt.Errorf("%s needs an API key, which you can add in settings", p.Name)
+	if p.ID == "jev" && isTypeSafe(p.URL) {
+		return "", fmt.Errorf("%s needs an API key, which you can add in settings", p.Name)
+	}
+	return "", nil
+}
+
+func isTypeSafe(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.typesafe.ai")
 }
 
 // SetFlowProvider picks the provider a flow uses from now on.
@@ -174,19 +191,30 @@ func (a *App) SetProviderOverride(flowID, id string, o ProviderOverride) error {
 	if p.Agent != "" {
 		return errors.New("edit roster models in Settings → Models → Agents")
 	}
-	o.URL, o.Model = strings.TrimSpace(o.URL), strings.TrimSpace(o.Model)
-	if o.URL != "" && !strings.HasPrefix(o.URL, "http://") && !strings.HasPrefix(o.URL, "https://") {
-		return fmt.Errorf("%q is not an http or https URL", o.URL)
+	if o.Managed != "" {
+		return errors.New("use Install to configure a managed model")
 	}
-	if o.URL != "" && p.URL == "" {
-		return fmt.Errorf("%s has no URL to change", p.Name)
+	o.URL, o.Model = strings.TrimSpace(o.URL), strings.TrimSpace(o.Model)
+	if o.URL != "" {
+		u, err := url.Parse(o.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("enter an HTTP or HTTPS base URL without credentials, a query or a fragment")
+		}
+		o.URL = strings.TrimRight(o.URL, "/")
 	}
 	if o.Model != "" {
 		if err := agent.ValidModel(o.Model); err != nil {
 			return err
 		}
 	}
-	return a.changeFlow(flowID, func(fc *FlowConfig) {
+	if p.ID == localDecisionProfile {
+		a.localDecisions.mu.Lock()
+		defer a.localDecisions.mu.Unlock()
+		if a.localDecisions.status.Busy {
+			return errors.New("wait for the local installation to finish")
+		}
+	}
+	err = a.changeFlow(flowID, func(fc *FlowConfig) {
 		if fc.Providers == nil {
 			fc.Providers = map[string]ProviderOverride{}
 		}
@@ -196,9 +224,15 @@ func (a *App) SetProviderOverride(flowID, id string, o ProviderOverride) error {
 			fc.Providers[id] = o
 		}
 	})
+	if err == nil && p.ID == localDecisionProfile {
+		a.localDecisions.stop()
+	}
+	return err
 }
 
 func (a *App) changeFlow(flowID string, change func(*FlowConfig)) error {
+	a.flowConfigMu.Lock()
+	defer a.flowConfigMu.Unlock()
 	var saved FlowConfig
 	err := updateConfig(func(c *Config) {
 		if c.Flows == nil {
@@ -279,6 +313,8 @@ type Decision struct {
 // Verdict is the chosen option and how likely each option was.
 type Verdict struct {
 	Choice string             `json:"choice"`
+	Model  string             `json:"model,omitempty"`
+	Review string             `json:"review,omitempty"`
 	Probs  map[string]float64 `json:"probabilities"`
 }
 
@@ -332,10 +368,20 @@ func (a *App) Choose(ctx context.Context, providerID string, d Decision) (Verdic
 	}
 	ctx, cancel := context.WithTimeout(ctx, flowTimeout)
 	defer cancel()
+	if p.Managed != "" {
+		p.URL, key, err = a.managedDecisionEndpoint(ctx, p.Managed)
+		if err != nil {
+			return Verdict{}, Turn{}, err
+		}
+	}
 	v, t, err := run(ctx, p, key, d)
 	if err != nil {
 		return Verdict{}, Turn{}, fmt.Errorf("%s: %w", p.Name, err)
 	}
+	if v.Model == "" && p.Agent != "" {
+		v.Model = p.Model
+	}
+	t.Model = v.Model
 	return v, a.flowUsed(FlowDecide, p, priced(p, t)), nil
 }
 
@@ -382,8 +428,7 @@ func priced(p Provider, t Turn) Turn {
 // adapter says otherwise, and a local one costs $0.
 func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
 	t.Time = nowMs()
-	t.Model = p.Name
-	if p.Agent != "" {
+	if p.Agent != "" || t.Model == "" {
 		t.Model = p.Model
 	}
 	if t.Billing == "" {

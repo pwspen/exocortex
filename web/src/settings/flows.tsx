@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import type { FlowInfo, FlowProvider, FlowRun, Tier } from "../shared/api";
+import type { FlowInfo, FlowProvider, FlowRun, LocalDecisionStatus } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, showToast } from "../shared/events";
 import { money } from "../shared/format";
@@ -8,11 +8,6 @@ import "./flows.css";
 
 // The settings pages of exo's flows: which provider each uses, their URLs,
 // models and keys, and a Try it that runs one input through two providers.
-
-const tierLabels: Record<Tier, string> = {
-  local: "On this machine",
-  cloud: "Cloud API",
-};
 
 function useFlow(id: string) {
   const [flow, setFlow] = useState<FlowInfo | null>(null);
@@ -43,14 +38,16 @@ function ProviderRow({
   p: FlowProvider;
   onChange: () => Promise<void>;
 }) {
-  const [url, setUrl] = useState(p.url ?? "");
-  const [model, setModel] = useState(p.model ?? "");
+  const savedURL = p.managed ? "" : (p.url ?? "");
+  const savedModel = p.managed ? "" : (p.model ?? "");
+  const [url, setUrl] = useState(savedURL);
+  const [model, setModel] = useState(savedModel);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    setUrl(p.url ?? "");
-    setModel(p.model ?? "");
-  }, [p.url, p.model]);
+    setUrl(savedURL);
+    setModel(savedModel);
+  }, [savedURL, savedModel]);
   const run = async (f: () => Promise<unknown>, done: string) => {
     setBusy(true);
     try {
@@ -64,7 +61,7 @@ function ProviderRow({
     }
   };
   const used = flow.use === p.id;
-  const edited = url !== (p.url ?? "") || model !== (p.model ?? "");
+  const edited = url !== savedURL || model !== savedModel;
   const showModel = !p.agent;
   return (
     <div class={`provider${used ? " on" : ""}`}>
@@ -86,18 +83,20 @@ function ProviderRow({
           <span class="sub">
             {p.agent} · {p.model}
           </span>
-        ) : p.tier ? (
-          <span class={`tier tier-${p.tier}`}>{tierLabels[p.tier]}</span>
+        ) : p.managed ? (
+          <span class="sub">Managed by exo · {p.model}</span>
         ) : null}
         <span class="sub">{price(p)}</span>
       </label>
+      {p.tier === "local" && <LocalDecisionInstall onChange={onChange} />}
       {(p.url !== undefined || showModel) && (
         <div class="row provider-fields">
-          {p.url !== undefined && (
+          {(p.url !== undefined || p.managed) && (
             <input
               class="field provider-url"
               value={url}
-              aria-label="URL"
+              aria-label="System One base URL"
+              placeholder={p.managed ? "Custom System One base URL" : "System One base URL"}
               onInput={(e) => setUrl(e.currentTarget.value)}
             />
           )}
@@ -114,17 +113,17 @@ function ProviderRow({
             <button
               type="button"
               class="btn"
-              disabled={busy}
+              disabled={busy || (!!p.managed && (!url.trim() || !model.trim()))}
               onClick={() =>
                 run(() => api(`/api/flows/${flow.id}/providers/${p.id}`, "PUT", { url, model }), "Saved")
               }
             >
-              Save
+              {p.managed ? "Use custom endpoint" : "Save"}
             </button>
           )}
         </div>
       )}
-      {p.secret && (
+      {p.secret && !p.managed && (
         <div class="row provider-fields">
           <input
             class="field"
@@ -160,6 +159,92 @@ function ProviderRow({
         </div>
       )}
     </div>
+  );
+}
+
+const localDecisionPath = "/api/decisions/local";
+
+function LocalDecisionInstall({ onChange }: { onChange: () => Promise<void> }) {
+  const [status, setStatus] = useState<LocalDecisionStatus>();
+  const [preset, setPreset] = useState("");
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    api<LocalDecisionStatus>(localDecisionPath).then(setStatus).catch(fail);
+  }, []);
+  useEffect(() => {
+    if (!status?.busy) return;
+    let cancelled = false;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const next = await api<LocalDecisionStatus>(localDecisionPath);
+        if (cancelled) return;
+        setStatus(next);
+        if (!next.busy && !next.error) void onChange().catch(fail);
+        if (!next.busy) return;
+      } catch {
+        // Keep polling through transient connection errors.
+      }
+      if (!cancelled) timer = window.setTimeout(poll, 1000);
+    };
+    timer = window.setTimeout(poll, 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [onChange, status?.busy]);
+  if (!status) return null;
+  if (!status.supported) {
+    return (
+      <p class="sub provider-fields">
+        Managed MLX installation requires Apple Silicon and macOS 14 or newer.
+      </p>
+    );
+  }
+  const selected = preset || status.preset || status.presets[0]?.id || "";
+  const install = async () => {
+    setStarting(true);
+    try {
+      const next = await post<LocalDecisionStatus>(localDecisionPath, { preset: selected });
+      setStatus(next);
+      if (!next.busy && !next.error) await onChange();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setStarting(false);
+    }
+  };
+  return (
+    <>
+      <div class="row provider-fields">
+        <select
+          class="field"
+          aria-label="Local model to install"
+          value={selected}
+          disabled={starting || status.busy}
+          onChange={(e) => setPreset(e.currentTarget.value)}
+        >
+          {status.presets.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" class="btn" disabled={starting || status.busy || !selected} onClick={install}>
+          {status.busy ? "Installing…" : status.error && selected === status.preset ? "Retry" : "Install"}
+        </button>
+      </div>
+      {status.message && (
+        <p class="sub provider-fields" role="status">
+          {status.message}
+        </p>
+      )}
+      {status.error && (
+        <p class="bad provider-fields" role="alert">
+          {status.error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -222,8 +307,9 @@ function OutcomeView({ o }: { o?: Outcome }) {
   const r = o.run as FlowRun;
   return (
     <div class="try-cell">
-      <div>{r.output || <span class="sub">Nothing</span>}</div>
-      {r.verdict && (
+      {r.verdict?.model && <div class="sub">Reported model · {r.verdict.model}</div>}
+      <div>{r.verdict?.review || r.output || <span class="sub">Nothing</span>}</div>
+      {r.verdict?.probabilities && (
         <div class="sub">
           {Object.entries(r.verdict.probabilities)
             .sort((a, b) => b[1] - a[1])

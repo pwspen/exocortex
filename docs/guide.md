@@ -412,11 +412,20 @@ an exo chat or worktree. Existing explicit Claude choices map to a matching rost
 old choices show a configuration error until reassigned. Local text servers now belong in pi's model
 configuration and the roster, rather than a separate flow URL.
 
-Decisions can also use the specialized Jev or Kev classifiers; these retain their own model, URL and
-key settings. Every successful call is recorded in private SQLite history and shown on Usage with the
-adapter's billing and token counts. **Try it** compares two roster entries or specialized providers
-side by side. Decisions ask text models for their own probability estimate; nothing in exo uses
-decisions yet.
+Decisions also offer **Local** and **Hosted** profiles for System One servers. Each can use a
+custom base URL, model ID and API key. The default Hosted endpoint is TypeSafe Jev, which requires
+its key. Existing Jev and Kev selection, URLs and model overrides carry over. **Try it** compares
+two providers and shows the model reported by each server, its decision and any reason for
+deferring. Calls and their reported usage appear on Usage.
+
+On Apple Silicon with macOS 14 or newer, **Install** under the Local profile can provision either
+Decider Flash 4B in 4-bit MLX or Kev 4B in BF16. Exo installs its own Python runtime,
+dependencies and weights under `$EXO_HOME/tools/decisions`. Flash downloads the original checkpoint
+and converts it locally, so setup temporarily needs space for both copies. Exo verifies a decision
+before updating the Local endpoint. Select **Local** to use it for approvals. Exo starts the server
+on loopback again on the first decision after a restart. Enter a URL and model ID to use a custom
+System One server on any platform. An abstention, truncated input or failed decision goes to human
+review.
 
 ## Codex lifecycle and recovery
 
