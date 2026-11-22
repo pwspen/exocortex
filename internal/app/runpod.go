@@ -363,10 +363,10 @@ func holdSkyLaunch(a *App, _ string, args json.RawMessage) (Call, error) {
 	}
 	return Call{
 		Title: fmt.Sprintf("renting %d× %s on RunPod", r.Count, o.GPU),
-		Detail: fmt.Sprintf("**%s/h** catalog estimate on %s. exo terminates the cluster after **%s**, for an estimated **%s**. "+
+		Ask: Ask{Detail: fmt.Sprintf("**%s/h** catalog estimate on %s. exo terminates the cluster after **%s**, for an estimated **%s**. "+
 			"Estimated spending over the past 24 hours is %s.\n\nImage `%s`, %d GB disk.\n\n> %s",
 			money(o.Rate), strings.ToLower(r.Cloud), hoursText(r.Hours), money(o.Rate*r.Hours), money(spend), r.Image, r.DiskGB,
-			strings.ReplaceAll(strings.TrimSpace(r.Purpose), "\n", "\n> ")),
+			strings.ReplaceAll(strings.TrimSpace(r.Purpose), "\n", "\n> "))},
 	}, nil
 }
 

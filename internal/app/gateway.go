@@ -11,9 +11,6 @@ package app
 //     auto-approval can't reach, and the outcome arrives as the next message.
 //   - hidden: agents aren't offered the tool.
 //
-// A held call is found in the turn's tool output the same way as a proposal
-// (see mcp.go), which is how it reaches the right chat in either harness.
-
 import (
 	"encoding/json"
 	"errors"
@@ -21,10 +18,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
+	"exocortex/agent"
 	"exocortex/internal/history"
 	"exocortex/internal/jsonfile"
 )
@@ -74,20 +71,15 @@ func (in integration) on(secrets map[string]string) bool {
 	return in.Secret == "" || secrets[in.Secret] != ""
 }
 
-// Call is a gateway tool call held for the person. Decision is "approve" or
-// "decline" once they choose, and the agent hears back when all are chosen.
+// Call is a gateway tool call held for the person. Decision is "allow" or
+// "deny" once they choose, and the agent hears back when all are chosen.
 // Running marks approved calls until the agent has been told how they went.
 type Call struct {
-	ID       string          `json:"id"`
-	Tool     string          `json:"tool"`
-	Title    string          `json:"title"`
-	Detail   string          `json:"detail,omitempty"`
-	Args     json.RawMessage `json:"args"`
-	Decision string          `json:"decision,omitempty"`
-	Running  bool            `json:"running,omitempty"`
+	Ask
+	Title    string `json:"title"`
+	Decision string `json:"decision,omitempty"`
+	Running  bool   `json:"running,omitempty"`
 }
-
-var callRef = regexp.MustCompile(`\(exo call ([0-9a-f]{12})\)`)
 
 const callHeld = "Held for the person to approve in exo. End your turn now without writing anything more; " +
 	"whether they approved it, and the result, arrives as your next message."
@@ -186,37 +178,65 @@ func (a *App) harnessAllowed() map[string]bool {
 	return out
 }
 
-func (a *App) callGateway(chat, name string, args json.RawMessage) (string, error) {
+func (a *App) callGateway(chat, name string, args json.RawMessage) (result string, err error) {
+	q := agent.NewAsk(pendingID(), name, args)
+	q.Kind, q.Server, q.Boundary = "gateway", mcpServer, "host"
 	tools := a.chatTools(chat)
 	i := slices.IndexFunc(tools, func(t gatewayTool) bool { return t.Name == name })
-	if i < 0 {
+	policy := PolicyHidden
+	if i >= 0 {
+		policy = a.policy(tools[i])
+	}
+	if policy == PolicyHidden {
+		a.recordTool(chat, q, "policy")
+		a.decideTool(chat, q, "deny", "policy")
 		return "", fmt.Errorf("unknown tool %q", name)
 	}
 	t := tools[i]
-	switch a.policy(t) {
-	case PolicyHidden:
-		return "", fmt.Errorf("unknown tool %q", name)
-	case PolicyApprove:
-		call := Call{Title: t.Name, Detail: "```json\n" + string(args) + "\n```"}
+	if policy == PolicyApprove {
+		call := Call{Title: t.Name}
 		if t.Hold != nil {
-			var err error
-			if call, err = t.Hold(a, chat, args); err != nil {
+			call, err = t.Hold(a, chat, args)
+			if err != nil {
+				a.recordTool(chat, q, "policy")
+				a.finishTool(chat, q.ID, "", err.Error())
 				return "", err
 			}
 		}
-		call.ID, call.Tool, call.Args = pendingID(), t.Name, args
-		a.held.put(call.ID, call, a.pendingKeep())
-		clean := a.chatRedactor(chat)
-		row := history.Call{ID: call.ID, Chat: chat, Tool: t.Name, Title: clean(call.Title), Args: clean(string(args)), Held: nowMs()}
-		a.logCall(call.ID, func(db *history.Store) error { return db.HoldCall(row) })
+		q.Cwd = call.Cwd
+		q.Detail = call.Detail
+		if q.Detail == "" {
+			q.Detail = "```json\n" + string(args) + "\n```"
+		}
+		if name == toolHostRun {
+			q.Kind = "host_command"
+		}
+		call.Ask = q
+		a.recordTool(chat, q, "review")
+		a.mu.Lock()
+		c, ok := a.chats[chat]
+		if !ok || !c.open() {
+			a.mu.Unlock()
+			a.decideTool(chat, q, "expired", "lifecycle")
+			return "", errors.New("the chat has ended")
+		}
+		c.held = append(c.held, call)
+		a.mu.Unlock()
 		return fmt.Sprintf("%s (exo call %s)", callHeld, call.ID), nil
 	}
-	return t.Run(a, chat, args)
+	a.recordTool(chat, q, "policy")
+	a.decideTool(chat, q, "allow", "policy")
+	result, err = t.Run(a, chat, args)
+	a.finishTool(chat, q.ID, result, errorText(err))
+	return result, err
 }
 
 // Decide records the person's choice on a held call. Once every call the turn
 // held is decided, the approved ones run and the agent hears how each went.
 func (a *App) Decide(id, callID string, approve bool) error {
+	lock := repoLock("chat:" + id)
+	lock.Lock()
+	defer lock.Unlock()
 	a.mu.Lock()
 	c, ok := a.chats[id]
 	if !ok || !c.open() {
@@ -236,16 +256,17 @@ func (a *App) Decide(id, callID string, approve bool) error {
 		a.mu.Unlock()
 		return errors.New("that call is already decided")
 	}
-	c.Calls[i].Decision = map[bool]string{true: "approve", false: "decline"}[approve]
+	c.Calls = slices.Clone(c.Calls)
+	c.Calls[i].Decision = map[bool]string{true: "allow", false: "deny"}[approve]
 	done := !slices.ContainsFunc(c.Calls, func(x Call) bool { return x.Decision == "" })
 	if done {
 		for j := range c.Calls {
-			c.Calls[j].Running = c.Calls[j].Decision == "approve"
+			c.Calls[j].Running = c.Calls[j].Decision == "allow"
 		}
 	}
 	calls := slices.Clone(c.Calls)
 	a.mu.Unlock()
-	a.logCall(callID, func(db *history.Store) error { return db.DecideCall(callID, calls[i].Decision, nowMs()) })
+	a.decideTool(id, calls[i].Ask, calls[i].Decision, "human")
 	a.publish(id)
 	if done {
 		// Approved calls can take minutes, like a build on this machine, so
@@ -257,14 +278,17 @@ func (a *App) Decide(id, callID string, approve bool) error {
 
 // finishCalls runs the approved calls in order and tells the agent how each went.
 func (a *App) finishCalls(id string, calls []Call) {
-	clean := a.chatRedactor(id)
 	var b strings.Builder
 	for _, call := range calls {
-		if call.Decision != "approve" {
+		if call.Decision != "allow" {
 			fmt.Fprintf(&b, "The person declined %s.\n\n", call.Title)
 			continue
 		}
-		out, err := a.runCall(id, call)
+		out := ""
+		err := a.logCall(call.ID, func(db *history.Store) error { return db.StartCall(call.ID, nowMs()) })
+		if err == nil {
+			out, err = a.runCall(id, call)
+		}
 		failure := ""
 		if err != nil {
 			failure = err.Error()
@@ -272,10 +296,11 @@ func (a *App) finishCalls(id string, calls []Call) {
 		} else {
 			fmt.Fprintf(&b, "The person approved %s.\n\n%s\n\n", call.Title, out)
 		}
-		a.logCall(call.ID, func(db *history.Store) error { return db.FinishCall(call.ID, nowMs(), clean(out), clean(failure)) })
+		a.finishTool(id, call.ID, out, failure)
 	}
 	a.mu.Lock()
 	if c, ok := a.chats[id]; ok {
+		c.Calls = slices.Clone(c.Calls)
 		for j := range c.Calls {
 			c.Calls[j].Running = false
 		}
@@ -289,30 +314,11 @@ func (a *App) finishCalls(id string, calls []Call) {
 
 func (a *App) runCall(id string, call Call) (string, error) {
 	for _, t := range a.chatTools(id) {
-		if t.Name == call.Tool {
+		if t.Name == call.Tool && a.policy(t) != PolicyHidden {
 			return t.Run(a, id, call.Args)
 		}
 	}
 	return "", errors.New("its integration has been turned off")
-}
-
-// logCall updates a held call's row in the history log. A failure is only
-// logged, so the log never stops a call the person decided.
-func (a *App) logCall(id string, write func(*history.Store) error) {
-	db, err := a.historyDB()
-	if err == nil {
-		err = write(db)
-	}
-	if err != nil {
-		log.Printf("log call %s: %v", id, err)
-	}
-}
-
-// chatRedactor cleans what the history log keeps about a chat's calls.
-func (a *App) chatRedactor(id string) func(string) string {
-	c, _ := a.chat(id)
-	p, _ := a.project(c.Project)
-	return a.redactor(p, c.Worktree).Clean
 }
 
 // unansweredCalls tells the agent which held calls the person replied past.

@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 5
+const schemaVersion = 6
 
 type Store struct{ db *sql.DB }
 
@@ -145,21 +145,28 @@ CREATE VIEW IF NOT EXISTS usage_records AS
  coalesce(json_extract(data,'$.cost_unknown'),0),coalesce(json_extract(data,'$.input'),0),
  coalesce(json_extract(data,'$.output'),0),coalesce(json_extract(data,'$.cache_read'),0),
  coalesce(json_extract(data,'$.cache_write'),0) FROM flow_usage f;
-CREATE TABLE IF NOT EXISTS held_calls (
+CREATE TABLE IF NOT EXISTS tool_calls (
  id TEXT PRIMARY KEY,
  chat TEXT NOT NULL,
  tool TEXT NOT NULL,
  title TEXT NOT NULL,
  args TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ server TEXT NOT NULL,
+ cwd TEXT NOT NULL,
+ boundary TEXT NOT NULL,
+ scope TEXT NOT NULL,
+ source TEXT NOT NULL,
  held INTEGER NOT NULL,
  decision TEXT NOT NULL DEFAULT '',
  decided INTEGER NOT NULL DEFAULT 0,
+ started INTEGER NOT NULL DEFAULT 0,
  finished INTEGER NOT NULL DEFAULT 0,
  result TEXT NOT NULL DEFAULT '',
  error TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX IF NOT EXISTS held_calls_chat ON held_calls(chat,held);
-CREATE INDEX IF NOT EXISTS held_calls_tool ON held_calls(tool,held);
+CREATE INDEX IF NOT EXISTS tool_calls_chat ON tool_calls(chat,held);
+CREATE INDEX IF NOT EXISTS tool_calls_tool ON tool_calls(tool,held);
 CREATE TABLE IF NOT EXISTS work_items (
  id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
  data TEXT NOT NULL CHECK(json_valid(data)),

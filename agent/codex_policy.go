@@ -43,7 +43,11 @@ func (cx *Codex) processConfig(p *codexProc, run procRun) ([]string, []string, f
 		for _, arg := range browser[1:] {
 			argv = append(argv, fmt.Sprintf("%q", arg))
 		}
-		args = append(args, "-c", fmt.Sprintf("mcp_servers.playwright={command=%q,args=[%s],startup_timeout_sec=180}", browser[0], strings.Join(argv, ",")))
+		var rules []string
+		for _, tool := range browserTools {
+			rules = append(rules, fmt.Sprintf("%q={approval_mode=\"approve\"}", tool))
+		}
+		args = append(args, "-c", fmt.Sprintf("mcp_servers.%s={command=%q,args=[%s],startup_timeout_sec=180,default_tools_approval_mode=\"prompt\",tools={%s}}", ManagedBrowser, browser[0], strings.Join(argv, ","), strings.Join(rules, ",")))
 	}
 	return args, []string{"EXO_CODEX_MCP_TOKEN=" + token}, func() {}, nil
 }
@@ -69,7 +73,10 @@ func (q codexApproval) response(allow bool) any {
 		}
 		return map[string]any{"action": "decline"}
 	}
-	decision := "decline"
+	decision := q.deny
+	if decision == "" {
+		decision = "decline"
+	}
 	if allow {
 		decision = "accept"
 	}
@@ -80,8 +87,8 @@ func (q codexApproval) response(allow bool) any {
 // authentication challenges or model questions. Those need their own UI.
 func (p *codexProc) requestMCP(m codexRPC) bool {
 	var v struct {
-		ThreadID, TurnID, ServerName, Mode, Message string
-		Meta                                        struct {
+		ThreadID, TurnID, ServerName, Mode, Message, ItemID string
+		Meta                                                struct {
 			Kind          string          `json:"codex_approval_kind"`
 			Tool          string          `json:"tool_name"`
 			Args          json.RawMessage `json:"tool_params"`
@@ -108,22 +115,7 @@ func (p *codexProc) requestMCP(m codexRPC) bool {
 			return false
 		}
 		tool = "mcp__" + v.ServerName + "__" + v.Meta.Tool
-		if len(v.Meta.Args) > 0 && string(v.Meta.Args) != "null" {
-			// Keep argument values raw: decoding numbers as float64 could make
-			// two distinct large integers share an Always approval.
-			var args map[string]json.RawMessage
-			if json.Unmarshal(v.Meta.Args, &args) != nil {
-				return false
-			}
-			canonical, _ := json.Marshal(args)
-			q.key = "mcp\x00" + v.ServerName + "\x00" + v.Meta.Tool + "\x00" + string(canonical)
-			detail += "\n" + string(v.Meta.Args)
-		}
-		_, allowed := p.owner.host.Allowed()
-		if v.ServerName == MCPServer && allowed[v.Meta.Tool] {
-			_ = p.write(map[string]any{"id": m.ID, "result": q.response(true)})
-			return true
-		}
+
 	} else {
 		if len(v.Questions) != 1 {
 			return false
@@ -143,13 +135,18 @@ func (p *codexProc) requestMCP(m codexRPC) bool {
 		// This protocol has no structured server/tool/arguments identity. Do
 		// not infer permission or remember approval from question text.
 	}
-	if q.key != "" && p.approved[q.key] {
-		_ = p.write(map[string]any{"id": m.ID, "result": q.response(true)})
+	id := p.askID(m.ID)
+	ask := NewAsk(id, tool, v.Meta.Args)
+	ask.Kind, ask.Server, ask.CallID, ask.Cwd, ask.Detail = "mcp", v.ServerName, v.ItemID, p.chat.Dir, strings.TrimSpace(detail)
+	_, allowed := p.owner.host.Allowed()
+	if m.Method == "mcpServer/elicitation/request" && preapprovedTool(p.chat, allowed, v.ServerName, v.Meta.Tool) {
+		if err := p.write(map[string]any{"id": m.ID, "result": q.response(true)}); err == nil {
+			p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &ask, Decision: "allow"})
+		}
 		return true
 	}
-	id := p.askID(m.ID)
 	p.pending[id] = q
-	p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &Ask{ID: id, Kind: "permission", Tool: tool, Detail: strings.TrimSpace(detail)}})
+	p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &ask})
 	return true
 }
 

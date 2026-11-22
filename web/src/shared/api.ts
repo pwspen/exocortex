@@ -18,10 +18,6 @@ export interface ModelInfo {
   roster: Slot[];
   agents: AgentInfo[];
 }
-export interface AllowlistInfo {
-  bash: string[];
-  defaults: string[];
-}
 export interface Toolchain {
   id: string;
   name: string;
@@ -80,21 +76,19 @@ export interface Proposal {
   multi?: boolean;
   options: Option[];
 }
-// Ask is a tool approval the agent is blocked on.
-export interface Ask {
+export interface ToolReview {
   id: string;
-  kind: "permission";
-  tool?: string;
-  detail?: string;
-}
-// Call is a gateway tool call held for the person to approve. Detail is markdown.
-export interface Call {
-  id: string;
+  kind: string;
   tool: string;
-  title: string;
+  server?: string;
+  args?: Record<string, unknown>;
   detail?: string;
-  decision?: "approve" | "decline";
-  // running is set from approval until the agent hears how the call went.
+  cwd?: string;
+  boundary?: string;
+  scope?: "turn";
+  deny_only?: boolean;
+  title?: string;
+  decision?: "allow" | "deny";
   running?: boolean;
 }
 export interface WorkItem {
@@ -146,13 +140,9 @@ export interface Chat {
   created: number;
   updated: number;
   since?: number;
-  asks?: Ask[];
+  asks?: ToolReview[];
   proposal?: Proposal;
-  calls?: Call[];
-  // Set when the approval classifier is off: every shell command runs unasked.
-  auto_approve?: boolean;
-  // Set when web searches and fetches wait for the person.
-  ask_web?: boolean;
+  calls?: ToolReview[];
   // Unset while ideating. Task means implement mode ends once the picked task
   // commits; stray, that an ideating turn changed files anyway.
   mode?: "implement";

@@ -125,14 +125,8 @@ type piProc struct {
 	turns        []Turn
 	context      int64
 	turnErr      string
-	// pending maps an ask to the dialog it answers, and approved holds what
-	// "always" let through for the rest of the process.
-	pending  map[string]piAsk
-	approved map[string]bool
-}
-
-type piAsk struct {
-	dialog, key string
+	// pending tracks extension dialogs awaiting a response.
+	pending map[string]bool
 }
 
 func (p *piProc) write(v any) error {
@@ -231,7 +225,7 @@ func (pi *Pi) launch(c Chat, session string, extra ...string) (*piProc, error) {
 		return nil, err
 	}
 	p := &piProc{owner: pi, id: c.ID, chat: c, calls: map[string]chan piLine{}, done: make(chan struct{}),
-		pending: map[string]piAsk{}, approved: map[string]bool{}, billing: piBilling(c.Model), model: c.Model}
+		pending: map[string]bool{}, billing: piBilling(c.Model), model: c.Model}
 	provider, model := piModel(c.Model)
 	args := []string{"pi", "--mode", "rpc", "--provider", provider, "--model", model}
 	env := []string{"PI_SKIP_VERSION_CHECK=1"}
@@ -569,7 +563,7 @@ func (p *piProc) handle(m piLine) {
 		p.update()
 	case "tool_execution_start":
 		p.msg.Tools = append(p.msg.Tools, Tool{ID: m.ToolCallID, Name: m.ToolName, Description: toolDescription(m.Args),
-			Input: p.owner.host.ToolInput(m.ToolName, m.Args), Start: nowMs()})
+			Input: p.owner.host.ToolInput(m.ToolName, m.Args), Arguments: string(m.Args), Cwd: p.chat.Dir, Start: nowMs()})
 		p.update()
 	case "tool_execution_end":
 		for i := range p.msg.Tools {
@@ -653,6 +647,7 @@ func (p *piProc) dialog(m piLine) {
 		return
 	}
 	var call struct {
+		ID    string          `json:"id"`
 		Tool  string          `json:"tool"`
 		Input json.RawMessage `json:"input"`
 	}
@@ -660,17 +655,17 @@ func (p *piProc) dialog(m piLine) {
 	allow, tools := p.owner.host.Allowed()
 	verdict, ask := piPolicy(p.chat, allow, tools, call.Tool, call.Input)
 	if ask != nil {
-		ask.Detail = p.owner.host.ToolInput(call.Tool, call.Input)
-		key := ask.Tool + "\x00" + ask.Detail
-		if !p.approved[key] {
-			ask.ID = m.ID
-			p.pending[m.ID] = piAsk{dialog: m.ID, key: key}
-			p.owner.host.Event(p.id, Event{Kind: "ask", Ask: ask})
-			return
-		}
-		verdict = "allow"
+		ask.ID, ask.CallID, ask.Cwd = m.ID, call.ID, p.chat.Dir
+		ask.Args = call.Input
+		p.pending[m.ID] = true
+		p.owner.host.Event(p.id, Event{Kind: "ask", Ask: ask})
+		return
 	}
-	_ = p.write(map[string]any{"type": "extension_ui_response", "id": m.ID, "value": verdict})
+	if err := p.write(map[string]any{"type": "extension_ui_response", "id": m.ID, "value": verdict}); err == nil {
+		q := NewAsk(m.ID, call.Tool, call.Input)
+		q.CallID, q.Cwd = call.ID, p.chat.Dir
+		p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &q, Decision: "allow"})
+	}
 }
 
 // piPolicy decides a tool call: "allow", a reason to block it, or an ask for
@@ -689,7 +684,8 @@ func piPolicy(c Chat, allow []string, tools map[string]bool, tool string, input 
 		if piAllowed(in.Command, allow) {
 			return "allow", nil
 		}
-		return "", &Ask{Kind: "permission", Tool: "Bash"}
+		q := NewAsk("", "Bash", input)
+		return "", &q
 	case "edit", "write":
 		path := in.Path
 		if !filepath.IsAbs(path) {
@@ -698,12 +694,14 @@ func piPolicy(c Chat, allow []string, tools map[string]bool, tool string, input 
 		if rel, err := filepath.Rel(c.Worktree, filepath.Clean(path)); c.Worktree != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
 			return "allow", nil
 		}
-		return "", &Ask{Kind: "permission", Tool: strings.ToUpper(tool[:1]) + tool[1:]}
+		q := NewAsk("", strings.ToUpper(tool[:1])+tool[1:], input)
+		return "", &q
 	}
-	if bare, ok := strings.CutPrefix(tool, "mcp__"+MCPServer+"__"); ok && tools[bare] {
+	q := NewAsk("", tool, input)
+	if bare, ok := strings.CutPrefix(tool, "mcp__"+q.Server+"__"); ok && preapprovedTool(c, tools, q.Server, bare) {
 		return "allow", nil
 	}
-	return "", &Ask{Kind: "permission", Tool: tool}
+	return "", &q
 }
 
 // piAllowed reports whether every command in a shell line starts with an
@@ -737,11 +735,11 @@ func piAllowed(line string, allow []string) bool {
 }
 
 func (p *piProc) clearAsks() {
-	for id, q := range p.pending {
-		_ = p.write(map[string]any{"type": "extension_ui_response", "id": q.dialog, "cancelled": true})
+	for id := range p.pending {
+		_ = p.write(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true})
 		p.owner.host.Event(p.id, Event{Kind: "ask_done", AskID: id})
 	}
-	p.pending = map[string]piAsk{}
+	p.pending = map[string]bool{}
 }
 
 func (pi *Pi) Answer(c Chat, id string, a Answer) error {
@@ -751,22 +749,18 @@ func (pi *Pi) Answer(c Chat, id string, a Answer) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	q, ok := p.pending[id]
-	if !ok {
+	if !p.pending[id] {
 		return errors.New("pi approval expired")
 	}
-	verdict := map[string]string{"allow": "allow", "always": "allow", "deny": "The person denied this call."}[a.Decision]
+	verdict := map[string]string{"allow": "allow", "deny": "The person denied this call."}[a.Decision]
 	if verdict == "" {
 		return errors.New("invalid approval decision")
 	}
-	if a.Decision == "always" {
-		p.approved[q.key] = true
-	}
-	if err := p.write(map[string]any{"type": "extension_ui_response", "id": q.dialog, "value": verdict}); err != nil {
+	if err := p.write(map[string]any{"type": "extension_ui_response", "id": id, "value": verdict}); err != nil {
 		return err
 	}
 	delete(p.pending, id)
-	pi.host.Event(c.ID, Event{Kind: "ask_done", AskID: id})
+	pi.host.Event(c.ID, Event{Kind: "ask_done", AskID: id, Decision: a.Decision})
 	return nil
 }
 

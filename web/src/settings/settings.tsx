@@ -1,7 +1,6 @@
 import { Fragment } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
-  AllowlistInfo,
   ModelInfo,
   Policy,
   RunPodSettings as RunPodSettingsInfo,
@@ -153,71 +152,6 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
           {a.settings && <FieldsSection id={`agent-${a.id}`} />}
         </Fragment>
       ))}
-    </>
-  );
-}
-
-function ApprovalSettings() {
-  const [info, setInfo] = useState<AllowlistInfo | null>(null);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const l = await api<AllowlistInfo>("/api/allowlist");
-    setInfo(l);
-    setText(l.bash.join("\n"));
-  }, []);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  if (!info) return <p class="sub">Loading the allowlist</p>;
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api("/api/allowlist", "PUT", { bash: text.split("\n") });
-      await load();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <FieldsSection id="approval" />
-      <p class="sub">
-        Shell commands agents run without asking when the approval classifier is on, one per line. Anything
-        else stops at an approval card.
-      </p>
-      <p class="sub">
-        Each line is a prefix, so <code>git</code> would also allow <code>git push</code>. List subcommands
-        where the bare command can do harm.
-      </p>
-      <textarea
-        class="field allowlist"
-        aria-label="Allowed commands"
-        rows={Math.max(12, text.split("\n").length + 1)}
-        spellcheck={false}
-        value={text}
-        onInput={(e) => setText(e.currentTarget.value)}
-      />
-      <p class="sub">
-        New chats use this right away. Open Claude Code chats pick it up when their agent next starts; pi
-        checks the current list on every tool call.
-      </p>
-      <div class="row">
-        <button
-          type="button"
-          class="btn primary"
-          disabled={busy || text === info.bash.join("\n")}
-          onClick={save}
-        >
-          {busy ? "Saving" : "Save"}
-        </button>
-        <button type="button" class="btn" onClick={() => setText(info.defaults.join("\n"))}>
-          Use defaults
-        </button>
-      </div>
     </>
   );
 }
@@ -489,7 +423,6 @@ const settingsSections = [
   firstSection,
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
-  { id: "approval", group: "Rules", label: "Command approval", View: ApprovalSettings },
   {
     id: "chats",
     group: "Rules",

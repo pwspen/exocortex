@@ -6,9 +6,9 @@ Sign in with pi and use `pi --list-models` for provider/model roster entries; cu
 providers belong in pi's models.json. Credentials and provider names are not imported from OpenCode.
 
 The embedded extension registers exo and Playwright as direct MCP servers and sends tool calls back
-as extension dialogs. Reads and allowlisted commands run; worktree edits run in either workflow
-mode. Other calls reach the approval queue. Always remembers an exact tool and input until that
-process exits. Shell substitution, redirection and commands outside the allowlist require approval.
+as extension dialogs. Reads, worktree edits, trusted command prefixes and routine managed Playwright
+calls run without review. Other requests use the attention queue. Shell substitution, most redirection
+and commands outside the built-in prefixes require approval. User decisions apply to a single call.
 
 Sessions are pi's JSONL files. Resume and fork use those files; a missing session starts fresh with
 exo's saved conversation text. Cost and tokens come from assistant message usage, grouped by model.

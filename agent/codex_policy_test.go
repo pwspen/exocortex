@@ -14,10 +14,10 @@ func TestCodexNativeApprovals(t *testing.T) {
 	h := &fakeHost{}
 	cx := &Codex{host: h}
 	buf := &codexBuffer{}
-	p := &codexProc{owner: cx, id: "chat", chat: Chat{ID: "chat"}, stdin: buf, pending: map[string]codexApproval{}, approved: map[string]bool{}}
+	p := &codexProc{owner: cx, id: "chat", chat: Chat{ID: "chat"}, stdin: buf, pending: map[string]codexApproval{}}
 	cx.procs = map[string]*codexProc{"chat": p}
 	for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval"} {
-		p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"permissions":{"network":{"enabled":true}}}`)}, "curl example.test", "network")
+		p.request(codexRPC{ID: json.RawMessage(`"approval"`), Method: method, Params: json.RawMessage(`{"command":"curl example.test","reason":"network","permissions":{"network":{"enabled":true}}}`)})
 		if len(p.pending) != 1 {
 			t.Fatal("not queued")
 		}
@@ -42,7 +42,8 @@ func TestCodexMCPProcessPolicy(t *testing.T) {
 	}
 	defer cleanup()
 	config := args[len(args)-3]
-	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.playwright={command="/path with spaces/exo",args=["playwright-mcp","chat"]`) {
+	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.playwright={command="/path with spaces/exo",args=["playwright-mcp","chat"]`) ||
+		!strings.Contains(got, `default_tools_approval_mode="prompt"`) || !strings.Contains(got, `"browser_navigate"={approval_mode="approve"}`) || strings.Contains(got, "browser_run_code_unsafe") {
 		t.Fatalf("bad Playwright server config: %s", got)
 	}
 	for _, want := range []string{`mcp_servers.exo={`, `"queue"={approval_mode="approve"}`, `"host_run"={approval_mode="approve"}`, `"prompted"={approval_mode="prompt"}`} {
@@ -76,7 +77,7 @@ func codexApprovalFixture() (*Codex, *codexProc, *fakeHost, *codexBuffer) {
 	h := &fakeHost{tools: map[string]bool{"queue": true, "host_run": true, "prompted": false}}
 	cx := &Codex{host: h}
 	buf := &codexBuffer{}
-	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "process", session: "thread", turn: "turn", active: true, stdin: buf, pending: map[string]codexApproval{}, approved: map[string]bool{}}
+	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "process", session: "thread", turn: "turn", active: true, stdin: buf, pending: map[string]codexApproval{}}
 	cx.procs = map[string]*codexProc{"chat": p}
 	return cx, p, h, buf
 }
@@ -99,7 +100,7 @@ func TestCodexMCPPreapprovedTools(t *testing.T) {
 		t.Run(tool, func(t *testing.T) {
 			_, p, h, buf := codexApprovalFixture()
 			p.handle(codexMCPRequest("mcpServer/elicitation/request", MCPServer, tool))
-			if len(p.pending) != 0 || len(h.events) != 0 || codexApprovalResponse(t, buf)["action"] != "accept" {
+			if len(p.pending) != 0 || len(h.events) != 1 || h.events[0].Decision != "allow" || codexApprovalResponse(t, buf)["action"] != "accept" {
 				t.Fatal("preapproved tool did not reach the gateway")
 			}
 		})
@@ -112,7 +113,7 @@ func TestCodexMCPConfirmations(t *testing.T) {
 			t.Run(method+"/"+decision, func(t *testing.T) {
 				cx, p, h, buf := codexApprovalFixture()
 				p.handle(codexMCPRequest(method, MCPServer, "prompted"))
-				if len(p.pending) != 1 || len(h.events) != 1 || h.events[0].Ask == nil || h.events[0].Ask.IsCommand() || buf.Len() != 0 {
+				if len(p.pending) != 1 || len(h.events) != 1 || h.events[0].Ask == nil || h.events[0].Ask.Kind != "mcp" || buf.Len() != 0 {
 					t.Fatal("confirmation must wait for a visible, non-command approval", h.events, buf.String())
 				}
 				if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: decision}); err != nil {
@@ -141,38 +142,22 @@ func TestCodexMCPConfirmations(t *testing.T) {
 	}
 }
 
-func TestCodexMCPAlwaysIsScoped(t *testing.T) {
-	cx, p, h, buf := codexApprovalFixture()
-	// A matching tool name on another server must not inherit exo's policy.
-	req := codexMCPRequest("mcpServer/elicitation/request", "other", "queue")
-	p.handle(req)
-	if len(h.events) != 1 || buf.Len() != 0 {
-		t.Fatal("another server inherited exo's permissions")
-	}
-	if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
-		t.Fatal(err)
-	}
-	codexApprovalResponse(t, buf)
-	p.handle(req)
-	if codexApprovalResponse(t, buf)["action"] != "accept" || len(p.pending) != 0 {
-		t.Fatal("exact approval was not remembered")
-	}
-	req.Params = bytes.ReplaceAll(req.Params, []byte(`"first"`), []byte(`"second"`))
-	p.handle(req)
-	if len(p.pending) != 1 || buf.Len() != 0 {
-		t.Fatal("changed arguments reused the approval")
-	}
-	// The legacy request has no structured identity; Always stays single-use.
-	cx, p, h, buf = codexApprovalFixture()
-	req = codexMCPRequest("item/tool/requestUserInput", MCPServer, "queue")
-	p.handle(req)
-	if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
-		t.Fatal(err)
-	}
-	codexApprovalResponse(t, buf)
-	p.handle(req)
-	if len(p.pending) != 1 || buf.Len() != 0 {
-		t.Fatal("legacy question text must not grant permission")
+func TestCodexMCPApprovalIsSingleUse(t *testing.T) {
+	for _, method := range []string{"item/tool/requestUserInput", "mcpServer/elicitation/request"} {
+		cx, p, h, buf := codexApprovalFixture()
+		req := codexMCPRequest(method, "other", "queue")
+		p.handle(req)
+		if len(h.events) != 1 || buf.Len() != 0 {
+			t.Fatal("another server inherited exo's permissions")
+		}
+		if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "allow"}); err != nil {
+			t.Fatal(err)
+		}
+		codexApprovalResponse(t, buf)
+		p.handle(req)
+		if len(p.pending) != 1 || buf.Len() != 0 {
+			t.Fatal("repeat call reused a prior decision")
+		}
 	}
 }
 
@@ -188,28 +173,6 @@ func TestCodexMCPInterruptedApproval(t *testing.T) {
 				t.Fatal("interrupted approval remained actionable")
 			}
 		})
-	}
-}
-
-func TestCodexMCPApprovalIdentity(t *testing.T) {
-	for i, pair := range [][2]codexRPC{
-		{codexMCPRequest("mcpServer/elicitation/request", "a__b", "c"), codexMCPRequest("mcpServer/elicitation/request", "a", "b__c")},
-		{codexMCPRequest("mcpServer/elicitation/request", "other", "queue"), codexMCPRequest("mcpServer/elicitation/request", "other", "queue")},
-	} {
-		cx, p, h, buf := codexApprovalFixture()
-		if i == 1 {
-			pair[0].Params = bytes.ReplaceAll(pair[0].Params, []byte(`"first"`), []byte(`9007199254740992`))
-			pair[1].Params = bytes.ReplaceAll(pair[1].Params, []byte(`"first"`), []byte(`9007199254740993`))
-		}
-		p.handle(pair[0])
-		if err := cx.Answer(Chat{ID: "chat"}, h.events[0].Ask.ID, Answer{Decision: "always"}); err != nil {
-			t.Fatal(err)
-		}
-		codexApprovalResponse(t, buf)
-		p.handle(pair[1])
-		if len(p.pending) != 1 || buf.Len() != 0 {
-			t.Fatal("distinct server/tool or integer arguments reused an approval")
-		}
 	}
 }
 
@@ -235,13 +198,66 @@ func TestCodexUnsupportedInput(t *testing.T) {
 func TestCodexApprovalIDsCannotCrossRestarts(t *testing.T) {
 	h := &fakeHost{}
 	cx := &Codex{host: h}
-	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "new-process", stdin: &codexBuffer{}, pending: map[string]codexApproval{}, approved: map[string]bool{}}
+	p := &codexProc{owner: cx, id: "chat", approvalPrefix: "new-process", stdin: &codexBuffer{}, pending: map[string]codexApproval{}}
 	cx.procs = map[string]*codexProc{"chat": p}
-	p.request(codexRPC{ID: json.RawMessage(`0`), Method: "item/commandExecution/requestApproval"}, "write", "approval")
+	p.request(codexRPC{ID: json.RawMessage(`0`), Method: "item/commandExecution/requestApproval", Params: json.RawMessage(`{"command":"write","reason":"approval"}`)})
 	if err := cx.Answer(Chat{ID: "chat"}, "old-process:0", Answer{Decision: "allow"}); err == nil {
 		t.Fatal("old process approval accepted")
 	}
 	if err := cx.Answer(Chat{ID: "chat"}, "new-process:0", Answer{Decision: "allow"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCodexManagedBrowserPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		server, tool   string
+		managed, allow bool
+	}{
+		{ManagedBrowser, "browser_navigate", true, true},
+		{ManagedBrowser, "browser_click", true, true},
+		{ManagedBrowser, "browser_console_messages", true, true},
+		{ManagedBrowser, "browser_snapshot", true, true},
+		{ManagedBrowser, "browser_evaluate", true, false},
+		{ManagedBrowser, "browser_run_code_unsafe", true, false},
+		{ManagedBrowser, "browser_navigate", false, false},
+		{"other", "browser_navigate", true, false},
+	} {
+		_, p, h, buf := codexApprovalFixture()
+		if tc.managed {
+			p.chat.Browser = []string{"exo", "playwright-mcp"}
+		}
+		p.handle(codexMCPRequest("mcpServer/elicitation/request", tc.server, tc.tool))
+		if len(h.events) != 1 || (h.events[0].Decision == "allow") != tc.allow || (buf.Len() > 0) != tc.allow {
+			t.Fatalf("%s/%s, managed %v: %+v", tc.server, tc.tool, tc.managed, h.events)
+		}
+	}
+}
+
+func TestCodexPermissionGrantScope(t *testing.T) {
+	cx, p, h, buf := codexApprovalFixture()
+	p.handle(codexRPC{ID: json.RawMessage(`7`), Method: "item/permissions/requestApproval",
+		Params: json.RawMessage(`{"itemId":"grant-item","cwd":"/work","permissions":{"network":{"enabled":true}}}`)})
+	q := h.events[0].Ask
+	if q.Kind != "permissions" || q.Scope != "turn" || q.Cwd != "/work" || !strings.Contains(string(q.Args), `"network"`) {
+		t.Fatalf("grant review: %+v", q)
+	}
+	if err := cx.Answer(Chat{ID: p.id}, q.ID, Answer{Decision: "allow"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := codexApprovalResponse(t, buf); r["scope"] != "turn" {
+		t.Fatal(r)
+	}
+	p.handle(codexRPC{ID: json.RawMessage(`7`), Method: "item/commandExecution/requestApproval",
+		Params: json.RawMessage(`{"command":"ls","availableDecisions":["acceptForSession","cancel"]}`)})
+	q = h.events[len(h.events)-1].Ask
+	if !q.DenyOnly || cx.Answer(Chat{ID: p.id}, q.ID, Answer{Decision: "allow"}) == nil {
+		t.Fatal("a session grant was presented as a single-use approval")
+	}
+	if err := cx.Answer(Chat{ID: p.id}, q.ID, Answer{Decision: "deny"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := codexApprovalResponse(t, buf); r["decision"] != "cancel" {
+		t.Fatal(r)
 	}
 }

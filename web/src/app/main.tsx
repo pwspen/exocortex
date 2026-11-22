@@ -1,7 +1,7 @@
 import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AskCard, CallCard, ChatView, PendingChatView } from "../chat/chat";
+import { ChatView, PendingChatView, ToolReviewCard } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
 import { useChatStart } from "../chat/start";
 import { AddProject } from "../projects/add";
@@ -320,12 +320,10 @@ function ChatCard({ chat }: { chat: OpenChat }) {
       <div class="s">{facts.join(" · ")}</div>
       {chat.activity && <div class="activity">{chat.activity}</div>}
       {chat.asks?.map((a) => (
-        <AskCard key={a.id} chat={chat.id} ask={a} />
+        <ToolReviewCard key={a.id} chat={chat.id} call={a} />
       ))}
       {chat.status === "idle" &&
-        chat.calls?.map((c) => (
-          <CallCard key={c.id} chat={chat.id} call={c} waiting={chat.calls?.length ?? 0} />
-        ))}
+        chat.calls?.map((c) => <ToolReviewCard key={c.id} chat={chat.id} call={c} />)}
     </div>
   );
 }

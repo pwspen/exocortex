@@ -5,7 +5,10 @@ The history package owns SQLite, schema versions, filtering and FTS5. App owns r
 agent sessions and presentation. JSON snapshots retain provider-specific fields; generated
 SQL columns expose query fields without duplicate values to synchronize. Tools and approvals are
 SQL views over their owning records. Saves replace a chat and its search documents atomically.
-Held gateway calls are an append-and-update log in `held_calls`, whose rows outlive their chat.
+The `tool_calls` ledger records observed tool calls, review requests, decisions and reported
+outcomes. Its rows outlive their chat. Native calls observed during execution have no exo decision.
+On restart, live reviews expire and unfinished executions record an interruption. Undecided
+gateway reviews saved with an open chat can still be answered.
 Usage reports and rolling budget totals aggregate the ledger in SQL. Historical turns are not
 loaded into Go caches; only uncommitted usage is retained for retry until its chat transaction succeeds.
 Turn completion publishes immediately and saves pending usage in the background completion worker.

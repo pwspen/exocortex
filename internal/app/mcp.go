@@ -285,7 +285,7 @@ func (a *App) serveMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 // mcpCall answers one request from an agent.
-func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[string]any) {
+func (a *App) mcpCall(chat, method string, params json.RawMessage) (result any, rpcErr map[string]any) {
 	switch method {
 	case "initialize":
 		var p struct {
@@ -307,6 +307,23 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (any, map[str
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(params, &p)
+		switch p.Name {
+		case toolReadChat, toolSearch, toolQueue, toolPropose, toolAsk:
+			q := agent.NewAsk(pendingID(), p.Name, p.Arguments)
+			q.Kind, q.Server, q.Boundary = "gateway", mcpServer, "host"
+			a.recordTool(chat, q, "policy")
+			a.decideTool(chat, q, "allow", "policy")
+			defer func() {
+				if body, ok := result.(map[string]any); ok {
+					out, _ := json.Marshal(body["content"])
+					failure := ""
+					if body["isError"] == true {
+						failure = string(out)
+					}
+					a.finishTool(chat, q.ID, string(out), failure)
+				}
+			}()
+		}
 		switch p.Name {
 		case toolReadChat:
 			return toolResult(a.readChatCall(chat, p.Arguments)), nil

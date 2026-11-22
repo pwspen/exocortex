@@ -105,7 +105,7 @@ func (h host) Prompt(id, session string, resume bool) (string, error) {
 	return prompt, nil
 }
 
-func (h host) Allowed() ([]string, map[string]bool) { return h.a.allowed(), h.a.harnessAllowed() }
+func (h host) Allowed() ([]string, map[string]bool) { return defaultAllowlist, h.a.harnessAllowed() }
 
 func (h host) MCP(id string) (string, string) {
 	h.a.mu.RLock()

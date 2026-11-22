@@ -299,8 +299,6 @@ test("chat actions stay in the side column in both conversation and Changes view
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
     assert.deepEqual(labels, [
       tab === "chat" ? "Changes ⌥D" : "Chat ⌥D",
-      "Run approval classifier",
-      "Ask before web access",
       "Merge ⌥M",
       "Close ⌥W",
     ]);

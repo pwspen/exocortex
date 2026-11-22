@@ -237,19 +237,6 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SaveSettings(r.PathValue("id"), values))
 	})
-	mux.HandleFunc("GET /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"bash": a.allowed(), "defaults": defaultAllowlist}, nil)
-	})
-	mux.HandleFunc("PUT /api/allowlist", func(w http.ResponseWriter, r *http.Request) {
-		var b struct {
-			Bash []string `json:"bash"`
-		}
-		if err := readBody(r, &b); err != nil {
-			reply(w, nil, err)
-			return
-		}
-		reply(w, nil, a.SetAllowlist(b.Bash))
-	})
 	mux.HandleFunc("PUT /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Policy string `json:"policy"`
@@ -625,31 +612,13 @@ func (a *App) routes() http.Handler {
 	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {
-			Ask string `json:"ask"`
+			Call string `json:"call"`
 			Answer
 		}
 		if err := readBody(r, &b); err != nil {
 			return nil, err
 		}
-		return nil, a.Answer(id, b.Ask, b.Answer)
-	})
-	act("auto-approve", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			On bool `json:"on"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return nil, a.SetAutoApprove(id, b.On)
-	})
-	act("ask-web", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			On bool `json:"on"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return nil, a.SetAskWeb(id, b.On)
+		return nil, a.Answer(id, b.Call, b.Answer)
 	})
 	act("effort", func(id string, r *http.Request) (any, error) {
 		var b struct {
@@ -659,16 +628,6 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		return nil, a.SetEffort(id, b.Effort)
-	})
-	act("decide", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			Call    string `json:"call"`
-			Approve bool   `json:"approve"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return nil, a.Decide(id, b.Call, b.Approve)
 	})
 	act("reopen", func(id string, _ *http.Request) (any, error) { return a.Reopen(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
@@ -844,31 +803,6 @@ func (a *App) SetModels(roster []Slot) error {
 	}
 	a.mu.Lock()
 	a.cfg.Roster = roster
-	a.mu.Unlock()
-	return nil
-}
-
-func (a *App) allowed() []string {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.cfg.allowed()
-}
-
-// SetAllowlist saves the list for agents started from now on. Claude Code reads
-// it when a chat's process starts; pi checks it on every tool call.
-func (a *App) SetAllowlist(list []string) error {
-	list, err := normalizeAllowlist(list)
-	if err != nil {
-		return err
-	}
-	if slices.Equal(list, defaultAllowlist) {
-		list = nil
-	}
-	if err := updateConfig(func(c *Config) { c.Allowlist = list }); err != nil {
-		return err
-	}
-	a.mu.Lock()
-	a.cfg.Allowlist = list
 	a.mu.Unlock()
 	return nil
 }

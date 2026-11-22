@@ -159,10 +159,10 @@ func TestPiAsksAndEnds(t *testing.T) {
 		t.Fatalf("session %q", session)
 	}
 	ask := awaitEvent(t, h, "ask").Ask
-	if ask.Tool != "Bash" || ask.Detail != "rm -rf build" || !ask.IsCommand() {
+	if ask.Tool != "Bash" || ask.Kind != "shell" || !strings.Contains(string(ask.Args), "rm -rf build") {
 		t.Fatalf("ask %+v", ask)
 	}
-	if err = pi.Answer(c, ask.ID, Answer{Decision: "always"}); err != nil {
+	if err = pi.Answer(c, ask.ID, Answer{Decision: "allow"}); err != nil {
 		t.Fatal(err)
 	}
 	end := awaitEvent(t, h, "end")
@@ -186,7 +186,6 @@ func TestPiAsksAndEnds(t *testing.T) {
 		}
 	}
 
-	// "always" covers the same command for the rest of the process.
 	h.mu.Lock()
 	h.events = nil
 	h.mu.Unlock()
@@ -194,12 +193,14 @@ func TestPiAsksAndEnds(t *testing.T) {
 	if _, err = pi.Send(c, nil, "again", nil); err != nil {
 		t.Fatal(err)
 	}
-	awaitEvent(t, h, "end")
-	for _, e := range h.events {
-		if e.Kind == "ask" {
-			t.Fatal("an always-approved command was asked about again")
-		}
+	again := awaitEvent(t, h, "ask")
+	if again.Decision != "" {
+		t.Fatal("repeat command reused a prior decision")
 	}
+	if err = pi.Answer(c, again.Ask.ID, Answer{Decision: "deny"}); err != nil {
+		t.Fatal(err)
+	}
+	awaitEvent(t, h, "end")
 }
 
 func TestPiResumesAndRecovers(t *testing.T) {
@@ -263,7 +264,7 @@ func TestPiEfforts(t *testing.T) {
 
 func TestPiPolicy(t *testing.T) {
 	wt := t.TempDir()
-	c := Chat{Worktree: wt, Dir: filepath.Join(wt, "sub")}
+	c := Chat{Worktree: wt, Dir: filepath.Join(wt, "sub"), Browser: []string{"exo", "playwright-mcp"}}
 	allow := []string{"go", "git status", "tail"}
 	tools := map[string]bool{"propose": true, "sky_gpus": false}
 	in := func(k, v string) json.RawMessage { b, _ := json.Marshal(map[string]string{k: v}); return b }
@@ -285,6 +286,12 @@ func TestPiPolicy(t *testing.T) {
 		{c, "mcp__exo__propose", in("x", "y"), "allow"},
 		{c, "mcp__exo__sky_gpus", in("x", "y"), "ask"},
 		{c, "mcp__other__thing", in("x", "y"), "ask"},
+		{c, "mcp__playwright__browser_navigate", in("url", "http://127.0.0.1:3333"), "allow"},
+		{c, "mcp__playwright__browser_click", in("target", "e1"), "allow"},
+		{c, "mcp__playwright__browser_snapshot", nil, "allow"},
+		{c, "mcp__playwright__browser_console_messages", in("level", "error"), "allow"},
+		{c, "mcp__playwright__browser_evaluate", in("function", "() => 1"), "ask"},
+		{Chat{}, "mcp__playwright__browser_navigate", in("url", "http://127.0.0.1:3333"), "ask"},
 	}
 	for _, tc := range cases {
 		verdict, ask := piPolicy(tc.chat, allow, tools, tc.tool, tc.input)

@@ -40,7 +40,7 @@ func (a *App) startWork(w WorkItem, retry bool) (WorkItem, error) {
 	prompt := "Implement the human-approved abstract below. Keep its scope; propose additional work separately. Commit completed work.\n\n" + w.Abstract
 	_, err = a.newChat(w.Project, "auto", "", Reply{Text: prompt, Images: images, origin: w.SourceChat, authorization: w.Approval}, w.ID, w.Chat)
 	if err != nil {
-		w.Note = fmt.Sprintf("Start interrupted: %v. Open the reserved execution chat to continue, or retry preparation if it is missing. The execution identity is retained.", a.chatRedactor(w.SourceChat)(err.Error()))
+		w.Note = fmt.Sprintf("Start interrupted: %v. Open the reserved execution chat to continue, or retry preparation if it is missing. The execution identity is retained.", a.chatRedactor(w.SourceChat).Clean(err.Error()))
 		if saveErr := a.saveWork(w); saveErr != nil {
 			return w, errors.Join(err, saveErr)
 		}

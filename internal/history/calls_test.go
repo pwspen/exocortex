@@ -5,17 +5,23 @@ import (
 	"testing"
 )
 
-func TestHeldCallLog(t *testing.T) {
+func TestToolCallLog(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.HoldCall(Call{ID: "x", Chat: "a", Tool: "host_run", Title: "run", Args: `{"command":"ls"}`, Held: 1}); err != nil {
+	if err = s.RecordCall(Call{ID: "x", Chat: "a", Tool: "host_run", Title: "run", Args: `{"command":"ls"}`, Held: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.DecideCall("x", "approve", 2); err != nil {
+	if err = s.DecideCall("x", "allow", "human", 2); err != nil {
 		t.Fatal(err)
+	}
+	if err = s.StartCall("x", 2); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StartCall("x", 2); err == nil {
+		t.Fatal("an approved call cannot start twice")
 	}
 	if err = s.FinishCall("x", 3, "Exit code 0.", ""); err != nil {
 		t.Fatal(err)
@@ -27,7 +33,7 @@ func TestHeldCallLog(t *testing.T) {
 	}
 	defer s.Close()
 	c, err := s.LoadCall("x")
-	want := Call{ID: "x", Chat: "a", Tool: "host_run", Title: "run", Args: `{"command":"ls"}`, Held: 1, Decision: "approve", Decided: 2, Finished: 3, Result: "Exit code 0."}
+	want := Call{ID: "x", Chat: "a", Tool: "host_run", Title: "run", Args: `{"command":"ls"}`, Held: 1, Decision: "allow", Source: "human", Decided: 2, Started: 2, Finished: 3, Result: "Exit code 0."}
 	if err != nil || c != want {
 		t.Fatalf("got %+v %v", c, err)
 	}

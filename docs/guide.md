@@ -287,19 +287,11 @@ a check step, a GitHub clone, how long unclaimed proposals and held calls
 are kept, and how many chats the Usage page lists. The default and largest GPU disks and the boot deadline sit with SkyPilot's other limits. A limit left at 0 in `config.json` uses the
 default.
 
-**Approvals.** One list of shell commands that agents run without asking, edited under **Settings →
-Command approval**. It's built into the binary from `internal/app/allowlist.json` until you change it, then kept
-as `allowlist` in `config.json`. Saving the defaults removes that override, so the list follows updates
-to exo again. Claude Code receives it through `--settings`; pi checks it through the embedded
-extension on every tool call. Codex uses native sandbox approvals and does not enforce this list.
-Calls outside the configured policy stop at an approval card. Entries are command prefixes, so list subcommands where the bare command can do harm:
-`git` would allow `git push`.
-
-Each chat has a **Run approval classifier** switch in its header, on (blue) by default. Off (grey),
-exo approves every shell command in that chat as soon as it's asked, including any already waiting.
-Other tools still stop at a card. It takes effect at once, without restarting the agent.
-Web searches and fetches run without asking unless the chat's **Ask before web access** switch is on;
-Settings → Approval sets its default for new chats. Codex has web search disabled entirely.
+**Tool permissions.** Review cards offer **Allow once** and **Deny**. Native permission
+grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
+Claude Code and pi use exo's built-in shell prefixes. Codex uses its native sandbox, which can
+run commands without sending a request to exo. Routine calls to exo's managed Playwright browser
+run without review. Browser code execution and unrecognized MCP tools follow their approval path.
 
 **Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
 Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.
@@ -319,21 +311,14 @@ A Claude Code `Stop` hook sends the agent back to commit once, and after that ex
 message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and ends the chat.
 
-New chats get a change right away. An open Claude Code chat gets it when its agent next starts, after
-`idle_minutes` idle or an exo restart. pi checks the current list for each tool call. **Always** on a
-card isn't shared: Claude Code saves that exact rule to `.claude/settings.local.json`; pi remembers
-the exact tool and input for the current process. Codex keeps exact
-command approvals only in the current chat process; native sandbox grants apply once (permission
-profiles last one turn), without modifying personal rules.
-
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see
 them. Each tool has a policy, changed under **Settings → SkyPilot**: it runs without asking, the
 agent's harness asks, it is approved in exo, or it is hidden. A tool approved in exo doesn't run when
 called. exo holds the call, the agent ends its turn, and a card in the chat and the queue shows what it
-would do. Your harness's own auto-approval can't reach that card. Once you've approved or declined
+would do. The gateway waits for that per-call decision. Once you've approved or declined
 every call the turn held, the approved ones run and the agent hears how each went. Replying without
-deciding declines them. Browsers always send an Origin, so `/mcp` refuses any request that has one,
+deciding expires the waiting requests. Browsers always send an Origin, so `/mcp` refuses any request that has one,
 and no web page can call it. Each agent's MCP config carries a token for its chat, derived from exo's
 API token, so `/mcp` refuses other programs too, and a gateway call knows which chat made it.
 
@@ -430,8 +415,8 @@ On this machine, every workflow mode uses workspace-write. In a container, both 
 
 Codex currently uses native sandbox approvals, not exo's command-prefix allowlist. In-sandbox
 commands can run without a card, and this limitation is shown on every Codex chat. Native command,
-file and network requests use the attention queue. Always remembers an exact command or permission
-request only in the current process; file-change approvals remain single-use. Think and Build use the same approval behavior. The core still enforces bounded commit
+file and network requests use the attention queue. Native permission profiles can be granted for
+a single turn. Think and Build use the same approval behavior. The core still enforces bounded commit
 nudges, checks and checked merges. Current README guidance is supplied before every turn.
 
 Raw thread exports pass through the existing redactor, with inline images stored separately. If native

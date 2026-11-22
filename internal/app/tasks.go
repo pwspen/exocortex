@@ -101,7 +101,7 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 	if !ok || !c.open() {
 		return WorkItem{}, errors.New("queue requests need a live source chat")
 	}
-	clean := a.chatRedactor(chat)
+	clean := a.chatRedactor(chat).Clean
 	title, abstract = strings.TrimSpace(clean(title)), strings.TrimSpace(clean(abstract))
 	if title == "" || abstract == "" {
 		return WorkItem{}, errors.New("give a title and a self-contained abstract")
@@ -131,7 +131,7 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 
 // approvePlan shares the exact scope record with work created through queue.
 func (a *App) approvePlan(c Chat, abstract, planTitle string, images []string, later bool) (WorkItem, error) {
-	clean := a.chatRedactor(c.ID)
+	clean := a.chatRedactor(c.ID).Clean
 	abstract = clean(abstract)
 	w := WorkItem{ID: newID(), Project: c.Project, Title: clean(planTitle), Abstract: abstract, SourceChat: c.ID, State: "queued", Created: nowMs(), Updated: nowMs(), ImagesChat: c.ID}
 	w.Approval = approval("proposal", abstract)
@@ -187,7 +187,7 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 			w.Approval, w.State = approval("queue", w.Abstract), "queued"
 			w.Approval.Images = append([]string(nil), w.Images...)
 		case "edit":
-			clean := a.chatRedactor(w.SourceChat)
+			clean := a.chatRedactor(w.SourceChat).Clean
 			title, abstract := strings.TrimSpace(clean(e.Title)), strings.TrimSpace(clean(e.Abstract))
 			if title == "" || abstract == "" || len(title) > 300 || len(abstract) > 30000 {
 				return w, errors.New("give a title and a self-contained abstract within the size limits")

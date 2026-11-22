@@ -183,21 +183,24 @@ type Sandbox interface {
 
 // Event is how an adapter reports. Msg replaces the current assistant message.
 type Event struct {
-	Notice  string
-	Kind    string // session | update | ask | ask_done | end
-	Session string
-	Msg     *Msg
-	Ask     *Ask
-	AskID   string
-	Turns   []Turn
-	Totals  map[string]Turn
-	Err     string
-	Stopped bool
+	Notice   string
+	Kind     string // session | update | ask | ask_done | end
+	Session  string
+	Msg      *Msg
+	Ask      *Ask
+	AskID    string
+	Decision string // allow or deny when an approval was answered
+	Turns    []Turn
+	Totals   map[string]Turn
+	Err      string
+	Stopped  bool
 	// Context is the prompt size at the end of the turn, when the adapter knows it.
 	Context int64
 }
 
 type Tool struct {
+	Arguments   string `json:"-"` // structured payload for the audit ledger
+	Cwd         string `json:"-"`
 	Description string `json:"description,omitempty"`
 	ID          string `json:"id,omitempty"`
 	Name        string `json:"name"`
@@ -240,26 +243,66 @@ type Image struct {
 	Data string `json:"data"`
 }
 
-// Ask is a tool approval an agent is blocked on.
+// Ask describes an action awaiting review. CallID correlates a harness
+// approval with execution when its protocol supplies a tool use ID.
 type Ask struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"` // permission
-	Tool   string `json:"tool,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	ID       string          `json:"id"`
+	CallID   string          `json:"-"`
+	Kind     string          `json:"kind"`
+	Tool     string          `json:"tool"`
+	Server   string          `json:"server,omitempty"`
+	Args     json.RawMessage `json:"args,omitempty"`
+	Detail   string          `json:"detail,omitempty"`
+	Cwd      string          `json:"cwd,omitempty"`
+	Boundary string          `json:"boundary,omitempty"`
+	Scope    string          `json:"scope,omitempty"`
+	DenyOnly bool            `json:"deny_only,omitempty"`
 }
 
-// IsCommand reports whether an ask is a shell command, in any harness.
-func (q Ask) IsCommand() bool {
-	return q.Kind == "permission" && strings.EqualFold(q.Tool, "bash")
-}
-
-// IsWeb reports whether an ask is a web search or fetch.
-func (q Ask) IsWeb() bool {
-	return q.Kind == "permission" && (strings.EqualFold(q.Tool, "websearch") || strings.EqualFold(q.Tool, "webfetch"))
+func NewAsk(id, tool string, args json.RawMessage) Ask {
+	q := Ask{ID: id, Tool: tool, Args: args, Kind: "tool"}
+	switch strings.ToLower(tool) {
+	case "bash":
+		q.Kind = "shell"
+	case "read", "grep", "glob", "find", "ls", "edit", "write", "multiedit", "notebookedit":
+		q.Kind = "file"
+	case "websearch", "webfetch":
+		q.Kind = "web"
+	case "permissions":
+		q.Kind, q.Scope = "permissions", "turn"
+	default:
+		if name, ok := strings.CutPrefix(tool, "mcp__"); ok {
+			q.Server, _, _ = strings.Cut(name, "__")
+			q.Kind = "mcp"
+		}
+	}
+	return q
 }
 
 type Answer struct {
-	Decision string `json:"decision"` // allow | always | deny
+	Decision string `json:"decision"` // allow | deny
+}
+
+func (a Answer) Valid() bool { return a.Decision == "allow" || a.Decision == "deny" }
+
+const ManagedBrowser = "playwright"
+
+var browserTools = []string{
+	"browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_click",
+	"browser_type", "browser_fill_form", "browser_hover", "browser_press_key",
+	"browser_select_option", "browser_wait_for", "browser_tabs", "browser_close",
+	"browser_console_messages", "browser_network_requests", "browser_take_screenshot",
+	"browser_resize", "browser_handle_dialog", "browser_drag", "browser_scroll",
+}
+
+func preapprovedTool(c Chat, tools map[string]bool, server, tool string) bool {
+	switch server {
+	case MCPServer:
+		return tools[tool]
+	case ManagedBrowser:
+		return len(c.Browser) != 0 && slices.Contains(browserTools, tool)
+	}
+	return false
 }
 
 // Billing says whether a turn's cost is real money.

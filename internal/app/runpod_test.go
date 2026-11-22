@@ -93,7 +93,7 @@ func callTool(t *testing.T, a *App, tool, args string) (string, bool) {
 
 func TestDecideWaitsForEveryCall(t *testing.T) {
 	a, _, run := runpodApp(t)
-	a.chats["c"].Calls = []Call{{ID: "1", Tool: "sky_down", Title: "a"}, {ID: "2", Tool: "sky_down", Title: "b"}}
+	a.chats["c"].Calls = []Call{{Ask: Ask{ID: "1", Tool: "sky_down"}, Title: "a"}, {Ask: Ask{ID: "2", Tool: "sky_down"}, Title: "b"}}
 	if err := a.Decide("c", "1", false); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestDecideWaitsForEveryCall(t *testing.T) {
 	if c, _ := a.chat("c"); len(c.Calls) != 0 {
 		t.Fatal("decided calls are cleared")
 	}
-	if got := unansweredCalls([]Call{{Title: "x", Decision: "approve"}, {Title: "y"}}); !strings.Contains(got, ": y.") {
+	if got := unansweredCalls([]Call{{Title: "x", Decision: "allow"}, {Title: "y"}}); !strings.Contains(got, ": y.") {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -183,11 +183,12 @@ func TestSkyLaunchApprovalRechecksAndRestartTerminates(t *testing.T) {
 	a, fake, _ := runpodApp(t)
 	args := json.RawMessage(`{"gpu":"RTX4090","hours":1,"purpose":"Train a test model"}`)
 	hold := func() (Call, error) {
-		result, err := a.callGateway("c", "sky_launch", args)
+		_, err := a.callGateway("c", "sky_launch", args)
 		if err != nil {
 			return Call{}, err
 		}
-		calls := a.held.claim(Msg{Tools: []Tool{{Output: result}}}, callRef)
+		calls := a.chats["c"].held
+		a.chats["c"].held = nil
 		if len(calls) != 1 || !strings.Contains(calls[0].Detail, "$0.69/h") || fake.launchID != "" {
 			t.Fatalf("expected one approval and no launch, got %v (%q)", calls, fake.launchID)
 		}

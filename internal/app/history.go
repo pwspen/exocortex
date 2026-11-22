@@ -124,7 +124,16 @@ func decodeRecords[T any](records []json.RawMessage) ([]T, error) {
 }
 
 // loadChats reconstructs live caches from the sole durable history store.
-func (a *App) loadChats() error { return a.loadHistory(false, true) }
+func (a *App) loadChats() error {
+	if err := a.loadHistory(false, true); err != nil {
+		return err
+	}
+	db, err := a.historyDB()
+	if err != nil {
+		return err
+	}
+	return db.ExpireCalls(nowMs())
+}
 
 func (a *App) loadHistory(missingOnly, repair bool) error {
 	db, err := a.historyDB()
@@ -173,11 +182,22 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 			c.Unseen = true
 			c.set(StatusInterrupted)
 		}
-		// exo stopped while running approved calls, so the agent never heard
-		// back. Their cards ask again; the history log shows they didn't finish.
-		for i := range c.Calls {
-			if c.Calls[i].Running {
-				c.Calls[i].Running, c.Calls[i].Decision = false, ""
+		// Legacy cards have no action kind. An interrupted execution may have
+		// already had effects, so expire it instead of offering to replay it.
+		if repair {
+			// The ledger owns execution state even if the chat snapshot predates
+			// a decision. Keep a batch only while it still has a waiting review.
+			calls := c.Calls[:0]
+			for _, call := range c.Calls {
+				row, err := db.LoadCall(call.ID)
+				if err == nil && row.Started == 0 && row.Decision != "expired" {
+					call.Decision, call.Running = row.Decision, false
+					calls = append(calls, call)
+				}
+			}
+			c.Calls = nil
+			if slices.ContainsFunc(calls, func(call Call) bool { return call.Decision == "" }) {
+				c.Calls = calls
 			}
 		}
 		if c.Ref == "" {

@@ -165,3 +165,9 @@ func walkRaw(v any, dir string, r *redact.Redactor) any {
 	}
 	return v
 }
+
+func (a *App) chatRedactor(id string) *redact.Redactor {
+	c, _ := a.chat(id)
+	p, _ := a.project(c.Project)
+	return a.redactor(p, c.Worktree)
+}

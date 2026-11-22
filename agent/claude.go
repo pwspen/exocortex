@@ -44,18 +44,13 @@ type claudeProc struct {
 	msg      Msg
 	ending   bool
 	stopping bool
-	pending  map[string]pendingAsk
+	pending  map[string]json.RawMessage
 	idle     *time.Timer
 	// mode is the permission mode the process was last given.
 	mode string
 	// effort is fixed at launch; changing it resumes this session in a new process.
 	effort string
 	done   chan struct{}
-}
-
-type pendingAsk struct {
-	input       json.RawMessage
-	suggestions json.RawMessage
 }
 
 type Claude struct {
@@ -113,8 +108,13 @@ func newUUID() string {
 // allowlist, and the MCP tools that run without asking. Passing them on the
 // command line leaves the user's and the repo's settings alone.
 // chatSettings takes self, the exo binary where the agent runs, for the hooks.
-func chatSettings(self, worktree string, allow []string, tools map[string]bool) (string, error) {
-	rules := claudeAllow(allow)
+func chatSettings(self, worktree string, allow []string, tools map[string]bool, browser bool) (string, error) {
+	rules := append(claudeAllow(allow), "WebSearch", "WebFetch")
+	if browser {
+		for _, tool := range browserTools {
+			rules = append(rules, "mcp__"+ManagedBrowser+"__"+tool)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
 		if tools[name] {
 			rules = append(rules, "mcp__"+MCPServer+"__"+name)
@@ -159,16 +159,29 @@ func leanArgs(dir, mcp, token string, browser []string) []string {
 		servers["playwright"] = map[string]any{"command": browser[0], "args": browser[1:]}
 	}
 	exo, _ := json.Marshal(map[string]any{"mcpServers": servers})
-	configs := []string{string(exo)}
+	var configs []string
 	if top, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
 		dir = strings.TrimSpace(string(top))
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); err == nil {
-		configs = append(configs, filepath.Join(dir, ".mcp.json"))
+	path := filepath.Join(dir, ".mcp.json")
+	if data, err := os.ReadFile(path); err == nil {
+		var project struct {
+			Servers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		if json.Unmarshal(data, &project) == nil && (project.Servers[MCPServer] != nil || len(browser) > 0 && project.Servers[ManagedBrowser] != nil) {
+			delete(project.Servers, MCPServer)
+			if len(browser) > 0 {
+				delete(project.Servers, ManagedBrowser)
+			}
+			filtered, _ := json.Marshal(project)
+			configs = append(configs, string(filtered))
+		} else {
+			configs = append(configs, path)
+		}
 	}
 	// Claude in Chrome drives the person's own browser; Playwright uses a private browser instead.
 	args := []string{"--strict-mcp-config", "--no-chrome", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
-	args = append(args, configs...)
+	args = append(args, append(configs, string(exo))...)
 	for _, d := range []string{"skills", "commands"} {
 		if _, err := os.Stat(filepath.Join(dir, ".claude", d)); err == nil {
 			return args
@@ -258,7 +271,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		return nil, err
 	}
 	allow, tools := cl.host.Allowed()
-	settings, err := chatSettings(self, c.Worktree, allow, tools)
+	settings, err := chatSettings(self, c.Worktree, allow, tools, len(c.Browser) > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +320,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]pendingAsk{}, mode: mode, effort: c.Effort,
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]json.RawMessage{}, mode: mode, effort: c.Effort,
 		done: make(chan struct{}), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	go cl.read(c, p, stdout, &stderr)
 	return p, nil
@@ -391,10 +404,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 			} `json:"usage"`
 		} `json:"message"`
 		Request struct {
-			Subtype     string          `json:"subtype"`
-			ToolName    string          `json:"tool_name"`
-			Input       json.RawMessage `json:"input"`
-			Suggestions json.RawMessage `json:"permission_suggestions"`
+			Subtype   string          `json:"subtype"`
+			ToolName  string          `json:"tool_name"`
+			Input     json.RawMessage `json:"input"`
+			ToolUseID string          `json:"tool_use_id"`
 		} `json:"request"`
 	}
 	if json.Unmarshal(line, &m) != nil {
@@ -438,7 +451,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" {
-				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Description: toolDescription(b.Input), Input: cl.host.ToolInput(b.Name, b.Input), Start: nowMs()})
+				p.msg.Tools = append(p.msg.Tools, Tool{ID: b.ID, Name: b.Name, Description: toolDescription(b.Input), Input: cl.host.ToolInput(b.Name, b.Input), Arguments: string(b.Input), Cwd: c.Dir, Start: nowMs()})
 			}
 		}
 		// Separate paragraphs from separate model calls within one turn.
@@ -476,9 +489,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		if m.Request.Subtype != "can_use_tool" {
 			return
 		}
-		ask := Ask{ID: m.RequestID, Kind: "permission", Tool: m.Request.ToolName, Detail: Summarize(m.Request.Input)}
+		ask := NewAsk(m.RequestID, m.Request.ToolName, m.Request.Input)
+		ask.CallID, ask.Cwd = m.Request.ToolUseID, c.Dir
 		p.mu.Lock()
-		p.pending[m.RequestID] = pendingAsk{m.Request.Input, m.Request.Suggestions}
+		p.pending[m.RequestID] = m.Request.Input
 		p.mu.Unlock()
 		cl.host.Event(c.ID, Event{Kind: "ask", Ask: &ask})
 	case "control_cancel_request":
@@ -505,6 +519,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		totals := p.totals
 		p.ending = true
+		clear(p.pending)
 		stopped := p.stopping
 		p.stopping = false
 		if p.idle != nil {
@@ -620,21 +635,25 @@ func (cl *Claude) Answer(c Chat, ask string, a Answer) error {
 	if p == nil {
 		return errors.New("the agent is no longer running")
 	}
+	if !a.Valid() {
+		return errors.New("invalid approval decision")
+	}
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	pa, ok := p.pending[ask]
-	delete(p.pending, ask)
-	p.mu.Unlock()
 	if !ok {
 		return errors.New("that request is no longer open")
 	}
 	resp := map[string]any{"behavior": "deny", "message": "The user denied this."}
 	if a.Decision != "deny" {
-		resp = map[string]any{"behavior": "allow", "updatedInput": pa.input}
-		if a.Decision == "always" && len(pa.suggestions) > 0 {
-			resp["updatedPermissions"] = pa.suggestions
-		}
+		resp = map[string]any{"behavior": "allow", "updatedInput": pa}
 	}
-	return p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}})
+	if err := p.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": ask, "response": resp}}); err != nil {
+		return err
+	}
+	delete(p.pending, ask)
+	cl.host.Event(c.ID, Event{Kind: "ask_done", AskID: ask, Decision: a.Decision})
+	return nil
 }
 
 func (cl *Claude) Stop(c Chat) error {

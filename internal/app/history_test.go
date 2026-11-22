@@ -46,7 +46,7 @@ FROM chats WHERE json_type(data,'$.approval')='object';`
 					schema += "CREATE TABLE work_imports (name TEXT PRIMARY KEY);"
 				}
 				if version < 3 {
-					schema += "DROP TABLE held_calls;"
+					schema += "DROP TABLE tool_calls;"
 				}
 				if version < 2 {
 					schema += "DROP VIEW usage_records; DROP INDEX flow_usage_time;"
@@ -68,7 +68,7 @@ FROM chats WHERE json_type(data,'$.approval')='object';`
 			if _, err := db.WorkItems(); err != nil {
 				t.Fatal(err)
 			}
-			if err := db.HoldCall(history.Call{ID: "call", Chat: c.ID, Tool: "example"}); err != nil {
+			if err := db.RecordCall(history.Call{ID: "call", Chat: c.ID, Tool: "example"}); err != nil {
 				t.Fatal(err)
 			}
 			usage, err := db.UsageMeter(history.UsageScope{Projects: []string{"p"}}, 0, 10)
@@ -176,4 +176,37 @@ func mustChatMessages(t *testing.T, a *App, id string) []Msg {
 		t.Fatal(err)
 	}
 	return msgs
+}
+
+func TestToolReviewAudit(t *testing.T) {
+	a := historyApp(t, Project{Slug: "p"})
+	a.hub = &Hub{}
+	a.chats["c"] = &Chat{ID: "c", Project: "p", Status: StatusWorking, Worktree: t.TempDir()}
+	t.Setenv("REVIEW_SECRET", "private-value-for-test")
+	db, err := a.historyDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ decision, source string }{{"allow", "human"}, {"deny", "human"}, {"expired", "lifecycle"}, {"", "native"}} {
+		tool := Tool{ID: "cmd-" + tc.source + tc.decision, Name: "Bash", Arguments: `{"command":"echo private-value-for-test"}`, Start: 1}
+		q := Ask{ID: "request", CallID: tool.ID, Tool: tool.Name, Kind: "shell", Args: json.RawMessage(tool.Arguments)}
+		a.event("c", Event{Kind: "update", Msg: &Msg{Role: "assistant", Tools: []Tool{tool}}})
+		if tc.source != "native" {
+			a.event("c", Event{Kind: "ask", Ask: &q})
+			decision := tc.decision
+			if decision == "expired" {
+				decision = ""
+			}
+			a.event("c", Event{Kind: "ask_done", AskID: q.ID, Decision: decision})
+		}
+		if tc.decision == "allow" || tc.source == "native" {
+			tool.Output, tool.End = "private-value-for-test", 2
+			a.event("c", Event{Kind: "update", Msg: &Msg{Role: "assistant", Tools: []Tool{tool}}})
+		}
+		row, err := db.LoadCall(toolLogID("c", q))
+		if err != nil || row.Decision != tc.decision || row.Source != tc.source || row.Finished == 0 || row.Boundary != "host" ||
+			!strings.Contains(row.Args, "[REDACTED]") || strings.Contains(row.Result, "private-value-for-test") {
+			t.Fatalf("audit row: %+v, %v", row, err)
+		}
+	}
 }

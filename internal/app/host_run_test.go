@@ -95,10 +95,10 @@ func TestHostRunHeldThenRun(t *testing.T) {
 		}
 	}
 	id := c.Calls[0].ID
-	if err := a.Decide("c", id, true); err != nil {
+	if err := a.Answer("c", id, Answer{Decision: "allow"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Decide("c", id, true); err == nil {
+	if err := a.Answer("c", id, Answer{Decision: "allow"}); err == nil {
 		t.Fatal("a second click doesn't run it twice")
 	}
 	if _, err := a.Send("c", Reply{Text: "hello"}); err == nil || !strings.Contains(err.Error(), "still running") {
@@ -118,7 +118,7 @@ func TestHostRunHeldThenRun(t *testing.T) {
 	}
 	row, err := db.LoadCall(id)
 	if err != nil || row.Chat != "c" || row.Tool != toolHostRun || !strings.Contains(row.Args, "build.sh") ||
-		row.Decision != "approve" || row.Decided == 0 || row.Finished == 0 || !strings.Contains(row.Result, "built") {
+		row.Decision != "allow" || row.Decided == 0 || row.Started == 0 || row.Finished == 0 || !strings.Contains(row.Result, "built") {
 		t.Fatalf("the log records the call, decision and result: %+v %v", row, err)
 	}
 }

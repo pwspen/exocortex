@@ -48,8 +48,9 @@ type codexApproval struct {
 	id          json.RawMessage
 	method      string
 	permissions json.RawMessage
-	key         string
 	question    string
+	denyOnly    bool
+	deny        string
 }
 type codexProc struct {
 	owner                  *Codex
@@ -75,7 +76,6 @@ type codexProc struct {
 	catalog                []codexModel
 	totals, before         Turn
 	baseline               bool
-	approved               map[string]bool
 	cleanup                func()
 	// contained means the app-server runs in the chat's container, where
 	// the container is the only boundary. access is the token it was given.
@@ -157,7 +157,7 @@ func (cx *Codex) launch(c Chat) (*codexProc, error) {
 	} else if _, err := exec.LookPath("codex"); err != nil {
 		return nil, errors.New("Codex binary not found: install Codex CLI and ensure codex is on exo's PATH, then run codex login")
 	}
-	p := &codexProc{owner: cx, id: c.ID, approvalPrefix: newUUID(), chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, approved: map[string]bool{}, contained: run.Contained()}
+	p := &codexProc{owner: cx, id: c.ID, approvalPrefix: newUUID(), chat: c, calls: map[string]chan codexRPC{}, done: make(chan struct{}), pending: map[string]codexApproval{}, texts: map[string]string{}, contained: run.Contained()}
 	args, env, cleanup, err := cx.processConfig(p, run)
 	if err != nil {
 		return nil, err
@@ -535,18 +535,14 @@ func (cx *Codex) Answer(c Chat, id string, a Answer) error {
 	if !ok {
 		return errors.New("Codex approval expired")
 	}
-	decision := map[string]string{"allow": "accept", "always": "accept", "deny": "decline"}[a.Decision]
-	if decision == "" {
+	if !a.Valid() || q.denyOnly && a.Decision == "allow" {
 		return errors.New("invalid approval decision")
-	}
-	if a.Decision == "always" && q.key != "" && q.method != "item/fileChange/requestApproval" {
-		p.approved[q.key] = true
 	}
 	if err := p.write(map[string]any{"id": q.id, "result": q.response(a.Decision != "deny")}); err != nil {
 		return err
 	}
 	delete(p.pending, id)
-	cx.host.Event(c.ID, Event{Kind: "ask_done", AskID: id})
+	cx.host.Event(c.ID, Event{Kind: "ask_done", AskID: id, Decision: a.Decision})
 	return nil
 }
 
@@ -557,8 +553,6 @@ func (p *codexProc) handle(m codexRPC) {
 		ThreadID string          `json:"threadId"`
 		ItemID   string          `json:"itemId"`
 		Delta    string          `json:"delta"`
-		Command  string          `json:"command"`
-		Reason   string          `json:"reason"`
 		Item     json.RawMessage `json:"item"`
 		Turn     struct {
 			ID     string `json:"id"`
@@ -580,7 +574,7 @@ func (p *codexProc) handle(m codexRPC) {
 		return
 	}
 	if len(m.ID) > 0 {
-		p.request(m, v.Command, v.Reason)
+		p.request(m)
 		return
 	}
 	if v.ThreadID != "" && v.ThreadID != p.session {
@@ -666,13 +660,14 @@ func (p *codexProc) update() {
 }
 func (p *codexProc) item(raw json.RawMessage, done bool) {
 	var i struct {
-		ID, Type, Text, Command, Server, Tool, Status, AggregatedOutput string
-		Arguments                                                       json.RawMessage
-		Result                                                          json.RawMessage
-		Changes                                                         json.RawMessage
-		StartedAtMs                                                     int64           `json:"startedAtMs"`
-		CompletedAtMs                                                   int64           `json:"completedAtMs"`
-		Error                                                           json.RawMessage `json:"error"`
+		ID, Type, Text, Command, Server, Tool, Status, AggregatedOutput, Cwd, Query, Path string
+		Arguments                                                                         json.RawMessage
+		Result                                                                            json.RawMessage
+		Action                                                                            json.RawMessage
+		Changes                                                                           json.RawMessage
+		StartedAtMs                                                                       int64           `json:"startedAtMs"`
+		CompletedAtMs                                                                     int64           `json:"completedAtMs"`
+		Error                                                                             json.RawMessage `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &i)
 	if i.Type == "agentMessage" {
@@ -687,17 +682,21 @@ func (p *codexProc) item(raw json.RawMessage, done bool) {
 	}
 	name := ""
 	input := ""
+	var args json.RawMessage
 	output := i.AggregatedOutput
 	switch i.Type {
 	case "commandExecution":
 		name = "Bash"
 		input = i.Command
+		args, _ = json.Marshal(map[string]string{"command": i.Command})
 	case "fileChange":
 		name = "Edit"
 		input = string(i.Changes)
+		args = i.Changes
 	case "mcpToolCall":
 		name = "mcp__" + i.Server + "__" + i.Tool
 		input = p.owner.host.ToolInput(name, i.Arguments)
+		args = i.Arguments
 		var result struct {
 			Content json.RawMessage `json:"content"`
 		}
@@ -706,6 +705,16 @@ func (p *codexProc) item(raw json.RawMessage, done bool) {
 		if len(i.Error) > 0 && string(i.Error) != "null" {
 			output = string(i.Error)
 		}
+	case "dynamicToolCall":
+		name, input, args = i.Tool, p.owner.host.ToolInput(i.Tool, i.Arguments), i.Arguments
+	case "webSearch":
+		name, input = "WebSearch", i.Query
+		args, _ = json.Marshal(map[string]any{"query": i.Query, "action": i.Action})
+	case "imageView":
+		name, input = "ImageView", i.Path
+		args, _ = json.Marshal(map[string]string{"path": i.Path})
+	case "imageGeneration", "collabAgentToolCall", "sleep":
+		name = i.Type
 	default:
 		return
 	}
@@ -721,7 +730,7 @@ func (p *codexProc) item(raw json.RawMessage, done bool) {
 		idx = len(p.msg.Tools) - 1
 	}
 	t := &p.msg.Tools[idx]
-	t.Input = input
+	t.Input, t.Arguments, t.Cwd = input, string(args), i.Cwd
 	if i.StartedAtMs > 0 {
 		t.Start = i.StartedAtMs
 	}
@@ -736,7 +745,7 @@ func (p *codexProc) item(raw json.RawMessage, done bool) {
 		}
 	}
 }
-func (p *codexProc) request(m codexRPC, command, reason string) {
+func (p *codexProc) request(m codexRPC) {
 	tool := ""
 	switch m.Method {
 	case "item/commandExecution/requestApproval":
@@ -755,33 +764,40 @@ func (p *codexProc) request(m codexRPC, command, reason string) {
 		return
 	}
 	id := p.askID(m.ID)
-	var permissions struct {
-		Permissions json.RawMessage `json:"permissions"`
-	}
-	_ = json.Unmarshal(m.Params, &permissions)
-	key := m.Method + "\x00" + command + "\x00" + string(permissions.Permissions)
-	// Native approval IDs/timestamps change; only the requested action is scoped.
-	var location struct {
-		Cwd       string          `json:"cwd"`
-		GrantRoot string          `json:"grantRoot"`
-		Kind      string          `json:"kind"`
-		Network   json.RawMessage `json:"networkApprovalContext"`
-	}
-	_ = json.Unmarshal(m.Params, &location)
-	key += "\x00" + location.Cwd + "\x00" + location.GrantRoot + "\x00" + location.Kind + "\x00" + string(location.Network)
-	if tool == "Bash" && command == "" {
-		key = ""
-	}
-	if p.approved[key] {
-		var result any = map[string]string{"decision": "accept"}
-		if tool == "Permissions" {
-			result = map[string]any{"permissions": permissions.Permissions, "scope": "turn"}
+	var item struct {
+		ItemID    string            `json:"itemId"`
+		Cwd       string            `json:"cwd"`
+		Reason    string            `json:"reason"`
+		Available []json.RawMessage `json:"availableDecisions"`
+		Payload   struct {
+			Command     string          `json:"command,omitempty"`
+			Permissions json.RawMessage `json:"permissions,omitempty"`
+			Additional  json.RawMessage `json:"additionalPermissions,omitempty"`
+			Network     json.RawMessage `json:"networkApprovalContext,omitempty"`
+			GrantRoot   string          `json:"grantRoot,omitempty"`
 		}
-		_ = p.write(map[string]any{"id": m.ID, "result": result})
-		return
 	}
-	p.pending[id] = codexApproval{id: m.ID, method: m.Method, permissions: permissions.Permissions, key: key}
-	p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &Ask{ID: id, Kind: "permission", Tool: tool, Detail: strings.TrimSpace(command + "\n" + reason)}})
+	_ = json.Unmarshal(m.Params, &item)
+	_ = json.Unmarshal(m.Params, &item.Payload)
+	args, _ := json.Marshal(item.Payload)
+	q := NewAsk(id, tool, args)
+	q.CallID, q.Cwd, q.Detail = item.ItemID, item.Cwd, item.Reason
+	native := codexApproval{id: m.ID, method: m.Method, permissions: item.Payload.Permissions}
+	if len(item.Available) != 0 {
+		native.denyOnly = true
+		native.deny = "cancel"
+		for _, decision := range item.Available {
+			switch string(decision) {
+			case `"accept"`:
+				native.denyOnly = false
+			case `"decline"`:
+				native.deny = "decline"
+			}
+		}
+		q.DenyOnly = native.denyOnly
+	}
+	p.pending[id] = native
+	p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &q})
 }
 
 type codexUsage struct {

@@ -9,7 +9,8 @@ To inspect a page, start the repo’s `exo.json` preview command in the worktree
 free loopback port. Open that URL in Playwright MCP. Stop the preview process when done. For exo
 itself the preview command builds and runs `exo preview serve`.
 
-Claude Code, Codex and pi run Playwright as a local MCP server in the chat’s environment. It uses a
+Claude Code, Codex and pi run Playwright as a local MCP server in the chat’s environment. Routine calls such as navigating, inspecting the page, clicking and reading console output use the
+managed browser policy. Calls that evaluate or run arbitrary code require review. The server uses a
 headless Chromium with an isolated profile and blocks direct navigation to the exo service port.
 The first host launch installs the pinned MCP package and its browser under `~/.exo/tools/playwright`
 using the dependency age policy. The container image includes the same version and its system

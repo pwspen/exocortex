@@ -1,7 +1,7 @@
 package app
 
 // Config lives in ~/.exo (or $EXO_HOME). It is per-machine: the project list,
-// the model roster and the command allowlist.
+// the model roster.
 // Chat history lives in private SQLite storage below the same home.
 
 import (
@@ -45,12 +45,10 @@ type Budget struct {
 }
 
 type Config struct {
-	AutoApproveDefault bool     `json:"auto_approve_default,omitempty"`
-	AskWebDefault      bool     `json:"ask_web_default,omitempty"`
-	Listen             string   `json:"listen"`
-	Roster             []Slot   `json:"roster"`
-	ScanDirs           []string `json:"scan_dirs"`
-	ClaudeMode         string   `json:"claude_permission_mode"`
+	Listen     string   `json:"listen"`
+	Roster     []Slot   `json:"roster"`
+	ScanDirs   []string `json:"scan_dirs"`
+	ClaudeMode string   `json:"claude_permission_mode"`
 	// IdleMinutes releases idle agent processes and their containers without closing chats.
 	IdleMinutes int `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
@@ -62,9 +60,6 @@ type Config struct {
 	// Agents are each agent's own settings, by agent and its Kind's field keys.
 	Agents map[string]map[string]any `json:"agents,omitempty"`
 	Budget Budget                    `json:"budget"`
-	// Allowlist replaces allowlist.json once someone edits it. Unset, the list
-	// follows the defaults as they change; empty means ask about everything.
-	Allowlist []string `json:"allowlist,omitzero"`
 	// ToolPolicies overrides the policy of gateway tools by name. See gateway.go.
 	ToolPolicies map[string]string `json:"tool_policies,omitempty"`
 	RunPod       RunPodConfig      `json:"runpod"`
@@ -115,13 +110,6 @@ type RunPodConfig struct {
 	MaxDiskGB int `json:"max_disk_gb"`
 	// ReadyMinutes is how long ssh waits for a pod to boot.
 	ReadyMinutes int `json:"ready_minutes"`
-}
-
-func (c Config) allowed() []string {
-	if c.Allowlist != nil {
-		return c.Allowlist
-	}
-	return defaultAllowlist
 }
 
 // Project is a repo plus a path. Path is "." for a whole repo.
@@ -207,9 +195,6 @@ func readConfig() (Config, error) {
 		return c, err
 	}
 	if err := validateRoster(c.Roster); err != nil {
-		return c, fmt.Errorf("%s: %w", path, err)
-	}
-	if _, err := normalizeAllowlist(c.Allowlist); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := validateToolchains(c.Toolchains); err != nil {

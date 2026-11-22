@@ -2,8 +2,7 @@ package app
 
 // host_run lets an agent in a container ask to run a shell command on this
 // machine, for what the container can't do. Every call is held for the
-// person: the tool's policy is approve or hidden, never allow, and a chat's
-// auto-approve doesn't reach gateway calls. See host_run.md.
+// person. Its policy is approve or hidden. See host_run.md.
 
 import (
 	"context"
@@ -105,7 +104,7 @@ func holdHostRun(a *App, chat string, args json.RawMessage) (Call, error) {
 		fmt.Fprintf(&b, "\n\n**Runs code from the worktree, which the agent can edit:** `%s`. You're approving whatever that holds when it runs.",
 			strings.Join(used, "`, `"))
 	}
-	return Call{Title: "running a command on this machine", Detail: b.String()}, nil
+	return Call{Title: "running a command on this machine", Ask: Ask{Detail: b.String(), Cwd: dir, Boundary: "host"}}, nil
 }
 
 func runHostRun(a *App, chat string, args json.RawMessage) (string, error) {

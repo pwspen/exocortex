@@ -8,8 +8,7 @@ Chats that already run on this machine aren't offered it.
 ## Approval is never skipped
 
 The tool is a gateway tool (see `gateway.go`) whose policy may only be approve or hidden. Settings
-refuse anything else, and a config edited by hand to allow it is ignored. A chat's auto-approve
-covers harness commands only, never gateway calls. Each call ends the agent's turn and waits on a
+refuse anything else, and a config edited by hand to allow it is ignored. The gateway requires a per-call decision even when the harness permits invocation. Each call ends the agent's turn and waits on a
 card showing the agent's reason, the folder and the full script. When the script names files in the
 worktree, or project runners like `make` or `npm`, the card warns that it runs code the agent can
 edit and whose contents the card doesn't show. The tool's description and the agent guide ask
@@ -23,16 +22,16 @@ which is at the same path inside the container. Each runs in its own process gro
 at the time limit: the agent's `timeout_minutes`, capped by the "One approved command on this
 machine" limit in settings. The agent gets the exit code and the last 20 KB of combined output.
 While calls run, the card says so and replies are refused, so the agent can't start a turn before it
-hears back. If exo stops mid-run, the cards ask again after it restarts.
+hears back. If exo stops mid-run, it records the execution as interrupted.
 
 ## Log
 
-Every held gateway call, from any integration, gets a row in the `held_calls` table of the history
+Every held gateway call, from any integration, gets a row in the `tool_calls` table of the history
 database: the chat, tool, title and arguments when held, then the decision, and the result or error
 when it finishes. Times are Unix milliseconds. Arguments and results are redacted like chat history.
 Rows outlive their chat. For example:
 
 ```sql
 SELECT datetime(held/1000,'unixepoch'), decision, json_extract(args,'$.command'), result
-FROM held_calls WHERE tool='host_run' ORDER BY held DESC;
+FROM tool_calls WHERE tool='host_run' ORDER BY held DESC;
 ```

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func TestClaudeAllow(t *testing.T) {
 func TestClaudeToolsAreTimed(t *testing.T) {
 	c := &Chat{ID: "c"}
 	cl, _ := claudeHost()
-	p := &claudeProc{pending: map[string]pendingAsk{}}
+	p := &claudeProc{pending: map[string]json.RawMessage{}}
 	before := nowMs()
 	cl.line(*c, p, []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}`))
 	if tool := p.msg.Tools[0]; tool.Start < before || tool.End != 0 {
@@ -240,12 +241,12 @@ func claudeHost() (*Claude, *fakeHost) {
 func TestClaudeResumeDoesNotCountTheSessionTwice(t *testing.T) {
 	c := Chat{ID: "c"}
 	cl, h := claudeHost()
-	first := &claudeProc{pending: map[string]pendingAsk{}}
+	first := &claudeProc{pending: map[string]json.RawMessage{}}
 	cl.line(c, first, []byte(`{"type":"system","subtype":"init","apiKeySource":"none"}`))
 	cl.line(c, first, result(0.5, 10))
 	cl.line(c, first, result(0.75, 20))
 	// A new process, whose counters carry on from where the last one stopped.
-	resumed := &claudeProc{pending: map[string]pendingAsk{}, totals: first.totals}
+	resumed := &claudeProc{pending: map[string]json.RawMessage{}, totals: first.totals}
 	cl.line(c, resumed, []byte(`{"type":"system","subtype":"init","apiKeySource":"none"}`))
 	cl.line(c, resumed, result(1, 30))
 	turns := h.turns()
@@ -267,7 +268,7 @@ func TestClaudeResumeDoesNotCountTheSessionTwice(t *testing.T) {
 func TestClaudeForkStartsFromABaseline(t *testing.T) {
 	c := Chat{ID: "c"}
 	cl, h := claudeHost()
-	p := &claudeProc{pending: map[string]pendingAsk{}, baseline: true}
+	p := &claudeProc{pending: map[string]json.RawMessage{}, baseline: true}
 	cl.line(c, p, []byte(`{"type":"system","subtype":"init","apiKeySource":"ANTHROPIC_API_KEY"}`))
 	cl.line(c, p, result(5, 100))
 	cl.line(c, p, result(5.5, 110))
@@ -283,11 +284,28 @@ func TestClaudeForkStartsFromABaseline(t *testing.T) {
 func TestClaudeRateLimitEvent(t *testing.T) {
 	c := Chat{ID: "c"}
 	cl, h := claudeHost()
-	p := &claudeProc{pending: map[string]pendingAsk{}}
+	p := &claudeProc{pending: map[string]json.RawMessage{}}
 	cl.line(c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.29,"resetsAt":1793604600},"seven_day":{"utilization":0.37,"resetsAt":1793595600}}}}`))
 	cl.line(c, p, []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`))
 	want := []QuotaWindow{{Name: "five_hour", Used: 0.29, Resets: 1793604600000}, {Name: "seven_day", Used: 0.37, Resets: 1793595600000}}
 	if len(h.quotas) != 2 || !reflect.DeepEqual(h.quotas[0], Quota{Status: "allowed", Windows: want}) || h.quotas[1].Status != "rejected" {
 		t.Fatalf("got %+v", h.quotas)
+	}
+}
+
+func TestClaudeManagedBrowserRules(t *testing.T) {
+	settings, err := chatSettings("exo", "/work", nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"browser_navigate", "browser_click", "browser_snapshot", "browser_console_messages"} {
+		if !strings.Contains(settings, `"mcp__playwright__`+tool+`"`) {
+			t.Fatalf("missing managed browser rule for %s", tool)
+		}
+	}
+	for _, tool := range []string{"browser_evaluate", "browser_run_code_unsafe"} {
+		if strings.Contains(settings, tool) {
+			t.Fatalf("%s inherited browser approval", tool)
+		}
 	}
 }

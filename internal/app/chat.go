@@ -116,17 +116,12 @@ type Chat struct {
 	Proposal *Proposal `json:"proposal,omitempty"`
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
 	Calls []Call `json:"calls,omitempty"`
+	held  []Call // gateway calls made during the current turn
 	// Source and Origin preserve the session ID and Git branch of legacy imports.
 	Source string `json:"source,omitempty"`
 	Origin string `json:"origin,omitempty"`
 	// Fork makes the next run a copy of the agent session.
 	Fork bool `json:"fork,omitempty"`
-	// AutoApprove turns the approval classifier off: every shell command runs
-	// without asking, not just the allowlist.
-	AutoApprove bool `json:"auto_approve,omitempty"`
-	// AskWeb keeps web searches and fetches waiting for the person. Unset, they
-	// run without asking.
-	AskWeb bool `json:"ask_web,omitempty"`
 	// Mode is empty while ideating. Task means implement mode came from a picked
 	// proposal and ends with the turn that commits it. Stray means an ideating
 	// turn changed files anyway. See mode.go.
@@ -176,10 +171,8 @@ type App struct {
 	setups  sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
-	// proposed holds options from exo's tools until their turn ends, and held
-	// the gateway calls waiting for approval. See mcp.go and gateway.go.
+	// proposed holds options from exo's tools until their turn ends.
 	proposed  pending[Proposal]
-	held      pending[Call]
 	runpod    runpodState
 	restart   restartState
 	syncs     sync.Map // syncKey -> SyncState; see sync.go
@@ -317,7 +310,6 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		c.Approval = r.authorization
 	}
 	a.mu.Lock()
-	c.AutoApprove, c.AskWeb = a.cfg.AutoApproveDefault, a.cfg.AskWebDefault
 	a.chats[id] = c
 	a.mu.Unlock()
 	kind := agent.Kinds[s.Agent]
@@ -502,6 +494,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		live.QueueTask = work.ID
 		live.Mode, live.Task, live.Stray = ModeImplement, true, false
 	}
+	abandoned := live.Calls
 	live.Proposal, live.Calls = nil, nil
 	live.set(StatusWorking)
 	if deferWork {
@@ -512,6 +505,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	}
 	snap := *live
 	a.mu.Unlock()
+	a.expireHeld(id, abandoned)
 	a.publish(id)
 	if deferWork {
 		if !a.persist(id, "saved approved work") {
@@ -549,6 +543,21 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 
 // event is the single entry point for agent activity.
 func (a *App) event(id string, e Event) {
+	if e.Kind == "ask" {
+		if e.Decision != "" {
+			// The MCP gateway logs exo tools at execution.
+			if e.Ask.Server != mcpServer {
+				a.recordTool(id, *e.Ask, "policy")
+				a.decideTool(id, *e.Ask, e.Decision, "policy")
+			}
+			return
+		}
+		a.toolContext(id, e.Ask)
+		a.recordTool(id, *e.Ask, "review")
+	}
+	var previous []Tool
+	var resolved []Ask
+	var abandoned []Call
 	a.mu.Lock()
 	c, ok := a.chats[id]
 	if !ok {
@@ -556,11 +565,6 @@ func (a *App) event(id string, e Event) {
 		return
 	}
 	c.Updated = nowMs()
-	if e.Kind == "ask" && (c.AutoApprove && e.Ask.IsCommand() || !c.AskWeb && e.Ask.IsWeb()) {
-		a.mu.Unlock()
-		go a.approve(id, e.Ask.ID)
-		return
-	}
 	switch e.Kind {
 	case "recovery":
 		c.Recovery = e.Notice
@@ -569,20 +573,29 @@ func (a *App) event(id string, e Event) {
 	case "update":
 		ms := a.msgs[id]
 		if n := len(ms); n > 0 && ms[n-1].Role == "assistant" {
+			previous = ms[n-1].Tools
 			ms[n-1] = *e.Msg
 		} else {
 			a.msgs[id] = append(ms, *e.Msg)
 		}
 	case "ask":
-		c.Asks = append(c.Asks, *e.Ask)
+		c.Asks = append(slices.Clone(c.Asks), *e.Ask)
 		c.Unseen, c.SeenAt = true, 0
 		c.set(StatusBlocked)
 	case "ask_done":
-		c.Asks = slices.DeleteFunc(c.Asks, func(q Ask) bool { return q.ID == e.AskID })
+		for _, q := range c.Asks {
+			if q.ID == e.AskID {
+				resolved = append(resolved, q)
+				break
+			}
+		}
+		c.Asks = slices.DeleteFunc(slices.Clone(c.Asks), func(q Ask) bool { return q.ID == e.AskID })
 		if len(c.Asks) == 0 && c.Status == StatusBlocked {
 			c.set(StatusWorking)
 		}
 	case "end":
+		resolved, abandoned = c.Asks, c.held
+		c.held = nil
 		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
@@ -611,14 +624,32 @@ func (a *App) event(id string, e Event) {
 			c.set(StatusInterrupted)
 		default:
 			c.set(StatusIdle)
+			c.Calls = append(c.Calls, abandoned...)
+			abandoned = nil
 			if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
 				c.Proposal = turnProposal(&a.proposed, ms[len(ms)-1])
-				c.Calls = append(c.Calls, a.held.claim(ms[len(ms)-1], callRef)...)
 			}
 		}
 	}
 	a.mu.Unlock()
+	a.expireHeld(id, abandoned)
+	for _, q := range resolved {
+		decision, source := e.Decision, "human"
+		if decision == "" {
+			decision, source = "expired", "lifecycle"
+		}
+		a.decideTool(id, q, decision, source)
+		if decision == "allow" && (q.Scope == "turn" || q.CallID == "") {
+			a.finishTool(id, toolLogID(id, q), "", "")
+		}
+	}
 	if e.Kind == "update" {
+		for i, tool := range e.Msg.Tools {
+			started := i >= len(previous) || tool.ID != previous[i].ID
+			if started || tool.End != 0 && previous[i].End == 0 {
+				a.observeTool(id, tool, started)
+			}
+		}
 		a.streamed(id)
 	} else {
 		a.publish(id)
@@ -865,73 +896,18 @@ func (a *App) persist(id, why string) bool {
 	return true
 }
 
-func (a *App) Answer(id, ask string, ans Answer) error {
+func (a *App) Answer(id, call string, ans Answer) error {
+	if !ans.Valid() {
+		return errors.New("invalid approval decision")
+	}
 	c, ok := a.chat(id)
 	if !ok {
 		return errors.New("no such chat")
 	}
-	if err := a.runners[c.Agent].Answer(a.agentChat(c), ask, ans); err != nil {
-		return err
+	if slices.ContainsFunc(c.Asks, func(q Ask) bool { return q.ID == call }) {
+		return a.runners[c.Agent].Answer(a.agentChat(c), call, ans)
 	}
-	a.event(id, Event{Kind: "ask_done", AskID: ask})
-	return nil
-}
-
-func (a *App) approve(id, ask string) {
-	if err := a.Answer(id, ask, Answer{Decision: "allow"}); err != nil {
-		log.Printf("auto-approve %s: %v", id, err)
-	}
-}
-
-// SetAutoApprove switches the classifier for one chat. It applies from the next
-// ask, and switching the classifier off also lets through commands already
-// waiting.
-func (a *App) SetAutoApprove(id string, on bool) error {
-	a.mu.Lock()
-	c, ok := a.chats[id]
-	if !ok {
-		a.mu.Unlock()
-		return errors.New("no such chat")
-	}
-	c.AutoApprove = on
-	var waiting []string
-	for _, q := range c.Asks {
-		if q.IsCommand() && on {
-			waiting = append(waiting, q.ID)
-		}
-	}
-	a.mu.Unlock()
-	a.publish(id)
-	go a.persist(id, "settings")
-	for _, ask := range waiting {
-		a.approve(id, ask)
-	}
-	return nil
-}
-
-// SetAskWeb switches whether web searches and fetches ask first. Switching it
-// off also lets through any that are already waiting.
-func (a *App) SetAskWeb(id string, on bool) error {
-	a.mu.Lock()
-	c, ok := a.chats[id]
-	if !ok {
-		a.mu.Unlock()
-		return errors.New("no such chat")
-	}
-	c.AskWeb = on
-	var waiting []string
-	for _, q := range c.Asks {
-		if q.IsWeb() && !on {
-			waiting = append(waiting, q.ID)
-		}
-	}
-	a.mu.Unlock()
-	a.publish(id)
-	go a.persist(id, "settings")
-	for _, ask := range waiting {
-		a.approve(id, ask)
-	}
-	return nil
+	return a.Decide(id, call, ans.Decision == "allow")
 }
 
 func (a *App) Stop(id string) error {
@@ -1253,10 +1229,16 @@ func (a *App) finish(id, status, commit string) {
 		}
 		c.Approval = &done
 	}
+	asks, held := c.Asks, append(slices.Clone(c.Calls), c.held...)
+	c.held = nil
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	snap := *c
 	run, sb := a.runners[c.Agent], a.sandbox(snap)
 	a.mu.Unlock()
+	for _, q := range asks {
+		a.decideTool(id, q, "expired", "lifecycle")
+	}
+	a.expireHeld(id, held)
 	a.publish(id)
 	// Capture images and raw transcripts before teardown removes their source.
 	saved := a.persist(id, status)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Ask, Call, Chat, ChatEvent, Commit, Msg, Proposal, Tool } from "../shared/api";
+import type { Chat, ChatEvent, Commit, Msg, Proposal, Tool, ToolReview } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
 import { statusText } from "../shared/chat";
 import { Checks, EditBars } from "../shared/components";
@@ -15,27 +15,6 @@ import { applyChatEvent, type ChatSync } from "./sync";
 import { dragPath } from "./tray";
 import "./chat.css";
 
-export function AskCard({ chat, ask }: { chat: string; ask: Ask }) {
-  const send = (body: object) => post(`/api/chats/${chat}/answer`, { ask: ask.id, ...body }).catch(fail);
-  return (
-    <div class="ask">
-      <b>Allow {ask.tool}?</b>
-      {ask.detail && <pre>{ask.detail}</pre>}
-      <div class="row">
-        <button type="button" class="btn primary" onClick={() => send({ decision: "allow" })}>
-          Allow
-        </button>
-        <button type="button" class="btn" onClick={() => send({ decision: "always" })}>
-          Always
-        </button>
-        <button type="button" class="btn danger" onClick={() => send({ decision: "deny" })}>
-          Deny
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function workflowActions(chat: Chat, picks: number[]) {
   if (chat.proposal?.plan)
     return [
@@ -45,29 +24,33 @@ export function workflowActions(chat: Chat, picks: number[]) {
   return chat.mode || chat.proposal ? [] : [{ label: "Propose plans", value: "propose" }];
 }
 
-// CallCard is a gateway call the agent held for approval, like a rental that
-// costs money. The agent hears back once every held call is decided.
-export function CallCard({ chat, call, waiting }: { chat: string; call: Call; waiting: number }) {
-  const decide = (approve: boolean) =>
-    post(`/api/chats/${chat}/decide`, { call: call.id, approve }).catch(fail);
+export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview }) {
+  const decide = (decision: "allow" | "deny") =>
+    post(`/api/chats/${chat}/answer`, { call: call.id, decision }).catch(fail);
+  const { command, ...payload } = call.args ?? {};
+  const other = Object.fromEntries(Object.entries(payload).filter(([, value]) => value != null));
   return (
     <div class="ask call">
-      <b>Approve {call.title}?</b>
-      {call.detail && <Markdown text={call.detail} />}
+      <b>Allow {call.title || call.tool}?</b>
+      {(call.boundary || call.cwd) && (
+        <div class="hint">{[call.boundary, call.cwd].filter(Boolean).join(" · ")}</div>
+      )}
+      {call.detail && (call.title ? <Markdown text={call.detail} /> : <p>{call.detail}</p>)}
+      {!call.title && typeof command === "string" && <pre>{command}</pre>}
+      {!call.title && Object.keys(other).length > 0 && <pre>{JSON.stringify(other, null, 2)}</pre>}
       {call.running ? (
         <div class="hint">Approved and running. The agent hears back when it finishes.</div>
       ) : call.decision ? (
-        <div class="hint">
-          {call.decision === "approve" ? "Approved" : "Declined"}
-          {waiting > 1 ? ". The agent hears back once you decide the rest." : "."}
-        </div>
+        <div class="hint">{call.decision === "allow" ? "Approved" : "Denied"}</div>
       ) : (
         <div class="row">
-          <button type="button" class="btn primary" onClick={() => decide(true)}>
-            Approve
-          </button>
-          <button type="button" class="btn danger" onClick={() => decide(false)}>
-            Decline
+          {!call.deny_only && (
+            <button type="button" class="btn primary" onClick={() => decide("allow")}>
+              {call.scope === "turn" ? "Allow for this turn" : "Allow once"}
+            </button>
+          )}
+          <button type="button" class="btn danger" onClick={() => decide("deny")}>
+            Deny
           </button>
         </div>
       )}
@@ -760,42 +743,6 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
               <>
                 <button
                   type="button"
-                  class={`switch${chat.auto_approve ? "" : " on"}`}
-                  role="switch"
-                  aria-checked={!chat.auto_approve}
-                  title={
-                    chat.auto_approve
-                      ? "Off: every shell command runs without asking"
-                      : "On: commands outside the allowlist ask first"
-                  }
-                  onClick={() =>
-                    void post(`/api/chats/${id}/auto-approve`, { on: !chat.auto_approve })
-                      .then(load)
-                      .catch(fail)
-                  }
-                >
-                  <span class="knob" />
-                  Run approval classifier
-                </button>
-                <button
-                  type="button"
-                  class={`switch${chat.ask_web ? " on" : ""}`}
-                  role="switch"
-                  aria-checked={!!chat.ask_web}
-                  title={
-                    chat.ask_web
-                      ? "On: web searches and fetches ask first"
-                      : "Off: web searches and fetches run without asking"
-                  }
-                  onClick={() =>
-                    void post(`/api/chats/${id}/ask-web`, { on: !chat.ask_web }).then(load).catch(fail)
-                  }
-                >
-                  <span class="knob" />
-                  Ask before web access
-                </button>
-                <button
-                  type="button"
                   class="btn primary"
                   disabled={!canMerge(chat) || !!busy}
                   onClick={() => act("merge")}
@@ -861,13 +808,9 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             <div class="chat-inner">
               {chat.error && <div class="notice bad">{chat.error}</div>}
               {chat.asks?.map((a) => (
-                <AskCard key={a.id} chat={id} ask={a} />
+                <ToolReviewCard key={a.id} chat={id} call={a} />
               ))}
-              {open &&
-                !live &&
-                chat.calls?.map((c) => (
-                  <CallCard key={c.id} chat={id} call={c} waiting={chat.calls?.length ?? 0} />
-                ))}
+              {open && !live && chat.calls?.map((c) => <ToolReviewCard key={c.id} chat={id} call={c} />)}
               {open && !live && cacheExpired(chat) && (
                 <div class="notice">
                   This chat's prompt cache has expired. A reply sends its {compact(chat.context ?? 0)} tokens
