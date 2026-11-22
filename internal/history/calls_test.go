@@ -26,6 +26,10 @@ func TestToolCallLog(t *testing.T) {
 	if err = s.FinishCall("x", 3, "Exit code 0.", ""); err != nil {
 		t.Fatal(err)
 	}
+	// Simulate a pre-review ledger with a finished call.
+	if _, err := s.db.Exec("DROP TABLE tool_call_reviews; PRAGMA user_version=6"); err != nil {
+		t.Fatal(err)
+	}
 	s.Close()
 	// The log survives reopening at the current schema.
 	if s, err = Open(path); err != nil {

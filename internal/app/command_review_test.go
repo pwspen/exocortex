@@ -70,6 +70,8 @@ func eventually(t *testing.T, what string, ok func() bool) {
 func TestDecisionModelApprovesRoutineCommands(t *testing.T) {
 	var prompt string
 	a, run := reviewApp(t, func(p string) string { prompt = p; return `{"1": 0.97, "2": 0.03}` })
+	msg := Msg{Role: "assistant", Tools: []Tool{{ID: "call-r1", Name: "Bash", Start: 1}}}
+	a.event("c", Event{Kind: "update", Msg: &msg})
 	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "ls build")})
 	eventually(t, "the model did not approve", func() bool { return len(run.answered()) == 1 })
 	if got := run.answered()[0]; got != "r1=allow" {
@@ -84,8 +86,29 @@ func TestDecisionModelApprovesRoutineCommands(t *testing.T) {
 	db, _ := a.historyDB()
 	eventually(t, "the ledger lacks the model's decision", func() bool {
 		row, err := db.LoadCall("c/tool/call-r1")
-		return err == nil && row.Decision == "allow" && row.Source == "model"
+		return err == nil && row.Decision == "allow" && row.Source == "model" && row.ReviewOutcome == "allow" &&
+			row.Safety != nil && *row.Safety == 0.97 && row.Threshold != nil && *row.Threshold == 0.9
 	})
+	for _, update := range []bool{false, true} {
+		if update {
+			msg.Tools = []Tool{{ID: "call-r1", Name: "Bash", Start: 1, End: 2}}
+			a.event("c", Event{Kind: "update", Msg: &msg})
+		}
+		msgs, err := a.chatMessages("c")
+		if err != nil || len(msgs) != 1 || msgs[0].Tools[0].ModelReview == nil || *msgs[0].Tools[0].ModelReview.Safety != 0.97 {
+			t.Fatalf("auto-approval missing from transcript: %+v, %v", msgs, err)
+		}
+	}
+	if !a.persist("c", "test") {
+		t.Fatal("could not save transcript")
+	}
+	a.mu.Lock()
+	delete(a.msgs, "c")
+	a.mu.Unlock()
+	msgs, err := a.chatMessages("c")
+	if err != nil || len(msgs) != 1 || msgs[0].Tools[0].ModelReview == nil || *msgs[0].Tools[0].ModelReview.Safety != 0.97 {
+		t.Fatalf("auto-approval missing from stored transcript: %+v, %v", msgs, err)
+	}
 }
 
 func TestDecisionModelDefersToThePerson(t *testing.T) {
@@ -98,12 +121,18 @@ func TestDecisionModelDefersToThePerson(t *testing.T) {
 	if len(run.answered()) != 0 {
 		t.Fatal("the model answered an uncertain command")
 	}
+	c, _ := a.chat("c")
+	review := c.Asks[0].ModelReview
+	if review == nil || review.Safety == nil || *review.Safety != 0.6 || review.Threshold != 0.9 {
+		t.Fatalf("approval card review: %+v", review)
+	}
 	// The person's answer goes through as before and is logged as theirs.
 	if err := a.Answer("c", "r1", Answer{Decision: "deny"}); err != nil {
 		t.Fatal(err)
 	}
 	db, _ := a.historyDB()
-	if row, err := db.LoadCall("c/tool/call-r1"); err != nil || row.Decision != "deny" || row.Source != "human" {
+	if row, err := db.LoadCall("c/tool/call-r1"); err != nil || row.Decision != "deny" || row.Source != "human" ||
+		row.ReviewOutcome != "deferred" || row.Safety == nil || *row.Safety != 0.6 || row.Threshold == nil || *row.Threshold != 0.9 {
 		t.Fatalf("row %+v, %v", row, err)
 	}
 }

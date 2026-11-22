@@ -9,6 +9,8 @@ type Call struct {
 	Kind, Server, Cwd, Boundary, Scope, Source string
 	Held, Decided, Started, Finished           int64
 	Decision, Result, Error                    string
+	Safety, Threshold                          *float64
+	ReviewOutcome, ReviewReason                string
 }
 
 func (s *Store) RecordCall(c Call) error {
@@ -18,6 +20,13 @@ func (s *Store) RecordCall(c Call) error {
  server=excluded.server,cwd=excluded.cwd,boundary=excluded.boundary,scope=excluded.scope,
  source=excluded.source WHERE excluded.source IN ('review','policy') AND tool_calls.source='native'`,
 		c.ID, c.Chat, c.Tool, c.Title, c.Args, c.Kind, c.Server, c.Cwd, c.Boundary, c.Scope, c.Source, c.Held)
+	return err
+}
+
+// RecordCallReview saves the model assessment independently of authorization.
+func (s *Store) RecordCallReview(id string, safety *float64, threshold float64, outcome, reason string) error {
+	_, err := s.db.Exec(`INSERT INTO tool_call_reviews(call_id,safety,threshold,outcome,reason)
+ VALUES(?,?,?,?,?) ON CONFLICT(call_id) DO NOTHING`, id, safety, threshold, outcome, reason)
 	return err
 }
 
@@ -49,9 +58,10 @@ func (s *Store) FinishCall(id string, at int64, result, failure string) error {
 func (s *Store) LoadCall(id string) (Call, error) {
 	var c Call
 	err := s.db.QueryRow(`SELECT id,chat,tool,title,args,kind,server,cwd,boundary,scope,source,
- held,decision,decided,started,finished,result,error FROM tool_calls WHERE id=?`, id).
+ held,decision,decided,started,finished,result,error,r.safety,r.threshold,coalesce(r.outcome,''),coalesce(r.reason,'')
+ FROM tool_calls LEFT JOIN tool_call_reviews r ON r.call_id=tool_calls.id WHERE id=?`, id).
 		Scan(&c.ID, &c.Chat, &c.Tool, &c.Title, &c.Args, &c.Kind, &c.Server, &c.Cwd, &c.Boundary, &c.Scope, &c.Source,
-			&c.Held, &c.Decision, &c.Decided, &c.Started, &c.Finished, &c.Result, &c.Error)
+			&c.Held, &c.Decision, &c.Decided, &c.Started, &c.Finished, &c.Result, &c.Error, &c.Safety, &c.Threshold, &c.ReviewOutcome, &c.ReviewReason)
 	return c, err
 }
 

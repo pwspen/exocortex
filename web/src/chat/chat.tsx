@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Chat, ChatEvent, Commit, Msg, Proposal, Tool, ToolReview } from "../shared/api";
+import type { Chat, ChatEvent, Commit, ModelReview, Msg, Proposal, Tool, ToolReview } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
 import { statusText } from "../shared/chat";
 import { Checks, EditBars } from "../shared/components";
@@ -24,6 +24,65 @@ export function workflowActions(chat: Chat, picks: number[]) {
   return chat.mode || chat.proposal ? [] : [{ label: "Propose plans", value: "propose" }];
 }
 
+const safetyPercent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 });
+
+function SafetyMeter({ safety, threshold }: { safety: number; threshold: number }) {
+  const marker = `clamp(0px, calc(${threshold * 100}% - 1px), calc(100% - 2px))`;
+  const label = `Model safety ${safetyPercent.format(safety)} · threshold ${safetyPercent.format(threshold)}`;
+  return (
+    <span
+      title={label}
+      style={{
+        display: "inline-block",
+        position: "relative",
+        width: "4em",
+        verticalAlign: "middle",
+        marginInlineEnd: "0.5em",
+        lineHeight: 0,
+      }}
+    >
+      <meter
+        aria-label="Model safety"
+        aria-valuetext={label}
+        min={0}
+        max={1}
+        low={threshold}
+        optimum={1}
+        value={safety}
+        style={{ width: "100%", height: "0.65em" }}
+      />
+      <span
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          left: marker,
+          top: 0,
+          bottom: 0,
+          pointerEvents: "none",
+          width: "2px",
+          background: "var(--text)",
+        }}
+      />
+    </span>
+  );
+}
+
+function CommandReview({ review }: { review: ModelReview }) {
+  const { safety, threshold, reason } = review;
+  return (
+    <p class="hint">
+      {safety !== undefined && (
+        <>
+          <SafetyMeter safety={safety} threshold={threshold} />
+          Model safety {safetyPercent.format(safety)} · Needs {safetyPercent.format(threshold)}
+          {reason && " · "}
+        </>
+      )}
+      {reason}
+    </p>
+  );
+}
+
 export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview }) {
   const decide = (decision: "allow" | "deny") =>
     post(`/api/chats/${chat}/answer`, { call: call.id, decision }).catch(fail);
@@ -38,6 +97,7 @@ export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview 
       {call.detail && (call.title ? <Markdown text={call.detail} /> : <p>{call.detail}</p>)}
       {!call.title && typeof command === "string" && <pre>{command}</pre>}
       {!call.title && Object.keys(other).length > 0 && <pre>{JSON.stringify(other, null, 2)}</pre>}
+      {call.model_review && <CommandReview review={call.model_review} />}
       {call.running ? (
         <div class="hint">Approved and running. The agent hears back when it finishes.</div>
       ) : call.decision ? (
@@ -385,6 +445,9 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
         <details key={i} class={`tool ${t.error ? "err" : ""}`}>
           <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
             {fall?.(t)}
+            {t.model_review?.outcome === "allow" && t.model_review.safety !== undefined && (
+              <SafetyMeter safety={t.model_review.safety} threshold={t.model_review.threshold} />
+            )}
             {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
           </summary>
           {t.output && <pre>{t.output}</pre>}

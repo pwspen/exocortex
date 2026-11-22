@@ -198,6 +198,14 @@ type Event struct {
 	Context int64
 }
 
+// ModelReview is exo's assessment of a shell approval request.
+type ModelReview struct {
+	Safety    *float64 `json:"safety,omitempty"`
+	Threshold float64  `json:"threshold"`
+	Outcome   string   `json:"outcome"`
+	Reason    string   `json:"reason,omitempty"`
+}
+
 type Tool struct {
 	Arguments   string `json:"-"` // structured payload for the audit ledger
 	Cwd         string `json:"-"`
@@ -210,6 +218,8 @@ type Tool struct {
 	// Start and End are when the tool ran, in ms. Either is 0 if unknown.
 	Start int64 `json:"start,omitempty"`
 	End   int64 `json:"end,omitempty"`
+
+	ModelReview *ModelReview `json:"model_review,omitempty"`
 }
 
 type Msg struct {
@@ -257,6 +267,8 @@ type Ask struct {
 	Boundary string          `json:"boundary,omitempty"`
 	Scope    string          `json:"scope,omitempty"`
 	DenyOnly bool            `json:"deny_only,omitempty"`
+
+	ModelReview *ModelReview `json:"model_review,omitempty"`
 }
 
 func NewAsk(id, tool string, args json.RawMessage) Ask {

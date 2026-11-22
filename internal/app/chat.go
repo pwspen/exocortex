@@ -116,7 +116,8 @@ type Chat struct {
 	Since int64 `json:"since,omitempty"`
 	Asks  []Ask `json:"asks,omitempty"`
 	// reviewing are asks the decision model has yet to answer. See command_review.go.
-	reviewing []Ask
+	reviewing      []Ask
+	modelApprovals map[string]*agent.ModelReview
 	// Proposal is the options the last turn ended on, until the person replies.
 	Proposal *Proposal `json:"proposal,omitempty"`
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
@@ -585,11 +586,13 @@ func (a *App) event(id string, e Event) {
 		c.Session, c.Fork = e.Session, false
 	case "update":
 		ms := a.msgs[id]
+		msg := *e.Msg
+		msg.Tools = reviewedTools(msg.Tools, c.modelApprovals)
 		if n := len(ms); n > 0 && ms[n-1].Role == "assistant" {
 			previous = ms[n-1].Tools
-			ms[n-1] = *e.Msg
+			ms[n-1] = msg
 		} else {
-			a.msgs[id] = append(ms, *e.Msg)
+			a.msgs[id] = append(ms, msg)
 		}
 	case "ask":
 		c.Asks = append(slices.Clone(c.Asks), *e.Ask)
@@ -599,6 +602,16 @@ func (a *App) event(id string, e Event) {
 		for _, q := range append(slices.Clone(c.Asks), c.reviewing...) {
 			if q.ID == e.AskID {
 				resolved = append(resolved, q)
+				if q.CallID != "" && q.ModelReview != nil && q.ModelReview.Outcome == "allow" && e.Decision == "allow" {
+					if c.modelApprovals == nil {
+						c.modelApprovals = map[string]*agent.ModelReview{}
+					}
+					c.modelApprovals[q.CallID] = q.ModelReview
+					if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
+						last := &ms[len(ms)-1]
+						last.Tools = reviewedTools(last.Tools, c.modelApprovals)
+					}
+				}
 				break
 			}
 		}
@@ -610,7 +623,7 @@ func (a *App) event(id string, e Event) {
 		}
 	case "end":
 		resolved, abandoned = append(slices.Clone(c.Asks), c.reviewing...), c.held
-		c.held, c.reviewing = nil, nil
+		c.held, c.reviewing, c.modelApprovals = nil, nil, nil
 		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
@@ -652,6 +665,8 @@ func (a *App) event(id string, e Event) {
 		decision, source := e.Decision, "human"
 		if decision == "" {
 			decision, source = "expired", "lifecycle"
+		} else if decision == "allow" && q.ModelReview != nil && q.ModelReview.Outcome == "allow" {
+			source = "model"
 		}
 		a.resolveTool(id, q, decision, source)
 	}
@@ -1288,7 +1303,7 @@ func (a *App) finish(id, status, commit string) {
 		c.Approval = &done
 	}
 	asks, held := append(slices.Clone(c.Asks), c.reviewing...), append(slices.Clone(c.Calls), c.held...)
-	c.held, c.reviewing = nil, nil
+	c.held, c.reviewing, c.modelApprovals = nil, nil, nil
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	snap := *c
 	run, sb := a.runners[c.Agent], a.sandbox(snap)

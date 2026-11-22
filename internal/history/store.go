@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 6
+const schemaVersion = 7
 
 type Store struct{ db *sql.DB }
 
@@ -167,6 +167,13 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 );
 CREATE INDEX IF NOT EXISTS tool_calls_chat ON tool_calls(chat,held);
 CREATE INDEX IF NOT EXISTS tool_calls_tool ON tool_calls(tool,held);
+CREATE TABLE IF NOT EXISTS tool_call_reviews (
+ call_id TEXT PRIMARY KEY REFERENCES tool_calls(id) ON DELETE CASCADE,
+ safety REAL,
+ threshold REAL NOT NULL,
+ outcome TEXT NOT NULL,
+ reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS work_items (
  id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
  data TEXT NOT NULL CHECK(json_valid(data)),

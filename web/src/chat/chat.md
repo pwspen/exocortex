@@ -6,6 +6,9 @@ the full ID in the button's title or accessible name; clicking copies the full I
 Agent Markdown image destinations use the chat image API; local files are captured by the server.
 
 Agent replies, tool approval details and proposal descriptions use the same sanitized Markdown renderer.
+Shell approval cards show the decision model's safety score and the threshold when available, plus
+a reason when the model could not decide. Auto-approved calls show a compact safety meter alongside
+the tool row by the waterfall, with exact values available on hover and to assistive technology.
 Tables scroll horizontally in narrow panes instead of squeezing words into tiny columns. Code blocks
 retain whitespace and scroll independently. Markdown headings, lists and quotes have local styling.
 KaTeX renders inline `$…$` and `\(…\)`, and display `$$…$$` and `\[…\]` math with bundled local fonts.

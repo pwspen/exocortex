@@ -15,6 +15,9 @@ import (
 	"log"
 	"slices"
 	"strings"
+
+	"exocortex/agent"
+	"exocortex/internal/history"
 )
 
 type ApprovalConfig struct {
@@ -101,16 +104,36 @@ func (a *App) finishReview(id string, q Ask, d Decision, threshold float64) {
 	if err != nil {
 		log.Printf("review %s: %v", id, err)
 	}
+	review := &agent.ModelReview{Threshold: threshold, Outcome: "deferred", Reason: v.Review}
+	if score, ok := v.Probs[reviewRun]; ok && err == nil {
+		review.Safety = &score
+	}
 	approve := err == nil && v.Review == "" && v.Choice == reviewRun && v.Probs[reviewRun] >= threshold
+	if err != nil {
+		review.Outcome, review.Reason = "unavailable", "Model review unavailable"
+	} else if approve {
+		review.Outcome = "allow"
+	}
+	q.ModelReview = review
 	a.mu.Lock()
 	c, ok := a.chats[id]
 	// The turn ended, or the harness withdrew the request, while the model thought.
-	if !ok || !slices.ContainsFunc(c.reviewing, func(r Ask) bool { return r.ID == q.ID }) {
+	if !ok {
 		a.mu.Unlock()
 		return
 	}
-	c.reviewing = slices.DeleteFunc(slices.Clone(c.reviewing), func(r Ask) bool { return r.ID == q.ID })
-	if !approve {
+	idx := slices.IndexFunc(c.reviewing, func(r Ask) bool { return r.ID == q.ID })
+	if idx < 0 {
+		a.mu.Unlock()
+		return
+	}
+	c.reviewing = slices.Clone(c.reviewing)
+	if approve {
+		// The adapter confirms delivery through ask_done, which attaches the
+		// meter and records the actual authorization.
+		c.reviewing[idx] = q
+	} else {
+		c.reviewing = slices.Delete(c.reviewing, idx, idx+1)
 		c.Asks = append(slices.Clone(c.Asks), q)
 		c.Unseen, c.SeenAt = true, 0
 		c.Updated = nowMs()
@@ -119,16 +142,34 @@ func (a *App) finishReview(id string, q Ask, d Decision, threshold float64) {
 	snap := *c
 	run := a.runners[c.Agent]
 	a.mu.Unlock()
+	callID := toolLogID(id, q)
+	a.logCall(callID, func(db *history.Store) error {
+		return db.RecordCallReview(callID, review.Safety, threshold, review.Outcome, review.Reason)
+	})
 	if !approve {
 		a.publish(id)
 		return
 	}
-	// The adapter's ask_done finds nothing left to resolve, so the ledger
-	// records the model as the source here.
 	if err := run.Answer(a.agentChat(snap), q.ID, Answer{Decision: "allow"}); err != nil {
 		log.Printf("review %s: %v", id, err)
-		a.resolveTool(id, q, "expired", "lifecycle")
-		return
+		a.event(id, Event{Kind: "ask_done", AskID: q.ID})
 	}
-	a.resolveTool(id, q, "allow", "model")
+}
+
+// reviewedTools overlays confirmed auto-approvals on the adapter's latest
+// tool list. The adapter may send that list more than once in a turn.
+func reviewedTools(tools []Tool, reviews map[string]*agent.ModelReview) []Tool {
+	var updated []Tool
+	for i, tool := range tools {
+		if review := reviews[tool.ID]; review != nil && tool.ModelReview != review {
+			if updated == nil {
+				updated = slices.Clone(tools)
+			}
+			updated[i].ModelReview = review
+		}
+	}
+	if updated != nil {
+		return updated
+	}
+	return tools
 }

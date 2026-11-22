@@ -76,7 +76,14 @@ export interface Proposal {
   multi?: boolean;
   options: Option[];
 }
+export interface ModelReview {
+  safety?: number;
+  threshold: number;
+  outcome: "allow" | "deferred" | "unavailable";
+  reason?: string;
+}
 export interface ToolReview {
+  model_review?: ModelReview;
   id: string;
   kind: string;
   tool: string;
@@ -164,6 +171,7 @@ export interface Commit {
   time: number;
 }
 export interface Tool {
+  model_review?: ModelReview;
   description?: string;
   name: string;
   input?: string;
