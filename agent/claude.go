@@ -161,6 +161,8 @@ var unusedTools = []string{
 	"ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification",
 	// Design syncing, which repo chats don't use.
 	"DesignSync",
+	// exo gives each chat its own worktree and tracks its commits there.
+	"EnterWorktree", "ExitWorktree",
 }
 
 // leanArgs leaves out what a chat inherits from the person's account: claude.ai
