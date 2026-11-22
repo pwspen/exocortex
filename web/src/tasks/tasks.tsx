@@ -5,16 +5,47 @@ import type { AppState, WorkItem } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, reconnectListeners, workListeners } from "../shared/events";
 
+type Lane = NonNullable<WorkItem["lane"]>;
+
+// Lanes in page order, with what each asks of the person. Hidden lanes show
+// only on request.
+const lanes: { lane: Lane; title: string; hint: string; hidden?: boolean }[] = [
+  { lane: "decide", title: "Decide", hint: "Proposed work. Approve, edit or dismiss it." },
+  { lane: "ready", title: "Ready", hint: "Approved. Start opens a fresh chat with that approval." },
+  { lane: "stalled", title: "Stalled", hint: "Its execution chat ended without merging this scope." },
+  { lane: "in_flight", title: "In flight", hint: "Continue these in their execution chats." },
+  {
+    lane: "stale",
+    title: "Stale",
+    hint: "Never started, and its source chat ended over two weeks ago.",
+    hidden: true,
+  },
+  { lane: "closed", title: "Done and dismissed", hint: "", hidden: true },
+];
+export function laneOf(w: WorkItem): Lane {
+  if (w.lane) return w.lane;
+  if (["done", "dismissed"].includes(w.state)) return "closed";
+  if (w.state === "pending") return "decide";
+  return w.chat ? "in_flight" : "ready";
+}
 export function visibleWork(items: WorkItem[], showAll = false) {
-  return items.filter((w) => showAll || !["done", "dismissed"].includes(w.status ?? w.state));
+  const hidden = lanes.filter((l) => l.hidden).map((l) => l.lane);
+  return items.filter((w) => showAll || !hidden.includes(laneOf(w)));
 }
 export function taskActions(w: WorkItem) {
-  if (["done", "dismissed"].includes(w.state)) return [];
-  if (w.chat) return w.can_retry ? ["retry-start"] : [];
-  return w.state === "pending" ? ["approve", "edit", "dismiss"] : ["start", "edit", "dismiss"];
+  const lane = laneOf(w);
+  if (lane === "closed" || lane === "in_flight") return [];
+  if (lane === "stalled") return [...(w.can_retry ? ["retry-start"] : []), "done", "dismiss"];
+  return [w.state === "pending" ? "approve" : "start", "edit", "done", "dismiss"];
 }
+// Bulk dismissal never touches work that has an execution chat.
 export function dismissable(items: WorkItem[]) {
-  return items.filter((w) => taskActions(w).includes("dismiss"));
+  return items.filter((w) => !w.chat && taskActions(w).includes("dismiss"));
+}
+export function workOrigin(w: WorkItem) {
+  return ({ human: "You", chat: "Agent", sync: "GitHub sync", guide: "Guide" } as Record<string, string>)[
+    w.origin ?? "chat"
+  ];
 }
 export function workStatus(w: WorkItem) {
   const status = w.status ?? w.state;
@@ -27,6 +58,8 @@ export function workStatus(w: WorkItem) {
         review: "Ready for review",
         needs_you: "Needs you",
         closed: "Closed · not merged",
+        done: "Done",
+        dismissed: "Dismissed",
       } as Record<string, string>
     )[status] ?? status.replaceAll("_", " ")
   );
@@ -164,6 +197,7 @@ function WorkDetail({ item, reload }: { item: WorkItem; reload: () => Promise<vo
                     {
                       approve: "Approve",
                       edit: "Edit",
+                      done: "Already done",
                       dismiss: "Dismiss",
                       start: "Start",
                       "retry-start": "Retry preparation",
@@ -196,7 +230,7 @@ export function WorkTable({
             <th>Project</th>
             <th>Work</th>
             <th>Status</th>
-            <th>Source chat</th>
+            <th>From</th>
             <th>Execution chat</th>
             <th>Created</th>
           </tr>
@@ -210,10 +244,12 @@ export function WorkTable({
               </td>
               <td>{workStatus(w)}</td>
               <td>
-                {w.source_chat ? (
-                  <a href={`#/c/${w.source_chat}`}>#{w.source_chat.split("-").at(-1)}</a>
-                ) : (
-                  "—"
+                {workOrigin(w)}
+                {w.source_chat && (
+                  <>
+                    {" · "}
+                    <a href={`#/c/${w.source_chat}`}>#{w.source_chat.split("-").at(-1)}</a>
+                  </>
                 )}
               </td>
               <td>{w.chat ? <a href={`#/c/${w.chat}`}>Open chat</a> : "—"}</td>
@@ -258,10 +294,8 @@ export function TasksPage({ state }: { state: AppState | null }) {
   };
   return (
     <div class="tasks-page work-items">
-      <h1>Work queue</h1>
-      <p class="hint">
-        Approve an abstract to keep it for later. Start opens a fresh chat with that approval.
-      </p>
+      <h1>Work</h1>
+      <p class="hint">Only what's still in flight or waiting on you. Starting work is always your call.</p>
       <div class="row work-filters">
         <label>
           Project{" "}
@@ -276,7 +310,7 @@ export function TasksPage({ state }: { state: AppState | null }) {
         </label>
         <label>
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.currentTarget.checked)} />{" "}
-          Show completed and dismissed
+          Show stale, done and dismissed
         </label>
         <button
           type="button"
@@ -284,7 +318,7 @@ export function TasksPage({ state }: { state: AppState | null }) {
           disabled={dismissing || !open.length}
           onClick={() => void dismissAll()}
         >
-          Dismiss all
+          Dismiss all unstarted
         </button>
       </div>
       {error && (
@@ -296,10 +330,22 @@ export function TasksPage({ state }: { state: AppState | null }) {
         </p>
       )}
       {items === null && !error && <p>Loading work…</p>}
-      {shown.length > 0 && <WorkTable items={shown} state={state} reload={reload} />}
+      {lanes.map(({ lane, title, hint }) => {
+        const rows = shown.filter((w) => laneOf(w) === lane);
+        if (!rows.length) return null;
+        return (
+          <section key={lane} class="work-lane" aria-label={title}>
+            <h2>
+              {title} <span class="hint">{rows.length}</span>
+            </h2>
+            {hint && <p class="hint">{hint}</p>}
+            <WorkTable items={rows} state={state} reload={reload} />
+          </section>
+        );
+      })}
       {items !== null && !shown.length && (
         <p>
-          No work here. Agents can propose future work from a chat, or you can approve a plan with Save for
+          Nothing waiting. Agents can propose future work from a chat, or you can approve a plan with Save for
           later.
         </p>
       )}
@@ -307,35 +353,44 @@ export function TasksPage({ state }: { state: AppState | null }) {
   );
 }
 
-// Compact approval cards belong beside their source conversation; overview
-// resurfaces approved work once that conversation is no longer running.
-export function WorkReminders({ sourceChat }: { sourceChat?: string }) {
+// workCounts counts the lanes that need the person, for the overview line.
+export function workCounts(items: WorkItem[]) {
+  const count = (lane: Lane) => items.filter((w) => laneOf(w) === lane).length;
+  return [
+    { lane: "decide", n: count("decide"), label: "to decide" },
+    { lane: "ready", n: count("ready"), label: "ready to start" },
+    { lane: "stalled", n: count("stalled"), label: "stalled" },
+  ].filter((c) => c.n > 0);
+}
+
+// WorkSummary is the overview's one line about work; the list lives on the Work page.
+export function WorkSummary() {
+  const { items } = useWork();
+  const counts = workCounts(items ?? []);
+  if (!counts.length) return null;
+  return (
+    <p class="work-summary">
+      <a href="#/tasks">Work</a>: {counts.map((c) => `${c.n} ${c.label}`).join(" · ")}
+    </p>
+  );
+}
+
+// Compact approval cards for work a chat filed that hasn't started yet.
+export function WorkReminders({ sourceChat }: { sourceChat: string }) {
   const { items, error, reload } = useWork();
-  const shown = visibleWork(items ?? []).filter((w) =>
-    sourceChat ? w.source_chat === sourceChat && !w.chat : w.remind,
+  const shown = (items ?? []).filter(
+    (w) => w.source_chat === sourceChat && !w.chat && laneOf(w) !== "closed",
   );
   if (!shown.length && !error) return null;
   return (
-    <section
-      class="work-items work-reminders"
-      aria-label={sourceChat ? "Work from this chat" : "Work to revisit"}
-    >
-      <h2>{sourceChat ? "Work from this chat" : "Work to revisit"}</h2>
-      <a href="#/tasks">Open work queue</a>
+    <section class="work-items work-reminders" aria-label="Work from this chat">
+      <h2>Work from this chat</h2>
+      <a href="#/tasks">Open Work</a>
       {error && <p role="alert">{error}</p>}
       {shown.map((w) => (
         <article key={w.id}>
-          <p class="hint">
-            {workStatus(w)}
-            {!sourceChat && ` · ${w.project}`}
-          </p>
+          <p class="hint">{workStatus(w)}</p>
           <WorkDetail item={w} reload={reload} />
-          {!sourceChat && (
-            <div class="row">
-              {w.source_chat && <a href={`#/c/${w.source_chat}`}>Source chat</a>}
-              {w.chat && <a href={`#/c/${w.chat}`}>Execution chat</a>}
-            </div>
-          )}
         </article>
       ))}
     </section>

@@ -40,7 +40,7 @@ const { outputFiles } = await build({
       export { EditBars, editFills, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
-      export { dismissable, taskActions, visibleWork, workStatus, WorkTable } from "./src/tasks/tasks";
+      export { dismissable, taskActions, visibleWork, workCounts, workStatus, WorkTable } from "./src/tasks/tasks";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -58,7 +58,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  dismissable, taskActions, visibleWork, workStatus, WorkTable, markdownHTML, imageSource, packCode, restoreDraft } = await import(
+  dismissable, taskActions, visibleWork, workCounts, workStatus, WorkTable, markdownHTML, imageSource, packCode, restoreDraft } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("code pack sums folders and preserves file area across depths", () => {
@@ -147,15 +147,20 @@ test("Markdown tables scroll, citation fallbacks expose references, and image pa
 });
 
 test("work actions keep approval explicit and never redispatch a linked chat", () => {
-  assert.deepEqual(taskActions({ state: "pending" }), ["approve", "edit", "dismiss"]);
-  assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "pending" }), ["approve", "edit", "done", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "done", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "queued", lane: "stale" }), ["start", "edit", "done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "active", chat: "c" }), []);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "in_flight" }), []);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled" }), ["done", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "dismissed" }), []);
-  const items = [{state: "pending"}, {state: "active", status: "done"}, {state: "dismissed"}, {state:"active",status:"closed"}];
+  const items = [{state: "pending", lane: "decide"}, {state: "active", lane: "closed"}, {state: "dismissed"}, {state:"active",lane:"stalled"}, {state:"queued",lane:"stale"}];
   assert.deepEqual(visibleWork(items), [items[0],items[3]]);
-  assert.equal(visibleWork(items,true).length,4);
-  const queue = [{state:"pending"},{state:"queued"},{state:"queued",chat:"c"},{state:"dismissed"}];
+  assert.equal(visibleWork(items,true).length,5);
+  const queue = [{state:"pending"},{state:"queued"},{state:"queued",chat:"c"},{state:"dismissed"},{state:"active",chat:"c",lane:"stalled"}];
   assert.deepEqual(dismissable(queue), [queue[0],queue[1]]);
+  assert.deepEqual(workCounts([...items, {state:"pending",lane:"decide"}]).map((c)=>[c.lane,c.n]), [["decide",2],["stalled",1]]);
   assert.equal(workStatus({state:"pending"}),"Needs approval");
   const tree = WorkTable({items:[{id:"w",title:"Return to x",project:"p",source_chat:"source",chat:"execution",state:"active",created:1}],state:null,reload:async()=>{}});
   assert.equal(nodes(tree,n=>n.type==="th").length,6);

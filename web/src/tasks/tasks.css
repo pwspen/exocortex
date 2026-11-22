@@ -77,6 +77,16 @@
     resize: vertical;
   }
 }
+.work-lane {
+  margin: 28px 0;
+  h2 {
+    font-size: 17px;
+    margin: 0 0 4px;
+  }
+}
+.work-summary {
+  margin: 12px 0 20px;
+}
 .work-reminders {
   margin: 20px 0;
   h2 {

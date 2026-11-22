@@ -8,7 +8,7 @@
 - Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.
 - Think and Build share permission policies. One attention queue covers every project, including paid approvals.
   A decision model approves routine shell commands first, so only uncertain ones wait for you.
-- Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; the work table requires human approval and manual Start, with source-chat links and overview reminders.
+- Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; the Work page groups items into lanes (decide, ready, stalled, in flight), requires human approval and manual Start, and ages out stale work.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.
 - Typing or dictating a codeword into a message box sends it.

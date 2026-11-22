@@ -1,6 +1,7 @@
 # tasks
 
-Work queue table, source-chat approval cards and overview reminders, with their styles.
-Read [work.md](work.md) before changing approval, execution or reminder behavior.
+Work page lanes, source-chat approval cards and the overview count, with their styles.
+Read [work.md](work.md) before changing approval, execution or lane behavior.
+Lanes come from the server; the client only falls back to stored state.
 Task-only events refresh this view without invalidating unrelated project or chat state.
 Authorization remains an explicit user action.

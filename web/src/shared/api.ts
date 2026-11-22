@@ -109,8 +109,10 @@ export interface WorkItem {
   images?: string[];
   chat?: string;
   state: string;
+  // Lane and status are derived by the server; see web/src/tasks/work.md.
+  lane?: "decide" | "ready" | "in_flight" | "stalled" | "stale" | "closed";
+  origin?: "human" | "chat" | "sync" | "guide";
   status?: string;
-  remind?: boolean;
   can_retry?: boolean;
   created: number;
   updated: number;

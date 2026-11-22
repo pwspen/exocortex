@@ -32,7 +32,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
-import { TasksPage, WorkReminders } from "../tasks/tasks";
+import { TasksPage, WorkSummary } from "../tasks/tasks";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 
@@ -52,7 +52,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
     <aside>
       <div class="brand">exo</div>
       <a class={`nav ${route.view === "tasks" ? "on" : ""}`} href="#/tasks">
-        Work queue
+        Work
       </a>
       <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
         <span class="name">Overview</span>
@@ -369,7 +369,7 @@ function Overview({ state }: { state: AppState | null }) {
         {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
         open it beside the others.
       </p>
-      <WorkReminders />
+      <WorkSummary />
       {chats.length === 0 && <div class="empty">No open chats. Start a new chat or choose a project.</div>}
       {[...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].map((p) => {
         const chats = state.chats.filter((c) => c.project === p.slug);
