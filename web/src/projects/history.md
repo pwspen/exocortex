@@ -17,3 +17,7 @@ proportional to code lines. Folder circles enclose their children and show the s
 Hover a circle to see its path and count, and click a folder or use the list to zoom. The breadcrumb
 returns to an enclosing folder. Exo keeps the file counts for the current tree in memory and stores
 only aggregate counts for history.
+
+Commits per day shows the last 30 UTC calendar days, including today and days without commits.
+Counts use committer dates from the base branch's first-parent history, scoped to the project
+folder, before sampling for the lines-of-code plot. Hover or focus a day for its date and count.

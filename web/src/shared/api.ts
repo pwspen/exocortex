@@ -394,6 +394,10 @@ export interface LOCSnapshot {
   files: Record<string, number> | null;
   error?: string;
 }
+export interface CommitDay {
+  date: string;
+  count: number;
+}
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
@@ -401,6 +405,7 @@ export interface ProjectDetail {
   // loc_pending is how many commits are still being counted.
   loc_pending?: number;
   loc_snapshot?: LOCSnapshot;
+  commits_per_day?: CommitDay[];
   checks?: CheckResult;
   site?: string;
   loc_error?: string;

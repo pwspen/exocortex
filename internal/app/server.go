@@ -448,6 +448,7 @@ func (a *App) routes() http.Handler {
 		if err != nil {
 			out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
 		} else {
+			out["commits_per_day"] = h.daily
 			out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
 			if msg := a.locError(p); msg != "" {
 				out["loc_error"] = msg

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // fakeSCC puts a stand-in for scc where ensureSCC looks, so nothing is
@@ -80,6 +81,59 @@ func TestSampleCommits(t *testing.T) {
 	}
 	if grown[len(grown)-1].n != 1001 {
 		t.Fatal("newest commit dropped")
+	}
+}
+
+func TestDailyCommitsFromProjectHistory(t *testing.T) {
+	dir := locRepo(t)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	older := today.AddDate(0, 0, -3)
+	yesterday := today.AddDate(0, 0, -1)
+	t.Setenv("GIT_AUTHOR_DATE", today.AddDate(0, 0, -60).Format(time.RFC3339))
+	commit := func(when time.Time, file, body string) {
+		t.Helper()
+		t.Setenv("GIT_COMMITTER_DATE", when.Format(time.RFC3339))
+		writeFiles(t, dir, map[string]string{file: body})
+		commitAll(t, dir, body)
+	}
+	gitRun := func(args ...string) {
+		t.Helper()
+		if _, err := git(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit(today.AddDate(0, 0, -30), "alpha/a.go", "outside window")
+	commit(older, "alpha/a.go", "one")
+	commit(older.In(time.FixedZone("UTC−07", -7*60*60)), "alpha/a.go", "two")
+	gitRun("switch", "-c", "side")
+	commit(older, "alpha/side.go", "side branch change")
+	gitRun("switch", "main")
+	commit(yesterday, "beta/b.go", "outside project")
+	gitRun("merge", "--no-ff", "--no-edit", "side")
+	commit(yesterday, "alpha/a.go", "three")
+
+	l := newLOCIndex(filepath.Join(t.TempDir(), "loc.json"), nil)
+	p := Project{Repo: dir, Path: "alpha", Base: "main"}
+	h, err := l.History(p, p.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{older.Format(time.DateOnly): 2, yesterday.Format(time.DateOnly): 2}
+	got := map[string]int{}
+	first, err := time.Parse(time.DateOnly, h.daily[0].Date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, day := range h.daily {
+		if date := first.AddDate(0, 0, i).Format(time.DateOnly); day.Date != date {
+			t.Fatalf("day %d = %q, want %q", i, day.Date, date)
+		}
+		if day.Count > 0 {
+			got[day.Date] = day.Count
+		}
+	}
+	if len(h.daily) != 30 || !maps.Equal(got, want) {
+		t.Fatalf("30 daily commit counts = %v, want nonzero counts %v", h.daily, want)
 	}
 }
 

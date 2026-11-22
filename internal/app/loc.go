@@ -31,7 +31,8 @@ const (
 	// locRules is part of the cache key: bump it when the counting rules change.
 	locRules = 2
 	// locMaxPoints bounds the commits a history counts. A plot can't show more.
-	locMaxPoints = 400
+	locMaxPoints    = 400
+	commitChartDays = 30
 	// locTimeout bounds counting one tree.
 	locTimeout = 2 * time.Minute
 	// locRetry is how long a failed backfill waits before a page load tries again.
@@ -100,7 +101,29 @@ type locHistory struct {
 	points  []LOCPoint
 	missing []locCommit
 	commits int
+	daily   [commitChartDays]commitDay
 	tree    string
+}
+
+type commitDay struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+func dailyCommits(commits []locCommit, now time.Time) [commitChartDays]commitDay {
+	const day = 24 * time.Hour
+	first := now.UTC().Truncate(day).AddDate(0, 0, 1-commitChartDays)
+	start, end := first.UnixMilli(), first.AddDate(0, 0, commitChartDays).UnixMilli()
+	var days [commitChartDays]commitDay
+	for i := range days {
+		days[i].Date = first.AddDate(0, 0, i).Format(time.DateOnly)
+	}
+	for _, c := range commits {
+		if c.time >= start && c.time < end {
+			days[(c.time-start)/day.Milliseconds()].Count++
+		}
+	}
+	return days
 }
 
 // locFailure is a backfill's error, kept so page loads don't retry at once.
@@ -212,6 +235,7 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 		ts, _ := strconv.ParseInt(ct, 10, 64)
 		all = append(all, locCommit{sha: sha, n: len(all) + 1, time: ts * 1000})
 	}
+	daily := dailyCommits(all, time.Now())
 	cs := sampleCommits(all, locMaxPoints)
 	revs := make([]string, len(cs), len(cs)+1)
 	for i, c := range cs {
@@ -225,7 +249,7 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 	if err != nil {
 		return locHistory{}, err
 	}
-	h := locHistory{points: []LOCPoint{}, commits: len(all), tree: trees[len(trees)-1]}
+	h := locHistory{points: []LOCPoint{}, commits: len(all), daily: daily, tree: trees[len(trees)-1]}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i, c := range cs {

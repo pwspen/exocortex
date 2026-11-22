@@ -21,6 +21,7 @@ import { fail } from "../shared/events";
 import { ago } from "../shared/format";
 import { checksShown, ProjectChecks, showChecks } from "./checks";
 import { CodeMap } from "./code-map";
+import { DailyCommits } from "./daily-commits";
 import { ProjectToolchains } from "./toolchains";
 import "./project.css";
 
@@ -691,6 +692,11 @@ export function ProjectView({
               id: "files",
               label: "Code by folder and file",
               content: <CodeMap snapshot={d.loc_snapshot} rootName={d.project.name} />,
+            },
+            {
+              id: "commits",
+              label: "Commits per day",
+              content: <DailyCommits days={d.commits_per_day} />,
             },
           ]}
         />
