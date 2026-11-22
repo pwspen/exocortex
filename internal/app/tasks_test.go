@@ -194,48 +194,88 @@ func TestOldImplementActionIsRejected(t *testing.T) {
 	}
 }
 
-func TestWorkRemindersFollowSourceCompletion(t *testing.T) {
+func readWork(t *testing.T, a *App) WorkItem {
+	t.Helper()
+	view, err := a.taskView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(view)
+	var out struct {
+		Items []WorkItem `json:"items"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Items[0]
+}
+
+func TestWorkLanesFollowStateAndChats(t *testing.T) {
 	a := taskTestApp(t)
 	w, err := a.proposeWork("c", "Return to x", "Implement x after y")
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func() WorkItem {
-		t.Helper()
-		view, err := a.taskView()
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, _ := json.Marshal(view)
-		var out struct {
-			Items []WorkItem `json:"items"`
-		}
-		if err := json.Unmarshal(data, &out); err != nil {
-			t.Fatal(err)
-		}
-		return out.Items[0]
-	}
-	if !read().Remind {
-		t.Fatal("pending approval was hidden")
+	if got := readWork(t, a); got.Lane != LaneDecide || got.Origin != OriginChat {
+		t.Fatalf("pending request not in decide: %+v", got)
 	}
 	w = decideWork(t, a, w, "approve")
-	if read().Remind {
-		t.Fatal("queued work resurfaced while source is working")
+	a.chats["c"].Status = StatusMerged
+	if got := readWork(t, a); got.Lane != LaneReady {
+		t.Fatalf("recent approved work left ready: %+v", got)
+	}
+	// Unstarted work from an ended chat ages out of view without a write.
+	w.Updated = nowMs() - staleAfter.Milliseconds() - 1
+	if err := a.saveWork(w); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWork(t, a); got.Lane != LaneStale || got.State != "queued" {
+		t.Fatalf("old work not stale: %+v", got)
 	}
 	a.chats["c"].Status = StatusIdle
-	if !read().Remind {
-		t.Fatal("source completion lost deferred work")
-	}
-	a.chats["c"].Status = StatusMerged
-	if !read().Remind {
-		t.Fatal("source merge hid deferred work")
+	if got := readWork(t, a); got.Lane != LaneReady {
+		t.Fatalf("work from an open chat went stale: %+v", got)
 	}
 	w.State, w.Chat = "active", "reserved"
 	if err := a.saveWork(w); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(); got.Status != "needs_you" || !got.CanRetry {
+	if got := readWork(t, a); got.Lane != LaneStalled || !got.CanRetry {
 		t.Fatalf("interrupted preparation is unrecoverable: %+v", got)
+	}
+	a.chats["reserved"] = &Chat{ID: "reserved", Project: "p", Status: StatusWorking, QueueTask: w.ID}
+	if got := readWork(t, a); got.Lane != LaneInFlight || got.Status != StatusWorking {
+		t.Fatalf("running execution not in flight: %+v", got)
+	}
+	if _, err := a.editTask(taskEdit{Action: "dismiss", ID: w.ID, Updated: w.Updated}); err == nil {
+		t.Fatal("dismissed work with an open execution chat")
+	}
+	a.chats["reserved"].Status = StatusClosed
+	if got := readWork(t, a); got.Lane != LaneStalled || got.Status != "closed" {
+		t.Fatalf("closed execution not stalled: %+v", got)
+	}
+	if got := decideWork(t, a, w, "done"); got.State != "done" {
+		t.Fatalf("stalled work not closable: %+v", got)
+	}
+	if got := readWork(t, a); got.Lane != LaneClosed {
+		t.Fatalf("done work still shown: %+v", got)
+	}
+}
+
+func TestWorkOriginForOlderItems(t *testing.T) {
+	for _, c := range []struct {
+		w    WorkItem
+		want string
+	}{
+		{WorkItem{ID: reconcilePrefix + "p-1"}, OriginSync},
+		{WorkItem{Approval: &Approval{Source: "proposal"}}, OriginHuman},
+		{WorkItem{ApprovalHistory: []Approval{{Source: "queue"}}, Approval: &Approval{Source: "proposal"}}, OriginChat},
+		{WorkItem{}, OriginChat},
+		{WorkItem{Origin: OriginGuide}, OriginGuide},
+	} {
+		if got := workOrigin(c.w); got != c.want {
+			t.Errorf("%+v: got %s, want %s", c.w, got, c.want)
+		}
 	}
 }
 
@@ -252,18 +292,7 @@ func TestWorkRetainsOriginalGoalWhenChatApprovesDifferentScope(t *testing.T) {
 	}
 	a.chats["c"].QueueTask = "approved-y"
 	a.chats["c"].Status = StatusMerged
-	view, err := a.taskView()
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := json.Marshal(view)
-	var out struct {
-		Items []WorkItem `json:"items"`
-	}
-	if err := json.Unmarshal(data, &out); err != nil {
-		t.Fatal(err)
-	}
-	if out.Items[0].Status != "needs_you" || !out.Items[0].Remind {
+	if got := readWork(t, a); got.Status != "needs_you" || got.Lane != LaneStalled {
 		t.Fatal("merging y falsely completed x")
 	}
 }

@@ -6,7 +6,31 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 )
+
+// Origin says who filed the work. Guide is reserved for the project guide agent,
+// whose proposals enter as pending requests like any agent's.
+const (
+	OriginHuman = "human"
+	OriginChat  = "chat"
+	OriginSync  = "sync"
+	OriginGuide = "guide"
+)
+
+// Each item sits in one lane, derived from its stored state and linked chats on
+// every read, so a chat closing or merging moves its work without a write.
+const (
+	LaneDecide   = "decide"    // proposed; a person approves, edits or dismisses it
+	LaneReady    = "ready"     // approved and waiting to be started
+	LaneInFlight = "in_flight" // its execution chat is open
+	LaneStalled  = "stalled"   // its execution ended without merging this scope
+	LaneStale    = "stale"     // never started, and its source chat ended long ago
+	LaneClosed   = "closed"    // done or dismissed
+)
+
+// staleAfter is how long unstarted work from an ended chat stays in view.
+const staleAfter = 14 * 24 * time.Hour
 
 type WorkItem struct {
 	ID              string     `json:"id"`
@@ -24,10 +48,28 @@ type WorkItem struct {
 	Images          []string   `json:"images,omitempty"`
 	ImagesChat      string     `json:"images_chat,omitempty"`
 	Note            string     `json:"note,omitempty"`
+	Origin          string     `json:"origin,omitempty"`
 	// Display-only fields are derived from chats, never persisted.
+	Lane     string `json:"lane,omitempty"`
 	Status   string `json:"status,omitempty"`
-	Remind   bool   `json:"remind,omitempty"`
 	CanRetry bool   `json:"can_retry,omitempty"`
+}
+
+// workOrigin fills in the origin of items saved before it was recorded.
+func workOrigin(w WorkItem) string {
+	first := w.Approval
+	if len(w.ApprovalHistory) > 0 {
+		first = &w.ApprovalHistory[0]
+	}
+	switch {
+	case w.Origin != "":
+		return w.Origin
+	case strings.HasPrefix(w.ID, reconcilePrefix):
+		return OriginSync
+	case first != nil && first.Source == "proposal":
+		return OriginHuman
+	}
+	return OriginChat
 }
 
 func (a *App) workItems() ([]WorkItem, error) {
@@ -42,7 +84,7 @@ func (a *App) workItems() ([]WorkItem, error) {
 	return decodeRecords[WorkItem](rows)
 }
 func (a *App) saveWork(w WorkItem) error {
-	w.Status, w.Remind, w.CanRetry = "", false, false
+	w.Lane, w.Status, w.CanRetry = "", "", false
 	db, err := a.historyDB()
 	if err != nil {
 		return err
@@ -80,40 +122,53 @@ func (a *App) taskView() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := nowMs()
 	for i := range items {
-		w := &items[i]
-		w.Status = w.State
-		if w.Chat != "" && w.State != "dismissed" && w.State != "done" {
-			c, ok := a.chat(w.Chat)
-			switch {
-			case !ok:
-				w.Status = "needs_you"
-				w.CanRetry = w.State == "active" && w.Approval != nil
-				if w.CanRetry && w.Note == "" {
-					w.Note = "Start interrupted before execution chat was saved. Retry preparation to reuse its reserved identity."
-				}
-			case w.Approval != nil && c.QueueTask != "" && c.QueueTask != w.ID:
-				w.Status = "needs_you"
-				w.Note = "The execution chat moved to another approved scope. Review this original work separately."
-				w.Remind = true
-			case c.Status == StatusMerged:
-				w.Status = "done"
-			case c.Status == StatusClosed:
-				w.Status = "closed"
-			case c.Status == StatusIdle && c.approved():
-				w.Status = "needs_you"
-			case c.Status == StatusIdle && c.Proposal == nil:
-				w.Status = "review"
-			default:
-				w.Status = c.Status
-			}
-		}
-		source, ok := a.chat(w.SourceChat)
-		w.Remind = w.Remind || w.State == "pending" || (w.State == "queued" && (!ok || (source.Status != StatusWorking && source.Status != StatusBlocked)))
+		a.classify(&items[i], now)
 	}
 	return struct {
 		Items []WorkItem `json:"items"`
 	}{items}, nil
+}
+
+// classify fills the display fields. Status refines the lane for its label.
+func (a *App) classify(w *WorkItem, now int64) {
+	w.Origin, w.Status, w.Lane = workOrigin(*w), w.State, LaneClosed
+	switch w.State {
+	case "done", "dismissed":
+		return
+	case "pending", "queued":
+		w.Lane = LaneReady
+		if w.State == "pending" {
+			w.Lane = LaneDecide
+		}
+		if source, ok := a.chat(w.SourceChat); (!ok || !source.open()) && now-w.Updated > staleAfter.Milliseconds() {
+			w.Lane = LaneStale
+		}
+		return
+	}
+	c, ok := a.chat(w.Chat)
+	switch {
+	case !ok:
+		w.Lane, w.Status = LaneStalled, "needs_you"
+		w.CanRetry = w.Approval != nil
+		if w.CanRetry && w.Note == "" {
+			w.Note = "Start interrupted before execution chat was saved. Retry preparation to reuse its reserved identity."
+		}
+	case w.Approval != nil && c.QueueTask != "" && c.QueueTask != w.ID:
+		w.Lane, w.Status = LaneStalled, "needs_you"
+		w.Note = "The execution chat moved to another approved scope. Review this original work separately."
+	case c.Status == StatusMerged:
+		w.Status = "done"
+	case !c.open():
+		w.Lane, w.Status = LaneStalled, "closed"
+	case c.Status == StatusIdle && c.approved():
+		w.Lane, w.Status = LaneInFlight, "needs_you"
+	case c.Status == StatusIdle && c.Proposal == nil:
+		w.Lane, w.Status = LaneInFlight, "review"
+	default:
+		w.Lane, w.Status = LaneInFlight, c.Status
+	}
 }
 
 // The source identity comes from the authenticated tool connection, not arguments.
@@ -142,7 +197,7 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 			return w, nil
 		}
 	}
-	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Created: nowMs(), Updated: nowMs()}
+	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: OriginChat, Created: nowMs(), Updated: nowMs()}
 	if err := a.saveWork(w); err != nil {
 		return WorkItem{}, err
 	}
@@ -154,7 +209,7 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 func (a *App) approvePlan(c Chat, abstract, planTitle string, images []string, later bool) (WorkItem, error) {
 	clean := a.chatRedactor(c.ID).Clean
 	abstract = clean(abstract)
-	w := WorkItem{ID: newID(), Project: c.Project, Title: clean(planTitle), Abstract: abstract, SourceChat: c.ID, State: "queued", Created: nowMs(), Updated: nowMs(), ImagesChat: c.ID}
+	w := WorkItem{ID: newID(), Project: c.Project, Title: clean(planTitle), Abstract: abstract, SourceChat: c.ID, State: "queued", Origin: OriginHuman, Created: nowMs(), Updated: nowMs(), ImagesChat: c.ID}
 	w.Approval = approval("proposal", abstract)
 	w.Images = append([]string(nil), images...)
 	w.Approval.Images = append([]string(nil), images...)
@@ -197,8 +252,11 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 		if e.Action == "start" || e.Action == "retry-start" {
 			return a.startWork(w, e.Action == "retry-start")
 		}
-		if w.Chat != "" {
-			return w, errors.New("work already has an execution chat; continue it there")
+		// Only a stalled execution may be closed here; open ones continue in their chat.
+		if view := w; w.Chat != "" {
+			if a.classify(&view, nowMs()); view.Lane != LaneStalled || (e.Action != "dismiss" && e.Action != "done") {
+				return w, errors.New("work already has an execution chat; continue it there")
+			}
 		}
 		switch e.Action {
 		case "approve":
@@ -222,6 +280,9 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 				w.ApprovalHistory = append(w.ApprovalHistory, old)
 			}
 			w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
+		case "done":
+			// The person says another chat already covered it; nothing runs.
+			w.State = "done"
 		case "dismiss":
 			w.State = "dismissed"
 			if w.Approval != nil {

@@ -279,7 +279,7 @@ func (a *App) queueReconcile(p Project, st SyncState) {
 		"resolve any conflicts keeping the intent of both sides, and commit. Sync resumes once this chat merges.", p.Base, st.Ahead, st.Behind)
 	now := nowMs()
 	w := WorkItem{ID: reconcilePrefix + p.Slug + "-" + newID(), Project: p.Slug, Title: "Reconcile " + p.Base + " with GitHub",
-		Abstract: abstract, State: "pending", Created: now, Updated: now}
+		Abstract: abstract, State: "pending", Origin: OriginSync, Created: now, Updated: now}
 	if a.saveWork(w) == nil {
 		a.workChanged()
 	}
