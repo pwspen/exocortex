@@ -148,6 +148,21 @@ func stopHookConfig(self, worktree string) []any {
 		"command": fmt.Sprintf("%q stop-hook %q", self, filepath.Clean(worktree))}}}}
 }
 
+// unusedTools are Claude Code tools a chat never needs. Disallowing them drops
+// their definitions from every request, not just their calls.
+var unusedTools = []string{
+	// exo's ask and propose replace Claude Code's question and plan tools.
+	"AskUserQuestion", "ExitPlanMode",
+	// Multi-agent workflows and review reporting: about a third of the prompt
+	// for features exo chats don't use.
+	"Workflow", "ReportFindings", "ListAgents",
+	// Scheduling, remote triggers and notifications: exo owns a chat's lifecycle
+	// and its queue for what needs the person.
+	"ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification",
+	// Design syncing, which repo chats don't use.
+	"DesignSync",
+}
+
 // leanArgs leaves out what a chat inherits from the person's account: claude.ai
 // connectors and synced skills add thousands of tokens to every chat and are
 // rarely about code. The repo's own MCP servers and skills still load, and so
@@ -180,7 +195,7 @@ func leanArgs(dir, mcp, token string, browser []string) []string {
 		}
 	}
 	// Claude in Chrome drives the person's own browser; Playwright uses a private browser instead.
-	args := []string{"--strict-mcp-config", "--no-chrome", "--disallowedTools", "AskUserQuestion,ExitPlanMode", "--mcp-config"}
+	args := []string{"--strict-mcp-config", "--no-chrome", "--disallowedTools", strings.Join(unusedTools, ","), "--mcp-config"}
 	args = append(args, append(configs, string(exo))...)
 	for _, d := range []string{"skills", "commands"} {
 		if _, err := os.Stat(filepath.Join(dir, ".claude", d)); err == nil {
