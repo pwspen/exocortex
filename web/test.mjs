@@ -40,7 +40,8 @@ const { outputFiles } = await build({
       export { EditBars, editFills, Checks } from "./src/shared/components";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
-      export { dismissable, taskActions, visibleWork, workCounts, workStatus, WorkTable } from "./src/tasks/tasks";
+      export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
+      export { homeSections } from "./src/app/home";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -58,7 +59,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  dismissable, taskActions, visibleWork, workCounts, workStatus, WorkTable, markdownHTML, imageSource, packCode, restoreDraft } = await import(
+  taskActions, workStatus, WorkRow, homeSections, markdownHTML, imageSource, packCode, restoreDraft } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("code pack sums folders and preserves file area across depths", () => {
@@ -155,16 +156,26 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled" }), ["done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "dismissed" }), []);
-  const items = [{state: "pending", lane: "decide"}, {state: "active", lane: "closed"}, {state: "dismissed"}, {state:"active",lane:"stalled"}, {state:"queued",lane:"stale"}];
-  assert.deepEqual(visibleWork(items), [items[0],items[3]]);
-  assert.equal(visibleWork(items,true).length,5);
-  const queue = [{state:"pending"},{state:"queued"},{state:"queued",chat:"c"},{state:"dismissed"},{state:"active",chat:"c",lane:"stalled"}];
-  assert.deepEqual(dismissable(queue), [queue[0],queue[1]]);
-  assert.deepEqual(workCounts([...items, {state:"pending",lane:"decide"}]).map((c)=>[c.lane,c.n]), [["decide",2],["stalled",1]]);
-  assert.equal(workStatus({state:"pending"}),"Needs approval");
-  const tree = WorkTable({items:[{id:"w",title:"Return to x",project:"p",source_chat:"source",chat:"execution",state:"active",created:1}],state:null,reload:async()=>{}});
-  assert.equal(nodes(tree,n=>n.type==="th").length,6);
-  assert.deepEqual(nodes(tree,n=>n.type==="a").map(n=>n.props.href),["#/c/source","#/c/execution"]);
+  assert.equal(workStatus({state:"pending"}),"approve?");
+  snapshot([]);
+  const row = WorkRow({item:{id:"w",title:"Return to x",project:"p",source_chat:"source",chat:"execution",state:"active",lane:"stalled",updated:Date.now()},project:"P",reload:async()=>{}});
+  assert.deepEqual(nodes(row,n=>n.type==="a").map(n=>n.props.href),["#/c/source","#/c/execution"]);
+  assert.deepEqual(nodes(row,n=>n.type==="button"&&n.props.onClick&&n.props.class!=="t").map(n=>n.props.children),["Already done","Dismiss"]);
+});
+
+test("home puts what needs the person first and hides older work", () => {
+  const chat = (id, rank, status = "idle") => ({ id, rank, status, project: "p" });
+  const work = (id, lane, updated = 1) => ({ id, lane, state: "queued", updated, project: "p" });
+  const s = homeSections(
+    [chat("seen", 3), chat("run", -1, "working"), chat("ask", 0), chat("idle", -1), chat("broke", 1)],
+    [work("old", "stale"), work("d1", "decide", 1), work("d2", "decide", 2), work("st", "stalled"), work("r", "ready"), work("f", "in_flight"), work("x", "closed")],
+  );
+  const ids = (list) => list.map((e) => (e.kind === "chat" ? e.chat.id : e.item.id));
+  assert.deepEqual(ids(s.needs), ["ask", "broke", "d2", "d1", "st", "seen"]);
+  assert.deepEqual(ids(s.ready), ["r"]);
+  assert.deepEqual(ids(s.running), ["run"]);
+  assert.deepEqual(ids(s.open), ["idle"]);
+  assert.deepEqual(ids(s.older), ["old", "x"]);
 });
 
 function nodes(node, predicate) {

@@ -3,7 +3,6 @@ import type { AppState } from "./api";
 export const chatsProject = "_chats";
 
 export type Route =
-  | { view: "tasks" }
   | { view: "chats"; fresh?: boolean }
   | { view: "overview" }
   | { view: "add" }
@@ -20,7 +19,6 @@ export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "chats" || (kind === "p" && id === chatsProject))
     return { view: "chats", fresh: id === "new" || sub === "new" };
-  if (kind === "tasks") return { view: "tasks" };
   if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
   if (kind === "starting" && id) return { view: "starting", id };
   if (kind === "c" && id)

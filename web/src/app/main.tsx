@@ -1,14 +1,14 @@
 import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { ChatView, PendingChatView, ToolReviewCard } from "../chat/chat";
+import { ChatView, PendingChatView } from "../chat/chat";
 import { StandaloneChats } from "../chat/standalone";
 import { useChatStart } from "../chat/start";
 import { AddProject } from "../projects/add";
 import { ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
-import type { AgentInfo, AppState, ChatEvent, Meter, OpenChat, RunPodMeter } from "../shared/api";
+import type { AgentInfo, AppState, ChatEvent, Meter, RunPodMeter } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, projectDot, statusText } from "../shared/chat";
 import { EditBars, Gauge, setCommitBlocks } from "../shared/components";
@@ -21,7 +21,7 @@ import {
   taskOnlyEvent,
   workListeners,
 } from "../shared/events";
-import { agentTokens, elapsed, money, quotaName, runpodBar, untilShort } from "../shared/format";
+import { agentTokens, money, quotaName, runpodBar, untilShort } from "../shared/format";
 import {
   activeProjects,
   chatsProject,
@@ -32,8 +32,8 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
-import { TasksPage, WorkSummary } from "../tasks/tasks";
 import { UsagePage } from "../usage/usage";
+import { Home, notifyPermission } from "./home";
 import "./main.css";
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
@@ -51,9 +51,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   return (
     <aside>
       <div class="brand">exo</div>
-      <a class={`nav ${route.view === "tasks" ? "on" : ""}`} href="#/tasks">
-        Work
-      </a>
       <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
         <span class="name">Overview</span>
         {n > 0 && <span class="count hot">{n}</span>}
@@ -301,120 +298,6 @@ function SidebarMeter({
   );
 }
 
-function ChatCard({ chat }: { chat: OpenChat }) {
-  const cost =
-    chat.cost > 0 ? `${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}` : "";
-  const facts = [
-    chat.reason ?? statusText(chat),
-    chat.since ? `for ${elapsed(chat.since)}` : "",
-    chat.slot,
-    cost,
-  ].filter(Boolean);
-  return (
-    <div class={`card ${chatDot(chat)}`}>
-      <a class="card-head" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
-        <span class={`dot ${chatDot(chat)}`} />
-        <span class="t">{chatName(chat)}</span>
-      </a>
-      <div class="s">{facts.join(" · ")}</div>
-      {chat.activity && <div class="activity">{chat.activity}</div>}
-      {chat.asks?.map((a) => (
-        <ToolReviewCard key={a.id} chat={chat.id} call={a} />
-      ))}
-      {chat.status === "idle" &&
-        chat.calls?.map((c) => <ToolReviewCard key={c.id} chat={chat.id} call={c} />)}
-    </div>
-  );
-}
-
-const notifyPermission = () => (typeof Notification === "undefined" ? "denied" : Notification.permission);
-
-function Overview({ state }: { state: AppState | null }) {
-  const [permission, setPermission] = useState(notifyPermission);
-  if (!state) return null;
-  if (state.projects.length === 0) {
-    return (
-      <div class="page">
-        <h1>Welcome</h1>
-        <p class="sub">Add a repo to start your first chat.</p>
-        <a class="btn primary" href="#/add">
-          Add project
-        </a>
-      </div>
-    );
-  }
-  const chats = sidebarOrder(state);
-  const working = chats.filter((c) => c.status === "working").length;
-  const n = chats.filter((c) => c.rank >= 0).length;
-  const summary = [
-    `${chats.length} open`,
-    working > 0 ? `${working} working` : "",
-    n > 0 ? `${n} need${n === 1 ? "s" : ""} you` : "",
-  ].filter(Boolean);
-  return (
-    <div class="page wide">
-      <div class="row">
-        <h1 style={{ flex: 1 }}>Overview</h1>
-        {permission === "default" && (
-          <button
-            type="button"
-            class="btn"
-            onClick={() => void Notification.requestPermission().then(setPermission)}
-          >
-            Turn on notifications
-          </button>
-        )}
-      </div>
-      <p class="sub">
-        {summary.join(" · ")}. Press <kbd>n</kbd> for the next chat that needs you, and shift-click a chat to
-        open it beside the others.
-      </p>
-      <WorkSummary />
-      {chats.length === 0 && <div class="empty">No open chats. Start a new chat or choose a project.</div>}
-      {[...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].map((p) => {
-        const chats = state.chats.filter((c) => c.project === p.slug);
-        if (chats.length === 0) return null;
-        return (
-          <section key={p.slug}>
-            <h2>
-              <a class="plain" href={`#/p/${p.slug}`}>
-                {p.name}
-              </a>
-            </h2>
-            <div class="cards">
-              {chats.map((c) => (
-                <ChatCard key={c.id} chat={c} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-      {state.projects.some((p) => p.archived) && (
-        <section>
-          <h2>Archived projects</h2>
-          <p class="sub">Everything is preserved. Reactivate to resume queued work.</p>
-          {state.projects
-            .filter((p) => p.archived)
-            .map((p) => (
-              <div class="row" key={p.slug}>
-                <a class="plain" href={`#/p/${p.slug}`}>
-                  {p.name}
-                </a>
-                <button
-                  type="button"
-                  class="btn"
-                  onClick={() => post(`/api/projects/${p.slug}/archive`, { archived: false }).catch(fail)}
-                >
-                  Reactivate
-                </button>
-              </div>
-            ))}
-        </section>
-      )}
-    </div>
-  );
-}
-
 // SignIn is shown until this browser has exo's token, which keeps other
 // programs on the machine, and agents in containers, away from the API.
 function SignIn() {
@@ -620,11 +503,10 @@ function App() {
     <div class="shell">
       <Sidebar state={state} route={route} />
       <main>
-        {route.view === "overview" && <Overview state={state} />}
+        {route.view === "overview" && <Home state={state} />}
         {route.view === "chats" && (
           <StandaloneChats state={state} focus={composerFocus} startChat={launch.start} />
         )}
-        {route.view === "tasks" && <TasksPage state={state} />}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}

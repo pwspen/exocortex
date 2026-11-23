@@ -41,7 +41,7 @@ messages for that response without caching them; reopening restores the live cac
 
 ## Work events
 
-`{"tasks":true}` refreshes the Work page, source-chat cards and the overview count. Creating or
+`{"tasks":true}` refreshes work rows on Overview and in source chats. Creating or
 deciding a request sends this event immediately; turn completion and close/merge send it so
 derived lanes move. It never invalidates unrelated project data. Reconnect refetches work.
 

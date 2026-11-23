@@ -23,24 +23,25 @@ unstarted or stalled work. Do now saves work as `active` in the approving chat.
 The server derives one lane per item on every read, so chats closing or merging move work without
 writes:
 
-| lane | when | actions |
-|---|---|---|
-| Decide | `pending` | Approve, Edit, Already done, Dismiss |
-| Ready | `queued` | Start, Edit, Already done, Dismiss |
-| In flight | `active`, execution chat open | continue in that chat |
-| Stalled | `active`, execution chat closed unmerged, missing, or moved to another scope | Retry preparation (if missing), Already done, Dismiss |
-| Stale | unstarted, source chat ended, untouched for 14 days | as Decide or Ready |
-| Closed | `done` or `dismissed` | none |
+| lane      | when                                                                         | actions                                               |
+| --------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Decide    | `pending`                                                                    | Approve, Edit, Already done, Dismiss                  |
+| Ready     | `queued`                                                                     | Start, Edit, Already done, Dismiss                    |
+| In flight | `active`, execution chat open                                                | continue in that chat                                 |
+| Stalled   | `active`, execution chat closed unmerged, missing, or moved to another scope | Retry preparation (if missing), Already done, Dismiss |
+| Stale     | unstarted, source chat ended, untouched for 14 days                          | as Decide or Ready                                    |
+| Closed    | `done` or `dismissed`                                                        | none                                                  |
 
 Stale is not a stored state: the item keeps its approval and leaves the lane if it is edited or its
 source chat reopens. Already done records that another chat covered the work; nothing runs.
 
 ## Views
 
-The Work page shows Decide, Ready, Stalled and In flight sections, with Stale and Closed behind a
-filter and a project filter. Dismiss all unstarted, after a confirmation, dismisses each shown item
-without an execution chat. Overview shows only a count line for Decide, Ready and Stalled. Source
-chats show their own unstarted, unclosed items as approval cards.
+Work has no page of its own. Overview lists it as one-line rows beside chats (see
+[navigation](../app/navigation.md)): Decide and Stalled rows sit under Needs you, Ready rows under
+Ready to start, and Stale and Closed rows behind Show older work. In-flight work isn't listed, since
+its execution chat already is. Clicking a title expands the abstract; Edit opens the form in place.
+Source chats show their own unstarted, unclosed items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 
 ## Execution

@@ -1,0 +1,16 @@
+.home {
+  .home-section h2 {
+    margin: 24px 0 2px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .home-section h2 .n {
+    color: var(--faint);
+    font-weight: 400;
+  }
+  > .quiet {
+    margin-top: 20px;
+  }
+}

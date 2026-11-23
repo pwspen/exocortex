@@ -4,7 +4,7 @@
 
 Agents use `queue` when a prerequisite displaces the original goal or you explicitly defer work.
 Each request has a title and a self-contained abstract, linked to its source chat. It appears there
-and on **Work** for **Approve**, **Edit**, **Already done** or **Dismiss**. The tool saves the request immediately
+and on Overview for **Approve**, **Edit**, **Already done** or **Dismiss**. The tool saves the request immediately
 and lets the agent continue within its existing approved scope; a request never authorizes work.
 
 Plans use the same scope approval. **Do now** approves and starts in the current chat;
@@ -13,10 +13,10 @@ work opens a fresh chat with that approval. Editing the title or abstract requir
 If quota prevents Do now, the approved work is saved for a manual start when quota is available.
 **Propose plans** requests concrete scope before any implementation is authorized.
 
-The page groups work by what it needs: **Decide**, **Ready**, **Stalled** (its execution chat
-closed without merging) and **In flight**. Unstarted work whose source chat ended over two weeks
-ago moves to **Stale**, which is hidden with done and dismissed work until you ask for it.
-Overview shows only the counts. Execution, continuation and merging stay manual.
+Overview lists work next to chats, one line each: requests to approve and **Stalled** work (its
+execution chat closed without merging) under **Needs you**, approved work under **Ready to start**.
+Unstarted work whose source chat ended over two weeks ago goes **Stale** and hides with done and
+dismissed work behind **Show older work**. Execution, continuation and merging stay manual.
 
 Items live in the private SQLite history database. Existing queued approvals and execution links
 are imported once; old follow-up suggestions become unapproved requests. Interrupted starts retain
@@ -45,7 +45,7 @@ The tick is remembered in that browser.
 only turns on when `gh` reports origin as a private repo owned by the signed-in account; it applies to
 every project in that repo. Every five minutes, before a new chat starts and before a merge, exo
 fetches and fast-forwards the base. After a merge it pushes. A failed push retries on the next round.
-If the base and GitHub have both moved, sync pauses and Work gets a **Reconcile** item: start
+If the base and GitHub have both moved, sync pauses and Overview gets a **Reconcile** item: start
 it and a chat merges `origin/<base>` in, and sync resumes once that chat merges. The project subtitle
 shows what's left to push or pull, or when it last matched; errors show above it.
 

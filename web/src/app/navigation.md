@@ -8,5 +8,8 @@ Chats sits above Projects with a global New chat action. Overview groups its con
 it does not occupy a numbered project shortcut. See [chat behavior](../chat/chat.md).
 Clicking Chats, New chat or a project's **+** focuses the composer, including on repeated clicks.
 
-Overview lists open chats and one line counting work to decide, ready and stalled;
-see [work behavior](../tasks/work.md). Work is a global page grouped by lane, with project filtering.
+Overview is the one home page: open chats and work items as one-line rows, grouped by what each
+needs next. **Needs you** holds chats needing an answer or broken, work to approve, stalled work, then
+finished chats nobody has seen; then **Ready to start**, **Running** and **Open**. Older work hides
+behind a toggle. The project column shows only when rows span projects. Archived projects' work
+stays off the page. See [work behavior](../tasks/work.md).
