@@ -38,6 +38,9 @@ const usage = `exo: run coding agents across your repos from a local website
   exo preview snapshot|serve    capture or preview this repository
   exo serve                     start the app
   exo status                    check the running exo: service, port, API, recent logs
+  exo restart [backend|frontend]
+                                rebuild exo's own repo and restart the running exo;
+                                a backend restart stops every running agent
   exo open                      sign this machine's browser in to exo
   exo add <path>                add a repo, or a folder inside one
   exo new <name> [--github]     start an empty repo in the first scan folder and add it,
@@ -159,6 +162,8 @@ func Main() {
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"), index)
 	case "plot":
 		err = a.plotCommand()
+	case "restart":
+		err = a.restartCommand(args)
 	default:
 		fmt.Print(usage)
 		os.Exit(2)

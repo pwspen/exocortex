@@ -255,7 +255,8 @@ from the main checkout as it stands. Restart frontend rebuilds the UI and serves
 without stopping exo, so running chats carry on and open pages reload. Restart backend, offered when
 exo runs as a login service, runs `setup-service.sh`. It stops every running agent, and they pick up
 again on your next message. If the build fails, exo keeps running. If the new build won't start, the
-script restores the previous one. Output goes to `~/.exo/restart.log`.
+script restores the previous one. Output goes to `~/.exo/restart.log`. `exo restart [backend|frontend]`
+presses the same buttons from a terminal and waits to report whether a backend restart worked.
 
 The "Restart on merge" switch restarts whatever each merge changed, as long as the main checkout is
 on the base branch. A merge that only touches `web/` restarts the frontend. Anything else restarts
