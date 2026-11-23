@@ -100,10 +100,13 @@ export function WorkRow({
   item,
   project,
   reload,
+  onStarted,
 }: {
   item: WorkItem;
   project?: string;
   reload: () => Promise<void>;
+  // onStarted takes the new chat instead of opening it.
+  onStarted?: (chat: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -122,7 +125,10 @@ export function WorkRow({
       });
       setEditing(false);
       await reload();
-      if ((action === "start" || action === "retry-start") && next.chat) location.hash = `/c/${next.chat}`;
+      if ((action === "start" || action === "retry-start") && next.chat) {
+        if (onStarted) onStarted(next.chat);
+        else location.hash = `/c/${next.chat}`;
+      }
     } catch (err) {
       fail(err);
       await reload();

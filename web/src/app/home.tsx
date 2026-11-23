@@ -1,122 +1,218 @@
 import "./home.css";
-import { useState } from "preact/hooks";
-import { ToolReviewCard } from "../chat/chat";
-import type { AppState, OpenChat, WorkItem } from "../shared/api";
+import { useEffect, useState } from "preact/hooks";
+import type { AppState, Chat, OpenChat, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
-import { chatChip, chatName, mergeState, statusText } from "../shared/chat";
-import { fail } from "../shared/events";
-import { elapsed, money } from "../shared/format";
-import { sidebarOrder, splitClick } from "../shared/navigation";
-import { type Lane, laneOf, useWork, WorkRow } from "../tasks/tasks";
+import { chatChip, chatName, mergeState } from "../shared/chat";
+import { fail, showToast } from "../shared/events";
+import { ago, elapsed } from "../shared/format";
+import { activeProjects, chatsProject, sidebarOrder } from "../shared/navigation";
+import { laneOf, useWork, WorkRow } from "../tasks/tasks";
+import { CommandBar, type Target } from "./command";
 
 export const notifyPermission = () =>
   typeof Notification === "undefined" ? "denied" : Notification.permission;
 
-export type HomeEntry = { kind: "chat"; chat: OpenChat } | { kind: "work"; item: WorkItem };
+export type SeatRow = { slug: string; name: string; seats: (OpenChat | null)[] };
 
-// homeSections sorts open chats and work into what the person does next.
-// Answers and breakage come first, then proposals and stalled work, then
-// finished chats nobody has looked at.
-export function homeSections(chats: OpenChat[], work: WorkItem[]) {
-  const lane = (l: Lane): HomeEntry[] =>
-    work
-      .filter((w) => laneOf(w) === l)
-      .sort((a, b) => b.updated - a.updated)
-      .map((item) => ({ kind: "work", item }));
-  const where = (keep: (c: OpenChat) => boolean): HomeEntry[] =>
-    chats.filter(keep).map((chat) => ({ kind: "chat", chat }));
-  const urgent = chats.filter((c) => c.rank >= 0 && c.rank < 3).sort((a, b) => a.rank - b.rank);
-  return {
-    needs: [
-      ...urgent.map((chat): HomeEntry => ({ kind: "chat", chat })),
-      ...lane("decide"),
-      ...lane("stalled"),
-      ...where((c) => c.rank === 3),
-    ],
-    ready: lane("ready"),
-    running: where((c) => c.rank < 0 && c.status === "working"),
-    open: where((c) => c.rank < 0 && c.status !== "working"),
-    older: [...lane("stale"), ...lane("closed")],
-  };
+// seatRows lays open chats out one row per project, each chat at its seat, so
+// a chat stays in one place from start to close. Empty seats are null. Every
+// active project gets a row, even an empty one, so no row appears or goes.
+export function seatRows(state: AppState): SeatRow[] {
+  const projects = [
+    { slug: chatsProject, name: "Chats" },
+    ...activeProjects(state).map((p) => ({ slug: p.slug, name: p.name })),
+  ];
+  return projects.map(({ slug, name }) => {
+    const seats: (OpenChat | null)[] = [];
+    const loose: OpenChat[] = [];
+    for (const c of state.chats.filter((c) => c.project === slug)) {
+      if (c.seat && !seats[c.seat - 1]) seats[c.seat - 1] = c;
+      else loose.push(c);
+    }
+    return { slug, name, seats: [...Array.from(seats, (c) => c ?? null), ...loose] };
+  });
 }
 
-function ChatRow({ chat, project }: { chat: OpenChat; project?: string }) {
-  const cost =
-    chat.cost > 0 ? `${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}` : "";
+// stepSeat moves the selection with an arrow key: along a row by seat, or to
+// the nearest seat in the next row that has chats.
+export function stepSeat(rows: SeatRow[], id: string | undefined, key: string): string | undefined {
+  const at = rows.flatMap((r, ri) => r.seats.flatMap((c, si) => (c ? [{ c, ri, si }] : [])));
+  const cur = at.find((p) => p.c.id === id);
+  if (!cur) return at[0]?.c.id;
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    const step = key === "ArrowLeft" ? -1 : 1;
+    const row = at.filter((p) => p.ri === cur.ri && (p.si - cur.si) * step > 0);
+    row.sort((x, y) => Math.abs(x.si - cur.si) - Math.abs(y.si - cur.si));
+    return row[0]?.c.id ?? id;
+  }
+  const step = key === "ArrowUp" ? -1 : 1;
+  for (let ri = cur.ri + step; ri >= 0 && ri < rows.length; ri += step) {
+    const row = at.filter((p) => p.ri === ri);
+    row.sort((x, y) => Math.abs(x.si - cur.si) - Math.abs(y.si - cur.si) || x.si - y.si);
+    if (row[0]) return row[0].c.id;
+  }
+  return id;
+}
+
+// nextNeeding is the next chat after current, in sidebar order, that needs
+// the person.
+export function nextNeeding(order: OpenChat[], current?: string) {
+  const at = order.findIndex((c) => c.id === current);
+  return [...order.slice(at + 1), ...order.slice(0, at + 1)].find((c) => c.rank >= 0 && c.id !== current);
+}
+
+const laneOrder = ["decide", "stalled", "ready", "stale"];
+
+// queuedWork is work that hasn't started, what needs a decision first. Work
+// that is running shows on its chat's tile; closed work is done.
+export function queuedWork(items: WorkItem[], archived: Set<string>) {
+  return items
+    .filter((w) => !archived.has(w.project) && laneOrder.includes(laneOf(w)))
+    .sort((a, b) => laneOrder.indexOf(laneOf(a)) - laneOrder.indexOf(laneOf(b)) || a.id.localeCompare(b.id));
+}
+
+type Section = "queued" | "running" | "merged";
+const hiddenKey = "exo.overview.hidden";
+const targetKey = "exo.overview.target";
+
+function stored<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? "") as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
-  // Leave out a status the chip already says.
-  const status = chat.reason ?? statusText(chat);
-  const facts = [
-    status === "ready" || status.toLowerCase() === chip.label.toLowerCase() ? "" : status,
-    chat.since ? `for ${elapsed(chat.since)}` : "",
-    chat.slot,
-    cost,
-  ].filter(Boolean);
   return (
-    <div class="line-item">
-      <div class="line">
-        <span class={`state ${chip.tone}`}>{chip.label}</span>
-        <a class="t" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
-          {chatName(chat)}
-        </a>
-        {project && <span class="proj">{project}</span>}
-        <span class="meta">
-          {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
-          {facts.join(" · ")}
-          {chat.activity && <code> {chat.activity}</code>}
-        </span>
-        {chat.rank >= 0 && (
-          <span class="acts">
-            <a class="btn sm primary" href={`#/c/${chat.id}`} onClick={splitClick(chat.id)}>
-              {chat.rank === 0 ? "Answer" : chat.rank === 3 ? "Review" : "Open"}
-            </a>
-          </span>
-        )}
-      </div>
-      {chat.asks?.map((a) => (
-        <ToolReviewCard key={a.id} chat={chat.id} call={a} />
+    <button
+      type="button"
+      class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}
+      aria-pressed={selected}
+      title={chat.title}
+      onClick={onPick}
+      onDblClick={() => {
+        location.hash = `#/c/${chat.id}`;
+      }}
+    >
+      <span class="top">
+        <span class="seat">{chat.seat ?? "·"}</span>
+        <span class={`state sm ${chip.tone}`}>{chip.label}</span>
+        {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
+        <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
+      </span>
+      <span class="name">{chatName(chat)}</span>
+      <span class="act">{chat.reason && chat.rank >= 0 ? chat.reason : (chat.activity ?? "")}</span>
+    </button>
+  );
+}
+
+function SeatGrid({ rows, target, pick }: { rows: SeatRow[]; target: Target; pick: (t: Target) => void }) {
+  return (
+    <div class="seat-grid">
+      {rows.map((r) => (
+        <div class="seat-row" key={r.slug}>
+          <a class="row-name" href={r.slug === chatsProject ? "#/chats" : `#/p/${r.slug}`} title={r.name}>
+            {r.name}
+          </a>
+          <div class="seats">
+            {r.seats.map((c, i) =>
+              c ? (
+                <Tile
+                  key={c.id}
+                  chat={c}
+                  selected={"chat" in target && target.chat === c.id}
+                  onPick={() => pick({ chat: c.id, project: c.project })}
+                />
+              ) : (
+                <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
+              ),
+            )}
+            <button
+              type="button"
+              class={`tile add${!("chat" in target) && target.project === r.slug ? " on" : ""}`}
+              title={`New chat in ${r.name}`}
+              onClick={() => pick({ project: r.slug })}
+            >
+              +
+            </button>
+          </div>
+        </div>
       ))}
-      {chat.status === "idle" &&
-        chat.calls?.map((c) => <ToolReviewCard key={c.id} chat={chat.id} call={c} />)}
     </div>
   );
 }
 
-function Section({
-  title,
-  entries,
-  names,
-  reload,
-}: {
-  title: string;
-  entries: HomeEntry[];
-  names: Map<string, string>;
-  reload: () => Promise<void>;
-}) {
-  if (!entries.length) return null;
+function EndedRow({ chat, project }: { chat: Chat; project?: string }) {
+  const merged = chat.status === "merged";
+  const commits = chat.commits?.length ?? 0;
   return (
-    <section class="home-section" aria-label={title}>
-      <h2>
-        {title} <span class="n">{entries.length}</span>
-      </h2>
-      {entries.map((e) =>
-        e.kind === "chat" ? (
-          <ChatRow key={e.chat.id} chat={e.chat} project={names.get(e.chat.project)} />
-        ) : (
-          <WorkRow key={e.item.id} item={e.item} project={names.get(e.item.project)} reload={reload} />
-        ),
-      )}
-    </section>
+    <div class="line-item">
+      <div class="line">
+        <span class={`state ${merged ? "good" : ""}`}>{merged ? "Merged" : "Closed"}</span>
+        <a class="t" href={`#/c/${chat.id}`} title={chat.title}>
+          {chatName(chat)}
+        </a>
+        <span class="proj">{project}</span>
+        <span class="meta">
+          {[chat.since ? ago(chat.since) : "", commits ? `${commits} commit${commits === 1 ? "" : "s"}` : ""]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </div>
+    </div>
   );
 }
 
-// Home is the one page for what's going on: chats and work in a single list,
-// grouped by what each needs next. See navigation.md.
+// Home is the command station: every open chat in a fixed seat, queued and
+// merged work beside them, and one command bar for the selected chat. See
+// navigation.md.
 export function Home({ state }: { state: AppState | null }) {
   const [permission, setPermission] = useState(notifyPermission);
-  const [older, setOlder] = useState(false);
+  const [hidden, setHidden] = useState<Section[]>(() => stored(hiddenKey, []));
+  const [target, setTarget] = useState<Target>(() => stored(targetKey, { project: chatsProject }));
+  const [focus, setFocus] = useState(0);
   const { items, error, reload } = useWork();
+  const pick = (t: Target) => {
+    setTarget(t);
+    localStorage.setItem(targetKey, JSON.stringify(t));
+  };
+  const rows = state ? seatRows(state) : [];
+  const live = "chat" in target ? state?.chats.find((c) => c.id === target.chat) : undefined;
+  // A chat that ended leaves the bar on a new chat in its project.
+  const shown: Target = "chat" in target && state && !live ? { project: target.project } : target;
+  useEffect(() => {
+    if (!state) return;
+    // Capture runs before the app's own keys, which open pages instead.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as Element).tagName);
+      if (e.key === "Escape" && typing) {
+        (e.target as HTMLElement).blur();
+        return;
+      }
+      if (typing) return;
+      const id = "chat" in shown ? shown.chat : undefined;
+      if (e.key.startsWith("Arrow")) {
+        const next = stepSeat(rows, id, e.key);
+        const c = state.chats.find((c) => c.id === next);
+        if (c) pick({ chat: c.id, project: c.project });
+      } else if (e.key === "n") {
+        const c = nextNeeding(sidebarOrder(state), id);
+        if (c) pick({ chat: c.id, project: c.project });
+        else showToast("Nothing else needs you right now.");
+      } else if (e.key === "Enter") setFocus((f) => f + 1);
+      else if (/^[1-9]$/.test(e.key) && live?.proposal) {
+        document.querySelectorAll<HTMLButtonElement>(".command .option")[Number(e.key) - 1]?.click();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  });
   if (!state) return null;
   if (state.projects.length === 0) {
     return (
@@ -129,71 +225,92 @@ export function Home({ state }: { state: AppState | null }) {
       </div>
     );
   }
-  // A project column only helps when rows come from more than one project.
-  const used = new Set([
-    ...sidebarOrder(state).map((c) => c.project),
-    ...(items ?? []).map((w) => w.project),
-  ]);
-  const names = new Map(used.size > 1 ? state.projects.map((p) => [p.slug, p.name]) : []);
-  // Archived projects pause their queued work, so it stays off this page.
+  const names = new Map(state.projects.map((p) => [p.slug, p.name]));
+  names.set(chatsProject, "Chats");
   const archived = new Set(state.projects.filter((p) => p.archived).map((p) => p.slug));
-  const s = homeSections(
-    sidebarOrder(state),
-    (items ?? []).filter((w) => !archived.has(w.project)),
-  );
-  const summary = [
-    s.needs.length ? `${s.needs.length} need${s.needs.length === 1 ? "s" : ""} you` : "",
-    s.ready.length ? `${s.ready.length} ready to start` : "",
-    s.running.length ? `${s.running.length} running` : "",
-    s.open.length ? `${s.open.length} open` : "",
-  ].filter(Boolean);
+  const queued = queuedWork(items ?? [], archived);
+  const ended = (state.ended ?? []).filter((c) => !archived.has(c.project));
+  const needs =
+    state.chats.filter((c) => c.rank >= 0).length + queued.filter((w) => laneOf(w) === "decide").length;
+  const toggle = (s: Section) => {
+    const next = hidden.includes(s) ? hidden.filter((h) => h !== s) : [...hidden, s];
+    setHidden(next);
+    localStorage.setItem(hiddenKey, JSON.stringify(next));
+  };
+  const sections: [Section, string, number][] = [
+    ["queued", "Queued", queued.length],
+    ["running", "Running", state.chats.length],
+    ["merged", "Merged", ended.length],
+  ];
   return (
-    <div class="page wide home" style={names.size ? undefined : { "--proj": "0px" }}>
-      <div class="row">
-        <h1 style={{ flex: 1 }}>Overview</h1>
+    <div class="station">
+      <div class="station-head">
+        <h1>Overview</h1>
+        {sections.map(([s, label, n]) => (
+          <button
+            type="button"
+            key={s}
+            class={`btn sm toggle${hidden.includes(s) ? "" : " on"}`}
+            aria-pressed={!hidden.includes(s)}
+            onClick={() => toggle(s)}
+          >
+            {label} <span class="n">{n}</span>
+          </button>
+        ))}
+        <span class="sub">
+          {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}
+          <kbd>n</kbd> next · <kbd>←↑↓→</kbd> move · <kbd>Enter</kbd> type
+        </span>
         {permission === "default" && (
           <button
             type="button"
-            class="btn"
+            class="btn sm"
             onClick={() => void Notification.requestPermission().then(setPermission)}
           >
             Turn on notifications
           </button>
         )}
       </div>
-      <p class="sub">
-        {summary.length ? `${summary.join(" · ")}.` : "Nothing open."} Press <kbd>n</kbd> for the next chat
-        that needs you.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <Section title="Needs you" entries={s.needs} names={names} reload={reload} />
-      <Section title="Ready to start" entries={s.ready} names={names} reload={reload} />
-      <Section title="Running" entries={s.running} names={names} reload={reload} />
-      <Section title="Open" entries={s.open} names={names} reload={reload} />
-      {s.older.length > 0 && (
-        <button
-          type="button"
-          class="btn sm show-older"
-          aria-expanded={older}
-          onClick={() => setOlder(!older)}
-        >
-          {older ? "Hide" : "Show"} older work ({s.older.length})
-        </button>
-      )}
-      {older && <Section title="Older work" entries={s.older} names={names} reload={reload} />}
-      {archived.size > 0 && (
-        <section class="home-section" aria-label="Archived projects">
-          <h2>Archived projects</h2>
-          {state.projects
-            .filter((p) => p.archived)
-            .map((p) => (
-              <div class="line" key={p.slug}>
-                <span class="state">Archived</span>
-                <a class="t" href={`#/p/${p.slug}`}>
-                  {p.name}
-                </a>
-                <span class="meta">everything is preserved</span>
-                <span class="acts">
+      <div class="station-body">
+        {error && <p role="alert">{error}</p>}
+        {!hidden.includes("queued") && (
+          <section class="box queued" aria-label="Queued">
+            {queued.length ? (
+              queued.map((w) => (
+                <WorkRow
+                  key={w.id}
+                  item={w}
+                  project={names.get(w.project)}
+                  reload={reload}
+                  onStarted={(chat) => pick({ chat, project: w.project })}
+                />
+              ))
+            ) : (
+              <p class="empty">Nothing queued.</p>
+            )}
+          </section>
+        )}
+        {!hidden.includes("running") && (
+          <section aria-label="Running">
+            <SeatGrid rows={rows} target={shown} pick={pick} />
+          </section>
+        )}
+        {!hidden.includes("merged") && (
+          <section class="box merged" aria-label="Merged">
+            {ended.length ? (
+              ended.map((c) => <EndedRow key={c.id} chat={c} project={names.get(c.project)} />)
+            ) : (
+              <p class="empty">Nothing merged or closed yet.</p>
+            )}
+          </section>
+        )}
+        {archived.size > 0 && (
+          <section class="archived" aria-label="Archived projects">
+            {state.projects
+              .filter((p) => p.archived)
+              .map((p) => (
+                <span key={p.slug}>
+                  <a href={`#/p/${p.slug}`}>{p.name}</a> archived{" "}
                   <button
                     type="button"
                     class="btn sm"
@@ -202,10 +319,11 @@ export function Home({ state }: { state: AppState | null }) {
                     Reactivate
                   </button>
                 </span>
-              </div>
-            ))}
-        </section>
-      )}
+              ))}
+          </section>
+        )}
+      </div>
+      <CommandBar state={state} target={shown} chat={live} names={names} pick={pick} focus={focus} />
     </div>
   );
 }

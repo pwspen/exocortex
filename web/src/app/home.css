@@ -1,16 +1,177 @@
-.home {
-  .home-section h2 {
-    margin: 24px 0 2px;
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
+/* Overview fills main: a head of section toggles, a scrolling body of fixed
+   regions, and the command bar pinned below. Only toggling a section changes
+   the layout; everything else keeps its size. */
+.station {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  .station-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px 8px;
+    flex-wrap: wrap;
   }
-  .home-section h2 .n {
+  .station-head h1 {
+    margin: 0 8px 0 0;
+  }
+  .station-head .sub {
+    margin: 0 0 0 auto;
+    font-size: 12px;
+  }
+  .toggle {
+    opacity: 0.55;
+  }
+  .toggle.on {
+    opacity: 1;
+    border-color: var(--faint);
+  }
+  .toggle .n {
     color: var(--faint);
-    font-weight: 400;
   }
-  > .show-older {
-    margin-top: 20px;
+  .station-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 20px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  /* Queued and Merged are fixed-height boxes that scroll inside, so a row
+     coming or going never moves the seats. */
+  .box {
+    flex: none;
+    height: 8.5rem;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 2px 10px;
+  }
+  .box .empty {
+    padding: 10px 0;
+    margin: 0;
+  }
+  .seat-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .seat-row {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+  }
+  .row-name {
+    align-self: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .seats {
+    display: flex;
+    gap: 6px;
+    padding: 3px;
+    overflow-x: auto;
+  }
+  /* Every tile is the same size whatever it says. */
+  .tile {
+    --tone: var(--line);
+    flex: none;
+    width: 13rem;
+    height: 4.5rem;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    gap: 1px;
+    padding: 6px 8px;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--tone);
+    border-radius: 7px;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .tile.tone-warn {
+    --tone: var(--warn);
+  }
+  .tile.tone-bad {
+    --tone: var(--bad);
+  }
+  .tile.tone-good {
+    --tone: var(--good);
+  }
+  .tile.tone-working {
+    --tone: var(--working);
+  }
+  .tile.needs {
+    background: color-mix(in srgb, var(--tone) 8%, var(--raised));
+  }
+  .tile.on {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .tile .top {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .tile .top .state.sm {
+    margin-right: 0;
+  }
+  .tile .seat {
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+    min-width: 1.2em;
+  }
+  .tile .since {
+    margin-left: auto;
+    color: var(--faint);
+  }
+  .tile .name,
+  .tile .act {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tile .name {
+    font-weight: 600;
+  }
+  .tile .act {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .tile.hole {
+    background: none;
+    border: 1px dashed var(--line);
+    cursor: default;
+  }
+  .tile.add {
+    width: 2.5rem;
+    place-items: center;
+    display: grid;
+    grid-template-rows: none;
+    background: none;
+    border: 1px dashed var(--faint);
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .archived {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
   }
 }

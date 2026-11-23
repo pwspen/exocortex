@@ -43,7 +43,8 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
-      export { homeSections } from "./src/app/home";
+      export { seatRows, stepSeat, nextNeeding, queuedWork } from "./src/app/home";
+      export { lastReply } from "./src/app/command";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -61,7 +62,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, homeSections, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
+  taskActions, workStatus, WorkRow, seatRows, stepSeat, nextNeeding, queuedWork, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -180,19 +181,29 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(ready,n=>n.type==="details").length,1);
 });
 
-test("home puts what needs the person first and hides older work", () => {
-  const chat = (id, rank, status = "idle") => ({ id, rank, status, project: "p" });
-  const work = (id, lane, updated = 1) => ({ id, lane, state: "queued", updated, project: "p" });
-  const s = homeSections(
-    [chat("seen", 3), chat("run", -1, "working"), chat("ask", 0), chat("idle", -1), chat("broke", 1)],
-    [work("old", "stale"), work("d1", "decide", 1), work("d2", "decide", 2), work("st", "stalled"), work("r", "ready"), work("f", "in_flight"), work("x", "closed")],
+test("overview seats chats in fixed places and queues work by what it needs", () => {
+  const chat = (id, project, seat, rank = -1) => ({ id, project, seat, rank, status: "idle" });
+  const state = {
+    projects: [{ slug: "_chats" }, { slug: "a", name: "A" }, { slug: "b", name: "B" }, { slug: "z", name: "Z", archived: true }],
+    chats: [chat("a3", "a", 3), chat("a1", "a", 1, 0), chat("b1", "b", 1), chat("s", "_chats", 1, 3)],
+  };
+  const rows = seatRows(state);
+  assert.deepEqual(rows.map((r) => r.slug), ["_chats", "a", "b"]);
+  assert.deepEqual(rows[1].seats.map((c) => c?.id ?? null), ["a1", null, "a3"]);
+  assert.equal(stepSeat(rows, "a1", "ArrowRight"), "a3");
+  assert.equal(stepSeat(rows, "a3", "ArrowRight"), "a3");
+  assert.equal(stepSeat(rows, "a3", "ArrowDown"), "b1");
+  assert.equal(stepSeat(rows, "b1", "ArrowUp"), "a1");
+  assert.equal(stepSeat(rows, undefined, "ArrowDown"), "s");
+  assert.equal(nextNeeding(state.chats, "a1")?.id, "s");
+  assert.equal(nextNeeding(state.chats, "s")?.id, "a1");
+  const work = (id, lane, project = "a") => ({ id, lane, state: "queued", updated: 1, project });
+  const q = queuedWork(
+    [work("r", "ready"), work("d", "decide"), work("f", "in_flight"), work("x", "closed"), work("st", "stalled"), work("old", "stale"), work("hid", "decide", "z")],
+    new Set(["z"]),
   );
-  const ids = (list) => list.map((e) => (e.kind === "chat" ? e.chat.id : e.item.id));
-  assert.deepEqual(ids(s.needs), ["ask", "broke", "d2", "d1", "st", "seen"]);
-  assert.deepEqual(ids(s.ready), ["r"]);
-  assert.deepEqual(ids(s.running), ["run"]);
-  assert.deepEqual(ids(s.open), ["idle"]);
-  assert.deepEqual(ids(s.older), ["old", "x"]);
+  assert.deepEqual(q.map((w) => w.id), ["d", "st", "r", "old"]);
+  assert.equal(lastReply([{ role: "assistant", text: "one" }, { role: "assistant", text: " " }, { role: "user", text: "hi" }])?.text, "one");
 });
 
 function nodes(node, predicate) {

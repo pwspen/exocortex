@@ -13,10 +13,10 @@ work opens a fresh chat with that approval. Editing the title or abstract requir
 If quota prevents Do now, the approved work is saved for a manual start when quota is available.
 **Propose plans** requests concrete scope before any implementation is authorized.
 
-Overview lists work next to chats, one line each: requests to approve and **Stalled** work (its
-execution chat closed without merging) under **Needs you**, approved work under **Ready to start**.
-Unstarted work whose source chat ended over two weeks ago goes **Stale** and hides with done and
-dismissed work behind **Show older work**. Execution, continuation and merging stay manual.
+Overview lists unstarted work under **Queued**, one line each: requests to approve first, then
+**Stalled** work (its execution chat closed without merging), approved work, and **Stale** work
+whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Execution,
+continuation and merging stay manual.
 
 Items live in the private SQLite history database. Existing queued approvals and execution links
 are imported once; old follow-up suggestions become unapproved requests. Interrupted starts retain

@@ -130,6 +130,8 @@ export interface Chat {
   title: string;
   short?: string;
   project: string;
+  // seat is the chat's fixed place in its project's row on Overview, from 1.
+  seat?: number;
   slot: string;
   agent: string;
   model: string;
@@ -363,6 +365,8 @@ export interface FlowRun {
 export interface AppState {
   projects: Project[];
   chats: OpenChat[];
+  // ended is the chats that merged or closed most recently, latest first.
+  ended?: Chat[];
   roster: Slot[];
   agents: AgentInfo[];
   meter: Meter;

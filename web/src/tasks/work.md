@@ -38,9 +38,9 @@ source chat reopens. Already done records that another chat covered the work; no
 ## Views
 
 Work has no page of its own. Overview lists it as one-line rows beside chats (see
-[navigation](../app/navigation.md)): Decide and Stalled rows sit under Needs you, Ready rows under
-Ready to start, and Stale and Closed rows behind Show older work. In-flight work isn't listed, since
-its execution chat already is. Clicking a title expands the abstract. Approve, Start or Retry is the
+[navigation](../app/navigation.md)): Decide, Stalled, Ready and Stale rows, in that order, in the
+Queued box. In-flight work isn't listed, since its execution chat's tile already is; Closed work
+isn't listed at all. Starting work from Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
 Dismiss sit in its ⋯ menu, and Edit opens the form in place.
 Source chats show their own unstarted, unclosed items as the same rows.
