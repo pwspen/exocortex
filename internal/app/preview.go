@@ -183,6 +183,9 @@ func previewCommand(args []string) error {
 		if c.Status == StatusWorking || c.Status == StatusBlocked {
 			c.Status = StatusInterrupted
 		}
+		if c.open() {
+			a.seat(c)
+		}
 		a.chats[c.ID] = c
 		if c.open() {
 			a.msgs[c.ID] = v.Messages

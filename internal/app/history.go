@@ -204,6 +204,12 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 			c.Ref = newChatRef()
 		}
 		c.Notice = agent.Kinds[c.Agent].Notice
+		if c.open() {
+			// Chats from before seats get one here, saved by the repair below.
+			a.mu.Lock()
+			a.seat(&c)
+			a.mu.Unlock()
+		}
 		if data, e := json.Marshal(c); e != nil {
 			return e
 		} else if repair && !bytes.Equal(data, b) {

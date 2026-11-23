@@ -64,8 +64,11 @@ type Chat struct {
 	ID              string     `json:"id"`
 	Title           string     `json:"title"`
 	// Short is a few-word name for the sidebar, generated after the chat starts.
-	Short    string `json:"short,omitempty"`
-	Project  string `json:"project"`
+	Short   string `json:"short,omitempty"`
+	Project string `json:"project"`
+	// Seat is the chat's fixed place in its project's row on Overview, from 1.
+	// It holds while the chat is open; a freed seat goes to the next chat.
+	Seat     int    `json:"seat,omitempty"`
 	Slot     string `json:"slot"`
 	Agent    string `json:"agent"`
 	Model    string `json:"model"`
@@ -146,6 +149,24 @@ type Chat struct {
 func (c *Chat) set(status string) {
 	if c.Status != status {
 		c.Status, c.Since = status, nowMs()
+	}
+}
+
+// seat gives c the lowest seat no other open chat in its project holds, unless
+// its own is still free. Hold a.mu.
+func (a *App) seat(c *Chat) {
+	taken := map[int]bool{}
+	for _, o := range a.chats {
+		if o.ID != c.ID && o.Project == c.Project && o.open() {
+			taken[o.Seat] = true
+		}
+	}
+	if c.Seat > 0 && !taken[c.Seat] {
+		return
+	}
+	c.Seat = 1
+	for taken[c.Seat] {
+		c.Seat++
 	}
 }
 
@@ -323,6 +344,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		c.Approval = r.authorization
 	}
 	a.mu.Lock()
+	a.seat(c)
 	a.chats[id] = c
 	a.mu.Unlock()
 	kind := agent.Kinds[s.Agent]
@@ -1257,6 +1279,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 		live.Commit, live.Commits, live.Landed = "", nil, 0
 	}
 	live.set(StatusIdle)
+	a.seat(live)
 	// A stale SeenAt would let expiry close it again within the minute.
 	live.SeenAt, live.Updated = 0, nowMs()
 	snap := *live
@@ -1383,6 +1406,25 @@ func (a *App) OpenChats() []ChatView {
 		return cmp.Or(cmp.Compare(x.Created, y.Created), strings.Compare(x.ID, y.ID))
 	})
 	return out
+}
+
+// endedChats is how many recently ended chats Overview lists.
+const endedChats = 30
+
+// EndedChats lists the chats that merged or closed most recently, latest first.
+func (a *App) EndedChats() []Chat {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	out := []Chat{}
+	for _, c := range a.chats {
+		if c.Status == StatusMerged || c.Status == StatusClosed {
+			out = append(out, *c)
+		}
+	}
+	slices.SortFunc(out, func(x, y Chat) int {
+		return cmp.Or(cmp.Compare(y.Since, x.Since), strings.Compare(x.ID, y.ID))
+	})
+	return out[:min(len(out), endedChats)]
 }
 
 // activity is one line on what a chat is doing: its latest tool while it works,
