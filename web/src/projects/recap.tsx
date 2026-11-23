@@ -71,7 +71,7 @@ export function ProjectRecap({ slug, chats, items }: { slug: string; chats: Chat
   return (
     <section class="box recap" aria-labelledby="overview-recap">
       <div class="row">
-        <h2 id="overview-recap" tabIndex={-1}>
+        <h2 id="overview-recap">
           Recap <span class="n">{rows.length}</span>
         </h2>
         <button type="button" class="btn sm" disabled={!rows.length} onClick={markReviewed}>
