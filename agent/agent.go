@@ -198,12 +198,26 @@ type Event struct {
 	Context int64
 }
 
-// ModelReview is exo's assessment of a shell approval request.
+// ModelReview is one review stage's assessment of an approval request.
+// Outcome is "allow", or "deferred" or "unavailable" to pass it on.
 type ModelReview struct {
+	Stage     string   `json:"stage"`
 	Safety    *float64 `json:"safety,omitempty"`
 	Threshold float64  `json:"threshold"`
 	Outcome   string   `json:"outcome"`
 	Reason    string   `json:"reason,omitempty"`
+}
+
+// Reviews are the stages a request went through, in order. Only the last
+// can allow it: a stage that allows ends the review.
+type Reviews []ModelReview
+
+// Approval is the stage that allowed the request, or nil.
+func (r Reviews) Approval() *ModelReview {
+	if n := len(r); n > 0 && r[n-1].Outcome == "allow" {
+		return &r[n-1]
+	}
+	return nil
 }
 
 type Tool struct {
@@ -219,7 +233,7 @@ type Tool struct {
 	Start int64 `json:"start,omitempty"`
 	End   int64 `json:"end,omitempty"`
 
-	ModelReview *ModelReview `json:"model_review,omitempty"`
+	ModelReviews Reviews `json:"model_reviews,omitempty"`
 }
 
 type Msg struct {
@@ -268,7 +282,7 @@ type Ask struct {
 	Scope    string          `json:"scope,omitempty"`
 	DenyOnly bool            `json:"deny_only,omitempty"`
 
-	ModelReview *ModelReview `json:"model_review,omitempty"`
+	ModelReviews Reviews `json:"model_reviews,omitempty"`
 }
 
 func NewAsk(id, tool string, args json.RawMessage) Ask {

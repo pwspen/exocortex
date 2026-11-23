@@ -90,10 +90,10 @@ var sections = map[string]section{
 	},
 	"approval": {
 		Section: fields.Section{
-			Help: "When an agent asks to run a shell command, the decision model sees the command, its folder and " +
-				"whether it runs on this machine or in a container. It approves the command when its probability " +
-				"that the command is routine and safe reaches this threshold. Otherwise, or if the model fails, the " +
-				"command waits for you. The model never denies. 0 sends every command to you.",
+			Help: "Before any request from an agent reaches you, such as a command, file edit, tool call or held " +
+				"call, the decision model sees it, its folder and whether it runs on this machine or in a container. " +
+				"It approves the request when its probability that it is routine and safe reaches this threshold. " +
+				"Otherwise, or if the model fails, the request waits for you. The model never denies. 0 turns it off.",
 			Fields: []fields.Field{
 				{Key: "threshold", Label: "Approve at this probability or above", Kind: fields.Decimal, Max: 1},
 			},

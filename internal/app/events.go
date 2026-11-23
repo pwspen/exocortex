@@ -299,7 +299,7 @@ func msgDelta(i int, was, cur Msg) (msgChange, bool) {
 	}
 	ch := msgChange{Index: i, Append: cur.Text[len(was.Text):]}
 	for k, t := range cur.Tools {
-		if k >= len(was.Tools) || t != was.Tools[k] {
+		if k >= len(was.Tools) || !reflect.DeepEqual(t, was.Tools[k]) {
 			ch.Tools = append(ch.Tools, toolChange{At: k, Tool: t})
 		}
 	}

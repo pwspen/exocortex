@@ -81,6 +81,8 @@ func runpodApp(t *testing.T) (*App, *fakeSky, sendRunner) {
 	a := &App{cfg: defaultConfig(), chats: map[string]*Chat{"c": {ID: "c", Agent: "fake", Status: StatusIdle}},
 		msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run}, hub: &Hub{}}
 	a.runpod.command = fake.run
+	// These tests are about the person's approval. See review_test.go for the stages.
+	a.cfg.Approval.Threshold = 0
 	return a, fake, run
 }
 
@@ -187,8 +189,9 @@ func TestSkyLaunchApprovalRechecksAndRestartTerminates(t *testing.T) {
 		if err != nil {
 			return Call{}, err
 		}
-		calls := a.chats["c"].held
-		a.chats["c"].held = nil
+		// The chat is idle, so the call joins the cards directly.
+		calls := a.chats["c"].Calls
+		a.chats["c"].Calls = nil
 		if len(calls) != 1 || !strings.Contains(calls[0].Detail, "$0.69/h") || fake.launchID != "" {
 			t.Fatalf("expected one approval and no launch, got %v (%q)", calls, fake.launchID)
 		}

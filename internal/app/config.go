@@ -71,7 +71,7 @@ type Config struct {
 	Flows  map[string]FlowConfig `json:"flows,omitempty"`
 	Search SearchConfig          `json:"search"`
 	Limits Limits                `json:"limits"`
-	// Approval lets the decision model approve shell commands. See command_review.go.
+	// Approval lets the decision model approve requests for the person. See review.go.
 	Approval ApprovalConfig `json:"approval"`
 	// Toolchains is the catalog copied to projects on registration or explicit apply.
 	Toolchains []Toolchain `json:"toolchains,omitzero"`

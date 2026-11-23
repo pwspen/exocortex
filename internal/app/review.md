@@ -1,0 +1,32 @@
+# Request review
+
+Everything that would wait on the person goes through the review stages in `review.go` first.
+There are two ways in: harness asks, from `event`, and gateway calls held for approval, from
+`callGateway`. Requests a harness allows under its own rules never reach exo and aren't covered.
+
+## Rules
+
+- Only `deliverAsk` and `deliverCall` add to a chat's asks or held calls, and only after the
+  stages finish. `TestOnlyDeliveryAddsRequests` enforces this on the source.
+- Review is the default. A request skips it only by a reason in `reviewExempt`; today that is a
+  Codex request the harness lets exo decline but not accept.
+- Stages run in order, each seeing the earlier stages' reviews. The first to allow ends the review
+  and answers for the person. Stages never deny, and a stage that fails returns "unavailable" and
+  passes the request on. The person is always the final stage.
+- Each stage's review is logged to `tool_call_reviews` as it finishes, kept on the request as
+  `model_reviews`, and shown on the card and, for approvals, in the transcript.
+
+## Timing
+
+Harness asks are reviewed in the background and stay off the attention queue until the stages
+finish. An ask the harness withdraws, or a turn that ends, expires it.
+
+Gateway calls are held at once and the agent ends its turn. A call the stages approve arrives
+decided. Calls still under review when the turn ends join the cards when their review finishes,
+and replies wait until they have. Once every call is reviewed and decided, approved calls run and
+the agent hears how they went. A failed or stopped turn expires calls still under review.
+
+## Adding a stage
+
+Append to `reviewStages` with a stable name (it keys the ledger) and an `On` switch, and add the
+name's label to the card in `web/src/chat/chat.tsx`.

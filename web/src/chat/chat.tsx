@@ -67,18 +67,22 @@ function SafetyMeter({ safety, threshold }: { safety: number; threshold: number 
   );
 }
 
-function CommandReview({ review }: { review: ModelReview }) {
-  const { safety, threshold, reason } = review;
+const stageNames: Record<string, string> = { decision: "Decision model" };
+
+function StageReview({ review }: { review: ModelReview }) {
+  const { stage, safety, threshold, reason, outcome } = review;
   return (
     <p class="hint">
+      {stageNames[stage] ?? stage}
+      {outcome === "allow" && " approved"}
       {safety !== undefined && (
         <>
+          {" · "}
           <SafetyMeter safety={safety} threshold={threshold} />
-          Model safety {safetyPercent.format(safety)} · Needs {safetyPercent.format(threshold)}
-          {reason && " · "}
+          Safety {safetyPercent.format(safety)} · Needs {safetyPercent.format(threshold)}
         </>
       )}
-      {reason}
+      {reason && ` · ${reason}`}
     </p>
   );
 }
@@ -97,7 +101,9 @@ export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview 
       {call.detail && (call.title ? <Markdown text={call.detail} /> : <p>{call.detail}</p>)}
       {!call.title && typeof command === "string" && <pre>{command}</pre>}
       {!call.title && Object.keys(other).length > 0 && <pre>{JSON.stringify(other, null, 2)}</pre>}
-      {call.model_review && <CommandReview review={call.model_review} />}
+      {call.model_reviews?.map((review) => (
+        <StageReview key={review.stage} review={review} />
+      ))}
       {call.running ? (
         <div class="hint">Approved and running. The agent hears back when it finishes.</div>
       ) : call.decision ? (
@@ -439,18 +445,21 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
   return (
     <div class="msg" data-time={m.time}>
       {lead && <div class="who">Agent</div>}
-      {m.tools?.map((t, i) => (
-        <details key={i} class={`tool ${t.error ? "err" : ""}`}>
-          <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
-            {fall?.(t)}
-            {t.model_review?.outcome === "allow" && t.model_review.safety !== undefined && (
-              <SafetyMeter safety={t.model_review.safety} threshold={t.model_review.threshold} />
-            )}
-            {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
-          </summary>
-          {t.output && <pre>{t.output}</pre>}
-        </details>
-      ))}
+      {m.tools?.map((t, i) => {
+        const approval = t.model_reviews?.at(-1);
+        return (
+          <details key={i} class={`tool ${t.error ? "err" : ""}`}>
+            <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
+              {fall?.(t)}
+              {approval?.outcome === "allow" && approval.safety !== undefined && (
+                <SafetyMeter safety={approval.safety} threshold={approval.threshold} />
+              )}
+              {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
+            </summary>
+            {t.output && <pre>{t.output}</pre>}
+          </details>
+        );
+      })}
       <Markdown text={m.text} chatId={chatId} />
     </div>
   );

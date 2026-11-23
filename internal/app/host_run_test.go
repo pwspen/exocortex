@@ -22,6 +22,8 @@ func hostRunApp(t *testing.T) (*App, sendRunner, string) {
 			"c": {ID: "c", Agent: "claude", Sandbox: "box", Worktree: wt, Status: StatusIdle},
 			"h": {ID: "h", Agent: "claude", Worktree: wt, Status: StatusIdle},
 		}}
+	// These tests are about the person's approval. See review_test.go for the stages.
+	a.cfg.Approval.Threshold = 0
 	t.Cleanup(a.closeHistory)
 	return a, run, wt
 }

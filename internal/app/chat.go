@@ -115,9 +115,11 @@ type Chat struct {
 	// Since is when Status last changed. Updated moves on every event.
 	Since int64 `json:"since,omitempty"`
 	Asks  []Ask `json:"asks,omitempty"`
-	// reviewing are asks the decision model has yet to answer. See command_review.go.
+	// reviewing are asks the review stages have yet to answer, and
+	// reviewingCalls held gateway calls. See review.go.
 	reviewing      []Ask
-	modelApprovals map[string]*agent.ModelReview
+	reviewingCalls []Call
+	modelApprovals map[string]agent.Reviews
 	// Proposal is the options the last turn ended on, until the person replies.
 	Proposal *Proposal `json:"proposal,omitempty"`
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
@@ -414,7 +416,10 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		return c, errors.New("the agent is still working")
 	}
 	if slices.ContainsFunc(c.Calls, func(x Call) bool { return x.Running }) {
-		return c, errors.New("exo is still running what you approved; the agent hears back when it's done")
+		return c, errors.New("exo is still running what was approved; the agent hears back when it's done")
+	}
+	if len(c.reviewingCalls) > 0 {
+		return c, errors.New("exo is still reviewing what the agent held; it reaches you in a moment")
 	}
 	if len(r.Picks) > 0 && c.Proposal == nil {
 		return c, errors.New("there are no options to pick from")
@@ -565,13 +570,21 @@ func (a *App) event(id string, e Event) {
 		}
 		a.toolContext(id, e.Ask)
 		a.recordTool(id, *e.Ask, "review")
-		if a.reviewCommand(id, *e.Ask) {
+		if a.startAskReview(id, *e.Ask) {
 			return
 		}
+		a.mu.Lock()
+		c, ok := a.chats[id]
+		if ok {
+			c.deliverAsk(*e.Ask)
+		}
+		a.mu.Unlock()
+		a.publish(id)
+		return
 	}
 	var previous []Tool
 	var resolved []Ask
-	var abandoned []Call
+	var abandoned, ready []Call
 	a.mu.Lock()
 	c, ok := a.chats[id]
 	if !ok {
@@ -594,19 +607,15 @@ func (a *App) event(id string, e Event) {
 		} else {
 			a.msgs[id] = append(ms, msg)
 		}
-	case "ask":
-		c.Asks = append(slices.Clone(c.Asks), *e.Ask)
-		c.Unseen, c.SeenAt = true, 0
-		c.set(StatusBlocked)
 	case "ask_done":
 		for _, q := range append(slices.Clone(c.Asks), c.reviewing...) {
 			if q.ID == e.AskID {
 				resolved = append(resolved, q)
-				if q.CallID != "" && q.ModelReview != nil && q.ModelReview.Outcome == "allow" && e.Decision == "allow" {
+				if q.CallID != "" && q.ModelReviews.Approval() != nil && e.Decision == "allow" {
 					if c.modelApprovals == nil {
-						c.modelApprovals = map[string]*agent.ModelReview{}
+						c.modelApprovals = map[string]agent.Reviews{}
 					}
-					c.modelApprovals[q.CallID] = q.ModelReview
+					c.modelApprovals[q.CallID] = q.ModelReviews
 					if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
 						last := &ms[len(ms)-1]
 						last.Tools = reviewedTools(last.Tools, c.modelApprovals)
@@ -624,6 +633,12 @@ func (a *App) event(id string, e Event) {
 	case "end":
 		resolved, abandoned = append(slices.Clone(c.Asks), c.reviewing...), c.held
 		c.held, c.reviewing, c.modelApprovals = nil, nil, nil
+		// Calls still under review join the cards when their review ends,
+		// unless the turn failed.
+		if e.Err != "" || e.Stopped {
+			abandoned = append(abandoned, c.reviewingCalls...)
+			c.reviewingCalls = nil
+		}
 		a.finishing.Store(id, true)
 		c.Asks, c.Unseen, c.SeenAt = nil, true, 0
 		for _, t := range e.Turns {
@@ -654,6 +669,7 @@ func (a *App) event(id string, e Event) {
 			c.set(StatusIdle)
 			c.Calls = append(c.Calls, abandoned...)
 			abandoned = nil
+			ready = c.readyCalls()
 			if ms := a.msgs[id]; len(ms) > 0 && ms[len(ms)-1].Role == "assistant" {
 				c.Proposal = turnProposal(&a.proposed, ms[len(ms)-1])
 			}
@@ -665,7 +681,7 @@ func (a *App) event(id string, e Event) {
 		decision, source := e.Decision, "human"
 		if decision == "" {
 			decision, source = "expired", "lifecycle"
-		} else if decision == "allow" && q.ModelReview != nil && q.ModelReview.Outcome == "allow" {
+		} else if decision == "allow" && q.ModelReviews.Approval() != nil {
 			source = "model"
 		}
 		a.resolveTool(id, q, decision, source)
@@ -686,6 +702,9 @@ func (a *App) event(id string, e Event) {
 		// protocol reader. Let its Event callback return before waiting on RPC.
 		// afterTurn saves the pending usage together with the chat snapshot.
 		go a.afterTurn(id)
+	}
+	if ready != nil {
+		go a.finishCalls(id, ready)
 	}
 }
 
@@ -1302,8 +1321,8 @@ func (a *App) finish(id, status, commit string) {
 		}
 		c.Approval = &done
 	}
-	asks, held := append(slices.Clone(c.Asks), c.reviewing...), append(slices.Clone(c.Calls), c.held...)
-	c.held, c.reviewing, c.modelApprovals = nil, nil, nil
+	asks, held := append(slices.Clone(c.Asks), c.reviewing...), slices.Concat(c.Calls, c.held, c.reviewingCalls)
+	c.held, c.reviewing, c.reviewingCalls, c.modelApprovals = nil, nil, nil, nil
 	c.Asks, c.Proposal, c.Calls = nil, nil, nil
 	snap := *c
 	run, sb := a.runners[c.Agent], a.sandbox(snap)
@@ -1403,7 +1422,7 @@ func attention(c *Chat) (int, string) {
 	switch {
 	case c.Status == StatusBlocked:
 		return 0, "Needs an answer"
-	case c.Status == StatusIdle && len(c.Calls) > 0:
+	case c.Status == StatusIdle && slices.ContainsFunc(c.Calls, func(x Call) bool { return x.Decision == "" }):
 		return 0, "Waiting on your approval"
 	case c.Status == StatusIdle && c.Proposal != nil:
 		return 0, "Waiting on your pick"

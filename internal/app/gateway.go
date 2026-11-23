@@ -6,9 +6,10 @@ package app
 //
 //   - allow: it runs without asking.
 //   - prompt: the harness asks, the same as for any other tool.
-//   - approve: exo holds the call and the agent ends its turn. The person
-//     approves or declines it on a card in exo, which the harness's own
-//     auto-approval can't reach, and the outcome arrives as the next message.
+//   - approve: exo holds the call and the agent ends its turn. exo's review
+//     stages may approve it (see review.go); otherwise the person approves or
+//     declines it on a card in exo, which the harness's own auto-approval
+//     can't reach. The outcome arrives as the next message.
 //   - hidden: agents aren't offered the tool.
 //
 import (
@@ -82,8 +83,8 @@ type Call struct {
 	Running  bool   `json:"running,omitempty"`
 }
 
-const callHeld = "Held for the person to approve in exo. End your turn now without writing anything more; " +
-	"whether they approved it, and the result, arrives as your next message."
+const callHeld = "Held for approval in exo. End your turn now without writing anything more; " +
+	"whether it was approved, and the result, arrives as your next message."
 
 func secretsPath() string { return filepath.Join(exoHome(), "secrets.json") }
 
@@ -163,7 +164,7 @@ func (a *App) gatewayList(chat string) []map[string]any {
 		}
 		desc := t.Description
 		if policy == PolicyApprove {
-			desc += " exo holds the call for the person to approve, so end your turn after making it."
+			desc += " exo holds the call for approval, so end your turn after making it."
 		}
 		out = append(out, map[string]any{"name": t.Name, "description": desc, "inputSchema": t.Schema,
 			"annotations": map[string]any{"readOnlyHint": t.ReadOnly}})
@@ -218,6 +219,7 @@ func (a *App) callGateway(chat, name string, args json.RawMessage) (result strin
 		}
 		call.Ask = q
 		a.recordTool(chat, q, "review")
+		reviewed := a.reviewed(q)
 		a.mu.Lock()
 		c, ok := a.chats[chat]
 		if !ok || !c.open() {
@@ -225,7 +227,12 @@ func (a *App) callGateway(chat, name string, args json.RawMessage) (result strin
 			a.decideTool(chat, q, "expired", "lifecycle")
 			return "", errors.New("the chat has ended")
 		}
-		c.held = append(c.held, call)
+		if reviewed {
+			c.reviewingCalls = append(slices.Clone(c.reviewingCalls), call)
+			go a.finishCallReview(chat, *c, call)
+		} else {
+			c.deliverCall(call)
+		}
 		a.mu.Unlock()
 		return fmt.Sprintf("%s (exo call %s)", callHeld, call.ID), nil
 	}
@@ -263,20 +270,15 @@ func (a *App) Decide(id, callID string, approve bool) error {
 	}
 	c.Calls = slices.Clone(c.Calls)
 	c.Calls[i].Decision = map[bool]string{true: "allow", false: "deny"}[approve]
-	done := !slices.ContainsFunc(c.Calls, func(x Call) bool { return x.Decision == "" })
-	if done {
-		for j := range c.Calls {
-			c.Calls[j].Running = c.Calls[j].Decision == "allow"
-		}
-	}
-	calls := slices.Clone(c.Calls)
+	decided := c.Calls[i]
+	ready := c.readyCalls()
 	a.mu.Unlock()
-	a.decideTool(id, calls[i].Ask, calls[i].Decision, "human")
+	a.decideTool(id, decided.Ask, decided.Decision, "human")
 	a.publish(id)
-	if done {
+	if ready != nil {
 		// Approved calls can take minutes, like a build on this machine, so
 		// they run after the person's click returns.
-		go a.finishCalls(id, calls)
+		go a.finishCalls(id, ready)
 	}
 	return nil
 }
@@ -289,6 +291,10 @@ func (a *App) finishCalls(id string, calls []Call) {
 			fmt.Fprintf(&b, "The person declined %s.\n\n", call.Title)
 			continue
 		}
+		who := "The person"
+		if call.ModelReviews.Approval() != nil {
+			who = "exo's review"
+		}
 		out := ""
 		err := a.logCall(call.ID, func(db *history.Store) error { return db.StartCall(call.ID, nowMs()) })
 		if err == nil {
@@ -297,9 +303,9 @@ func (a *App) finishCalls(id string, calls []Call) {
 		failure := ""
 		if err != nil {
 			failure = err.Error()
-			fmt.Fprintf(&b, "The person approved %s, but it failed: %v\n\n", call.Title, err)
+			fmt.Fprintf(&b, "%s approved %s, but it failed: %v\n\n", who, call.Title, err)
 		} else {
-			fmt.Fprintf(&b, "The person approved %s.\n\n%s\n\n", call.Title, out)
+			fmt.Fprintf(&b, "%s approved %s.\n\n%s\n\n", who, call.Title, out)
 		}
 		a.finishTool(id, call.ID, out, failure)
 	}

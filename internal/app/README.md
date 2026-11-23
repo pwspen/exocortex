@@ -14,3 +14,4 @@ Read [live events](events.md) before changing what pages are sent or how they st
 
 Read [history storage](history.md) before changing persistence, migration, search or commit references.
 Read [commands on this machine](host_run.md) before changing host_run or how held calls run and are logged.
+Read [request review](review.md) before changing what reaches the person or adding a review stage.

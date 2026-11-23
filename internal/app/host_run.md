@@ -5,10 +5,11 @@ own machine, for what the container can't do: macOS-only toolchains such as `swi
 `xcodebuild`, hardware like the microphone, the keychain, launchd or system permission prompts.
 Chats that already run on this machine aren't offered it.
 
-## Approval is never skipped
+## Every call is reviewed
 
 The tool is a gateway tool (see `gateway.go`) whose policy may only be approve or hidden. Settings
-refuse anything else, and a config edited by hand to allow it is ignored. The gateway requires a per-call decision even when the harness permits invocation. Each call ends the agent's turn and waits on a
+refuse anything else, and a config edited by hand to allow it is ignored. The gateway requires a per-call decision even when the harness permits invocation. Each call ends the agent's turn and goes
+through the review stages (see [review](review.md)), which may approve it. Otherwise it waits on a
 card showing the agent's reason, the folder and the full script. When the script names files in the
 worktree, or project runners like `make` or `npm`, the card warns that it runs code the agent can
 edit and whose contents the card doesn't show. The tool's description and the agent guide ask
@@ -16,7 +17,7 @@ agents to use it rarely, to put all the work in one script, and to write that sc
 
 ## Running
 
-Once every call held in the turn is decided, approved calls run in the background so the click
+Once every call held in the turn is reviewed and decided, approved calls run in the background so the click
 returns at once. They run in order with `$SHELL -lc` in the chat's project folder in its worktree,
 which is at the same path inside the container. Each runs in its own process group, which is killed
 at the time limit: the agent's `timeout_minutes`, capped by the "One approved command on this

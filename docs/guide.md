@@ -299,12 +299,14 @@ Claude Code and pi use exo's built-in shell prefixes. Codex uses its native sand
 run commands without sending a request to exo. Routine calls to exo's managed Playwright browser
 run without review. Browser code execution and unrecognized MCP tools follow their approval path.
 
-**Command review.** A shell command a harness asks about goes to the decision model first. It
-sees the command, the agent's reason, the folder and whether it runs here or in a container. When
-its probability that the command is routine and safe reaches the threshold under **Settings →
-Decisions** (0.95 by default), exo approves it and logs the model as the decider. Otherwise, or
-if the model call fails, the card appears as usual. The model never denies, and 0 turns it off.
-Commands a harness runs under its own rules, file edits, MCP tools and `host_run` skip it.
+**Request review.** Every request that would reach you goes through exo's review stages first:
+shell commands, file edits, web and MCP tools, permission grants, and gateway calls such as
+`host_run`. The decision model sees the request, the agent's reason, the folder and whether it
+runs here or in a container. When its probability that the request is routine and safe reaches
+the threshold under **Settings → Decisions** (0.95 by default), exo approves it and logs the model
+as the decider. Otherwise, or if the model call fails, the card appears with each stage's
+assessment. Stages never deny, and a threshold of 0 turns the stage off. Requests a harness allows
+under its own rules never reach exo, and Codex requests it can only decline skip review.
 
 **Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
 Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.

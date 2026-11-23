@@ -6,8 +6,8 @@ agent sessions and presentation. JSON snapshots retain provider-specific fields;
 SQL columns expose query fields without duplicate values to synchronize. Tools and approvals are
 SQL views over their owning records. Saves replace a chat and its search documents atomically.
 The `tool_calls` ledger records observed tool calls, review requests, decisions and reported
-outcomes. Its rows outlive their chat. Model reviews retain their safety score, threshold and
-assessment independently of the final authorization. Native calls observed during execution have no exo decision.
+outcomes. Its rows outlive their chat. Each review stage's safety score, threshold and assessment
+is kept in `tool_call_reviews`, one row per stage, independently of the final authorization. Native calls observed during execution have no exo decision.
 On restart, live reviews expire and unfinished executions record an interruption. Undecided
 gateway reviews saved with an open chat can still be answered.
 Usage reports and rolling budget totals aggregate the ledger in SQL. Historical turns are not

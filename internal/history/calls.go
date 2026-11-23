@@ -9,8 +9,17 @@ type Call struct {
 	Kind, Server, Cwd, Boundary, Scope, Source string
 	Held, Decided, Started, Finished           int64
 	Decision, Result, Error                    string
-	Safety, Threshold                          *float64
-	ReviewOutcome, ReviewReason                string
+	Reviews                                    []Review
+}
+
+// Review is one stage's assessment of a call, kept apart from its
+// authorization. Position orders the stages a call went through.
+type Review struct {
+	Stage           string
+	Position        int
+	Safety          *float64
+	Threshold       float64
+	Outcome, Reason string
 }
 
 func (s *Store) RecordCall(c Call) error {
@@ -23,10 +32,10 @@ func (s *Store) RecordCall(c Call) error {
 	return err
 }
 
-// RecordCallReview saves the model assessment independently of authorization.
-func (s *Store) RecordCallReview(id string, safety *float64, threshold float64, outcome, reason string) error {
-	_, err := s.db.Exec(`INSERT INTO tool_call_reviews(call_id,safety,threshold,outcome,reason)
- VALUES(?,?,?,?,?) ON CONFLICT(call_id) DO NOTHING`, id, safety, threshold, outcome, reason)
+// RecordCallReview saves one stage's assessment independently of authorization.
+func (s *Store) RecordCallReview(id string, r Review) error {
+	_, err := s.db.Exec(`INSERT INTO tool_call_reviews(call_id,stage,position,safety,threshold,outcome,reason)
+ VALUES(?,?,?,?,?,?,?) ON CONFLICT(call_id,stage) DO NOTHING`, id, r.Stage, r.Position, r.Safety, r.Threshold, r.Outcome, r.Reason)
 	return err
 }
 
@@ -58,11 +67,26 @@ func (s *Store) FinishCall(id string, at int64, result, failure string) error {
 func (s *Store) LoadCall(id string) (Call, error) {
 	var c Call
 	err := s.db.QueryRow(`SELECT id,chat,tool,title,args,kind,server,cwd,boundary,scope,source,
- held,decision,decided,started,finished,result,error,r.safety,r.threshold,coalesce(r.outcome,''),coalesce(r.reason,'')
- FROM tool_calls LEFT JOIN tool_call_reviews r ON r.call_id=tool_calls.id WHERE id=?`, id).
+ held,decision,decided,started,finished,result,error FROM tool_calls WHERE id=?`, id).
 		Scan(&c.ID, &c.Chat, &c.Tool, &c.Title, &c.Args, &c.Kind, &c.Server, &c.Cwd, &c.Boundary, &c.Scope, &c.Source,
-			&c.Held, &c.Decision, &c.Decided, &c.Started, &c.Finished, &c.Result, &c.Error, &c.Safety, &c.Threshold, &c.ReviewOutcome, &c.ReviewReason)
-	return c, err
+			&c.Held, &c.Decision, &c.Decided, &c.Started, &c.Finished, &c.Result, &c.Error)
+	if err != nil {
+		return c, err
+	}
+	rows, err := s.db.Query(`SELECT stage,position,safety,threshold,outcome,reason FROM tool_call_reviews
+ WHERE call_id=? ORDER BY position`, id)
+	if err != nil {
+		return c, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r Review
+		if err = rows.Scan(&r.Stage, &r.Position, &r.Safety, &r.Threshold, &r.Outcome, &r.Reason); err != nil {
+			return c, err
+		}
+		c.Reviews = append(c.Reviews, r)
+	}
+	return c, rows.Err()
 }
 
 // ExpireCalls closes requests whose runtime ended when exo stopped. Waiting

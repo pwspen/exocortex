@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 7
+const schemaVersion = 8
 
 type Store struct{ db *sql.DB }
 
@@ -85,6 +85,16 @@ func (s *Store) init() error {
 		return err
 	}
 	defer tx.Rollback()
+	// Schema 7 kept one review per call. Its reviews were the decision model's.
+	var oneReview bool
+	if err = tx.QueryRow(`SELECT count(*)=5 FROM pragma_table_info('tool_call_reviews')`).Scan(&oneReview); err != nil {
+		return err
+	}
+	if oneReview {
+		if _, err = tx.Exec("ALTER TABLE tool_call_reviews RENAME TO tool_call_reviews_v7"); err != nil {
+			return err
+		}
+	}
 	_, err = tx.Exec(`
 CREATE TABLE IF NOT EXISTS chats (
  id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
@@ -168,11 +178,14 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 CREATE INDEX IF NOT EXISTS tool_calls_chat ON tool_calls(chat,held);
 CREATE INDEX IF NOT EXISTS tool_calls_tool ON tool_calls(tool,held);
 CREATE TABLE IF NOT EXISTS tool_call_reviews (
- call_id TEXT PRIMARY KEY REFERENCES tool_calls(id) ON DELETE CASCADE,
+ call_id TEXT NOT NULL REFERENCES tool_calls(id) ON DELETE CASCADE,
+ stage TEXT NOT NULL,
+ position INTEGER NOT NULL,
  safety REAL,
  threshold REAL NOT NULL,
  outcome TEXT NOT NULL,
- reason TEXT NOT NULL
+ reason TEXT NOT NULL,
+ PRIMARY KEY(call_id,stage)
 );
 CREATE TABLE IF NOT EXISTS work_items (
  id TEXT PRIMARY KEY CHECK(id=json_extract(data,'$.id')),
@@ -194,6 +207,13 @@ DROP TABLE IF EXISTS work_imports;
 ` + fmt.Sprintf("PRAGMA user_version=%d;", schemaVersion))
 	if err != nil {
 		return err
+	}
+	if oneReview {
+		if _, err = tx.Exec(`INSERT INTO tool_call_reviews(call_id,stage,position,safety,threshold,outcome,reason)
+ SELECT call_id,'decision',0,safety,threshold,outcome,reason FROM tool_call_reviews_v7;
+DROP TABLE tool_call_reviews_v7;`); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

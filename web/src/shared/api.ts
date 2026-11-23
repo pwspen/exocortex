@@ -76,14 +76,17 @@ export interface Proposal {
   multi?: boolean;
   options: Option[];
 }
+// ModelReview is one review stage's assessment. A request lists the stages it
+// went through; only the last can allow it.
 export interface ModelReview {
+  stage: string;
   safety?: number;
   threshold: number;
   outcome: "allow" | "deferred" | "unavailable";
   reason?: string;
 }
 export interface ToolReview {
-  model_review?: ModelReview;
+  model_reviews?: ModelReview[];
   id: string;
   kind: string;
   tool: string;
@@ -173,7 +176,7 @@ export interface Commit {
   time: number;
 }
 export interface Tool {
-  model_review?: ModelReview;
+  model_reviews?: ModelReview[];
   description?: string;
   name: string;
   input?: string;
