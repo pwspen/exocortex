@@ -25,7 +25,7 @@ type previewChat struct {
 	Landed                                          int
 }
 
-func snapshotPath(repo string) string { return filepath.Join(repo, ".exo", "preview.json") }
+func snapshotPath(repo string) string { return filepath.Join(repo, ".exo", "preview", "snapshot.json") }
 
 var errNoProjects = errors.New("this repository has no registered projects")
 
@@ -111,6 +111,36 @@ func seedPreview(dir, path string) error {
 	return os.Chmod(path, 0o600)
 }
 
+func loadPreview(dir, repo string, contained bool) (previewSnapshot, error) {
+	var s previewSnapshot
+	path := snapshotPath(repo)
+	err := jsonfile.Read(path, &s)
+	if errors.Is(err, os.ErrNotExist) && contained {
+		fmt.Fprintln(os.Stderr, "exo: no preview snapshot is visible here. Run `exo preview snapshot` from the host checkout and restart the preview. Older containers need to be recreated.")
+		a, err := newApp()
+		if err != nil {
+			return s, err
+		}
+		defer a.closeHistory()
+		projects, _, err := a.projectsHere(dir)
+		return previewSnapshot{Version: 1, Projects: projects}, err
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		// Older host exports still work locally until the next explicit refresh.
+		err = jsonfile.Read(filepath.Join(repo, ".exo", "preview.json"), &s)
+		if errors.Is(err, os.ErrNotExist) {
+			if err := seedPreview(dir, path); err != nil {
+				return s, err
+			}
+			err = jsonfile.Read(path, &s)
+		}
+	}
+	if err == nil && s.Version != 1 {
+		err = fmt.Errorf("unsupported preview snapshot version %d", s.Version)
+	}
+	return s, err
+}
+
 // No startup workers run; repository reads use an independent clone, and the
 // HTTP guard rejects mutations. Loaded display state stays in memory.
 func previewCommand(args []string) error {
@@ -122,7 +152,11 @@ func previewCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	contained := os.Getenv("EXO_HOME") == containerHome
 	if len(args) == 1 && args[0] == "snapshot" {
+		if contained {
+			return errors.New("run exo preview snapshot from the host checkout")
+		}
 		a, e := newApp()
 		if e != nil {
 			return e
@@ -133,18 +167,9 @@ func previewCommand(args []string) error {
 	if len(args) != 1 || args[0] != "serve" {
 		return fmt.Errorf("usage: exo preview snapshot|serve")
 	}
-	path := snapshotPath(repo)
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		if err := seedPreview(dir, path); err != nil {
-			return err
-		}
-	}
-	var s previewSnapshot
-	if err := jsonfile.Read(path, &s); err != nil {
+	s, err := loadPreview(dir, repo, contained)
+	if err != nil {
 		return err
-	}
-	if s.Version != 1 {
-		return fmt.Errorf("unsupported preview snapshot version %d", s.Version)
 	}
 	home, err := os.MkdirTemp("", "exo-seeded-")
 	if err != nil {

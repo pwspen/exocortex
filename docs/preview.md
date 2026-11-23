@@ -1,9 +1,15 @@
 # Preview and chat images
 
-`exo preview snapshot` refreshes private `.exo/preview.json`; never commit it. It excludes
-credentials, settings, sessions and attachments. `exo preview serve` seeds it on first use and
-serves read-only display data over an independent clone, with no background workers.
-When the source knows no project for the repo, serve seeds an empty snapshot.
+Run `exo preview snapshot` in the host checkout to refresh the private export at
+`.exo/preview/snapshot.json`. Keep the export out of Git. It excludes credentials, settings,
+sessions and attachments. Container chats can read the repository's export directory through
+a read-only mount. Restart the preview after a refresh to load the new snapshot. Containers
+created before this mount was introduced need to be recreated once. Run the refresh command
+again to make older `.exo/preview.json` exports available to containers.
+
+`exo preview serve` serves read-only display data over an independent clone, with no background
+workers. On the host it can load the older export or seed a snapshot on first use. In containers
+with no export it prints the host refresh command and starts with project metadata and empty history.
 
 To inspect a page, start the repo’s `exo.json` preview command in the worktree with `PORT` set to a
 free loopback port. Open that URL in Playwright MCP. Stop the preview process when done. For exo

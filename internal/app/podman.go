@@ -14,6 +14,7 @@ package app
 //     checks, which a rebuild of exo can update under running containers;
 //   - a private EXO_HOME holding only this repo's projects, the README cache,
 //     Claude Code's sessions and Codex's state, but never your Codex login;
+//   - this repo's preview export directory, read-only;
 //   - a private /tmp in memory, for temp files and per-run caches;
 //   - a shared volume for Go, uv and npm caches, which lives in the container
 //     VM, not on your disk.
@@ -313,12 +314,19 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	}
 	ro := func(path string) string { return path + ":" + path + ":ro" }
 	rw := func(path string) string { return path + ":" + path }
+	// Mount the directory so replacing the snapshot file is visible on the
+	// next preview start, including when no export exists at container creation.
+	preview := filepath.Dir(snapshotPath(filepath.Dir(common)))
+	if err := os.MkdirAll(preview, 0o700); err != nil {
+		return nil, err
+	}
 	args := []string{"run", "-d", "--name", containerName(c.ID), "--label", "exo.chat=" + c.ID, "--hostname", "exo-sandbox",
 		"-v", rw(c.Worktree), "-v", ro(filepath.Join(c.Worktree, ".git")),
 		"-v", ro(common),
 		"-v", rw(filepath.Join(common, "objects")), "-v", rw(filepath.Join(common, "refs")), "-v", rw(filepath.Join(common, "logs")),
 		"-v", rw(admin), "-v", ro(filepath.Join(admin, "commondir")), "-v", ro(filepath.Join(admin, "gitdir")),
 		"-v", exo + ":/opt/exo/bin:ro",
+		"-v", ro(preview),
 		"-v", home + ":" + containerHome,
 		"-v", readmes + ":/exo-home/cache/readmes",
 		"-v", cacheVolume + ":/cache",

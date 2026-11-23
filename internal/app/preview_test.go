@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -85,5 +86,38 @@ func TestPreviewSeedsEmptyWithoutProjects(t *testing.T) {
 	var s previewSnapshot
 	if err := jsonfile.Read(path, &s); err != nil || s.Version != 1 || len(s.Projects) != 0 {
 		t.Fatalf("got %+v, %v", s, err)
+	}
+}
+
+func TestContainedPreviewLoadsRefreshedExport(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	repo := t.TempDir()
+	if _, err := git(repo, "init"); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := repoRoot(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := snapshotPath(repo)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := loadPreview(repo, repo, true)
+	if err != nil || len(s.Chats) != 0 {
+		t.Fatalf("missing export: %+v, %v", s, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("missing export should stay missing, got %v", err)
+	}
+	for _, title := range []string{"Original", "Refreshed"} {
+		export := previewSnapshot{Version: 1, Chats: []previewChat{{Title: title, Status: StatusClosed}}}
+		if err := jsonfile.Write(path, export); err != nil {
+			t.Fatal(err)
+		}
+		s, err := loadPreview(repo, repo, true)
+		if err != nil || len(s.Chats) != 1 || s.Chats[0].Title != title {
+			t.Fatalf("expected %q, got %+v, %v", title, s, err)
+		}
 	}
 }
