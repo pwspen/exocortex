@@ -167,7 +167,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(row,n=>n.type==="a").map(n=>n.props.href),["#/c/source","#/c/execution","#/c/execution"]);
   assert.deepEqual(nodes(row,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Open chat"]);
   assert.deepEqual(nodes(row,n=>n.type==="button"&&n.props.onClick&&n.props.class!=="t").map(n=>n.props.children),["Already done","Dismiss"]);
-  assert.deepEqual(nodes(row,n=>n.props?.class==="chip bad").map(n=>n.props.children),["Stalled"]);
+  assert.deepEqual(nodes(row,n=>n.props?.class==="state bad").map(n=>n.props.children),["Stalled"]);
   snapshot([]);
   const ready = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Start"]);

@@ -55,7 +55,7 @@ function ChatRow({ chat, project }: { chat: OpenChat; project?: string }) {
   return (
     <div class="line-item">
       <div class="line">
-        <span class={`chip ${chip.tone}`}>{chip.label}</span>
+        <span class={`state ${chip.tone}`}>{chip.label}</span>
         <a class="t" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
           {chatName(chat)}
         </a>
@@ -186,7 +186,7 @@ export function Home({ state }: { state: AppState | null }) {
             .filter((p) => p.archived)
             .map((p) => (
               <div class="line" key={p.slug}>
-                <span class="chip">Archived</span>
+                <span class="state">Archived</span>
                 <a class="t" href={`#/p/${p.slug}`}>
                   {p.name}
                 </a>

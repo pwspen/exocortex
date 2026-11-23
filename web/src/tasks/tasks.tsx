@@ -146,7 +146,7 @@ export function WorkRow({
   return (
     <div class={`line-item work ${lane}`}>
       <div class="line">
-        <span class={`chip ${chip.tone}`}>{chip.label}</span>
+        <span class={`state ${chip.tone}`}>{chip.label}</span>
         <button
           type="button"
           class="t"

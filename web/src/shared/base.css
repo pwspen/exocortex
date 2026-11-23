@@ -410,7 +410,7 @@ pre {
 }
 
 /* A state named in words: tones match the sidebar dots. Grey is idle or past. */
-.chip {
+.state {
   --tone: var(--faint);
   padding: 1px 8px;
   border-radius: 999px;
@@ -420,32 +420,32 @@ pre {
   font-weight: 600;
   white-space: nowrap;
 }
-.chip.warn {
+.state.warn {
   --tone: var(--warn);
 }
-.chip.bad {
+.state.bad {
   --tone: var(--bad);
 }
-.chip.good {
+.state.good {
   --tone: var(--good);
 }
-.chip.working {
+.state.working {
   --tone: var(--working);
   animation: pulse 1.4s infinite;
 }
-.chip.outline {
+.state.outline {
   --tone: var(--text);
   background: none;
   box-shadow: inset 0 0 0 1px var(--faint);
 }
 @media (prefers-reduced-motion: reduce) {
-  .chip.working {
+  .state.working {
     animation: none;
   }
 }
 
 /* One-line rows on Overview and in chat side panels: .line-item > .line with
-   .chip, .t (title), .proj, .meta and .acts, in that order and in fixed
+   .state, .t (title), .proj, .meta and .acts, in that order and in fixed
    columns. Set --proj to 0 when every row is in one project. */
 .line-item {
   border-bottom: 1px solid var(--line);
@@ -463,7 +463,7 @@ pre {
   min-height: 34px;
   padding: 3px 4px;
 }
-.line > .chip {
+.line > .state {
   grid-column: 1;
   justify-self: start;
 }

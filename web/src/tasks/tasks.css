@@ -1,4 +1,4 @@
-/* Work rows share .line-item and .chip from base.css; these add the
+/* Work rows share .line-item and .state from base.css; these add the
    expanded abstract and edit form. */
 .line-item.work {
   .more {
