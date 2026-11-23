@@ -131,3 +131,31 @@ func appendUsage(tx *sql.Tx, id string, records []json.RawMessage) error {
 	}
 	return nil
 }
+
+// ProjectUsageDay reports recorded chat turns and token categories on UTC days.
+type ProjectUsageDay struct {
+	Date       string `json:"date"`
+	Turns      int    `json:"turns"`
+	Input      int64  `json:"input"`
+	Output     int64  `json:"output"`
+	CacheWrite int64  `json:"cache_write"`
+	CacheRead  int64  `json:"cache_read"`
+}
+
+func (s *Store) ProjectUsageDays(project string, start, end int64) ([]ProjectUsageDay, error) {
+	rows, err := s.db.Query(`SELECT date(time/1000,'unixepoch'),count(*),sum(input),sum(output),sum(cache_write),sum(cache_read)
+ FROM usage_records WHERE project=? AND flow='' AND time>=? AND time<? GROUP BY 1 ORDER BY 1`, project, start, end)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	days := []ProjectUsageDay{}
+	for rows.Next() {
+		var d ProjectUsageDay
+		if err := rows.Scan(&d.Date, &d.Turns, &d.Input, &d.Output, &d.CacheWrite, &d.CacheRead); err != nil {
+			return nil, err
+		}
+		days = append(days, d)
+	}
+	return days, rows.Err()
+}

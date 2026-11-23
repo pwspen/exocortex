@@ -445,12 +445,33 @@ func (a *App) routes() http.Handler {
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
 		if r.URL.Query().Get("loc") != "false" {
 			// A LOC failure shouldn't take the rest of the project page with it.
-			h, err := a.loc.History(p, p.Base)
+			window, err := parseChartWindow(r.URL.Query(), time.Now())
+			if err != nil {
+				reply(w, nil, err)
+				return
+			}
+			if window != nil {
+				days, err := a.projectUsageDays(p.Slug, *window)
+				if err != nil {
+					out["usage_error"] = err.Error()
+				} else {
+					out["usage_days"] = days
+					if window.start.IsZero() && len(days) > 0 {
+						out["usage_start"] = days[0].Date
+					}
+				}
+			}
+			h, err := a.loc.windowHistory(p, p.Base, window)
 			out["loc"] = h.points
 			if err != nil {
 				out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
 			} else {
-				out["commits_per_day"] = h.daily
+				if window == nil {
+					out["commits_per_day"] = h.daily
+				} else {
+					out["commits_per_day"] = h.activity
+					out["loc_start"] = time.UnixMilli(h.start).UTC().Format(time.DateOnly)
+				}
 				out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
 				if msg := a.locError(p); msg != "" {
 					out["loc_error"] = msg

@@ -424,7 +424,19 @@ export interface CommitDay {
   date: string;
   count: number;
 }
+export interface ProjectUsageDay {
+  date: string;
+  turns: number;
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
 export interface ProjectDetail {
+  usage_days?: ProjectUsageDay[];
+  usage_start?: string;
+  usage_error?: string;
+  loc_start?: string;
   project: Project;
   chats: Chat[];
   loc?: LOCPoint[];

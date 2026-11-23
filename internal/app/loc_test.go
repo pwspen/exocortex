@@ -236,3 +236,26 @@ func TestLOCHistoryWithBranchNamedLikeFolder(t *testing.T) {
 		t.Errorf("%+v %v", h, err)
 	}
 }
+
+func TestHistoryWindowSamplesInsideDates(t *testing.T) {
+	start := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 0, 1)
+	var commits []locCommit
+	for i := range 1000 {
+		commits = append(commits, locCommit{sha: "earlier", n: i + 1, time: start.UnixMilli() - int64(1000-i)})
+	}
+	commits = append(commits, locCommit{sha: "first", n: 1001, time: start.UnixMilli()},
+		locCommit{sha: "last", n: 1002, time: end.UnixMilli() - 1},
+		locCommit{sha: "later", n: 1003, time: end.UnixMilli()})
+	var h locHistory
+	cs := (chartWindow{start, end}).sample(commits, &h)
+	if len(cs) != 3 || cs[0] != commits[999] || cs[1] != commits[1000] || cs[2] != commits[1001] ||
+		len(h.activity) != 1 || h.activity[0] != (commitDay{"2026-11-02", 2}) {
+		t.Fatalf("window %+v activity %+v", cs, h.activity)
+	}
+	h = locHistory{}
+	cs = (chartWindow{end, end.AddDate(0, 0, 1)}).sample(commits[:1002], &h)
+	if len(cs) != 1 || cs[0] != commits[1001] || len(h.activity) != 0 {
+		t.Fatalf("quiet window %+v activity %+v", cs, h.activity)
+	}
+}

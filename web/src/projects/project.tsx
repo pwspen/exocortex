@@ -4,6 +4,7 @@ import type { AppState, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { chatsProject, type ProjectTab } from "../shared/navigation";
 import { ProjectHistory } from "./history";
+import { presetRange } from "./history-range";
 import { ProjectOverview } from "./overview";
 import { ProjectSettings } from "./project-settings";
 import "./project.css";
@@ -32,12 +33,16 @@ export function ProjectView({
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState("");
   const history = tab === "history";
+  const [range, setRange] = useState(() => presetRange(30));
+  const query = history ? new URLSearchParams(range).toString() : "loc=false";
+  const [loaded, setLoaded] = useState("");
   useEffect(() => {
     let active = true;
-    api<ProjectDetail>(`/api/projects/${slug}${history ? "" : "?loc=false"}`)
+    api<ProjectDetail>(`/api/projects/${slug}?${query}`)
       .then((next) => {
         if (!active) return;
         setError("");
+        setLoaded(query);
         setD((previous) => {
           const snapshot = previous?.loc_snapshot;
           // Keep the existing layout when a project refresh has the same immutable tree.
@@ -53,7 +58,7 @@ export function ProjectView({
     return () => {
       active = false;
     };
-  }, [slug, tick, history]);
+  }, [slug, tick, query]);
   const project = d?.project ?? state.projects.find((p) => p.slug === slug);
   const standalone = slug === chatsProject;
   if (!project) return error ? <p class="page notice bad">{error}</p> : null;
@@ -106,7 +111,9 @@ export function ProjectView({
                 startChat={startChat}
               />
             ))}
-          {tab === "history" && d.loc && <ProjectHistory d={d} tick={tick} />}
+          {tab === "history" && d.loc && (
+            <ProjectHistory d={d} tick={tick} range={range} change={setRange} loading={query !== loaded} />
+          )}
           {tab === "settings" && <ProjectSettings d={d} setD={setD} state={state} startChat={startChat} />}
         </>
       )}

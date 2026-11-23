@@ -3,25 +3,33 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Commit, LOCPoint, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { EditBars } from "../shared/components";
+import { ActivityPlot } from "./activity-plot";
 import { CodeMap } from "./code-map";
-import { DailyCommits } from "./daily-commits";
+import { dayMs, type HistoryRange, RangeControls } from "./history-range";
+import { compact, frameStyle, gridTicks, panelStyle, svgStyle, usePlotSize } from "./plot-frame";
 import "./history.css";
 
 // The LOC chart and the commit list share hover by commit.
 const W = 800;
 const L = 44;
-const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
 
 type HistoryAxis = "commits" | "time";
-export function historyPositions(points: LOCPoint[], axis: HistoryAxis): number[] {
+export function historyPositions(
+  points: LOCPoint[],
+  axis: HistoryAxis,
+  width = W,
+  range?: HistoryRange,
+): number[] {
   // Long histories are sampled, so commits are spaced by their position in history.
   const values = points.map((p, i) => (axis === "time" ? p.time : (p.n ?? i + 1)));
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min;
+  const timed = axis === "time" && range;
+  const min = timed ? Date.parse(timed.from) : Math.min(...values);
+  const span = (timed ? Date.parse(timed.to) + dayMs : Math.max(...values)) - min;
+  if (timed && values.length) values[0] = min; // The opening tree can predate this window.
   return points.map((_, i) =>
     Number.isFinite(span) && span > 0
-      ? L + (((values[i] ?? min) - min) / span) * (W - L - 10)
-      : colX(i, points.length),
+      ? L + (((values[i] ?? min) - min) / span) * (width - L - 10)
+      : L + (i / Math.max(points.length - 1, 1)) * (width - L - 10),
   );
 }
 export function historyNearest(positions: number[], x: number): number {
@@ -84,33 +92,59 @@ function LOCChart({
   points,
   hover,
   langs,
-  positions,
   axis,
+  range,
+  onHover,
 }: {
   points: LOCPoint[];
   hover: number | null;
   langs: string[];
-  positions: number[];
   axis: HistoryAxis;
+  range: HistoryRange;
+  onHover?: (sha: string | null) => void;
 }) {
-  const H = 170;
-  const B = 22;
-  const last = points[points.length - 1];
-  if (!last) return null;
-  const maxY = Math.max(...points.map((p) => p.total), 1);
-  const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
+  const { ref, width: W, height: H } = usePlotSize();
+  const positions = historyPositions(points, axis, W, range);
+  const B = 24;
+  const ticks = gridTicks(Math.max(...points.map((p) => p.total)), H);
+  const maxY = ticks.at(-1) ?? 1;
   const x = (i: number) => positions[i] ?? L;
   const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
-  const line = (value: (p: LOCPoint) => number) =>
-    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(value(p)).toFixed(1)}`).join("");
-  const path = line((p) => p.total);
+  const path = (value: (p: LOCPoint) => number) => {
+    const segments = points.map((point, i) => {
+      const px = x(i).toFixed(1),
+        py = y(value(point)).toFixed(1);
+      if (!i) return `M${px} ${py}`;
+      // Between consecutive commits the tree is constant. Interpolate across sampled history.
+      return point.n === (points[i - 1]?.n ?? 0) + 1 ? `H${px}V${py}` : `L${px} ${py}`;
+    });
+    if (axis === "time") segments.push(`H${W - 10}`);
+    return segments.join("");
+  };
+  const start = Date.parse(range.from);
+  const duration = Date.parse(range.to) + dayMs - start;
+  const firstN = points[0]?.n ?? 0,
+    lastN = points.at(-1)?.n ?? firstN;
+  const subdivisions = Math.max(1, Math.min(6, Math.floor(W / 90) - 1));
+  const domainSteps = axis === "commits" ? lastN - firstN : duration === dayMs ? 24 : duration / dayMs - 1;
+  const steps = Math.max(0, Math.min(subdivisions, domainSteps));
   const shown = hover === null ? null : (points[hover] ?? null);
   const shownX = hover === null ? 0 : x(hover);
   return (
-    <div class="chart">
+    // biome-ignore lint/a11y/noStaticElementInteractions: The commit list also exposes hover through keyboard focus.
+    <div
+      ref={ref}
+      class="chart"
+      style={frameStyle}
+      onMouseMove={(e) => {
+        const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+        onHover?.(points[historyNearest(positions, px)]?.commit ?? null);
+      }}
+      onMouseLeave={() => onHover?.(null)}
+    >
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
+        style={svgStyle}
         role="img"
         aria-label={axis === "time" ? "Lines of code over time" : "Lines of code per commit"}
       >
@@ -118,39 +152,47 @@ function LOCChart({
           <g key={t}>
             <line class="grid" x1={L} x2={W - 10} y1={y(t)} y2={y(t)} vector-effect="non-scaling-stroke" />
             <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
-              {t.toLocaleString()}
+              {compact(t)}
             </text>
           </g>
         ))}
-        {axis === "time" &&
-          [0, 0.5, 1].map((fraction) => {
-            const times = points.map((p) => p.time);
-            const min = Math.min(...times);
-            const max = Math.max(...times);
-            const date = new Date(min + fraction * (max - min));
-            return (
-              <text
-                class="axis"
-                x={L + fraction * (W - L - 10)}
-                y={H - 3}
-                text-anchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"}
-              >
-                {max - min < 86400000
-                  ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                  : date.toLocaleDateString()}
-              </text>
-            );
-          })}
+        {Array.from({ length: steps + 1 }, (_, i) => {
+          const f = i / Math.max(steps, 1);
+          const date = new Date(start + f * (duration - 1));
+          let label = `#${Math.round(firstN + f * (lastN - firstN))}`;
+          if (axis === "time")
+            label =
+              duration === dayMs
+                ? date.toISOString().slice(11, 16)
+                : date.toLocaleDateString(
+                    undefined,
+                    duration > 365 * dayMs
+                      ? { month: "short", year: "numeric", timeZone: "UTC" }
+                      : { month: "short", day: "numeric", timeZone: "UTC" },
+                  );
+          return (
+            <text
+              key={i}
+              class="axis"
+              x={L + f * (W - L - 10)}
+              y={H - 3}
+              text-anchor={f === 0 ? "start" : f === 1 ? "end" : "middle"}
+            >
+              {label}
+            </text>
+          );
+        })}
         {langs.map((l) => (
           <path
             key={l}
             class="lang"
             style={{ stroke: langColor(l) }}
-            d={line((p) => langCount(p, l, langs))}
+            d={path((p) => langCount(p, l, langs))}
             vector-effect="non-scaling-stroke"
           />
         ))}
-        <path class="line" d={path} vector-effect="non-scaling-stroke" />
+        <path class="line" d={path((p) => p.total)} vector-effect="non-scaling-stroke" />
+        {points.length === 1 && <circle class="mark" cx={x(0)} cy={y(points[0]?.total ?? 0)} r={3} />}
         {shown && (
           <>
             <line class="cross" x1={shownX} x2={shownX} y1={10} y2={H} vector-effect="non-scaling-stroke" />
@@ -160,8 +202,8 @@ function LOCChart({
       </svg>
       {shown && (
         <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 220px))` }}>
-          {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
-          {new Date(shown.time).toLocaleDateString()}
+          {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7) || "Opening balance"} ·{" "}
+          {new Date(shown.time).toLocaleDateString(undefined, { timeZone: "UTC" })}
           {langs.map((l) => (
             <div key={l} class="tip-lang">
               <i class="loc-swatch" style={{ background: langColor(l) }} />
@@ -174,15 +216,21 @@ function LOCChart({
   );
 }
 
-// syncLabel summarizes GitHub sync for the project's subtitle. Errors show
-// separately, as a notice.
 type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
 
-function CodePlots({ plots }: { plots: { id: string; label: string; content: ComponentChildren }[] }) {
+function CodePlots({
+  plots,
+  controls,
+  loading,
+}: {
+  controls: ComponentChildren;
+  loading: boolean;
+  plots: { id: string; label: string; content: ComponentChildren }[];
+}) {
   const [selected, setSelected] = useState(plots[0]?.id);
   return (
     <div class="code-plots">
-      <fieldset class="row code-plots-options" aria-label="Code plots">
+      <fieldset class="row code-plots-options" aria-label="Project history plots">
         {plots.map(({ id, label }) => (
           <button
             key={id}
@@ -195,10 +243,11 @@ function CodePlots({ plots }: { plots: { id: string; label: string; content: Com
           </button>
         ))}
       </fieldset>
+      {selected !== "files" && controls}
       <div class="code-plots-body">
         {plots.map(({ id, content }) => (
           <div key={id} class="code-plots-panel" hidden={id !== selected}>
-            {content}
+            {loading && id !== "files" ? <p class="sub">Loading history…</p> : content}
           </div>
         ))}
       </div>
@@ -213,71 +262,64 @@ function History({
   hovered,
   onHover,
   slug,
-}: { points: LOCPoint[]; pending?: number; slug: string } & CommitHover) {
+  range,
+}: { range: HistoryRange; points: LOCPoint[]; pending?: number; slug: string } & CommitHover) {
   const key = `exo.history-axis.${slug}`;
   const [axis, setAxis] = useState<HistoryAxis>(() => {
     try {
-      return localStorage.getItem(key) === "time" ? "time" : "commits";
+      return localStorage.getItem(key) === "commits" ? "commits" : "time";
     } catch {
-      return "commits";
+      return "time";
     }
   });
-  const positions = historyPositions(points, axis);
+
   const index = points.findIndex((p) => p.commit === hovered);
   const hover = index < 0 ? null : index;
-  const box = useRef<HTMLDivElement>(null);
-  const last = points[points.length - 1];
-  if (!last) {
+  const last = points.at(-1);
+  const first = points[0];
+  if (pending || !last || !first)
     return <p class="sub">{pending ? `Counting ${pending} commits…` : "No line counts available."}</p>;
-  }
-  const move = (e: MouseEvent) => {
-    const r = box.current?.getBoundingClientRect();
-    if (!r) return;
-    const x = ((e.clientX - r.left) / r.width) * W;
-    onHover?.(points[historyNearest(positions, x)]?.commit ?? null);
-  };
+  const signed = (n: number) => n.toLocaleString(undefined, { signDisplay: "exceptZero" });
   const lines = points.length > 1 ? langLines(points) : [];
   const langs = lines.length
     ? lines.map((l) => [l, langCount(last, l, lines)] as const)
-    : Object.entries(last.by_lang ?? {}).sort((a, b) => b[1] - a[1]);
+    : [...new Set([...Object.keys(first.by_lang ?? {}), ...Object.keys(last.by_lang ?? {})])]
+        .map((l) => [l, langCount(last, l, lines)] as const)
+        .sort((a, b) => b[1] - a[1]);
   return (
-    <div>
-      <div class="row">
-        <span class="stat">{last.total.toLocaleString()}</span>
-        <span class="sub" style={{ margin: 0 }}>
-          lines of code{langs.length > 0 ? ":" : ""}
-          {langs.map(([l, n], i) => (
-            <span key={l}>
-              {i ? ", " : " "}
-              {lines.length > 0 && <i class="loc-swatch" style={{ background: langColor(l) }} />}
-              {l} {n.toLocaleString()}
-            </span>
-          ))}
-        </span>
+    <div style={panelStyle}>
+      <div class="row" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
+        <strong class="stat">{last.total.toLocaleString()}</strong>
+        <span>lines of code</span>
+        <small style={{ color: "var(--muted)" }}>{signed(last.total - first.total)} in range</small>
+        <button
+          type="button"
+          class="btn sm"
+          style={{ marginLeft: "auto" }}
+          title="Switch between equal commit spacing and elapsed time"
+          onClick={() => {
+            const next = axis === "commits" ? "time" : "commits";
+            setAxis(next);
+            try {
+              localStorage.setItem(key, next);
+            } catch {
+              /* Storage can be unavailable. */
+            }
+          }}
+        >
+          X-axis: {axis === "commits" ? "Commits" : "Date & time"} ⇄
+        </button>
       </div>
-      <button
-        type="button"
-        class="history-axis"
-        title="Switch between equal commit spacing and elapsed time"
-        onClick={() => {
-          const next = axis === "commits" ? "time" : "commits";
-          setAxis(next);
-          try {
-            localStorage.setItem(key, next);
-          } catch {
-            /* Storage can be unavailable. */
-          }
-        }}
-      >
-        X-axis: {axis === "commits" ? "Commits" : "Date & time"} ⇄
-      </button>
-      {pending ? <p class="sub">Counting {pending} more commits…</p> : null}
-      {points.length > 1 && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
-        <div ref={box} onMouseMove={move} onMouseLeave={() => onHover?.(null)}>
-          <LOCChart points={points} hover={hover} langs={lines} positions={positions} axis={axis} />
-        </div>
-      )}
+      <div class="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        {langs.map(([l, n]) => (
+          <small key={l}>
+            <i class="loc-swatch" style={{ background: langColor(l) }} />
+            {l} {n.toLocaleString()} ({signed(n - langCount(first, l, lines))})
+          </small>
+        ))}
+      </div>
+
+      <LOCChart points={points} hover={hover} langs={lines} axis={axis} range={range} onHover={onHover} />
     </div>
   );
 }
@@ -383,22 +425,42 @@ function CommitHistory({
   );
 }
 
-export function ProjectHistory({ d, tick }: { d: ProjectDetail; tick: number }) {
+export function ProjectHistory({
+  d,
+  tick,
+  range,
+  change,
+  loading,
+}: {
+  d: ProjectDetail;
+  tick: number;
+  range: HistoryRange;
+  change: (r: HistoryRange) => void;
+  loading: boolean;
+}) {
   const slug = d.project.slug;
+  const first =
+    [d.loc_start, d.usage_start, range.to].filter((date): date is string => !!date).sort()[0] ?? range.to;
+  const bounds = { ...range, from: range.from || first };
   const [hovered, setHovered] = useState<string | null>(null);
   return (
     <div class="page project-page">
       <div class="project-main">
-        <h2>Code</h2>
-        {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
+        <h2>Project history</h2>
+
         <CodePlots
           key={slug}
+          controls={<RangeControls range={range} first={first} change={change} />}
+          loading={loading}
           plots={[
             {
               id: "lines",
               label: "Lines of code",
-              content: (
+              content: d.loc_error ? (
+                <p class="notice bad">{d.loc_error}</p>
+              ) : (
                 <History
+                  range={bounds}
                   slug={slug}
                   points={d.loc ?? []}
                   pending={d.loc_pending}
@@ -414,8 +476,22 @@ export function ProjectHistory({ d, tick }: { d: ProjectDetail; tick: number }) 
             },
             {
               id: "commits",
-              label: "Commits per day",
-              content: <DailyCommits days={d.commits_per_day} />,
+              label: "Commits",
+              content:
+                d.loc_error && !d.loc_start ? (
+                  <p class="notice bad">{d.loc_error}</p>
+                ) : (
+                  <ActivityPlot mode="commits" range={bounds} commits={d.commits_per_day ?? []} usage={[]} />
+                ),
+            },
+            {
+              id: "usage",
+              label: "Usage",
+              content: d.usage_error ? (
+                <p class="notice bad">{d.usage_error}</p>
+              ) : (
+                <ActivityPlot mode="usage" range={bounds} usage={d.usage_days ?? []} commits={[]} />
+              ),
             },
           ]}
         />

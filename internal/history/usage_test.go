@@ -28,6 +28,14 @@ func TestSQLUsageBoundariesAndScope(t *testing.T) {
 	if err = s.AppendFlow("obsolete", json.RawMessage(`{"time":202,"billing":"api","cost":99}`)); err != nil {
 		t.Fatal(err)
 	}
+	days, err := s.ProjectUsageDays("p", 100, 102)
+	if err != nil || len(days) != 1 || days[0] != (ProjectUsageDay{Date: "1970-01-01", Turns: 2, Input: 3, Output: 4, CacheRead: 90, CacheWrite: 5}) {
+		t.Fatalf("project range: %+v %v", days, err)
+	}
+	days, err = s.ProjectUsageDays("other", 0, 203)
+	if err != nil || len(days) != 0 {
+		t.Fatalf("other project included usage: %+v %v", days, err)
+	}
 	scope := UsageScope{Projects: []string{"p"}, Flows: []string{"speech"}}
 	meter, err := s.UsageMeter(scope, 100, 1000)
 	if err != nil || meter.Spent != 1 || meter.Unknown != 1 || meter.Resets != 1102 || len(meter.Agents) != 1 || meter.Agents[0].CacheWrite != 5 {

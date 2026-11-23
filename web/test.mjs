@@ -31,6 +31,8 @@ const { outputFiles } = await build({
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
+      export { activityBuckets } from "./src/projects/activity-plot";
+      export { presetRange } from "./src/projects/history-range";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel } from "./src/projects/project-settings";
       export { packCode } from "./src/projects/code-map";
@@ -63,7 +65,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -899,4 +901,26 @@ test("project checks default on, preserve independent choices and mark skipped r
   const text = nodes(result, n => n.type === "b")[0].props.children.flat().join("");
   assert.match(text, /skipped/);
   assert.ok(!text.includes("✓"));
+});
+
+test("activity buckets preserve partial UTC weeks, quiet days and usage categories", () => {
+  const range = presetRange(30, "2024-03-09");
+  assert.equal(range.from, "2024-02-09");
+  const commits = [{date: "2024-02-11", count: 3}, {date: "2024-02-12", count: 1}];
+  const usage = [{date:"2024-02-11", turns:1, input:3, output:4, cache_read:90, cache_write:5}];
+  const weeks = activityBuckets(range, 160, commits, usage);
+  assert.equal(weeks.unit, "week");
+  assert.equal(weeks.buckets[0].date, range.from);
+  assert.equal(weeks.buckets[0].end, "2024-02-11");
+  assert.equal(weeks.buckets[0].cache_read, 90);
+  assert.equal(weeks.buckets[1].count, 1);
+  assert.equal(weeks.buckets.at(-1).end, range.to);
+  const daily = activityBuckets(range, 600, commits, usage);
+  assert.equal(daily.buckets.length, 30);
+  assert.equal(daily.buckets[0].count, 0);
+  assert.equal(daily.buckets.reduce((sum,b)=>sum+b.count,0), 4);
+  const months = activityBuckets({from:"2023-12-28",to:"2024-12-19"},240,commits,usage);
+  assert.equal(months.unit, "month");
+  assert.equal(months.buckets[2].end, "2024-02-29");
+  assert.equal(months.buckets[2].count, 4);
 });

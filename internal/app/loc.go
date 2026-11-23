@@ -98,11 +98,13 @@ func (c locCommit) point(n locCount) LOCPoint {
 
 // locHistory is what is counted of a history so far.
 type locHistory struct {
-	points  []LOCPoint
-	missing []locCommit
-	commits int
-	daily   [commitChartDays]commitDay
-	tree    string
+	points   []LOCPoint
+	missing  []locCommit
+	commits  int
+	daily    [commitChartDays]commitDay
+	activity []commitDay
+	start    int64
+	tree     string
 }
 
 type commitDay struct {
@@ -214,6 +216,10 @@ func subtrees(p Project, revs []string) ([]string, error) {
 // History reads the project's first-parent commits up to rev and splits the
 // sampled ones into counted points and commits still to count.
 func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
+	return l.windowHistory(p, rev, nil)
+}
+
+func (l *LOCIndex) windowHistory(p Project, rev string, window *chartWindow) (locHistory, error) {
 	tip, err := gitLine(p.Repo, "rev-parse", "--verify", rev+"^{commit}")
 	if err != nil {
 		return locHistory{}, err
@@ -235,8 +241,14 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 		ts, _ := strconv.ParseInt(ct, 10, 64)
 		all = append(all, locCommit{sha: sha, n: len(all) + 1, time: ts * 1000})
 	}
-	daily := dailyCommits(all, time.Now())
-	cs := sampleCommits(all, locMaxPoints)
+	h := locHistory{points: []LOCPoint{}, commits: len(all)}
+	var cs []locCommit
+	if window == nil {
+		h.daily = dailyCommits(all, time.Now())
+		cs = sampleCommits(all, locMaxPoints)
+	} else {
+		cs = window.sample(all, &h)
+	}
 	revs := make([]string, len(cs), len(cs)+1)
 	for i, c := range cs {
 		revs[i] = c.sha
@@ -249,11 +261,14 @@ func (l *LOCIndex) History(p Project, rev string) (locHistory, error) {
 	if err != nil {
 		return locHistory{}, err
 	}
-	h := locHistory{points: []LOCPoint{}, commits: len(all), daily: daily, tree: trees[len(trees)-1]}
+	h.tree = trees[len(trees)-1]
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i, c := range cs {
 		if c.tree = trees[i]; c.tree == "" {
+			if window != nil {
+				h.points = append(h.points, c.point(locCount{}))
+			}
 			continue
 		}
 		if n, ok := l.Trees[locKey(c.tree)]; ok {
