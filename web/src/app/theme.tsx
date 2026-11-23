@@ -28,6 +28,27 @@ export const builtinPresets: Record<string, Theme> = {
       "--code": "#3b4252",
     },
   },
+  "Claude Code": {
+    scheme: "light",
+    colors: {
+      "--bg": "#faf9f5",
+      "--panel": "#f0eee6",
+      "--raised": "#ffffff",
+      "--line": "#e3dfd3",
+      "--text": "#141413",
+      "--muted": "#73726c",
+      "--faint": "#a3a097",
+      "--accent": "#c96442",
+      "--accent-text": "#ffffff",
+      "--good": "#2c7a39",
+      "--warn": "#966c1e",
+      "--bad": "#ab2b3f",
+      "--working": "#d97757",
+      "--code": "#f0eee6",
+      "--add": "#e3f1e1",
+      "--del": "#f8e1e0",
+    },
+  },
 };
 
 // presetName names the preset a theme matches, or "" for a custom one.
