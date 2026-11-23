@@ -539,9 +539,7 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		clear(p.pending)
 		stopped := p.stopping
 		p.stopping = false
-		if p.idle != nil {
-			p.idle.Reset(cl.idle())
-		}
+		p.rest(cl.idle())
 		p.mu.Unlock()
 		e := Event{Kind: "end", Turns: turns, Totals: totals, Stopped: stopped, Context: p.context}
 		if m.IsError && !stopped {
@@ -556,6 +554,27 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 
 func (cl *Claude) idle() time.Duration {
 	return time.Duration(cl.host.Settings("claude").IdleMinutes) * time.Minute
+}
+
+// rest lets the process exit after d without a follow-up; a later message
+// resumes the same session. Closing stdin mid-turn would fail every pending
+// and later permission request, so a turn in progress keeps it open. Call it
+// holding p.mu.
+func (p *claudeProc) rest(d time.Duration) {
+	if p.idle != nil {
+		p.idle.Stop()
+		p.idle = nil
+	}
+	if d <= 0 {
+		return
+	}
+	p.idle = time.AfterFunc(d, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.ending {
+			_ = p.stdin.Close()
+		}
+	})
 }
 
 // snap copies the message for the host, which keeps it while tool results
@@ -612,9 +631,6 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 		if p, err = cl.start(c, session, resume); err != nil {
 			return "", err
 		}
-		// The process stays up for fast follow-ups, then goes away; a later
-		// message resumes the same session.
-		p.idle = time.AfterFunc(cl.idle(), func() { _ = p.stdin.Close() })
 		cl.mu.Lock()
 		cl.procs[c.ID] = p
 		cl.mu.Unlock()
@@ -625,6 +641,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p.mu.Lock()
 	p.msg = Msg{Role: "assistant", Time: nowMs(), Model: c.Model}
 	p.ending, p.stopping = false, false
+	p.rest(0)
 	mode, want := p.mode, cl.mode()
 	p.mode = want
 	p.mu.Unlock()
@@ -701,10 +718,8 @@ func (cl *Claude) Forget(id string) {
 	if p != nil {
 		p.mu.Lock()
 		p.ending = true
+		p.rest(0)
 		p.mu.Unlock()
-		if p.idle != nil {
-			p.idle.Stop()
-		}
 		_ = p.stdin.Close()
 	}
 }

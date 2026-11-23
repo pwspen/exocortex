@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -313,6 +314,47 @@ func TestClaudeManagedBrowserRules(t *testing.T) {
 type stdinBuffer struct{ strings.Builder }
 
 func (*stdinBuffer) Close() error { return nil }
+
+type closeCounter struct {
+	stdinBuffer
+	closed atomic.Int32
+}
+
+func (c *closeCounter) Close() error {
+	c.closed.Add(1)
+	return nil
+}
+
+func TestClaudeIdleNeverClosesATurnInProgress(t *testing.T) {
+	cl, _ := claudeHost()
+	stdin := &closeCounter{}
+	p := &claudeProc{pending: map[string]json.RawMessage{}, stdin: stdin}
+	// No idle limit: the result must not arm a timer that fires at once.
+	cl.line(Chat{ID: "c"}, p, result(0, 1))
+	if p.idle != nil {
+		t.Fatal("an idle limit of 0 armed a timer")
+	}
+	// The timer fires while a long turn waits on an approval.
+	p.mu.Lock()
+	p.rest(time.Millisecond)
+	p.ending = false
+	p.mu.Unlock()
+	time.Sleep(20 * time.Millisecond)
+	if stdin.closed.Load() != 0 {
+		t.Fatal("idle timer closed stdin mid-turn")
+	}
+	p.mu.Lock()
+	p.ending = true
+	p.rest(time.Millisecond)
+	p.mu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for stdin.closed.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("idle process was never released")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
 
 func TestClaudeAnswersAPermissionRequest(t *testing.T) {
 	cl, h := claudeHost()
