@@ -92,7 +92,7 @@ func (a *App) state() map[string]any {
 	}
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
-	return map[string]any{"projects": views, "chats": a.OpenChats(), "ended": a.EndedChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
 		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus(), "commit_magnitude": a.limits().CommitMagnitude}
 }
 
@@ -442,21 +442,23 @@ func (a *App) routes() http.Handler {
 		}
 		p.LanguageChoices = choices
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
-		// A LOC failure shouldn't take the rest of the project page with it.
-		h, err := a.loc.History(p, p.Base)
-		out["loc"] = h.points
-		if err != nil {
-			out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
-		} else {
-			out["commits_per_day"] = h.daily
-			out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
-			if msg := a.locError(p); msg != "" {
-				out["loc_error"] = msg
+		if r.URL.Query().Get("loc") != "false" {
+			// A LOC failure shouldn't take the rest of the project page with it.
+			h, err := a.loc.History(p, p.Base)
+			out["loc"] = h.points
+			if err != nil {
+				out["loc"], out["loc_error"] = []LOCPoint{}, err.Error()
+			} else {
+				out["commits_per_day"] = h.daily
+				out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
+				if msg := a.locError(p); msg != "" {
+					out["loc_error"] = msg
+				}
+				if len(h.missing) > 0 {
+					out["loc_pending"] = len(h.missing)
+				}
+				a.fillLOC(p, h.missing, h.tree)
 			}
-			if len(h.missing) > 0 {
-				out["loc_pending"] = len(h.missing)
-			}
-			a.fillLOC(p, h.missing, h.tree)
 		}
 		a.mu.RLock()
 		out["checks"] = a.checks[p.Slug]

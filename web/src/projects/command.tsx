@@ -3,17 +3,14 @@ import { useEffect, useState } from "preact/hooks";
 import { canMerge, ProposalCard, ToolReviewCard, workflowActions } from "../chat/chat";
 import { Composer } from "../chat/composer";
 import { Markdown } from "../chat/markdown";
-import { newChatDraft } from "../chat/start";
-import type { AppState, Chat, Msg, OpenChat } from "../shared/api";
+import { newChatDraft, type StartChat } from "../chat/start";
+import { newChatItems } from "../chat/tray";
+import type { Chat, Msg, OpenChat, Project, Slot } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { fail } from "../shared/events";
 import { elapsed } from "../shared/format";
-import { activeProjects, chatsProject } from "../shared/navigation";
-
-// Target is what the command bar talks to: an open chat, or a new chat in a
-// project when no chat is picked.
-export type Target = { chat: string; project: string } | { project: string };
+import { chatsProject } from "../shared/navigation";
 
 // lastReply is the agent's latest message, once a turn has ended.
 export function lastReply(msgs: Msg[]): Msg | undefined {
@@ -38,12 +35,10 @@ function useLastReply(id: string, status: string, since?: number) {
 
 function ChatStrip({
   chat,
-  project,
   picks,
   setPicks,
 }: {
   chat: OpenChat;
-  project: string;
   picks: number[];
   setPicks: (p: number[]) => void;
 }) {
@@ -77,7 +72,7 @@ function ChatStrip({
           {chatName(chat)}
         </b>
         <span class="meta">
-          {[project, chat.slot, chat.since ? `for ${elapsed(chat.since)}` : ""].filter(Boolean).join(" · ")}
+          {[chat.slot, chat.since ? `for ${elapsed(chat.since)}` : ""].filter(Boolean).join(" · ")}
         </span>
         {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
         <span class="spacer" />
@@ -139,60 +134,36 @@ function ChatStrip({
 // CommandBar is the bottom of Overview: what the picked chat last said and
 // asks, and the one box that writes to it or starts a chat.
 export function CommandBar({
-  state,
-  target,
+  project,
+  roster,
   chat,
-  names,
-  pick,
   focus,
+  startChat,
 }: {
-  state: AppState;
-  target: Target;
+  project: Project;
+  roster: Slot[];
   chat?: OpenChat;
-  names: Map<string, string>;
-  pick: (t: Target) => void;
-  focus: number;
+  focus?: unknown;
+  startChat: StartChat;
 }) {
   const [picks, setPicks] = useState<number[]>([]);
   const [slot, setSlot] = useState("auto");
+  const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const proposalKey = JSON.stringify(chat?.proposal ?? null);
   useEffect(() => setPicks([]), [chat?.id, proposalKey]);
-  const project = target.project;
-  const roster = state.roster ?? [];
   const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
+  const picked = roster.find((s) => s.name === current);
+  const query = new URLSearchParams({
+    project: project.slug,
+    slot: current,
+    agent: picked?.agent ?? "",
+    model: picked?.model ?? "",
+  }).toString();
+  const effort = effortChoice.target === query ? effortChoice.value : "";
   const live = chat && (chat.status === "working" || chat.status === "blocked");
-  const projects = [{ slug: chatsProject, name: "Chats" }, ...activeProjects(state)];
   return (
     <div class="command">
-      {chat ? (
-        <ChatStrip
-          chat={chat}
-          project={names.get(chat.project) ?? chat.project}
-          picks={picks}
-          setPicks={setPicks}
-        />
-      ) : (
-        <div class="strip">
-          <div class="strip-head">
-            <span class="state outline">New chat</span>
-            <label class="meta">
-              in{" "}
-              <select value={project} onChange={(e) => pick({ project: e.currentTarget.value })}>
-                {projects.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div class="strip-body">
-            <p class="hint">
-              Pick a tile to talk to its chat, or write here to start one in {names.get(project) ?? project}.
-            </p>
-          </div>
-        </div>
-      )}
+      {chat && <ChatStrip key={chat.id} chat={chat} picks={picks} setPicks={setPicks} />}
       {chat ? (
         <Composer
           key={chat.id}
@@ -205,6 +176,7 @@ export function CommandBar({
                 : `Reply to ${chatName(chat)}`
           }
           status={live ? chat.status : undefined}
+          tray={{ project: project.slug, chat: chat.id, defaults: [] }}
           onStop={() => void post(`/api/chats/${chat.id}/stop`).catch(fail)}
           picked={chat.proposal ? picks.length : 0}
           actions={workflowActions(chat, picks)}
@@ -222,17 +194,28 @@ export function CommandBar({
         />
       ) : (
         <Composer
-          key={`new.${project}`}
-          draft={newChatDraft(project)}
+          key={newChatDraft(project.slug)}
+          draft={newChatDraft(project.slug)}
           roster={roster}
           slot={current}
           onSlot={setSlot}
-          placeholder={`Start a chat in ${names.get(project) ?? project}`}
+          effortControl={
+            current === "auto"
+              ? undefined
+              : {
+                  query,
+                  value: effort,
+                  onChange: async (value) => setEffortChoice({ target: query, value }),
+                }
+          }
+          placeholder={
+            project.slug === chatsProject ? "What’s on your mind?" : `Start a chat in ${project.name}`
+          }
+          tray={project.slug === chatsProject ? undefined : { project: project.slug, defaults: newChatItems }}
           focus={focus}
-          onSend={async (text, images, context) => {
-            const c = await post<Chat>("/api/chats", { project, slot: current, text, images, context });
-            pick({ chat: c.id, project });
-          }}
+          onSend={(text, images, context) =>
+            startChat({ project: project.slug, slot: current, effort, text, images, context })
+          }
         />
       )}
     </div>

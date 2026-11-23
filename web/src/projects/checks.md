@@ -1,7 +1,6 @@
 # Project checks and requirements
 
-The project page's Checks switch, beside the restart controls, shows a one-row checks strip above
-the chat composer. The switch is remembered per project in the browser and changes no policy.
+The project’s **Settings** tab shows the checks strip with the other project controls.
 Each check saves independently and starts enabled: formatting, linting, types, supported files,
 folder READMEs, README length, dependency age and commit size. Unchecked checks dim without changing the strip's
 height. A disabled check runs no commands and appears as skipped in results, including CLI output.
@@ -16,7 +15,7 @@ previous check result; the next run reports the new policy.
 On first use after a backend restart, existing containers refresh their shared exo binary before
 running agents, hooks or checks, so they use the updated checker without needing a new chat.
 
-The project page does not edit the README line limit or base branch. A stored policy limit
+The README line limit and base branch are configured outside this tab. A stored policy limit
 (1–10,000 lines) still applies; otherwise `readme_max_lines` from `exo.json` (default 60) does.
 Disabling the length check preserves the limit for re-enabling it.
 Existing `exempt` paths and `allow_deps` exceptions in `exo.json` still apply.
@@ -55,7 +54,7 @@ installed in the environment running the check, including containers for contain
 New projects copy the saved global definitions on registration. Existing projects start with
 the built-in definitions. Saving the global catalog only changes the defaults. **Apply to all
 active projects** and **Update from global defaults** copy the saved definitions to active projects
-or one project, respectively. The project page shows the adopted commands and has an **Enabled**
+or one project, respectively. The project’s **Settings** tab shows the adopted commands and has an **Enabled**
 checkbox per language. Built-ins start checked and other languages start unchecked. The copy
 preserves project choices by language ID, even if a definition is removed and later restored.
 

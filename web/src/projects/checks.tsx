@@ -22,14 +22,6 @@ export function toggleCheck(policy: CheckPolicy, name: string, enabled: boolean)
   return { ...policy, disabled: [...disabled] };
 }
 
-// Whether the checks strip is shown is a per-browser view choice, not project policy.
-const shownKey = (slug: string) => `exo.checks.${slug}`;
-export const checksShown = (slug: string) => localStorage.getItem(shownKey(slug)) === "1";
-export function showChecks(slug: string, shown: boolean) {
-  if (shown) localStorage.setItem(shownKey(slug), "1");
-  else localStorage.removeItem(shownKey(slug));
-}
-
 export function ProjectChecks({
   project,
   result,

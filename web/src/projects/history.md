@@ -1,6 +1,8 @@
 # Project history and navigation
 
-History retains rows and depth, accepting only its newest refresh.
+Open the project's **History** tab to see code plots and recent commits together. The commit list
+sits beside the plots on wider screens and below them on narrow screens. It retains rows and
+depth while refreshing, accepting only its newest response.
 
 Commit lists, including the sidebar's, share green/red edit bars in shared/components.tsx with one block per power of ten up to the commit size limit (+100 fills two blocks); counts over the limit are outlined; exact counts use instant styled tooltips and accessible labels. Project chart and commit rows share hover by SHA. Its x-axis toggle saves per project; the chart and hover share commit or elapsed-time spacing, with sampled commits at their real position.
 

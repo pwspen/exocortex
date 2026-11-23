@@ -2,9 +2,9 @@ import "../shared/base.css";
 import { Fragment, render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChatView, PendingChatView } from "../chat/chat";
-import { StandaloneChats } from "../chat/standalone";
 import { useChatStart } from "../chat/start";
 import { AddProject } from "../projects/add";
+import { notifyPermission } from "../projects/overview";
 import { ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
@@ -25,6 +25,7 @@ import { agentTokens, money, quotaName, runpodBar, untilShort } from "../shared/
 import {
   activeProjects,
   chatsProject,
+  homePath,
   parseRoute,
   type Route,
   shownChats,
@@ -33,7 +34,6 @@ import {
   waiting,
 } from "../shared/navigation";
 import { UsagePage } from "../usage/usage";
-import { Home, notifyPermission } from "./home";
 import "./main.css";
 import { ThemeButton } from "./theme";
 
@@ -58,16 +58,12 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
     post("/api/projects/reorder", { slug, before }).catch(fail);
   };
   const projects = state ? activeProjects(state) : [];
-  const n = waiting(state);
+  const archived = state?.projects.filter((p) => p.archived) ?? [];
   const shown = shownChats(route);
   const newChat = "#/chats/new";
   return (
     <aside>
       <div class="brand">exo</div>
-      <a class={`nav ${route.view === "overview" ? "on" : ""}`} href="#/">
-        <span class="name">Overview</span>
-        {n > 0 && <span class="count hot">{n}</span>}
-      </a>
       <a
         class={`nav ${route.view === "search" ? "on" : ""}`}
         href="#/search"
@@ -79,7 +75,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <a class="nav" href={newChat}>
         + New chat
       </a>
-      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href={newChat}>
+      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
         Chats
       </a>
       {state?.chats
@@ -229,6 +225,20 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
       <a class={`nav ${route.view === "add" ? "on" : ""}`} href="#/add">
         <span class="name">Add project</span>
       </a>
+      {archived.length > 0 && (
+        <details>
+          <summary class="section">Archived projects</summary>
+          {archived.map((p) => (
+            <a
+              key={p.slug}
+              class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
+              href={`#/p/${p.slug}/settings`}
+            >
+              <span class="name">{p.name}</span>
+            </a>
+          ))}
+        </details>
+      )}
       <span class="spacer" />
       {state ? (
         <SidebarMeter
@@ -371,6 +381,9 @@ function App() {
   }, [composerFocus]);
   const [state, setState] = useState<AppState | null>(null);
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (route.view === "landing" && state) location.replace(homePath(state));
+  }, [route, state]);
 
   const [toast, setToast] = useState("");
   const timer = useRef(0);
@@ -447,11 +460,15 @@ function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
       const p = state ? activeProjects(state)[Number(e.key) - 1] : undefined;
       if (p) location.hash = `#/p/${p.slug}`;
-      if (e.key === "0") location.hash = "#/";
       if (e.key === "/") {
         // Search the project on screen, or every project.
         e.preventDefault();
-        const slug = route.view === "project" || route.view === "search" ? route.slug : undefined;
+        const slug =
+          route.view === "chats"
+            ? chatsProject
+            : route.view === "project" || route.view === "search"
+              ? route.slug
+              : undefined;
         location.hash = slug ? `#/search/${slug}` : "#/search";
       }
       if (e.key === "n" && state) {
@@ -481,7 +498,7 @@ function App() {
     else if (state.restart.pending && !was.restart.pending)
       showToast(`The backend restarts when ${state.restart.waiting} running chat(s) finish.`);
     else if (state.restart.failed && !was.restart.failed)
-      showToast("A restart failed. See the exo project page.");
+      showToast("A restart failed. See the exo project’s Settings tab.");
   }, [state]);
   useEffect(() => {
     const n = waiting(state);
@@ -518,16 +535,14 @@ function App() {
     <div class="shell">
       <Sidebar state={state} route={route} />
       <main>
-        {route.view === "overview" && <Home state={state} />}
-        {route.view === "chats" && (
-          <StandaloneChats state={state} focus={composerFocus} startChat={launch.start} />
-        )}
         {route.view === "add" && <AddProject onAdded={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
-        {route.view === "project" && (
+        {state && (route.view === "project" || route.view === "chats") && (
           <ProjectView
-            slug={route.slug}
+            key={route.view === "project" ? route.slug : chatsProject}
+            slug={route.view === "project" ? route.slug : chatsProject}
+            tab={route.view === "project" ? route.tab : "overview"}
             state={state}
             tick={tick}
             focus={composerFocus}

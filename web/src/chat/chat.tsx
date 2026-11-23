@@ -363,7 +363,7 @@ export function PendingChatView({
             <div role="status">Opening chat…</div>
           ) : (
             <div class="notice">
-              This startup is no longer available. <a href="#/">Go to Overview</a>
+              This startup is no longer available. <a href="#/">Go to home</a>
             </div>
           )}
         </div>

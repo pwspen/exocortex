@@ -1,10 +1,9 @@
 /* Overview fills main: a head of section toggles, a scrolling body of fixed
-   regions, and the command bar pinned below. Only toggling a section changes
-   the layout; everything else keeps its size. */
+   regions, and the command bar pinned below. */
 .station {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
   min-height: 0;
   .station-head {
     display: flex;
@@ -12,9 +11,6 @@
     gap: 8px;
     padding: 12px 20px 8px;
     flex-wrap: wrap;
-  }
-  .station-head h1 {
-    margin: 0 8px 0 0;
   }
   .station-head .sub {
     margin: 0 0 0 auto;
@@ -52,27 +48,6 @@
   .box .empty {
     padding: 10px 0;
     margin: 0;
-  }
-  .seat-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .seat-row {
-    display: grid;
-    grid-template-columns: 7rem minmax(0, 1fr);
-    align-items: stretch;
-    gap: 8px;
-  }
-  .row-name {
-    align-self: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 600;
-    text-decoration: none;
   }
   .seats {
     display: flex;
@@ -166,12 +141,5 @@
     border: 1px dashed var(--faint);
     color: var(--muted);
     font-size: 18px;
-  }
-  .archived {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    color: var(--muted);
-    font-size: 12px;
   }
 }

@@ -2,14 +2,16 @@ import type { AppState } from "./api";
 
 export const chatsProject = "_chats";
 
+export type ProjectTab = "overview" | "history" | "settings";
+
 export type Route =
   | { view: "chats"; fresh?: boolean }
-  | { view: "overview" }
+  | { view: "landing" }
   | { view: "add" }
   | { view: "usage" }
   | { view: "settings"; section: string }
   // fresh means the page was opened to start a chat, so its composer takes focus.
-  | { view: "project"; slug: string; fresh?: boolean }
+  | { view: "project"; slug: string; tab: ProjectTab; fresh?: boolean }
   | { view: "search"; slug?: string }
   | { view: "starting"; id: string }
   // at is a message's time to scroll to, from a search result.
@@ -19,7 +21,10 @@ export function parseRoute(): Route {
   const [, kind, id, sub] = location.hash.split("/");
   if (kind === "chats" || (kind === "p" && id === chatsProject))
     return { view: "chats", fresh: id === "new" || sub === "new" };
-  if (kind === "p" && id) return { view: "project", slug: id, fresh: sub === "new" };
+  if (kind === "p" && id) {
+    const tab = sub === "history" || sub === "settings" ? sub : "overview";
+    return { view: "project", slug: id, tab, fresh: sub === "new" };
+  }
   if (kind === "starting" && id) return { view: "starting", id };
   if (kind === "c" && id)
     return { view: "chat", ids: id.split(",").filter(Boolean), at: Number(sub) || undefined };
@@ -27,7 +32,7 @@ export function parseRoute(): Route {
   if (kind === "add") return { view: "add" };
   if (kind === "usage") return { view: "usage" };
   if (kind === "settings") return { view: "settings", section: id ?? "" };
-  return { view: "overview" };
+  return { view: "landing" };
 }
 
 export const shownChats = (r: Route) => (r.view === "chat" ? r.ids : []);
@@ -44,11 +49,18 @@ export function splitClick(id: string) {
   };
 }
 
-// sidebarOrder is every open chat as the sidebar lists them: by project, then
-// in the order they started.
 export const activeProjects = (state: AppState) =>
   state.projects.filter((p) => !p.archived && p.slug !== chatsProject);
 
+// Old Overview links and the bare URL open the first available workspace.
+export function homePath(state: AppState, excluded?: string) {
+  const project = activeProjects(state).find((p) => p.slug !== excluded);
+  if (project) return `#/p/${project.slug}`;
+  return state.projects.some((p) => p.slug === chatsProject) ? "#/chats" : "#/add";
+}
+
+// sidebarOrder is every open chat as the sidebar lists them: by project, then
+// in the order they started.
 export const sidebarOrder = (state: AppState) =>
   [...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].flatMap((p) =>
     state.chats.filter((c) => c.project === p.slug),

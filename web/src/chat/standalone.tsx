@@ -1,49 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { AppState, Chat, Project } from "../shared/api";
 import { api, post } from "../shared/api";
-import { chatDot } from "../shared/chat";
-import { ChatRow } from "../shared/components";
 import { fail } from "../shared/events";
 import { chatsProject } from "../shared/navigation";
-import { Composer } from "./composer";
-import { newChatDraft, type StartChat } from "./start";
-
-export function StandaloneChats({
-  state,
-  focus,
-  startChat,
-}: {
-  state: AppState | null;
-  focus?: unknown;
-  startChat: StartChat;
-}) {
-  const [slot, setSlot] = useState("auto");
-  return (
-    <div class="page">
-      <h1>Chats</h1>
-      <p class="sub">
-        Questions and ideas outside a project. Add a conversation to a project when it’s ready.
-      </p>
-      <Composer
-        draft={newChatDraft(chatsProject)}
-        roster={state?.roster}
-        slot={slot}
-        onSlot={setSlot}
-        placeholder="What’s on your mind?"
-        focus={focus}
-        onSend={(text, images, context) => startChat({ project: chatsProject, slot, text, images, context })}
-      />
-      {state?.chats
-        .filter((c) => c.project === chatsProject)
-        .map((c) => (
-          <ChatRow key={c.id} chat={c} dot={chatDot(c)} />
-        ))}
-      <a class="btn" href={`#/search/${chatsProject}`}>
-        Search ended chats
-      </a>
-    </div>
-  );
-}
 
 export function ProjectHandoff({ chat }: { chat: Chat }) {
   const [projects, setProjects] = useState<Project[]>([]);

@@ -47,18 +47,6 @@ aside {
   white-space: nowrap;
 }
 .nav kbd,
-.count {
-  color: var(--faint);
-  font-size: 12px;
-  font-family: inherit;
-}
-.count.hot {
-  color: var(--accent-text);
-  background: var(--bad);
-  padding: 0 7px;
-  border-radius: 9px;
-  font-weight: 600;
-}
 .nav.nav-chat {
   padding: 4px 10px 4px 26px;
   font-size: 13px;

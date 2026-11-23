@@ -1,439 +1,43 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { Composer } from "../chat/composer";
-import { newChatDraft, type StartChat } from "../chat/start";
-import { newChatItems } from "../chat/tray";
-import type {
-  AppState,
-  Attachment,
-  CheckPolicy,
-  CheckResult,
-  Commit,
-  ContextItem,
-  LOCPoint,
-  ProjectDetail,
-  SyncState,
-} from "../shared/api";
-import { api, post } from "../shared/api";
-import { chatDot } from "../shared/chat";
-import { ChatRow, EditBars } from "../shared/components";
-import { fail } from "../shared/events";
-import { ago } from "../shared/format";
-import { checksShown, ProjectChecks, showChecks } from "./checks";
-import { CodeMap } from "./code-map";
-import { DailyCommits } from "./daily-commits";
-import { ProjectToolchains } from "./toolchains";
+import { useEffect, useState } from "preact/hooks";
+import type { StartChat } from "../chat/start";
+import type { AppState, ProjectDetail } from "../shared/api";
+import { api } from "../shared/api";
+import { chatsProject, type ProjectTab } from "../shared/navigation";
+import { ProjectHistory } from "./history";
+import { ProjectOverview } from "./overview";
+import { ProjectSettings } from "./project-settings";
 import "./project.css";
 
-// The LOC chart and the commit list share hover by commit.
-const W = 800;
-const L = 44;
-const colX = (i: number, n: number) => L + (i / Math.max(n - 1, 1)) * (W - L - 10);
-
-type HistoryAxis = "commits" | "time";
-export function historyPositions(points: LOCPoint[], axis: HistoryAxis): number[] {
-  // Long histories are sampled, so commits are spaced by their position in history.
-  const values = points.map((p, i) => (axis === "time" ? p.time : (p.n ?? i + 1)));
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min;
-  return points.map((_, i) =>
-    Number.isFinite(span) && span > 0
-      ? L + (((values[i] ?? min) - min) / span) * (W - L - 10)
-      : colX(i, points.length),
-  );
-}
-export function historyNearest(positions: number[], x: number): number {
-  return positions.reduce(
-    (best, value, i) => (Math.abs(value - x) < Math.abs((positions[best] ?? x) - x) ? i : best),
-    0,
-  );
-}
-
-const otherLang = "Other";
-
-// A fixed palette slot per language, the same table as langSlots in plot.go.
-const langSlots: Record<string, number> = {
-  Go: 1,
-  TypeScript: 2,
-  Python: 3,
-  JavaScript: 4,
-  Rust: 5,
-  CSS: 6,
-  HTML: 7,
-  Shell: 8,
-  C: 5,
-  "C++": 6,
-  Java: 7,
-  Kotlin: 8,
-  Swift: 1,
-  Ruby: 2,
-  SQL: 3,
-};
-
-export const langColor = (lang: string) =>
-  langSlots[lang] ? `var(--lang-${langSlots[lang]})` : "var(--lang-other)";
-
-// langLines mirrors plot.go: languages that ever reach 2% of the peak total,
-// largest now first, then Other. One language gets none, since it is the total.
-export function langLines(points: LOCPoint[]): string[] {
-  const last = points[points.length - 1];
-  if (!last) return [];
-  let peak = 0;
-  const top: Record<string, number> = {};
-  for (const p of points) {
-    peak = Math.max(peak, p.total);
-    for (const [l, n] of Object.entries(p.by_lang ?? {})) top[l] = Math.max(top[l] ?? 0, n);
-  }
-  const all = Object.entries(top).filter(([, n]) => n > 0);
-  const shown = all.filter(([, n]) => n * 50 >= peak).map(([l]) => l);
-  const now = (l: string) => last.by_lang?.[l] ?? 0;
-  shown.sort((a, b) => now(b) - now(a) || (a < b ? -1 : 1));
-  if (all.length > shown.length) shown.push(otherLang);
-  return shown.length < 2 ? [] : shown;
-}
-
-// langCount is one line's value; Other is what the shown languages leave.
-export function langCount(p: LOCPoint, lang: string, shown: string[]): number {
-  if (lang !== otherLang) return p.by_lang?.[lang] ?? 0;
-  return shown.reduce((n, l) => n - (p.by_lang?.[l] ?? 0), p.total);
-}
-
-function LOCChart({
-  points,
-  hover,
-  langs,
-  positions,
-  axis,
-}: {
-  points: LOCPoint[];
-  hover: number | null;
-  langs: string[];
-  positions: number[];
-  axis: HistoryAxis;
-}) {
-  const H = 170;
-  const B = 22;
-  const last = points[points.length - 1];
-  if (!last) return null;
-  const maxY = Math.max(...points.map((p) => p.total), 1);
-  const ticks = [0, maxY / 2, maxY].map((v) => Math.round(v));
-  const x = (i: number) => positions[i] ?? L;
-  const y = (v: number) => H - B - (v / maxY) * (H - B - 10);
-  const line = (value: (p: LOCPoint) => number) =>
-    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(value(p)).toFixed(1)}`).join("");
-  const path = line((p) => p.total);
-  const shown = hover === null ? null : (points[hover] ?? null);
-  const shownX = hover === null ? 0 : x(hover);
-  return (
-    <div class="chart">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={axis === "time" ? "Lines of code over time" : "Lines of code per commit"}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line class="grid" x1={L} x2={W - 10} y1={y(t)} y2={y(t)} vector-effect="non-scaling-stroke" />
-            <text class="axis" x={L - 6} y={y(t) + 4} text-anchor="end">
-              {t.toLocaleString()}
-            </text>
-          </g>
-        ))}
-        {axis === "time" &&
-          [0, 0.5, 1].map((fraction) => {
-            const times = points.map((p) => p.time);
-            const min = Math.min(...times);
-            const max = Math.max(...times);
-            const date = new Date(min + fraction * (max - min));
-            return (
-              <text
-                class="axis"
-                x={L + fraction * (W - L - 10)}
-                y={H - 3}
-                text-anchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"}
-              >
-                {max - min < 86400000
-                  ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                  : date.toLocaleDateString()}
-              </text>
-            );
-          })}
-        {langs.map((l) => (
-          <path
-            key={l}
-            class="lang"
-            style={{ stroke: langColor(l) }}
-            d={line((p) => langCount(p, l, langs))}
-            vector-effect="non-scaling-stroke"
-          />
-        ))}
-        <path class="line" d={path} vector-effect="non-scaling-stroke" />
-        {shown && (
-          <>
-            <line class="cross" x1={shownX} x2={shownX} y1={10} y2={H} vector-effect="non-scaling-stroke" />
-            <circle class="mark" cx={shownX} cy={y(shown.total)} r={4} />
-          </>
-        )}
-      </svg>
-      {shown && (
-        <div class="tip" style={{ left: `min(${(shownX / W) * 100}%, calc(100% - 220px))` }}>
-          {shown.total.toLocaleString()} lines · {shown.commit.slice(0, 7)} ·{" "}
-          {new Date(shown.time).toLocaleDateString()}
-          {langs.map((l) => (
-            <div key={l} class="tip-lang">
-              <i class="loc-swatch" style={{ background: langColor(l) }} />
-              {l} <b>{langCount(shown, l, langs).toLocaleString()}</b>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// syncLabel summarizes GitHub sync for the project's subtitle. Errors show
-// separately, as a notice.
-export function syncLabel(s: SyncState | undefined): string {
-  if (!s) return "syncing with GitHub";
-  if (s.ahead > 0 && s.behind > 0) return "diverged from GitHub";
-  if (s.ahead > 0) return `${s.ahead} to push`;
-  if (s.behind > 0) return `${s.behind} to pull`;
-  return s.synced ? `synced ${ago(s.synced)}` : "not synced yet";
-}
-
-type CommitHover = { hovered?: string | null; onHover?: (sha: string | null) => void };
-
-function CodePlots({ plots }: { plots: { id: string; label: string; content: ComponentChildren }[] }) {
-  const [selected, setSelected] = useState(plots[0]?.id);
-  return (
-    <div class="code-plots">
-      <fieldset class="row code-plots-options" aria-label="Code plots">
-        {plots.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            class="btn"
-            aria-pressed={id === selected}
-            onClick={() => setSelected(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </fieldset>
-      <div class="code-plots-body">
-        {plots.map(({ id, content }) => (
-          <div key={id} class="code-plots-panel" hidden={id !== selected}>
-            {content}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// History is the LOC chart, with one crosshair shared with the commit list.
-function History({
-  points,
-  pending,
-  hovered,
-  onHover,
-  slug,
-}: { points: LOCPoint[]; pending?: number; slug: string } & CommitHover) {
-  const key = `exo.history-axis.${slug}`;
-  const [axis, setAxis] = useState<HistoryAxis>(() => {
-    try {
-      return localStorage.getItem(key) === "time" ? "time" : "commits";
-    } catch {
-      return "commits";
-    }
-  });
-  const positions = historyPositions(points, axis);
-  const index = points.findIndex((p) => p.commit === hovered);
-  const hover = index < 0 ? null : index;
-  const box = useRef<HTMLDivElement>(null);
-  const last = points[points.length - 1];
-  if (!last) {
-    return <p class="sub">{pending ? `Counting ${pending} commits…` : "No line counts available."}</p>;
-  }
-  const move = (e: MouseEvent) => {
-    const r = box.current?.getBoundingClientRect();
-    if (!r) return;
-    const x = ((e.clientX - r.left) / r.width) * W;
-    onHover?.(points[historyNearest(positions, x)]?.commit ?? null);
-  };
-  const lines = points.length > 1 ? langLines(points) : [];
-  const langs = lines.length
-    ? lines.map((l) => [l, langCount(last, l, lines)] as const)
-    : Object.entries(last.by_lang ?? {}).sort((a, b) => b[1] - a[1]);
-  return (
-    <div>
-      <div class="row">
-        <span class="stat">{last.total.toLocaleString()}</span>
-        <span class="sub" style={{ margin: 0 }}>
-          lines of code{langs.length > 0 ? ":" : ""}
-          {langs.map(([l, n], i) => (
-            <span key={l}>
-              {i ? ", " : " "}
-              {lines.length > 0 && <i class="loc-swatch" style={{ background: langColor(l) }} />}
-              {l} {n.toLocaleString()}
-            </span>
-          ))}
-        </span>
-      </div>
-      <button
-        type="button"
-        class="history-axis"
-        title="Switch between equal commit spacing and elapsed time"
-        onClick={() => {
-          const next = axis === "commits" ? "time" : "commits";
-          setAxis(next);
-          try {
-            localStorage.setItem(key, next);
-          } catch {
-            /* Storage can be unavailable. */
-          }
-        }}
-      >
-        X-axis: {axis === "commits" ? "Commits" : "Date & time"} ⇄
-      </button>
-      {pending ? <p class="sub">Counting {pending} more commits…</p> : null}
-      {points.length > 1 && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: hover only; the table of values is in the stat above
-        <div ref={box} onMouseMove={move} onMouseLeave={() => onHover?.(null)}>
-          <LOCChart points={points} hover={hover} langs={lines} positions={positions} axis={axis} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function CommitRow({ commit: c, hovered, onHover }: { commit: Commit } & CommitHover) {
-  return (
-    <details
-      class={`history-commit ${hovered === c.sha ? "highlighted" : ""}`}
-      onMouseEnter={() => onHover?.(c.sha)}
-      onMouseLeave={() => onHover?.(null)}
-      onFocusIn={() => onHover?.(c.sha)}
-      onFocusOut={() => onHover?.(null)}
-    >
-      <summary>
-        <EditBars adds={c.adds} dels={c.dels} />
-        <span class="history-title">{c.title}</span>
-      </summary>
-      <div class="history-description">
-        <div class="sub">
-          {c.sha.slice(0, 8)} · {new Date(c.time).toLocaleString()}
-        </div>
-        <strong>{c.title}</strong>
-        {c.body && <p>{c.body}</p>}
-        {c.chat && <a href={`#/c/${c.chat}`}>Open conversation</a>}
-      </div>
-    </details>
-  );
-}
-// Fetch the displayed depth plus one sentinel from fixed-size API pages.
-export async function historyRows(
-  page: (skip: number) => Promise<Commit[]>,
-  limit: number,
-): Promise<Commit[]> {
-  const rows: Commit[] = [];
-  while (rows.length < limit) {
-    const next = await page(rows.length);
-    rows.push(...next.slice(0, 30));
-    if (next.length <= 30) break;
-    if (rows.length >= limit) {
-      rows.push(...next.slice(30, 31));
-      break;
-    }
-  }
-  return rows;
-}
-
-function CommitHistory({
-  slug,
-  base,
-  tick,
-  hovered,
-  onHover,
-}: { slug: string; base: string; tick: number } & CommitHover) {
-  const [commits, setCommits] = useState<Commit[]>([]);
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const depth = useRef(30);
-  const request = useRef(0);
-  const refresh = async (limit: number) => {
-    const version = ++request.current;
-    setLoading(true);
-    setError("");
-    try {
-      const rows = await historyRows(
-        (skip) => api<Commit[]>(`/api/projects/${slug}/history?skip=${skip}`),
-        limit,
-      );
-      if (version !== request.current) return;
-      setCommits(rows.slice(0, limit));
-      setMore(rows.length > limit);
-    } catch (e) {
-      if (version === request.current) setError(String(e));
-    } finally {
-      if (version === request.current) setLoading(false);
-    }
-  };
-  useEffect(() => {
-    void refresh(depth.current);
-    return () => {
-      request.current++;
-    };
-  }, [slug, base, tick]);
-  const load = () => {
-    depth.current += 30;
-    void refresh(depth.current);
-  };
-  return (
-    <section class="project-history" aria-label="Recent commits">
-      <h2>Recent commits</h2>
-      <p class="sub">{base}</p>
-      {error && <div class="notice bad">{error}</div>}
-      {commits.map((c) => (
-        <CommitRow key={c.sha} commit={c} hovered={hovered} onHover={onHover} />
-      ))}
-      {!commits.length && !error && <p class="sub">No commits to show.</p>}
-      {more && (
-        <button type="button" class="btn" disabled={loading} onClick={load}>
-          {loading ? "Loading…" : "Load more"}
-        </button>
-      )}
-    </section>
-  );
-}
+const tabs = [
+  ["overview", "Overview"],
+  ["history", "History"],
+  ["settings", "Settings"],
+] as const;
 
 export function ProjectView({
   slug,
+  tab,
   state,
   tick,
   focus,
   startChat,
 }: {
   slug: string;
-  state: AppState | null;
+  tab: ProjectTab;
+  state: AppState;
   tick: number;
   focus?: unknown;
   startChat: StartChat;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [slot, setSlot] = useState("auto");
-  const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
-  const [running, setRunning] = useState(false);
-  const [shownChecks, setShownChecks] = useState(() => checksShown(slug));
-  useEffect(() => setShownChecks(checksShown(slug)), [slug]);
+  const [error, setError] = useState("");
+  const history = tab === "history";
   useEffect(() => {
     let active = true;
-    api<ProjectDetail>(`/api/projects/${slug}`)
+    api<ProjectDetail>(`/api/projects/${slug}${history ? "" : "?loc=false"}`)
       .then((next) => {
         if (!active) return;
+        setError("");
         setD((previous) => {
           const snapshot = previous?.loc_snapshot;
           // Keep the existing layout when a project refresh has the same immutable tree.
@@ -444,287 +48,68 @@ export function ProjectView({
         });
       })
       .catch((err) => {
-        if (active) fail(err);
+        if (active) setError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       active = false;
     };
-  }, [slug, tick]);
-  const roster = state?.roster ?? [];
-  // A saved roster may have dropped the picked slot.
-  const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
-  const picked = roster.find((s) => s.name === current);
-  // A roster edit can change a model without renaming its slot. Reset the draft
-  // override and rediscover capabilities in that case as well as on selection.
-  const effortQuery = new URLSearchParams({
-    project: slug,
-    slot: current,
-    agent: picked?.agent ?? "",
-    model: picked?.model ?? "",
-  }).toString();
-  const effortTarget = effortQuery;
-  const effort = effortChoice.target === effortTarget ? effortChoice.value : "";
-  if (!d || d.project.slug !== slug) return null;
-  const start = (text: string, images: Attachment[], context: ContextItem[]) =>
-    startChat({ project: slug, slot: current, text, images, context, effort });
-  const check = async () => {
-    setRunning(true);
-    try {
-      const res = await post<CheckResult>(`/api/projects/${slug}/check`);
-      setD((current) => current && { ...current, checks: res });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setRunning(false);
-    }
-  };
-  const settings = async (patch: { base?: string; auto_restart?: boolean }) => {
-    try {
-      await post(`/api/projects/${slug}/settings`, {
-        base: d.project.base,
-        auto_restart: !!d.project.auto_restart,
-        ...patch,
-      });
-      setD((current) => current && { ...current, project: { ...current.project, ...patch } });
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const toggleSync = async () => {
-    const on = !d.project.sync;
-    try {
-      await post(`/api/projects/${slug}/sync`, { on });
-      setD((current) => current && { ...current, project: { ...current.project, sync: on } });
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const archive = async () => {
-    try {
-      await post(`/api/projects/${slug}/archive`, { archived: !d.project.archived });
-      location.hash = "#/";
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const remove = async () => {
-    if (!confirm(`Remove ${d.project.name} from exo? The repository and chat logs will not be deleted.`))
-      return;
-    try {
-      await api<unknown>(`/api/projects/${slug}`, "DELETE");
-      location.hash = "#/";
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const fixThese = () => {
-    const failures = (d.checks?.steps ?? [])
-      .filter((s) => !s.ok)
-      .map((s) => `${[s.lang, s.step].filter(Boolean).join(" ")}:\n${s.output ?? ""}`)
-      .join("\n\n");
-    return start(`Fix these exo check failures. Keep behavior the same.\n\n${failures}`, [], newChatItems);
-  };
-  const restart = async (part: "frontend" | "backend") => {
-    const busy = state?.chats.filter((c) => c.status === "working" || c.status === "blocked").length ?? 0;
-    if (
-      part === "backend" &&
-      busy > 0 &&
-      !confirm(
-        `This stops ${busy} running chat(s). They pick up again when you next message them. Restart the backend?`,
-      )
-    )
-      return;
-    try {
-      await post(`/api/projects/${slug}/restart/${part}`);
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const status = state?.restart;
-  const live = new Map(state?.chats.map((c) => [c.id, c]));
-  const open = d.chats.filter((c) => !["merged", "closed", "imported"].includes(c.status));
-  const done = d.chats.filter((c) => c.status === "merged" || c.status === "closed");
-  const imported = d.chats.filter((c) => c.status === "imported");
+  }, [slug, tick, history]);
+  const project = d?.project ?? state.projects.find((p) => p.slug === slug);
+  const standalone = slug === chatsProject;
+  if (!project) return error ? <p class="page notice bad">{error}</p> : null;
+  const href = `#/p/${slug}`;
   return (
-    <div class="page project-page">
-      <div class="project-main">
+    <div class="project-view">
+      <header class="project-header">
         <div class="row">
-          <h1 style={{ flex: 1 }}>{d.project.name}</h1>
-          <button
-            type="button"
-            class={`switch${shownChecks ? " on" : ""}`}
-            role="switch"
-            aria-checked={shownChecks}
-            title="Show this project's checks"
-            onClick={() => {
-              showChecks(slug, !shownChecks);
-              setShownChecks(!shownChecks);
-            }}
-          >
-            <span class="knob" />
-            Checks
-          </button>
-          <button
-            type="button"
-            class={`switch${d.project.sync ? " on" : ""}`}
-            role="switch"
-            aria-checked={!!d.project.sync}
-            title="Pull the base branch from GitHub and push what merges. Only for private repos you own."
-            onClick={() => void toggleSync()}
-          >
-            <span class="knob" />
-            Sync
-          </button>
-          {d.restart && (
-            <>
-              <button
-                type="button"
-                class={`switch${d.project.auto_restart ? " on" : ""}`}
-                role="switch"
-                aria-checked={!!d.project.auto_restart}
-                title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
-                onClick={() => void settings({ auto_restart: !d.project.auto_restart })}
+          <h1>{standalone ? "Chats" : project.name}</h1>
+          {d?.site && !standalone && (
+            <a class="btn sm" href={d.site} target="_blank" rel="noreferrer">
+              Open site
+            </a>
+          )}
+          {standalone && (
+            <a class="btn sm" href={`#/search/${slug}`}>
+              Search ended chats
+            </a>
+          )}
+        </div>
+        {!standalone && (
+          <nav class="project-tabs row" aria-label="Project">
+            {tabs.map(([id, label]) => (
+              <a
+                key={id}
+                href={id === "overview" ? href : `${href}/${id}`}
+                aria-current={tab === id ? "page" : undefined}
               >
-                <span class="knob" />
-                Restart on merge
-              </button>
-              <button type="button" class="btn" onClick={() => void restart("frontend")}>
-                Restart frontend
-              </button>
-              {d.restart.backend && (
-                <button
-                  type="button"
-                  class="btn"
-                  disabled={status?.running}
-                  onClick={() => void restart("backend")}
-                >
-                  {status?.running ? "Restarting backend" : "Restart backend"}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        {d.project.sync && d.sync?.error && <div class="notice bad">{d.sync.error}</div>}
-        {d.restart && status?.pending && (
-          <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
-        )}
-        {d.restart && status?.failed && (
-          <div class="notice bad">{`The last restart failed, and exo is still running.\n\n${status.log ?? ""}`}</div>
-        )}
-        <p class="sub">
-          {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
-          {d.project.sync && ` · ${syncLabel(d.sync)}`}
-          {d.site && (
-            <>
-              {" · "}
-              <a href={d.site} target="_blank" rel="noreferrer">
-                Open site
+                {label}
               </a>
-            </>
-          )}
-        </p>
-        {shownChecks && (
-          <ProjectChecks
-            key={`checks.${slug}`}
-            project={d.project}
-            result={d.checks}
-            running={running}
-            onRun={check}
-            onFix={fixThese}
-            onPolicy={async (policy: CheckPolicy) => {
-              await post(`/api/projects/${slug}/check-policy`, policy);
-              setD(
-                (current) =>
-                  current && {
-                    ...current,
-                    checks: undefined,
-                    project: { ...current.project, check_policy: policy },
-                  },
-              );
-            }}
-          />
+            ))}
+          </nav>
         )}
-        <ProjectToolchains key={slug} project={d.project} />
-        <Composer
-          key={slug}
-          draft={newChatDraft(slug)}
-          roster={roster}
-          slot={current}
-          onSlot={setSlot}
-          effortControl={
-            current === "auto"
-              ? undefined
-              : {
-                  query: effortQuery,
-                  value: effort,
-                  onChange: async (value) => setEffortChoice({ target: effortTarget, value }),
-                }
-          }
-          placeholder="Start a chat in this project"
-          tray={{ project: slug, defaults: newChatItems }}
-          focus={focus}
-          onSend={start}
-        />
-        {open.length > 0 && <h2>Open chats</h2>}
-        {open.map((c) => {
-          const o = live.get(c.id);
-          return <ChatRow key={c.id} chat={o ?? c} dot={o ? chatDot(o) : "idle"} reason={o?.reason} />;
-        })}
-        <h2>Code</h2>
-        {d.loc_error && <div class="notice bad">{d.loc_error}</div>}
-        <CodePlots
-          key={slug}
-          plots={[
-            {
-              id: "lines",
-              label: "Lines of code",
-              content: (
-                <History
-                  slug={slug}
-                  points={d.loc}
-                  pending={d.loc_pending}
-                  hovered={hovered}
-                  onHover={setHovered}
-                />
-              ),
-            },
-            {
-              id: "files",
-              label: "Code by folder and file",
-              content: <CodeMap snapshot={d.loc_snapshot} rootName={d.project.name} />,
-            },
-            {
-              id: "commits",
-              label: "Commits per day",
-              content: <DailyCommits days={d.commits_per_day} />,
-            },
-          ]}
-        />
-        {done.length > 0 && <h2>Finished chats</h2>}
-        {done.slice(0, 20).map((c) => (
-          <ChatRow key={c.id} chat={c} dot="" />
-        ))}
-        {imported.length > 0 && <h2>Imported chats</h2>}
-        {imported.slice(0, 50).map((c) => (
-          <ChatRow key={c.id} chat={c} dot="" />
-        ))}
-        <div class="row">
-          <button type="button" class="btn" onClick={archive}>
-            {d.project.archived ? "Reactivate project" : "Archive project"}
-          </button>
-          <button type="button" class="btn danger" onClick={remove}>
-            Remove project
-          </button>
-        </div>
-      </div>
-      <CommitHistory
-        key={`${slug}:${d.project.base}`}
-        slug={slug}
-        base={d.project.base}
-        tick={tick}
-        hovered={hovered}
-        onHover={setHovered}
-      />
+      </header>
+      {error && <p class="notice bad">{error}</p>}
+      {d && (
+        <>
+          {tab === "overview" &&
+            (project.archived ? (
+              <div class="page">
+                <p>This project is archived.</p>
+                <a href={`${href}/settings`}>Open project settings</a>
+              </div>
+            ) : (
+              <ProjectOverview
+                state={state}
+                project={project}
+                chats={d.chats}
+                fresh={focus}
+                startChat={startChat}
+              />
+            ))}
+          {tab === "history" && d.loc && <ProjectHistory d={d} tick={tick} />}
+          {tab === "settings" && <ProjectSettings d={d} setD={setD} state={state} startChat={startChat} />}
+        </>
+      )}
     </div>
   );
 }

@@ -66,7 +66,7 @@ type Chat struct {
 	// Short is a few-word name for the sidebar, generated after the chat starts.
 	Short   string `json:"short,omitempty"`
 	Project string `json:"project"`
-	// Seat is the chat's fixed place in its project's row on Overview, from 1.
+	// Seat is the chat's fixed place on its project's Overview, from 1.
 	// It holds while the chat is open; a freed seat goes to the next chat.
 	Seat     int    `json:"seat,omitempty"`
 	Slot     string `json:"slot"`
@@ -1406,25 +1406,6 @@ func (a *App) OpenChats() []ChatView {
 		return cmp.Or(cmp.Compare(x.Created, y.Created), strings.Compare(x.ID, y.ID))
 	})
 	return out
-}
-
-// endedChats is how many recently ended chats Overview lists.
-const endedChats = 30
-
-// EndedChats lists the chats that merged or closed most recently, latest first.
-func (a *App) EndedChats() []Chat {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	out := []Chat{}
-	for _, c := range a.chats {
-		if c.Status == StatusMerged || c.Status == StatusClosed {
-			out = append(out, *c)
-		}
-	}
-	slices.SortFunc(out, func(x, y Chat) int {
-		return cmp.Or(cmp.Compare(y.Since, x.Since), strings.Compare(x.ID, y.ID))
-	})
-	return out[:min(len(out), endedChats)]
 }
 
 // activity is one line on what a chat is doing: its latest tool while it works,

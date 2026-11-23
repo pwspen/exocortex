@@ -467,8 +467,7 @@ pre {
 }
 
 /* One-line rows on Overview and in chat side panels: .line-item > .line with
-   .state, .t (title), .proj, .meta and .acts, in that order and in fixed
-   columns. Set --proj to 0 when every row is in one project. */
+   .state, .t (title), .meta and .acts in fixed columns. */
 .line-item {
   border-bottom: 1px solid var(--line);
 }
@@ -479,7 +478,7 @@ pre {
 }
 .line {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 22rem) var(--proj, 8rem) minmax(0, 1fr) auto;
+  grid-template-columns: 7rem minmax(0, 22rem) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
   min-height: 34px;
@@ -519,7 +518,7 @@ pre {
   content: "▾ ";
 }
 .line > .meta {
-  grid-column: 4;
+  grid-column: 3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -528,14 +527,6 @@ pre {
 }
 .line > .meta code {
   font-size: 11px;
-}
-.line > .proj {
-  grid-column: 3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--faint);
-  font-size: 12px;
 }
 .line > .acts {
   grid-column: -2;
@@ -594,8 +585,7 @@ pre {
   .line > .acts {
     grid-row: 1;
   }
-  .line > .meta,
-  .line > .proj {
+  .line > .meta {
     grid-column: 2 / -1;
   }
 }

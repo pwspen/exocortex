@@ -31,9 +31,10 @@ const { outputFiles } = await build({
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
-      export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
+      export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
+      export { syncLabel } from "./src/projects/project-settings";
       export { packCode } from "./src/projects/code-map";
-      export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
+      export { activeProjects, sidebarOrder, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
@@ -43,8 +44,8 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
-      export { seatRows, stepSeat, nextNeeding, queuedWork } from "./src/app/home";
-      export { lastReply } from "./src/app/command";
+      export { projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject } from "./src/projects/overview";
+      export { lastReply } from "./src/projects/command";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -61,8 +62,8 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, seatRows, stepSeat, nextNeeding, queuedWork, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
+const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+  taskActions, workStatus, WorkRow, projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -181,29 +182,54 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(ready,n=>n.type==="details").length,1);
 });
 
-test("overview seats chats in fixed places and queues work by what it needs", () => {
+test("project Overview scopes fixed seats, attention, and queued work", () => {
   const chat = (id, project, seat, rank = -1) => ({ id, project, seat, rank, status: "idle" });
-  const state = {
-    projects: [{ slug: "_chats" }, { slug: "a", name: "A" }, { slug: "b", name: "B" }, { slug: "z", name: "Z", archived: true }],
-    chats: [chat("a3", "a", 3), chat("a1", "a", 1, 0), chat("b1", "b", 1), chat("s", "_chats", 1, 3)],
-  };
-  const rows = seatRows(state);
-  assert.deepEqual(rows.map((r) => r.slug), ["_chats", "a", "b"]);
-  assert.deepEqual(rows[1].seats.map((c) => c?.id ?? null), ["a1", null, "a3"]);
-  assert.equal(stepSeat(rows, "a1", "ArrowRight"), "a3");
-  assert.equal(stepSeat(rows, "a3", "ArrowRight"), "a3");
-  assert.equal(stepSeat(rows, "a3", "ArrowDown"), "b1");
-  assert.equal(stepSeat(rows, "b1", "ArrowUp"), "a1");
-  assert.equal(stepSeat(rows, undefined, "ArrowDown"), "s");
-  assert.equal(nextNeeding(state.chats, "a1")?.id, "s");
-  assert.equal(nextNeeding(state.chats, "s")?.id, "a1");
+  const chats = [chat("b1", "b", 1, 0), chat("a3", "a", 3, 2), chat("a1", "a", 1, 0), chat("s", "_chats", 1, 3)];
+  const seats = projectSeats(chats, "a");
+  assert.deepEqual(seats.map((c) => c?.id ?? null), ["a1", null, "a3"]);
+  assert.deepEqual(projectSeats(chats, "_chats").map((c) => c.id), ["s"]);
+  assert.equal(stepSeat(seats, "a1", 1), "a3");
+  assert.equal(stepSeat(seats, "a3", 1), "a3");
+  assert.equal(stepSeat(seats, "a3", -1), "a1");
+  assert.equal(stepSeat(seats, undefined, 1), "a1");
+  assert.equal(nextNeeding(chats.filter((c) => c.project === "a"), "a1")?.id, "a3");
   const work = (id, lane, project = "a") => ({ id, lane, state: "queued", updated: 1, project });
   const q = queuedWork(
     [work("r", "ready"), work("d", "decide"), work("f", "in_flight"), work("x", "closed"), work("st", "stalled"), work("old", "stale"), work("hid", "decide", "z")],
-    new Set(["z"]),
+    "a",
   );
   assert.deepEqual(q.map((w) => w.id), ["d", "st", "r", "old"]);
   assert.equal(lastReply([{ role: "assistant", text: "one" }, { role: "assistant", text: " " }, { role: "user", text: "hi" }])?.text, "one");
+});
+
+test("project Overview keeps recent closures and imported conversations", () => {
+  const closed = Array.from({ length: 35 }, (_, since) => ({ id: String(since), status: "closed", since, updated: since }));
+  const ended = endedInProject([...closed, { id: "import", status: "imported" }, { id: "new", status: "working" }]);
+  assert.equal(ended.length, 31);
+  assert.equal(ended[0].id, "34");
+  assert.equal(ended[29].id, "5");
+  assert.equal(ended[30].id, "import");
+});
+
+test("project tabs, fresh composers, and default workspace have distinct routes", () => {
+  const at = (hash) => {
+    globalThis.location = { hash };
+    return parseRoute();
+  };
+  try {
+    assert.deepEqual(at("#/"), { view: "landing" });
+    assert.deepEqual(at("#/p/exo"), { view: "project", slug: "exo", tab: "overview", fresh: false });
+    assert.deepEqual(at("#/p/exo/new"), { view: "project", slug: "exo", tab: "overview", fresh: true });
+    assert.deepEqual(at("#/p/exo/history"), { view: "project", slug: "exo", tab: "history", fresh: false });
+    assert.deepEqual(at("#/p/exo/settings"), { view: "project", slug: "exo", tab: "settings", fresh: false });
+    assert.deepEqual(at("#/p/_chats/new"), { view: "chats", fresh: true });
+  } finally {
+    delete globalThis.location;
+  }
+  const state = { projects: [{ slug: "_chats" }, { slug: "archived", archived: true }, { slug: "exo" }] };
+  assert.equal(homePath(state), "#/p/exo");
+  assert.equal(homePath(state, "exo"), "#/chats");
+  assert.equal(homePath({ projects: [] }), "#/add");
 });
 
 function nodes(node, predicate) {

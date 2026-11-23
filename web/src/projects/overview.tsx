@@ -1,0 +1,265 @@
+import "./overview.css";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import type { StartChat } from "../chat/start";
+import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
+import { chatChip, chatName, mergeState } from "../shared/chat";
+import { showToast } from "../shared/events";
+import { ago, elapsed } from "../shared/format";
+import { splitClick } from "../shared/navigation";
+import { laneOf, useWork, WorkRow } from "../tasks/tasks";
+import { CommandBar } from "./command";
+
+export const notifyPermission = () =>
+  typeof Notification === "undefined" ? "denied" : Notification.permission;
+
+// Open chats keep their seats until they close. Older chats without seats go after them.
+export function projectSeats(chats: OpenChat[], slug: string): (OpenChat | null)[] {
+  const seats: (OpenChat | null)[] = [];
+  const loose: OpenChat[] = [];
+  for (const c of chats) {
+    if (c.project !== slug) continue;
+    if (c.seat && !seats[c.seat - 1]) seats[c.seat - 1] = c;
+    else loose.push(c);
+  }
+  return [...Array.from(seats, (c) => c ?? null), ...loose];
+}
+
+export function stepSeat(seats: (OpenChat | null)[], id: string | undefined, direction: -1 | 1) {
+  const at = seats.findIndex((c) => c?.id === id && id !== undefined);
+  if (at < 0) return seats.find((c) => c)?.id;
+  for (let i = at + direction; i >= 0 && i < seats.length; i += direction) {
+    if (seats[i]) return seats[i]?.id;
+  }
+  return id;
+}
+
+export function nextNeeding(order: OpenChat[], current?: string) {
+  const at = order.findIndex((c) => c.id === current);
+  return [...order.slice(at + 1), ...order.slice(0, at + 1)].find((c) => c.rank >= 0 && c.id !== current);
+}
+
+const laneOrder = ["decide", "stalled", "ready", "stale"];
+
+export function queuedWork(items: WorkItem[], slug: string) {
+  return items
+    .filter((w) => w.project === slug && laneOrder.includes(laneOf(w)))
+    .sort((a, b) => laneOrder.indexOf(laneOf(a)) - laneOrder.indexOf(laneOf(b)) || a.id.localeCompare(b.id));
+}
+
+export function endedInProject(chats: Chat[]) {
+  const ended = chats.filter((c) => c.status === "merged" || c.status === "closed");
+  ended.sort((a, b) => (b.since || b.updated) - (a.since || a.updated) || a.id.localeCompare(b.id));
+  return [...ended.slice(0, 30), ...chats.filter((c) => c.status === "imported").slice(0, 50)];
+}
+
+type Section = "queued" | "running" | "merged";
+const hiddenKey = "exo.overview.hidden";
+
+function hiddenSections(): Section[] {
+  try {
+    return JSON.parse(localStorage.getItem(hiddenKey) ?? "[]") as Section[];
+  } catch {
+    return [];
+  }
+}
+
+function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
+  const chip = chatChip(chat);
+  const merge = mergeState(chat);
+  return (
+    <button
+      type="button"
+      class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}
+      aria-pressed={selected}
+      title={chat.title}
+      onClick={onPick}
+      onDblClick={() => {
+        location.hash = `#/c/${chat.id}`;
+      }}
+    >
+      <span class="top">
+        <span class="seat">{chat.seat ?? "·"}</span>
+        <span class={`state sm ${chip.tone}`}>{chip.label}</span>
+        {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
+        <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
+      </span>
+      <span class="name">{chatName(chat)}</span>
+      <span class="act">{chat.reason && chat.rank >= 0 ? chat.reason : (chat.activity ?? "")}</span>
+    </button>
+  );
+}
+
+function EndedRow({ chat }: { chat: Chat }) {
+  const merged = chat.status === "merged";
+  const commits = chat.commits?.length ?? 0;
+  return (
+    <div class="line-item">
+      <div class="line">
+        <span class={`state ${merged ? "good" : ""}`}>
+          {merged ? "Merged" : chat.status === "imported" ? "Imported" : "Closed"}
+        </span>
+        <a class="t" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
+          {chatName(chat)}
+        </a>
+        <span class="meta">
+          {[ago(chat.since || chat.updated), commits ? `${commits} commit${commits === 1 ? "" : "s"}` : ""]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ProjectOverview({
+  state,
+  project,
+  chats,
+  fresh,
+  startChat,
+}: {
+  state: AppState;
+  project: Project;
+  chats: Chat[];
+  fresh?: unknown;
+  startChat: StartChat;
+}) {
+  const slug = project.slug;
+  const targetKey = `exo.overview.target.${slug}`;
+  const [permission, setPermission] = useState(notifyPermission);
+  const [hidden, setHidden] = useState(hiddenSections);
+  const [selected, setSelected] = useState(() => localStorage.getItem(targetKey) ?? undefined);
+  const [focus, setFocus] = useState<unknown>();
+  const { items, error, reload } = useWork();
+  const pick = (id?: string) => {
+    setSelected(id);
+    if (id) localStorage.setItem(targetKey, id);
+    else localStorage.removeItem(targetKey);
+  };
+  useLayoutEffect(() => {
+    if (!fresh) return;
+    pick();
+    setFocus(fresh);
+  }, [fresh]);
+  const seats = projectSeats(state.chats, slug);
+  const open = state.chats.filter((c) => c.project === slug);
+  const live = open.find((c) => c.id === selected);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest("input, textarea, select, [contenteditable=true]")) {
+        if (e.key === "Escape" && target.closest(".command")) target.blur();
+        return;
+      }
+      const control = target.closest("button, a, summary");
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (control && !control.matches(".seats .tile")) return;
+        const next = stepSeat(seats, live?.id, e.key === "ArrowLeft" ? -1 : 1);
+        if (next) pick(next);
+      } else if (e.key === "n") {
+        const next = nextNeeding(open, live?.id);
+        if (next) pick(next.id);
+        else showToast("Nothing else in this project needs you right now.");
+      } else if (e.key === "Enter" && !control) setFocus({});
+      else if (/^[1-9]$/.test(e.key) && live?.proposal) {
+        const option = document.querySelectorAll<HTMLButtonElement>(".command .option")[Number(e.key) - 1];
+        if (!option) return;
+        option.click();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  });
+  const queued = queuedWork(items ?? [], slug);
+  const ended = endedInProject(chats);
+  const needs = open.filter((c) => c.rank >= 0).length + queued.filter((w) => laneOf(w) === "decide").length;
+  const toggle = (s: Section) => {
+    const next = hidden.includes(s) ? hidden.filter((h) => h !== s) : [...hidden, s];
+    setHidden(next);
+    localStorage.setItem(hiddenKey, JSON.stringify(next));
+  };
+  const sections: [Section, string, number][] = [
+    ["queued", "Queued", queued.length],
+    ["running", "Running", open.length],
+    ["merged", "Merged", ended.length],
+  ];
+  return (
+    <div class="station">
+      <div class="station-head">
+        {sections.map(([s, label, n]) => (
+          <button
+            type="button"
+            key={s}
+            class={`btn sm toggle${hidden.includes(s) ? "" : " on"}`}
+            aria-pressed={!hidden.includes(s)}
+            onClick={() => toggle(s)}
+          >
+            {label} <span class="n">{n}</span>
+          </button>
+        ))}
+        <span class="sub">
+          {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}
+          <kbd>n</kbd> next · <kbd>← →</kbd> move · <kbd>Enter</kbd> type
+        </span>
+        {permission === "default" && (
+          <button
+            type="button"
+            class="btn sm"
+            onClick={() => void Notification.requestPermission().then(setPermission)}
+          >
+            Turn on notifications
+          </button>
+        )}
+      </div>
+      <div class="station-body">
+        {error && <p role="alert">{error}</p>}
+        {!hidden.includes("queued") && (
+          <section class="box queued" aria-label="Queued">
+            {queued.length ? (
+              queued.map((w) => <WorkRow key={w.id} item={w} reload={reload} onStarted={pick} />)
+            ) : (
+              <p class="empty">Nothing queued.</p>
+            )}
+          </section>
+        )}
+        {!hidden.includes("running") && (
+          <section class="seats" aria-label="Running">
+            {seats.map((c, i) =>
+              c ? (
+                <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
+              ) : (
+                <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
+              ),
+            )}
+            <button
+              type="button"
+              class={`tile add${live ? "" : " on"}`}
+              aria-label={`New chat in ${project.name}`}
+              title={`New chat in ${project.name}`}
+              onClick={() => {
+                pick();
+                setFocus({});
+              }}
+            >
+              +
+            </button>
+          </section>
+        )}
+        {!hidden.includes("merged") && (
+          <section class="box merged" aria-label="Merged">
+            {ended.length ? (
+              ended.map((c) => <EndedRow key={c.id} chat={c} />)
+            ) : (
+              <p class="empty">Nothing merged or closed yet.</p>
+            )}
+          </section>
+        )}
+      </div>
+      <CommandBar project={project} roster={state.roster} chat={live} focus={focus} startChat={startChat} />
+    </div>
+  );
+}

@@ -98,12 +98,10 @@ export function useWork() {
 // actions. The title expands the abstract; Edit opens the form in place.
 export function WorkRow({
   item,
-  project,
   reload,
   onStarted,
 }: {
   item: WorkItem;
-  project?: string;
   reload: () => Promise<void>;
   // onStarted takes the new chat instead of opening it.
   onStarted?: (chat: string) => void;
@@ -162,7 +160,6 @@ export function WorkRow({
         >
           {item.title}
         </button>
-        {project && <span class="proj">{project}</span>}
         <span class="meta">
           {/* The chip already says what the lane says; only a closed execution adds to it. */}
           {lane === "stalled" && item.status === "closed" ? `${workStatus(item)} · ` : ""}

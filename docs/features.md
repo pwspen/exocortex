@@ -5,10 +5,10 @@
   New repos can be private GitHub repos, and Sync keeps a private repo of yours pulled and pushed.
 - Chats use worktrees and checked merges, auto-merging committed turns by default and closing once read and idle. Auto picks by quota.
   Approval records retain the authorized scope on each chat. Proposal approval enters Build; completion returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
-- Archive projects to hide them from navigation while retaining all state; reactivate from Overview. Queued work and chat expiry pause while archived.
+- Archive projects to hide them from navigation while retaining all state; reactivate from the project’s Settings. Queued work and chat expiry pause while archived.
 - Think and Build share permission policies. One attention queue covers every project, including paid approvals.
   Review stages, starting with a decision model, approve routine requests first, so only uncertain ones wait for you.
-- Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; Overview queues work beside the chats, requires human approval and manual Start, and ages out stale work.
+- Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; Each project’s Overview queues work beside its chats, requires human approval and manual Start, and ages out stale work.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.
 - Typing or dictating a codeword into a message box sends it.

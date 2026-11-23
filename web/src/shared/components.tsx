@@ -1,7 +1,4 @@
-import type { Chat, CheckResult, Commit } from "./api";
-import { chatName, statusText } from "./chat";
-import { ago } from "./format";
-import { splitClick } from "./navigation";
+import type { CheckResult, Commit } from "./api";
 
 export function Gauge({ used }: { used: number }) {
   const level = used >= 1 ? "bad" : used >= 0.8 ? "warn" : "";
@@ -9,18 +6,6 @@ export function Gauge({ used }: { used: number }) {
     <span class={`gauge ${level}`}>
       <i style={{ width: `${Math.min(used, 1) * 100}%` }} />
     </span>
-  );
-}
-
-export function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason?: string }) {
-  return (
-    <a class="item" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
-      <span class={`dot ${dot}`} />
-      <span class="main">
-        <div class="t">{chatName(chat)}</div>
-        <div class="s">{[reason ?? statusText(chat), ago(chat.updated)].join(" · ")}</div>
-      </span>
-    </a>
   );
 }
 

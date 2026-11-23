@@ -130,7 +130,7 @@ export interface Chat {
   title: string;
   short?: string;
   project: string;
-  // seat is the chat's fixed place in its project's row on Overview, from 1.
+  // seat is the chat's fixed place on its project's Overview, from 1.
   seat?: number;
   slot: string;
   agent: string;
@@ -365,8 +365,6 @@ export interface FlowRun {
 export interface AppState {
   projects: Project[];
   chats: OpenChat[];
-  // ended is the chats that merged or closed most recently, latest first.
-  ended?: Chat[];
   roster: Slot[];
   agents: AgentInfo[];
   meter: Meter;
@@ -420,7 +418,7 @@ export interface CommitDay {
 export interface ProjectDetail {
   project: Project;
   chats: Chat[];
-  loc: LOCPoint[];
+  loc?: LOCPoint[];
   // loc_pending is how many commits are still being counted.
   loc_pending?: number;
   loc_snapshot?: LOCSnapshot;

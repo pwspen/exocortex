@@ -1,175 +1,42 @@
-.check {
+.project-view {
   display: flex;
-  gap: 8px;
-  font-size: 13px;
-  padding: 2px 0;
-}
-.check b {
-  font-weight: 500;
-}
-.check.bad b {
-  color: var(--bad);
-}
-.check pre {
-  margin: 4px 0 8px;
-  max-height: 240px;
-}
-.code-plots {
-  margin-top: 18px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--raised);
-  padding: 14px;
-}
-.code-plots .code-plots-options {
-  min-width: 0;
-  margin: 0 0 14px;
-  padding: 0;
-  border: 0;
-}
-.code-plots .btn[aria-pressed="true"] {
-  background: var(--panel);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.code-plots .code-plots-body {
-  height: clamp(340px, 65vh, 460px);
-}
-.code-plots .code-plots-panel {
+  flex-direction: column;
   height: 100%;
-  overflow: auto;
-  scrollbar-gutter: stable;
-}
-.chart {
-  position: relative;
-}
-.chart svg {
-  display: block;
-  width: 100%;
-  height: 170px;
-}
-.chart .grid {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-.chart .axis {
-  fill: var(--faint);
-  font-size: 11px;
-}
-.chart .line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-.chart .lang {
-  fill: none;
-  stroke-width: 1.25;
-}
-.chart .tip-lang {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
-.chart .tip-lang b {
-  margin-left: auto;
-  padding-left: 12px;
-  font-weight: 500;
-  color: var(--text);
-}
-.loc-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
-  margin-right: 5px;
-  vertical-align: middle;
-}
-.chart .cross {
-  stroke: var(--faint);
-  stroke-width: 1;
-}
-.chart .mark {
-  fill: var(--accent);
-  stroke: var(--bg);
-  stroke-width: 2;
-}
-
-.project-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-  gap: 28px;
-  max-width: none;
-}
-.project-main {
-  min-width: 0;
-}
-.project-history {
-  min-width: 0;
-  border-left: 1px solid var(--line);
-  padding-left: 20px;
-}
-.project-history h2 {
-  margin-top: 0;
-}
-.project-history .history-commit {
-  border-bottom: 1px solid var(--line);
-}
-.project-history summary {
-  display: flex;
-  gap: 10px;
-  padding: 10px 0;
-  cursor: pointer;
-  font-size: 13px;
-}
-.project-history summary::before {
-  content: "▸";
-}
-.project-history details[open] summary::before {
-  content: "▾";
-}
-.project-history .history-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.project-history .history-description {
-  padding: 0 0 14px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.project-history .history-description .sub {
-  margin-bottom: 8px;
-}
-.project-history > .btn {
-  margin-top: 12px;
-}
-@media (max-width: 1000px) {
-  .project-page {
-    grid-template-columns: minmax(0, 1fr);
+  .project-header {
+    flex: none;
+    padding: 14px 20px 0;
+    border-bottom: 1px solid var(--line);
   }
-  .project-history {
-    border-left: 0;
-    padding-left: 0;
+  .project-header h1 {
+    flex: 1;
+    margin: 0;
+  }
+  .project-header > .row:first-child {
+    padding-bottom: 6px;
+  }
+  .project-tabs {
+    gap: 16px;
+  }
+  .project-tabs a {
+    padding: 6px 0;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .project-tabs a:hover,
+  .project-tabs a[aria-current] {
+    color: var(--text);
+  }
+  .project-tabs a[aria-current] {
+    border-color: var(--accent);
   }
 }
 
-.project-history .history-commit {
-  transition: background-color 80ms ease-out;
-}
-.project-history .history-commit.highlighted {
-  background: var(--panel);
-  box-shadow: inset 3px 0 var(--accent);
-}
-
-.history-axis {
-  display: block;
-  margin: 8px 0 0 44px;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  padding: 4px 0;
+.project-settings {
+  margin: 0;
+  max-width: 960px;
+  .project-checks {
+    margin-top: 16px;
+  }
 }
