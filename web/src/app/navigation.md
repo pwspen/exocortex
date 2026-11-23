@@ -12,5 +12,8 @@ Clicking Chats, New chat or a project's **+** focuses the composer, including on
 Overview is the one home page: open chats and work items as one-line rows, grouped by what each
 needs next. **Needs you** holds chats needing an answer or broken, work to approve, stalled work, then
 finished chats nobody has seen; then **Ready to start**, **Running** and **Open**. Older work hides
-behind a toggle. The project column shows only when rows span projects. Archived projects' work
-stays off the page. See [work behavior](../tasks/work.md).
+behind a toggle. Each row starts with a state chip in words (Needs answer, Approve?, Stalled, Ready,
+Running, Finished, Idle), colored as the sidebar dots are. A row has at most one filled button for
+what it needs next; everything clickable is a bordered button or an underlined title. The project
+column shows only when rows span projects. Archived projects' work stays off the page. See
+[work behavior](../tasks/work.md).

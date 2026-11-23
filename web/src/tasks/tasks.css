@@ -1,25 +1,5 @@
-/* Work rows share .line-item from base.css; these add the lane dots and the
+/* Work rows share .line-item and .chip from base.css; these add the
    expanded abstract and edit form. */
-.dot.work {
-  border-radius: 2px;
-}
-.dot.work.decide {
-  background: var(--warn);
-}
-.dot.work.stalled {
-  background: var(--bad);
-}
-.dot.work.ready {
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-.dot.work.in_flight {
-  background: var(--working);
-}
-.dot.work.stale,
-.dot.work.closed {
-  background: var(--line);
-}
 .line-item.work {
   .more {
     max-width: 75ch;
@@ -64,7 +44,7 @@
     margin: 0 0 8px;
   }
   .line {
-    grid-template-columns: 8px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .line > .meta,
   .line > .acts {

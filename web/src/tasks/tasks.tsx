@@ -52,6 +52,19 @@ const actionLabels: Record<string, string> = {
 };
 const primaryActions = ["approve", "start", "retry-start"];
 
+// workChip names the lane in words. Ready is outlined rather than blue so it
+// can't be mistaken for running work.
+export function workChip(w: WorkItem): { label: string; tone: string } {
+  const lane = laneOf(w);
+  if (lane === "decide") return { label: "Approve?", tone: "warn" };
+  if (lane === "stalled") return { label: "Stalled", tone: "bad" };
+  if (lane === "ready") return { label: "Ready", tone: "outline" };
+  if (lane === "in_flight") return { label: "Running", tone: "working" };
+  if (lane === "stale") return { label: "Stale", tone: "" };
+  const status = workStatus(w);
+  return { label: status.charAt(0).toUpperCase() + status.slice(1), tone: "" };
+}
+
 export function useWork() {
   const [items, setItems] = useState<WorkItem[] | null>(null);
   const [error, setError] = useState("");
@@ -124,10 +137,16 @@ export function WorkRow({
     setEditing(true);
   };
   const lane = laneOf(item);
+  const chip = workChip(item);
+  const actions = taskActions(item);
+  const primary = actions.find((a) => primaryActions.includes(a));
+  const others = actions.filter((a) => a !== primary);
+  // Stalled work nobody can retry still needs a way in: its chat.
+  const openChat = !primary && lane === "stalled" ? item.chat || item.source_chat : "";
   return (
     <div class={`line-item work ${lane}`}>
       <div class="line">
-        <span class={`dot work ${lane}`} />
+        <span class={`chip ${chip.tone}`}>{chip.label}</span>
         <button
           type="button"
           class="t"
@@ -137,8 +156,11 @@ export function WorkRow({
         >
           {item.title}
         </button>
+        {project && <span class="proj">{project}</span>}
         <span class="meta">
-          {workStatus(item)} · from {workOrigin(item)}
+          {/* The chip already says what the lane says; only a closed execution adds to it. */}
+          {lane === "stalled" && item.status === "closed" ? `${workStatus(item)} · ` : ""}
+          from {workOrigin(item)}
           {item.source_chat && (
             <>
               {" "}
@@ -154,19 +176,44 @@ export function WorkRow({
           {" · "}
           {ago(item.updated)}
         </span>
-        {project && <span class="proj">{project}</span>}
         <span class="acts">
-          {taskActions(item).map((a) => (
-            <button
-              type="button"
-              class={primaryActions.includes(a) ? "btn sm primary" : "quiet"}
-              key={a}
-              disabled={saving}
-              onClick={() => act(a)}
-            >
-              {actionLabels[a]}
+          {primary && (
+            <button type="button" class="btn sm primary" disabled={saving} onClick={() => act(primary)}>
+              {actionLabels[primary]}
             </button>
-          ))}
+          )}
+          {openChat && (
+            <a class="btn sm primary" href={`#/c/${openChat}`}>
+              Open chat
+            </a>
+          )}
+          {others.length > 0 && (
+            <details
+              class="menu"
+              onFocusOut={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false;
+              }}
+            >
+              <summary class="btn sm" title="More actions" aria-label="More actions">
+                ⋯
+              </summary>
+              <div class="menu-list">
+                {others.map((a) => (
+                  <button
+                    type="button"
+                    key={a}
+                    disabled={saving}
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open");
+                      act(a);
+                    }}
+                  >
+                    {actionLabels[a]}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
         </span>
       </div>
       {editing ? (

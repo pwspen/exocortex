@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { ToolReviewCard } from "../chat/chat";
 import type { AppState, OpenChat, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
-import { chatDot, chatName, statusText } from "../shared/chat";
+import { chatChip, chatName, statusText } from "../shared/chat";
 import { fail } from "../shared/events";
 import { elapsed, money } from "../shared/format";
 import { sidebarOrder, splitClick } from "../shared/navigation";
@@ -43,24 +43,34 @@ export function homeSections(chats: OpenChat[], work: WorkItem[]) {
 function ChatRow({ chat, project }: { chat: OpenChat; project?: string }) {
   const cost =
     chat.cost > 0 ? `${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}` : "";
+  const chip = chatChip(chat);
+  // Leave out a status the chip already says.
+  const status = chat.reason ?? statusText(chat);
   const facts = [
-    chat.reason ?? statusText(chat),
+    status === "ready" || status.toLowerCase() === chip.label.toLowerCase() ? "" : status,
     chat.since ? `for ${elapsed(chat.since)}` : "",
     chat.slot,
     cost,
   ].filter(Boolean);
   return (
-    <div class={`line-item ${chatDot(chat)}`}>
+    <div class="line-item">
       <div class="line">
-        <span class={`dot ${chatDot(chat)}`} />
+        <span class={`chip ${chip.tone}`}>{chip.label}</span>
         <a class="t" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
           {chatName(chat)}
         </a>
+        {project && <span class="proj">{project}</span>}
         <span class="meta">
           {facts.join(" · ")}
           {chat.activity && <code> {chat.activity}</code>}
         </span>
-        {project && <span class="proj">{project}</span>}
+        {chat.rank >= 0 && (
+          <span class="acts">
+            <a class="btn sm primary" href={`#/c/${chat.id}`} onClick={splitClick(chat.id)}>
+              {chat.rank === 0 ? "Answer" : chat.rank === 3 ? "Review" : "Open"}
+            </a>
+          </span>
+        )}
       </div>
       {chat.asks?.map((a) => (
         <ToolReviewCard key={a.id} chat={chat.id} call={a} />
@@ -159,7 +169,12 @@ export function Home({ state }: { state: AppState | null }) {
       <Section title="Running" entries={s.running} names={names} reload={reload} />
       <Section title="Open" entries={s.open} names={names} reload={reload} />
       {s.older.length > 0 && (
-        <button type="button" class="quiet" aria-expanded={older} onClick={() => setOlder(!older)}>
+        <button
+          type="button"
+          class="btn sm show-older"
+          aria-expanded={older}
+          onClick={() => setOlder(!older)}
+        >
           {older ? "Hide" : "Show"} older work ({s.older.length})
         </button>
       )}
@@ -171,7 +186,7 @@ export function Home({ state }: { state: AppState | null }) {
             .filter((p) => p.archived)
             .map((p) => (
               <div class="line" key={p.slug}>
-                <span class="dot" />
+                <span class="chip">Archived</span>
                 <a class="t" href={`#/p/${p.slug}`}>
                   {p.name}
                 </a>
@@ -179,7 +194,7 @@ export function Home({ state }: { state: AppState | null }) {
                 <span class="acts">
                   <button
                     type="button"
-                    class="quiet"
+                    class="btn sm"
                     onClick={() => post(`/api/projects/${p.slug}/archive`, { archived: false }).catch(fail)}
                   >
                     Reactivate

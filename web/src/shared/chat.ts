@@ -15,4 +15,14 @@ export function chatDot(c: OpenChat): string {
   return c.rank > 0 ? `r${c.rank}` : "idle";
 }
 
+// chatChip names the chat's state in words, in the colors chatDot uses.
+export function chatChip(c: OpenChat): { label: string; tone: string } {
+  if (c.rank === 0) return { label: "Needs answer", tone: "warn" };
+  if (c.rank === 1) return { label: "Failed", tone: "bad" };
+  if (c.rank === 2) return { label: "Checks failed", tone: "bad" };
+  if (c.rank === 3) return { label: "Finished", tone: "good" };
+  if (c.status === "working") return { label: "Running", tone: "working" };
+  return { label: "Idle", tone: "" };
+}
+
 export const projectDot = (p: Project) => (p.top >= 0 ? `r${p.top}` : p.working > 0 ? "working" : "");

@@ -40,7 +40,9 @@ source chat reopens. Already done records that another chat covered the work; no
 Work has no page of its own. Overview lists it as one-line rows beside chats (see
 [navigation](../app/navigation.md)): Decide and Stalled rows sit under Needs you, Ready rows under
 Ready to start, and Stale and Closed rows behind Show older work. In-flight work isn't listed, since
-its execution chat already is. Clicking a title expands the abstract; Edit opens the form in place.
+its execution chat already is. Clicking a title expands the abstract. Approve, Start or Retry is the
+row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
+Dismiss sit in its ⋯ menu, and Edit opens the form in place.
 Source chats show their own unstarted, unclosed items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 

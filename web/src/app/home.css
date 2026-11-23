@@ -10,7 +10,7 @@
     color: var(--faint);
     font-weight: 400;
   }
-  > .quiet {
+  > .show-older {
     margin-top: 20px;
   }
 }
