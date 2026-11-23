@@ -1,10 +1,11 @@
 import "./overview.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { chatShortcut } from "../chat/chat";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
-import { fail, showToast } from "../shared/events";
+import { fail } from "../shared/events";
 import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
@@ -33,11 +34,6 @@ export function stepSeat(seats: (OpenChat | null)[], id: string | undefined, dir
     if (seats[i]) return seats[i]?.id;
   }
   return id;
-}
-
-export function nextNeeding(order: OpenChat[], current?: string) {
-  const at = order.findIndex((c) => c.id === current);
-  return [...order.slice(at + 1), ...order.slice(0, at + 1)].find((c) => c.rank >= 0 && c.id !== current);
 }
 
 const laneOrder = ["decide", "starting", "stalled", "ready", "stale"];
@@ -74,6 +70,7 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
       type="button"
       class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}
       aria-pressed={selected}
+      aria-keyshortcuts={chat.seat && chat.seat <= 9 ? `Shift+${chat.seat}` : undefined}
       title={chat.title}
       onClick={onPick}
       onDblClick={() => {
@@ -156,6 +153,10 @@ export function ProjectOverview({
     pick(id);
     body.current?.scrollTo({ top: 0 });
   };
+  const newChat = () => {
+    pick();
+    setFocus({});
+  };
   const openGuide = async () => {
     const existing = open.find((c) => c.role === "guide");
     if (existing) {
@@ -176,7 +177,21 @@ export function ProjectOverview({
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.isComposing) return;
+      if (e.altKey) {
+        if (e.shiftKey || e.repeat) return;
+        if (e.code === "KeyN") newChat();
+        else if (chatShortcut(e) === "close") {
+          const close = body.current?.querySelector<HTMLButtonElement>(
+            '.chat-strip [aria-keyshortcuts="Alt+W"]',
+          );
+          if (!close || close.disabled) return;
+          close.click();
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const target = e.target;
       if (!(target instanceof HTMLElement)) return;
       if (target.closest("input, textarea, select, [contenteditable=true]")) {
@@ -184,19 +199,20 @@ export function ProjectOverview({
         return;
       }
       const control = target.closest("button, a, summary");
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const digit = e.shiftKey ? /^Digit([1-9])$/.exec(e.code) : null;
+      if (digit) {
+        const seat = Number(digit[1]);
+        const chat = seats[seat - 1];
+        if (chat?.seat === seat) pickRunning(chat.id);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (control && !control.matches(".seats .tile")) return;
         const next = stepSeat(seats, live?.id, e.key === "ArrowLeft" ? -1 : 1);
         if (next) {
           if (control) pick(next);
           else pickRunning(next);
         }
-      } else if (e.key === "n") {
-        const next = nextNeeding(open, live?.id);
-        if (next) pickRunning(next.id);
-        else showToast("Nothing else in this project needs you right now.");
       } else if (e.key === "Enter" && !control) setFocus({});
-      else if (/^[1-9]$/.test(e.key) && live?.proposal) {
+      else if (!e.shiftKey && /^[1-9]$/.test(e.key) && live?.proposal) {
         const option =
           body.current?.querySelectorAll<HTMLButtonElement>(".chat-strip .option")[Number(e.key) - 1];
         if (!option) return;
@@ -210,7 +226,6 @@ export function ProjectOverview({
   });
   const queued = queuedWork(items ?? [], slug);
   const ended = endedInProject(chats);
-  const needs = open.filter((c) => c.rank >= 0).length + queued.filter((w) => laneOf(w) === "decide").length;
   const toggle = (section: Section) => {
     const next = hidden.includes(section) ? hidden.filter((s) => s !== section) : [...hidden, section];
     setHidden(next);
@@ -242,8 +257,8 @@ export function ProjectOverview({
           </button>
         )}
         <span class="sub">
-          {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}
-          <kbd>n</kbd> next · <kbd>← →</kbd> move · <kbd>Enter</kbd> type
+          <kbd>← →</kbd> move · <kbd>⇧1–9</kbd> select · <kbd>⌥N</kbd> new · <kbd>⌥W</kbd> close ·{" "}
+          <kbd>Enter</kbd> type
         </span>
         {permission === "default" && (
           <button
@@ -274,11 +289,9 @@ export function ProjectOverview({
                 type="button"
                 class={`tile add${live ? "" : " on"}`}
                 aria-label={`New chat in ${project.name}`}
+                aria-keyshortcuts="Alt+N"
                 title={`New chat in ${project.name}`}
-                onClick={() => {
-                  pick();
-                  setFocus({});
-                }}
+                onClick={newChat}
               >
                 +
               </button>

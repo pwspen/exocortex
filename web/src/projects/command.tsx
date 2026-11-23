@@ -91,7 +91,13 @@ export function ChatStrip({
             {busy === "merge" ? "Merging" : "Merge"}
           </button>
         )}
-        <button type="button" class="btn sm" disabled={!!busy} onClick={() => void act("close")}>
+        <button
+          type="button"
+          class="btn sm"
+          aria-keyshortcuts="Alt+W"
+          disabled={!!busy}
+          onClick={() => void act("close")}
+        >
           Close
         </button>
         <a class="btn sm" href={`#/c/${chat.id}`}>

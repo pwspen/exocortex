@@ -63,11 +63,4 @@ export function homePath(state: AppState, excluded?: string) {
   return state.projects.some((p) => p.slug === chatsProject) ? "#/chats" : "#/add";
 }
 
-// sidebarOrder is every open chat as the sidebar lists them: by project, then
-// in the order they started.
-export const sidebarOrder = (state: AppState) =>
-  [...state.projects.filter((p) => p.slug === chatsProject), ...activeProjects(state)].flatMap((p) =>
-    state.chats.filter((c) => c.project === p.slug),
-  );
-
 export const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;

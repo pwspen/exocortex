@@ -36,7 +36,7 @@ const { outputFiles } = await build({
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel } from "./src/projects/project-settings";
       export { packCode } from "./src/projects/code-map";
-      export { activeProjects, sidebarOrder, parseRoute, homePath } from "./src/shared/navigation";
+      export { activeProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
-      export { projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject } from "./src/projects/overview";
+      export { projectSeats, stepSeat, queuedWork, endedInProject } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -65,8 +65,8 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+  taskActions, workStatus, WorkRow, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -190,7 +190,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
 });
 
-test("project Overview scopes fixed seats, attention, and queued work", () => {
+test("project Overview scopes fixed seats and queued work", () => {
   const chat = (id, project, seat, rank = -1) => ({ id, project, seat, rank, status: "idle" });
   const chats = [chat("b1", "b", 1, 0), chat("a3", "a", 3, 2), chat("a1", "a", 1, 0), chat("s", "_chats", 1, 3)];
   const seats = projectSeats(chats, "a");
@@ -200,7 +200,6 @@ test("project Overview scopes fixed seats, attention, and queued work", () => {
   assert.equal(stepSeat(seats, "a3", 1), "a3");
   assert.equal(stepSeat(seats, "a3", -1), "a1");
   assert.equal(stepSeat(seats, undefined, 1), "a1");
-  assert.equal(nextNeeding(chats.filter((c) => c.project === "a"), "a1")?.id, "a3");
   const work = (id, lane, project = "a") => ({ id, lane, state: "queued", updated: 1, project });
   const q = queuedWork(
     [work("r", "ready"), work("d", "decide"), work("f", "in_flight"), work("start", "starting"), work("x", "closed"), work("st", "stalled"), work("old", "stale"), work("hid", "decide", "z")],
@@ -848,12 +847,11 @@ test("workflow actions require a selection to approve", () => {
 
 
  test("archived projects are excluded from navigation without changing state", () => {
- const state = { projects: [{ slug: "a" }, { slug: "b", archived: true }, { slug: "c" }], chats: [{ id: "1", project: "a" }, { id: "2", project: "b" }, { id: "3", project: "c" }] };
+ const state = { projects: [{ slug: "a" }, { slug: "b", archived: true }, { slug: "c" }] };
  assert.deepEqual(activeProjects(state).map(p => p.slug), ["a", "c"]);
- assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "3"]);
  assert.equal(state.projects.length, 3);
  state.projects[1].archived = false;
- assert.deepEqual(sidebarOrder(state).map(c => c.id), ["1", "2", "3"]);
+ assert.deepEqual(activeProjects(state).map(p => p.slug), ["a", "b", "c"]);
  });
 
 

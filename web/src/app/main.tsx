@@ -29,7 +29,6 @@ import {
   parseRoute,
   type Route,
   shownChats,
-  sidebarOrder,
   splitClick,
   waiting,
 } from "../shared/navigation";
@@ -458,7 +457,7 @@ function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
-      const p = state ? activeProjects(state)[Number(e.key) - 1] : undefined;
+      const p = state && !e.shiftKey ? activeProjects(state)[Number(e.key) - 1] : undefined;
       if (p) location.hash = `#/p/${p.slug}`;
       if (e.key === "/") {
         // Search the project on screen, or every project.
@@ -470,17 +469,6 @@ function App() {
               ? route.slug
               : undefined;
         location.hash = slug ? `#/search/${slug}` : "#/search";
-      }
-      if (e.key === "n" && state) {
-        // The next chat that needs you after the one showing, in sidebar order.
-        const order = sidebarOrder(state);
-        const shown = shownChats(route);
-        const at = order.findIndex((c) => c.id === shown[0]);
-        const next = [...order.slice(at + 1), ...order.slice(0, at + 1)].find(
-          (c) => c.rank >= 0 && !shown.includes(c.id),
-        );
-        if (next) location.hash = `#/c/${next.id}`;
-        else showToast("Nothing else needs you right now.");
       }
     };
     addEventListener("keydown", onKey);

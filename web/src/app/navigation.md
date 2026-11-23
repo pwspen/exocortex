@@ -25,9 +25,10 @@ fixed size and show the chat state, merge state, time, name and latest activity 
 
 Clicking a tile picks it and double-clicking opens the chat. The command bar shows the picked
 chat's last reply, proposals, approvals and actions. **+** returns it to a new chat in that project.
-Outside text fields, Left and Right move between tiles, **n** picks the next chat in this workspace
-that needs you, Enter focuses the composer and 1–9 pick proposal options. Escape leaves the
-composer. The app's **n** shortcut on other pages goes to the next chat that needs you in sidebar order.
+In Overview and standalone Chats, **Option+N** focuses the new-chat composer and **Option+W**
+closes the selected chat through the standard Close action. Outside text fields, **Left** and
+**Right** move between tiles, **Shift+1–9** selects the chat in that numbered seat, **Enter**
+focuses the composer and **1–9** pick proposal options. **Escape** leaves the composer.
 
 **Guide** in Overview selects the project's guide in the command bar, reopening its conversation
 if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
