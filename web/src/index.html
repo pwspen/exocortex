@@ -11,8 +11,11 @@
     <script>
       // Applies the theme picked in the sidebar (app/theme.tsx) before the first paint.
       try {
+        const root = document.documentElement;
         const t = localStorage.getItem("exo.theme");
-        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        if (t === "light" || t === "dark") root.dataset.theme = t;
+        const colors = JSON.parse(localStorage.getItem("exo.colors") || "{}");
+        for (const [k, v] of Object.entries(colors)) root.style.setProperty(k, v);
       } catch {}
     </script>
   </head>

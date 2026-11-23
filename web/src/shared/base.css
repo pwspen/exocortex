@@ -1,5 +1,6 @@
 /* Each color is light-dark(light, dark). The scheme follows the system unless
-   data-theme on <html>, set by the sidebar's theme button, forces one. */
+   data-theme on <html>, set by the sidebar's theme button, forces one. That
+   button may also override any of these colors inline (app/theme.tsx lists them). */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fbfaf8, #181715);
@@ -18,6 +19,7 @@
   --code: light-dark(#f1efea, #24221f);
   --add: light-dark(#e2f3e8, #1e3328);
   --del: light-dark(#fae6e4, #3b2422);
+  --shadow: #000000;
   /* LOC chart lines per language, the same palette as langPalette in plot.go */
   --lang-1: light-dark(#0e8a9a, #4cc3d1);
   --lang-2: light-dark(#7b4fd0, #ad8cf0);
@@ -549,7 +551,7 @@ pre {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--raised);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 18%, transparent);
 }
 .menu-list button {
   padding: 6px 10px;

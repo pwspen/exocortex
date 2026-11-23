@@ -1,40 +1,144 @@
 import { useState } from "preact/hooks";
 
-// The theme button cycles System, Light and Dark. The choice is kept per browser
-// and forced through data-theme on <html>, which index.html also sets before the
-// first paint so a reload doesn't flash the other theme.
-export type Theme = "system" | "light" | "dark";
+// The theme button opens a popover to pick a preset or set any color token.
+// A theme is a scheme, forced through data-theme on <html>, plus color overrides
+// set inline on <html>, which beat base.css's light-dark() defaults. The choice is
+// kept per browser, and index.html applies it before the first paint.
+export type Scheme = "system" | "light" | "dark";
+export type Theme = { scheme: Scheme; colors: Record<string, string> };
 
-const themeKey = "exo.theme";
-const order: Theme[] = ["system", "light", "dark"];
-const icons: Record<Theme, string> = { system: "◐", light: "☀", dark: "☾" };
+export const colorVars = [
+  ..."bg panel raised line text muted faint accent accent-text good warn bad working code add del shadow".split(
+    " ",
+  ),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, "other"].map((n) => `lang-${n}`),
+].map((n) => `--${n}`);
 
-export function nextTheme(theme: Theme): Theme {
-  return order[(order.indexOf(theme) + 1) % order.length] ?? "system";
+export const builtinPresets: Record<string, Theme> = {
+  System: { scheme: "system", colors: {} },
+  Light: { scheme: "light", colors: {} },
+  Dark: { scheme: "dark", colors: {} },
+  Nord: {
+    scheme: "dark",
+    colors: {
+      "--bg": "#2e3440",
+      "--panel": "#3b4252",
+      "--raised": "#434c5e",
+      "--line": "#4c566a",
+      "--code": "#3b4252",
+    },
+  },
+};
+
+// presetName names the preset a theme matches, or "" for a custom one.
+export function presetName(theme: Theme, presets: Record<string, Theme>): string {
+  const key = JSON.stringify(theme);
+  return Object.keys(presets).find((n) => JSON.stringify(presets[n]) === key) ?? "";
 }
 
+// hex turns a computed rgb() color into the #rrggbb a color input takes.
+export function hex(rgb: string): string {
+  const parts = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3);
+  return `#${parts.map((n) => Math.round(+n).toString(16).padStart(2, "0")).join("")}`;
+}
+
+const read = <T,>(key: string, fallback: T): T => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "") as T;
+  } catch {
+    return fallback;
+  }
+};
+
 function storedTheme(): Theme {
-  const t = localStorage.getItem(themeKey);
-  return t === "light" || t === "dark" ? t : "system";
+  const s = localStorage.getItem("exo.theme");
+  return { scheme: s === "light" || s === "dark" ? s : "system", colors: read("exo.colors", {}) };
+}
+
+function apply(theme: Theme) {
+  const root = document.documentElement;
+  if (theme.scheme === "system") delete root.dataset.theme;
+  else root.dataset.theme = theme.scheme;
+  for (const v of colorVars) root.style.removeProperty(v);
+  for (const [k, v] of Object.entries(theme.colors)) root.style.setProperty(k, v);
+  localStorage.setItem("exo.theme", theme.scheme);
+  localStorage.setItem("exo.colors", JSON.stringify(theme.colors));
+}
+
+// current reads a token's resolved color through a probe element.
+function current(name: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = `var(${name})`;
+  document.body.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return hex(color);
 }
 
 export function ThemeButton() {
   const [theme, setTheme] = useState(storedTheme);
-  const cycle = () => {
-    const next = nextTheme(theme);
-    if (next === "system") {
-      localStorage.removeItem(themeKey);
-      delete document.documentElement.dataset.theme;
-    } else {
-      localStorage.setItem(themeKey, next);
-      document.documentElement.dataset.theme = next;
-    }
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(() => read<Record<string, Theme>>("exo.presets", {}));
+  const presets = { ...builtinPresets, ...saved };
+  const name = presetName(theme, presets);
+  const set = (next: Theme) => {
+    apply(next);
     setTheme(next);
   };
-  const label = `Theme: ${theme}. Switch to ${nextTheme(theme)}.`;
+  const save = (next: Record<string, Theme>) => {
+    localStorage.setItem("exo.presets", JSON.stringify(next));
+    setSaved(next);
+  };
+  const saveAs = () => {
+    const n = prompt("Preset name", name)?.trim();
+    if (n && !builtinPresets[n]) save({ ...saved, [n]: theme });
+  };
+  const { [name]: _, ...rest } = saved;
   return (
-    <button type="button" class="nav-theme" title={label} aria-label={label} onClick={cycle}>
-      {icons[theme]}
-    </button>
+    <details class="theme-menu" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary class="nav-theme" title="Theme" aria-label="Theme">
+        ◐
+      </summary>
+      {open ? (
+        <div class="theme-pop">
+          <select
+            class="field"
+            value={name}
+            onChange={(e) => set(presets[e.currentTarget.value] ?? theme)}
+            aria-label="Theme preset"
+          >
+            {name ? null : <option value="">Custom</option>}
+            {Object.keys(presets).map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          <div class="theme-colors">
+            {colorVars.map((v) => (
+              <label key={v}>
+                <input
+                  type="color"
+                  value={theme.colors[v] ?? current(v)}
+                  onInput={(e) => set({ ...theme, colors: { ...theme.colors, [v]: e.currentTarget.value } })}
+                />
+                {v.slice(2)}
+              </label>
+            ))}
+          </div>
+          <div class="theme-acts">
+            <button type="button" class="btn sm" onClick={() => set({ ...theme, colors: {} })}>
+              Reset
+            </button>
+            <button type="button" class="btn sm" onClick={saveAs}>
+              Save as…
+            </button>
+            {saved[name] ? (
+              <button type="button" class="btn sm danger" onClick={() => save(rest)}>
+                Delete
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </details>
   );
 }
