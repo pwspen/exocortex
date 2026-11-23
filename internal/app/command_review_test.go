@@ -137,6 +137,23 @@ func TestDecisionModelDefersToThePerson(t *testing.T) {
 	}
 }
 
+func TestLowThresholdApprovesBelowEvenOdds(t *testing.T) {
+	a, run := reviewApp(t, func(string) string { return `{"1": 0.493, "2": 0.507}` })
+	a.mu.Lock()
+	a.cfg.Approval.Threshold = 0.2
+	a.mu.Unlock()
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "go test ./...")})
+	eventually(t, "a command above the threshold was not approved", func() bool { return len(run.answered()) == 1 })
+	if c, _ := a.chat("c"); len(c.Asks) != 0 {
+		t.Fatalf("an approved command reached the person: %+v", c.Asks)
+	}
+	db, _ := a.historyDB()
+	eventually(t, "the ledger lacks the model's decision", func() bool {
+		row, err := db.LoadCall("c/tool/call-r1")
+		return err == nil && row.ReviewOutcome == "allow" && row.Safety != nil && *row.Safety == 0.493
+	})
+}
+
 func TestWithdrawnRequestEndsItsReview(t *testing.T) {
 	release := make(chan struct{})
 	a, run := reviewApp(t, func(string) string { <-release; return `{"1": 1}` })

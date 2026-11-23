@@ -108,7 +108,9 @@ func (a *App) finishReview(id string, q Ask, d Decision, threshold float64) {
 	if score, ok := v.Probs[reviewRun]; ok && err == nil {
 		review.Safety = &score
 	}
-	approve := err == nil && v.Review == "" && v.Choice == reviewRun && v.Probs[reviewRun] >= threshold
+	// The threshold alone decides, so one below 50% can approve a command the
+	// model leans toward asking about.
+	approve := err == nil && v.Review == "" && v.Probs[reviewRun] >= threshold
 	if err != nil {
 		review.Outcome, review.Reason = "unavailable", "Model review unavailable"
 	} else if approve {
