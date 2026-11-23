@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// Origin says who filed the work. Guide is reserved for the project guide agent,
-// whose proposals enter as pending requests like any agent's.
+// Origin says who filed the work.
 const (
 	OriginHuman = "human"
 	OriginChat  = "chat"
@@ -197,7 +196,11 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 			return w, nil
 		}
 	}
-	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: OriginChat, Created: nowMs(), Updated: nowMs()}
+	origin := OriginChat
+	if c.Role == roleGuide {
+		origin = OriginGuide
+	}
+	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: origin, Created: nowMs(), Updated: nowMs()}
 	if err := a.saveWork(w); err != nil {
 		return WorkItem{}, err
 	}

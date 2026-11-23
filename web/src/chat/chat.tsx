@@ -16,6 +16,7 @@ import { dragPath } from "./tray";
 import "./chat.css";
 
 export function workflowActions(chat: Chat, picks: number[]) {
+  if (chat.role === "guide") return [];
   if (chat.proposal?.plan)
     return [
       { label: "Do now", value: "now", disabled: !picks.length },
@@ -299,18 +300,28 @@ function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
 
 // CommitList sits in the chat's side column, newest at the bottom, so commits
 // stay readable however far the messages scroll.
-function CommitList({ commits, landed = 0 }: { commits?: Commit[]; landed?: number }) {
+function CommitList({
+  commits,
+  landed = 0,
+  target,
+}: {
+  commits?: Commit[];
+  landed?: number;
+  target?: string;
+}) {
   const rail = useRef<HTMLDivElement>(null);
   const count = commits?.length ?? 0;
   useEffect(() => {
     const el = rail.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [count]);
+    const selected = el?.querySelector('[aria-current="true"]');
+    if (selected) selected.scrollIntoView({ block: "nearest" });
+    else if (el) el.scrollTop = el.scrollHeight;
+  }, [count, target]);
   if (!commits?.length) return null;
   return (
     <div class="commits" ref={rail}>
       {commits.map((c, i) => (
-        <CommitLine key={c.sha} commit={c} landed={i < landed} />
+        <CommitLine key={c.sha} commit={c} landed={i < landed} targeted={c.sha === target} />
       ))}
     </div>
   );
@@ -505,6 +516,7 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
 
 export function canMerge(chat: Chat) {
   return (
+    chat.role !== "guide" &&
     (chat.commits?.length ?? 0) > (chat.landed ?? 0) &&
     chat.project !== chatsProject &&
     !["working", "blocked", "closed", "merged", "imported"].includes(chat.status)
@@ -527,7 +539,17 @@ export function chatShortcut(
   return ({ KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff" } as Record<string, string>)[e.code];
 }
 
-export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose?: () => void }) {
+export function ChatView({
+  id,
+  at,
+  commit,
+  onClose,
+}: {
+  id: string;
+  at?: number;
+  commit?: string;
+  onClose?: () => void;
+}) {
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [tab, setTab] = useState<"chat" | "changes">("chat");
@@ -819,7 +841,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
             )}
             {open && (
               <>
-                {chat.project !== chatsProject && (
+                {chat.project !== chatsProject && chat.role !== "guide" && (
                   <button
                     type="button"
                     class={`switch${chat.manual_merge ? "" : " on"}`}
@@ -836,14 +858,16 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                     Auto-merge
                   </button>
                 )}
-                <button
-                  type="button"
-                  class={`btn ${merge?.pending === 0 ? "merged" : "primary"}`}
-                  disabled={!canMerge(chat) || !!busy}
-                  onClick={() => act("merge")}
-                >
-                  {busy === "merge" ? "Merging" : mergeLabel(merge?.pending)}
-                </button>
+                {chat.role !== "guide" && (
+                  <button
+                    type="button"
+                    class={`btn ${merge?.pending === 0 ? "merged" : "primary"}`}
+                    disabled={!canMerge(chat) || !!busy}
+                    onClick={() => act("merge")}
+                  >
+                    {busy === "merge" ? "Merging" : mergeLabel(merge?.pending)}
+                  </button>
+                )}
                 <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
                   Close ⌥W
                 </button>
@@ -854,7 +878,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
           {notices}
           {chat.parent && <a href={`#/c/${chat.parent}`}>Source conversation</a>}
           <WorkReminders sourceChat={chat.id} />
-          <CommitList commits={chat.commits} landed={chat.landed} />
+          <CommitList commits={chat.commits} landed={chat.landed} target={commit} />
         </div>
         <div class={`chat-main${proposal ? " proposing" : ""}`}>
           <div class="chat-body" ref={body} onScroll={onScroll}>

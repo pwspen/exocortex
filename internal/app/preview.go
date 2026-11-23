@@ -18,7 +18,9 @@ type previewSnapshot struct {
 }
 type previewChat struct {
 	ID, Project, Title, Short, Agent, Model, Status string
+	Role, QueueTask                                 string
 	Created, Updated                                int64
+	ActiveMS                                        int64
 	Messages                                        []Msg
 	Turns                                           []Turn
 	Commits                                         []Commit
@@ -70,7 +72,11 @@ func (a *App) savePreview(dir string) error {
 		if e != nil {
 			return e
 		}
-		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, turns, c.Commits, c.Landed})
+		s.Chats = append(s.Chats, previewChat{
+			ID: c.ID, Project: c.Project, Title: c.Title, Short: c.Short, Agent: c.Agent, Model: c.Model, Status: c.Status,
+			Role: c.Role, QueueTask: c.QueueTask, Created: c.Created, Updated: c.Updated, ActiveMS: c.ActiveMS,
+			Messages: msgs, Turns: turns, Commits: c.Commits, Landed: c.Landed,
+		})
 	}
 	items, err := a.workItems()
 	if err != nil {
@@ -204,7 +210,9 @@ func previewCommand(args []string) error {
 		return err
 	}
 	for _, v := range s.Chats {
-		c := &Chat{ID: v.ID, Project: v.Project, Title: v.Title, Short: v.Short, Agent: v.Agent, Model: v.Model, Status: v.Status, Created: v.Created, Updated: v.Updated, Worktree: clone, Commits: v.Commits, Landed: v.Landed}
+		c := &Chat{ID: v.ID, Project: v.Project, Title: v.Title, Short: v.Short, Agent: v.Agent, Model: v.Model, Status: v.Status,
+			Role: v.Role, QueueTask: v.QueueTask, Created: v.Created, Updated: v.Updated, ActiveMS: v.ActiveMS,
+			Worktree: clone, Commits: v.Commits, Landed: v.Landed}
 		if c.Status == StatusWorking || c.Status == StatusBlocked {
 			c.Status = StatusInterrupted
 		}
@@ -221,6 +229,7 @@ func previewCommand(args []string) error {
 		}
 		for _, t := range v.Turns {
 			c.Counts.add(t)
+			c.Tokens += t.Tokens()
 			c.Cost += t.Cost
 		}
 	}

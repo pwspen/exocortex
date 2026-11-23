@@ -45,6 +45,7 @@ const { outputFiles } = await build({
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
       export { projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject } from "./src/projects/overview";
+      export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
@@ -63,7 +64,7 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
+  taskActions, workStatus, WorkRow, projectSeats, stepSeat, nextNeeding, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -211,6 +212,24 @@ test("project Overview keeps recent closures and imported conversations", () => 
   assert.equal(ended[30].id, "import");
 });
 
+test("project recap uses merge time, keeps failed attempts and carries approved motivation", () => {
+  const chats = [
+    {id: "open", status: "idle", updated: 110, queue_task: "task", landed: 2, commits: [
+      {sha: "old", time: 5, landed_at: 80},
+      {sha: "landed", time: 10, landed_at: 110},
+      {sha: "pending", time: 105},
+    ]},
+    {id: "limited", status: "failed", limited: true, updated: 115, tokens: 400},
+    {id: "old", status: "closed", updated: 99, tokens: 800},
+  ];
+  const rows = projectRecap(chats, [{id: "task", abstract: "Explain why the work mattered."}], 100);
+  assert.deepEqual(rows.map((r) => r.chat.id), ["limited", "open"]);
+  assert.equal(rows[0].label, "Out of quota");
+  assert.deepEqual(rows[1].commits.map((c) => c.sha), ["landed"]);
+  assert.equal(rows[1].motivation, "Explain why the work mattered.");
+  assert.deepEqual(projectRecap(chats, [], rows[0].at), []);
+});
+
 test("project tabs, fresh composers, and default workspace have distinct routes", () => {
   const at = (hash) => {
     globalThis.location = { hash };
@@ -223,6 +242,8 @@ test("project tabs, fresh composers, and default workspace have distinct routes"
     assert.deepEqual(at("#/p/exo/history"), { view: "project", slug: "exo", tab: "history", fresh: false });
     assert.deepEqual(at("#/p/exo/settings"), { view: "project", slug: "exo", tab: "settings", fresh: false });
     assert.deepEqual(at("#/p/_chats/new"), { view: "chats", fresh: true });
+    const sha = "a".repeat(40);
+    assert.deepEqual(at(`#/c/worker/commit/${sha}`), { view: "chat", ids: ["worker"], commit: sha });
   } finally {
     delete globalThis.location;
   }

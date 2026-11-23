@@ -562,6 +562,7 @@ function App() {
                 key={`${id}@${route.at ?? ""}`}
                 id={id}
                 at={route.ids.length === 1 ? route.at : undefined}
+                commit={route.ids.length === 1 ? route.commit : undefined}
                 onClose={
                   route.ids.length > 1
                     ? () => {

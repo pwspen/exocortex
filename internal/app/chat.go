@@ -60,6 +60,7 @@ type Chat struct {
 	Approval        *Approval  `json:"approval,omitempty"`
 	ApprovalHistory []Approval `json:"approval_history,omitempty"`
 	QueueTask       string     `json:"queue_task,omitempty"`
+	Role            string     `json:"role,omitempty"`
 	Ref             string     `json:"ref,omitempty"`
 	ID              string     `json:"id"`
 	Title           string     `json:"title"`
@@ -117,7 +118,9 @@ type Chat struct {
 	Updated   int64 `json:"updated"`
 	// Since is when Status last changed. Updated moves on every event.
 	Since int64 `json:"since,omitempty"`
-	Asks  []Ask `json:"asks,omitempty"`
+	// ActiveMS sums time spent working, excluding time blocked on the person.
+	ActiveMS int64 `json:"active_ms,omitempty"`
+	Asks     []Ask `json:"asks,omitempty"`
 	// reviewing are asks the review stages have yet to answer, and
 	// reviewingCalls held gateway calls. See review.go.
 	reviewing      []Ask
@@ -148,7 +151,11 @@ type Chat struct {
 // set changes the status, and Since with it.
 func (c *Chat) set(status string) {
 	if c.Status != status {
-		c.Status, c.Since = status, nowMs()
+		now := nowMs()
+		if c.Status == StatusWorking && c.Since > 0 {
+			c.ActiveMS += max(0, now-c.Since)
+		}
+		c.Status, c.Since = status, now
 	}
 }
 
@@ -258,10 +265,8 @@ func (a *App) slot(name string) (Slot, error) {
 	if name == "auto" {
 		return autoSlot(a.cfg.Roster, a.quota, nowMs())
 	}
-	for _, s := range a.cfg.Roster {
-		if s.Name == name {
-			return s, nil
-		}
+	if s, ok := namedSlot(a.cfg.Roster, name); ok {
+		return s, nil
 	}
 	if len(a.cfg.Roster) > 0 && name == "" {
 		return a.cfg.Roster[0], nil
@@ -289,10 +294,20 @@ func title(text string) string {
 }
 
 func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
-	return a.newChat(project, slotName, effort, r, "", "")
+	s, err := a.slot(slotName)
+	if err != nil {
+		return Chat{}, err
+	}
+	return a.newChat(project, s, effort, r, chatStart{auto: slotName == "auto"})
 }
 
-func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID string) (Chat, error) {
+type chatStart struct {
+	role, taskID, chatID string
+	auto                 bool
+}
+
+func (a *App) newChat(project string, s Slot, effort string, r Reply, start chatStart) (Chat, error) {
+	role, taskID := start.role, start.taskID
 	if taskID != "" && r.authorization == nil {
 		return Chat{}, errors.New("work needs human approval")
 	}
@@ -302,18 +317,14 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	if !ok {
 		return Chat{}, fmt.Errorf("chats start inside a project: no project %q", project)
 	}
-	s, err := a.slot(slotName)
-	if err != nil {
-		return Chat{}, err
-	}
 	if err := a.validateEffort(Chat{Agent: s.Agent, Model: s.Model}, p.Dir(), effort); err != nil {
 		return Chat{}, err
 	}
 
 	timing.phase("select-agent-and-effort")
 	id := newID()
-	if chatID != "" {
-		id = chatID
+	if start.chatID != "" {
+		id = start.chatID
 	}
 	timing.id = id
 	if p.Sync {
@@ -321,6 +332,7 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 		timing.phase("sync")
 	}
 	var branch, dir string
+	var err error
 	if taskID != "" {
 		branch, dir, err = prepareWorktree(p, id)
 	} else {
@@ -333,17 +345,21 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	timing.phase("worktree")
 	now := nowMs()
 	notice := agent.Kinds[s.Agent].Notice
-	if slotName == "auto" {
+	if start.auto {
 		notice = "Auto selected " + s.Name + ": " + autoReason(s, a.quotaSnapshot(), now) + ". " + notice
 	}
-	c := &Chat{Parent: r.origin, Notice: notice, ID: id, Ref: newChatRef(), Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
+	c := &Chat{Parent: r.origin, Role: role, Notice: notice, ID: id, Ref: newChatRef(), Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
 		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
-		Created: now, Updated: now, Since: now, ManualMerge: a.cfg.ManualMerge}
+		Created: now, Updated: now, Since: now}
+	if role == roleGuide {
+		c.Title = "Project guide"
+	}
 	if taskID != "" {
 		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true
 		c.Approval = r.authorization
 	}
 	a.mu.Lock()
+	c.ManualMerge = role == roleGuide || a.cfg.ManualMerge
 	a.seat(c)
 	a.chats[id] = c
 	a.mu.Unlock()
@@ -357,8 +373,17 @@ func (a *App) newChat(project, slotName, effort string, r Reply, taskID, chatID 
 	timing.phase("register-and-guidance")
 	// Worktrees start without node_modules or a venv.
 	a.startSetup(id, p, filepath.Join(dir, p.Path))
-	// Persist identity before dispatch so recovery never launches a duplicate task.
+	if role == roleGuide {
+		// Opening the guide selects a composer. The person supplies its first turn.
+		if !a.persist(id, "guide") {
+			return Chat{}, errors.New("could not save the project guide")
+		}
+		a.publish(id)
+		snap, _ := a.chat(id)
+		return snap, nil
+	}
 	if taskID != "" {
+		// Persist identity before dispatch so recovery never launches a duplicate task.
 		if !a.persist(id, "queued task") {
 			return Chat{}, errors.New("could not save execution identity before starting")
 		}
@@ -449,6 +474,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if r.Action != "" && r.Action != "propose" && r.Action != "now" && r.Action != "later" {
 		return c, errors.New("unknown chat action")
 	}
+	if c.Role == roleGuide && (r.Action != "" || (c.Proposal != nil && c.Proposal.Plan && len(r.Picks) > 0)) {
+		return c, errors.New("the project guide files tasks in the queue for a separate worker")
+	}
 	for _, i := range r.Picks {
 		if i < 0 || i >= len(c.Proposal.Options) {
 			return c, errors.New("invalid proposal selection")
@@ -476,6 +504,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	}
 	approvedContext := attached
 	attached = checkPolicyGuide(p, filepath.Join(c.Worktree, p.Path), a.limits().CommitMagnitude) + attached
+	if c.Role == roleGuide {
+		attached += a.guideContext(p, c.Worktree)
+	}
 
 	timing.phase("validate-and-context")
 	if c.Task && c.approved() && len(r.Picks) == 0 {
@@ -788,7 +819,7 @@ func (a *App) afterTurn(id string) {
 // question, no uncommitted work.
 func (a *App) autoMerge(id string, p Project) {
 	c, ok := a.chat(id)
-	if !ok || !c.MergeRetry && (c.ManualMerge || c.Project == chatsProject || !changed(c.Worktree, p.Base)) || dirty(c.Worktree) {
+	if !ok || c.Role == roleGuide || !c.MergeRetry && (c.ManualMerge || c.Project == chatsProject || !changed(c.Worktree, p.Base)) || dirty(c.Worktree) {
 		return
 	}
 	a.mu.Lock()
@@ -813,6 +844,10 @@ func (a *App) SetAutoMerge(id string, on bool) error {
 	if live == nil || !live.open() {
 		a.mu.Unlock()
 		return errors.New("auto-merge can only change in an open chat")
+	}
+	if live.Role == roleGuide {
+		a.mu.Unlock()
+		return errors.New("the project guide cannot merge")
 	}
 	live.ManualMerge = !on
 	a.mu.Unlock()
@@ -1057,7 +1092,7 @@ func (a *App) staleChats(now int64) []string {
 	}
 	var stale []string
 	for id, c := range a.chats {
-		if c.QueueTask != "" {
+		if c.QueueTask != "" || c.Role == roleGuide {
 			continue
 		}
 		if slices.ContainsFunc(a.projects, func(p Project) bool { return p.Slug == c.Project && p.Archived }) {
@@ -1107,6 +1142,9 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	}
 	if c.Project == chatsProject {
 		return c, errors.New("add this conversation to a project instead of merging the Chats workspace")
+	}
+	if c.Role == roleGuide {
+		return c, errors.New("the project guide cannot merge")
 	}
 	p, _ := a.project(c.Project)
 	if !changed(c.Worktree, p.Base) {
@@ -1308,13 +1346,18 @@ func (a *App) landed(id, commit string) {
 	defer a.workChanged()
 	a.mu.Lock()
 	c := a.chats[id]
-	c.Commit, c.Landed, c.Error, c.Updated = commit, len(c.Commits), "", nowMs()
+	now := nowMs()
+	c.Commits = slices.Clone(c.Commits)
+	for i := c.Landed; i < len(c.Commits); i++ {
+		c.Commits[i].LandedAt = now
+	}
+	c.Commit, c.Landed, c.Error, c.Updated = commit, len(c.Commits), "", now
 	if c.Task {
 		c.Mode, c.Task = "", false
 	}
 	if c.approved() {
 		done := *c.Approval
-		done.Completed = nowMs()
+		done.Completed = now
 		c.Approval = &done
 	}
 	task := c.QueueTask

@@ -98,7 +98,11 @@ func (h host) Prompt(id, session string, resume bool) (string, error) {
 	}
 	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(p.Path), nil)
 	writeSeen(session, seen)
-	prompt := agentGuide(p, h.a.limits().CommitMagnitude) + "\n\n" + stack
+	guide := guidePrompt
+	if c.Role != roleGuide {
+		guide = agentGuide(p, h.a.limits().CommitMagnitude)
+	}
+	prompt := guide + "\n\n" + stack
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {
 		_ = os.WriteFile(file, []byte(prompt), 0o600)
 	}

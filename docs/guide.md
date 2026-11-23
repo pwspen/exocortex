@@ -125,6 +125,12 @@ Check `pi --list-models` to confirm the identifier. Under the roster, each agent
 settings: Claude Code's sets one subagent model for all its chats, passed per process so your global
 Claude settings stay untouched. They're kept under `agents` in `config.json`.
 
+The **Guide** and **Worker** roles each accept an ordered list of roster slots under the roster.
+An empty list uses Auto. Exo tries configured slots in order, skipping harnesses with a known
+exhausted quota. Guide selects the model when a project's guide is first created. Worker selects
+the model when approved work starts from the queue. See [project Overview](../web/src/app/navigation.md)
+for the guide and progress recap.
+
 **Claude Code crashes.** A failed agent process reports its exit status and the final 64 KiB of
 stderr in the chat error, including any Bun crash banner, runtime version and stack trace it emits.
 Earlier diagnostics are marked as omitted when the limit is exceeded. exo drains stderr before

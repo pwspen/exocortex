@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -300,13 +301,28 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (result any, 
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": append(append(slices.Clone(mcpTools), searchTool, readChatTool), a.gatewayList(chat)...)}, nil
+		tools := slices.Clone(mcpTools)
+		if c, ok := a.chat(chat); ok && c.Role == roleGuide {
+			tools = slices.DeleteFunc(tools, func(tool map[string]any) bool { return tool["name"] == toolPropose })
+			for i, tool := range tools {
+				if tool["name"] == toolQueue {
+					tools[i] = maps.Clone(tool)
+					tools[i]["description"] = "File a commit-sized project task for human approval. Give a title and a self-contained abstract with the intended outcome, motivation and acceptance criteria."
+				}
+			}
+		}
+		return map[string]any{"tools": append(append(tools, searchTool, readChatTool), a.gatewayList(chat)...)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(params, &p)
+		if p.Name == toolPropose {
+			if c, ok := a.chat(chat); ok && c.Role == roleGuide {
+				return toolResult("", fmt.Errorf("use queue to file tasks for a separate worker")), nil
+			}
+		}
 		switch p.Name {
 		case toolReadChat, toolSearch, toolQueue, toolPropose, toolAsk:
 			q := agent.NewAsk(pendingID(), p.Name, p.Arguments)

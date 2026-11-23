@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"exocortex/internal/jsonfile"
@@ -42,15 +43,24 @@ func TestSaveModelsKeepsOtherSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	roster := []Slot{{"a", "claude", "haiku"}, {"b", "claude", "opus"}}
-	if err := saveModels(roster); err != nil {
+	roles := ModelRoles{Guide: []string{"b", "a"}, Worker: []string{"a"}}
+	if err := saveModels(roster, &roles); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveModels(roster, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.IdleMinutes != 99 || len(got.Roster) != 2 {
+	if got.IdleMinutes != 99 || len(got.Roster) != 2 ||
+		!slices.Equal(got.ModelRoles.Guide, roles.Guide) || !slices.Equal(got.ModelRoles.Worker, roles.Worker) {
 		t.Errorf("%+v", got)
+	}
+	roles.Guide = []string{"missing"}
+	if err := saveModels(roster, &roles); err == nil {
+		t.Fatal("accepted a role with an unknown roster slot")
 	}
 }
 

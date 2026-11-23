@@ -2,6 +2,7 @@ import { Fragment } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
   ModelInfo,
+  ModelRoles,
   Policy,
   RunPodSettings as RunPodSettingsInfo,
   SandboxSettings as SandboxSettingsInfo,
@@ -16,24 +17,103 @@ import { DecideTry, FlowPage, TextTry } from "./flows";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
 
+function RoleSlots({
+  label,
+  roster,
+  order,
+  onChange,
+}: {
+  label: string;
+  roster: Slot[];
+  order: string[];
+  onChange: (order: string[]) => void;
+}) {
+  const available = roster.filter((slot) => slot.name.trim() && !order.includes(slot.name));
+  return (
+    <div>
+      <h3>{label}</h3>
+      {order.length === 0 && <p class="sub">Auto</p>}
+      {order.map((name, i) => (
+        <div class="row" key={name}>
+          <span>{name}</span>
+          <button
+            type="button"
+            class="btn sm"
+            aria-label={`Move ${name} up for ${label}`}
+            disabled={i === 0}
+            onClick={() => {
+              const previous = order[i - 1];
+              if (previous !== undefined) {
+                onChange([...order.slice(0, i - 1), name, previous, ...order.slice(i + 1)]);
+              }
+            }}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            class="btn sm"
+            aria-label={`Remove ${name} from ${label}`}
+            onClick={() => onChange(order.filter((slot) => slot !== name))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {available.length > 0 && (
+        <select
+          class="field"
+          aria-label={`Add a ${label.toLowerCase()} slot`}
+          value=""
+          onChange={(e) => onChange([...order, e.currentTarget.value])}
+        >
+          <option value="" disabled>
+            Add slot
+          </option>
+          {available.map((slot) => (
+            <option key={slot.name} value={slot.name}>
+              {slot.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
 function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [roster, setRoster] = useState<Slot[]>([]);
+  const [roles, setRoles] = useState<ModelRoles>({});
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
-  const snapshot = JSON.stringify(roster);
+  const snapshot = JSON.stringify({ roster, roles });
   useEffect(() => {
     api<ModelInfo>("/api/models")
       .then((m) => {
         setInfo(m);
         setRoster(m.roster);
-        setSaved(JSON.stringify(m.roster));
+        setRoles(m.roles ?? {});
+        setSaved(JSON.stringify({ roster: m.roster, roles: m.roles ?? {} }));
       })
       .catch(fail);
   }, []);
   if (!info) return <p class="sub">Loading models</p>;
-  const edit = (i: number, patch: Partial<Slot>) =>
+  const edit = (i: number, patch: Partial<Slot>) => {
+    const newName = patch.name;
+    const previous = roster[i]?.name;
+    if (newName !== undefined) {
+      const rename = (names?: string[]) => names?.map((name) => (name === previous ? newName : name));
+      setRoles({ guide: rename(roles.guide), worker: rename(roles.worker) });
+    }
     setRoster(roster.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  };
+  const remove = (i: number) => {
+    const removed = roster[i]?.name;
+    const keep = (names?: string[]) => names?.filter((name) => name !== removed);
+    setRoles({ guide: keep(roles.guide), worker: keep(roles.worker) });
+    setRoster(roster.filter((_, j) => j !== i));
+  };
   const move = (i: number, by: number) => {
     const next = [...roster];
     const [slot] = next.splice(i, 1);
@@ -43,7 +123,11 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const save = async () => {
     setBusy(true);
     try {
-      await api("/api/models", "PUT", { roster });
+      const trim = (names?: string[]) => names?.map((name) => name.trim());
+      await api("/api/models", "PUT", {
+        roster,
+        roles: { guide: trim(roles.guide), worker: trim(roles.worker) },
+      });
       setSaved(snapshot);
       onSaved();
       showToast("Saved");
@@ -116,12 +200,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
             >
               ↓
             </button>
-            <button
-              type="button"
-              class="btn danger"
-              disabled={roster.length <= 2}
-              onClick={() => setRoster(roster.filter((_, j) => j !== i))}
-            >
+            <button type="button" class="btn danger" disabled={roster.length <= 2} onClick={() => remove(i)}>
               Remove
             </button>
           </div>
@@ -141,10 +220,24 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
         >
           Add slot
         </button>
-        <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
-          {busy ? "Saving" : "Save"}
-        </button>
       </div>
+      <h2>Roles</h2>
+      <p class="sub">Each role tries its slots in order. An empty list uses Auto.</p>
+      <RoleSlots
+        label="Guide"
+        roster={roster}
+        order={roles.guide ?? []}
+        onChange={(guide) => setRoles({ ...roles, guide })}
+      />
+      <RoleSlots
+        label="Worker"
+        roster={roster}
+        order={roles.worker ?? []}
+        onChange={(worker) => setRoles({ ...roles, worker })}
+      />
+      <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
+        {busy ? "Saving" : "Save"}
+      </button>
       {info.agents.map((a) => (
         <Fragment key={a.id}>
           <h2>{a.name}</h2>

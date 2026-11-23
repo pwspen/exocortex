@@ -81,7 +81,7 @@ function ChatStrip({
             Stop
           </button>
         )}
-        {chat.project !== chatsProject && (
+        {chat.project !== chatsProject && chat.role !== "guide" && (
           <button
             type="button"
             class="btn sm"
@@ -173,7 +173,9 @@ export function CommandBar({
               ? "The agent is working"
               : picks.length > 0
                 ? "Add a note (optional)"
-                : `Reply to ${chatName(chat)}`
+                : chat.role === "guide"
+                  ? "Discuss project priorities"
+                  : `Reply to ${chatName(chat)}`
           }
           status={live ? chat.status : undefined}
           tray={{ project: project.slug, chat: chat.id, defaults: [] }}

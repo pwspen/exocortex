@@ -11,10 +11,23 @@ export function Gauge({ used }: { used: number }) {
 
 // CommitLine is one commit in a chat's list: a tick once it's on the base, a
 // hollow ring while it isn't.
-export function CommitLine({ commit: c, landed }: { commit: Commit; landed: boolean }) {
+export function CommitLine({
+  commit: c,
+  landed,
+  targeted,
+}: {
+  commit: Commit;
+  landed: boolean;
+  targeted?: boolean;
+}) {
   const state = landed ? "merged" : "not merged";
   return (
-    <div class={`commit${landed ? " landed" : ""}`} title={`${c.sha.slice(0, 7)} ${c.title} · ${state}`}>
+    <div
+      class={`commit${landed ? " landed" : ""}`}
+      title={`${c.sha.slice(0, 7)} ${c.title} · ${state}`}
+      aria-current={targeted ? "true" : undefined}
+      style={targeted ? { color: "var(--accent)", fontWeight: 600 } : undefined}
+    >
       <span class="merge-mark" role="img" aria-label={state}>
         {landed ? "✓" : "○"}
       </span>

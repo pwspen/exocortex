@@ -35,3 +35,25 @@ func TestAutoSlot(t *testing.T) {
 		t.Fatal("exhausted weekly limit must exclude agent")
 	}
 }
+
+func TestRoleSlotUsesOrderAndSkipsExhaustedHarnesses(t *testing.T) {
+	a := &App{cfg: Config{
+		Roster:     []Slot{{Name: "A", Agent: "a"}, {Name: "B", Agent: "b"}, {Name: "C", Agent: "c"}},
+		ModelRoles: ModelRoles{Guide: []string{"B", "A"}, Worker: []string{"A"}},
+	}}
+	if s, auto, err := a.roleSlot(roleGuide); err != nil || auto || s.Name != "B" {
+		t.Fatalf("guide did not follow its configured order: %v, %t, %v", s, auto, err)
+	}
+	a.quota.ByAgent = map[string]Quota{"b": {Windows: []QuotaWindow{{Name: "seven_day", Used: 1, Resets: nowMs() + 100000}}}}
+	if s, auto, err := a.roleSlot(roleGuide); err != nil || auto || s.Name != "A" {
+		t.Fatalf("guide did not fall back after exhaustion: %v, %t, %v", s, auto, err)
+	}
+	a.quota.ByAgent["a"] = a.quota.ByAgent["b"]
+	if _, _, err := a.roleSlot(roleWorker); err == nil {
+		t.Fatal("worker fell outside its configured slots")
+	}
+	a.cfg.ModelRoles.Worker = nil
+	if s, auto, err := a.roleSlot(roleWorker); err != nil || !auto || s.Name != "C" {
+		t.Fatalf("unconfigured worker did not use Auto: %v, %t, %v", s, auto, err)
+	}
+}

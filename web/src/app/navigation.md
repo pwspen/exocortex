@@ -28,3 +28,15 @@ chat's last reply, proposals, approvals and actions. **+** returns it to a new c
 Outside text fields, Left and Right move between tiles, **n** picks the next chat in this workspace
 that needs you, Enter focuses the composer and 1–9 pick proposal options. Escape leaves the
 composer. The app's **n** shortcut on other pages goes to the next chat that needs you in sidebar order.
+
+**Guide** in Overview selects the project's guide in the command bar, reopening its conversation
+if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
+titles and can file independent tasks for approval. Guide turns stay in Think. Approved tasks
+start in separate worker chats when the person clicks Start.
+
+**Recap** shows changes since the last review, including merges in chats that are still open
+and attempted work that closed, paused or needs help. Expand a row for the approved scope
+and links to the chat and landed commits. Runtime and tokens are chat totals. Runtime counts
+working time and excludes waits on the person. Older chats may have no runtime recording.
+The first recap covers seven days. **Mark reviewed** remembers the latest displayed activity
+for that project in this browser.

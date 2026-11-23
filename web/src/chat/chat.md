@@ -51,6 +51,7 @@ Merge and Option+M require a commit the chat hasn't landed yet; keep Merge disab
 Merge counts the commits it would land when there are several, and turns into a green, disabled
 ✓ Merged once all have landed. Each commit in the side column and sidebar shows a green tick once
 it's on the base and an amber ring before; Overview tiles and sidebar lines sum that up per chat.
+Opening a commit from the project recap highlights it in the chat's commit list.
 The Auto-merge switch beside it is per chat; new chats take the default from Settings, Chats.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
 

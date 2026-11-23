@@ -15,10 +15,10 @@ export type Route =
   | { view: "search"; slug?: string }
   | { view: "starting"; id: string }
   // at is a message's time to scroll to, from a search result.
-  | { view: "chat"; ids: string[]; at?: number };
+  | { view: "chat"; ids: string[]; at?: number; commit?: string };
 
 export function parseRoute(): Route {
-  const [, kind, id, sub] = location.hash.split("/");
+  const [, kind, id, sub, target] = location.hash.split("/");
   if (kind === "chats" || (kind === "p" && id === chatsProject))
     return { view: "chats", fresh: id === "new" || sub === "new" };
   if (kind === "p" && id) {
@@ -26,8 +26,12 @@ export function parseRoute(): Route {
     return { view: "project", slug: id, tab, fresh: sub === "new" };
   }
   if (kind === "starting" && id) return { view: "starting", id };
-  if (kind === "c" && id)
-    return { view: "chat", ids: id.split(",").filter(Boolean), at: Number(sub) || undefined };
+  if (kind === "c" && id) {
+    const ids = id.split(",").filter(Boolean);
+    if (sub === "commit" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(target ?? ""))
+      return { view: "chat", ids, commit: target };
+    return { view: "chat", ids, at: Number(sub) || undefined };
+  }
   if (kind === "search") return { view: "search", slug: id || undefined };
   if (kind === "add") return { view: "add" };
   if (kind === "usage") return { view: "usage" };

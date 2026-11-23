@@ -45,10 +45,11 @@ type Budget struct {
 }
 
 type Config struct {
-	Listen     string   `json:"listen"`
-	Roster     []Slot   `json:"roster"`
-	ScanDirs   []string `json:"scan_dirs"`
-	ClaudeMode string   `json:"claude_permission_mode"`
+	Listen     string     `json:"listen"`
+	Roster     []Slot     `json:"roster"`
+	ModelRoles ModelRoles `json:"model_roles,omitzero"`
+	ScanDirs   []string   `json:"scan_dirs"`
+	ClaudeMode string     `json:"claude_permission_mode"`
 	// IdleMinutes releases idle agent processes and their containers without closing chats.
 	IdleMinutes int `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
@@ -205,6 +206,9 @@ func readConfig() (Config, error) {
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := c.ModelRoles.validate(c.Roster); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
 	if err := validateToolchains(c.Toolchains); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
@@ -253,7 +257,7 @@ func updateConfig(change func(*Config)) error {
 	return jsonfile.Write(filepath.Join(exoHome(), "config.json"), c)
 }
 
-func saveModels(roster []Slot) error {
+func saveModels(roster []Slot, roles *ModelRoles) error {
 	if err := validateRoster(roster); err != nil {
 		return err
 	}
@@ -268,6 +272,12 @@ func saveModels(roster []Slot) error {
 				return fmt.Errorf("%s uses roster entry %q; reassign the flow before removing or renaming it", id, name)
 			}
 		}
+	}
+	if roles != nil {
+		c.ModelRoles = *roles
+	}
+	if err := c.ModelRoles.validate(roster); err != nil {
+		return err
 	}
 	c.Roster = roster
 	return jsonfile.Write(filepath.Join(exoHome(), "config.json"), c)

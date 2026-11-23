@@ -211,7 +211,7 @@ func TestTextFlowSelectionSurvivesRosterChanges(t *testing.T) {
 	}
 	roster := slices.Clone(a.cfg.Roster)
 	roster[0].Name = "renamed"
-	if err := a.SetModels(roster); err == nil || !strings.Contains(err.Error(), "reassign") {
+	if err := a.SetModels(roster, nil); err == nil || !strings.Contains(err.Error(), "reassign") {
 		t.Fatalf("removed selected entry: %v", err)
 	}
 	c, err := loadConfig()
@@ -221,11 +221,11 @@ func TestTextFlowSelectionSurvivesRosterChanges(t *testing.T) {
 	if err := a.SetFlowProvider(FlowText, "roster:strong"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetModels(roster); err != nil {
+	if err := a.SetModels(roster, nil); err != nil {
 		t.Fatal(err)
 	}
 	roster[1].Model = "changed-model"
-	if err := a.SetModels(roster); err != nil {
+	if err := a.SetModels(roster, nil); err != nil {
 		t.Fatal(err)
 	}
 	p, err := a.provider(FlowText, "")

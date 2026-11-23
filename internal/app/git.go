@@ -376,13 +376,14 @@ func diffAgainstBase(dir, base string) (string, error) {
 
 // Commit is one commit a chat made, for the gutter beside its messages.
 type Commit struct {
-	Chat  string `json:"chat,omitempty"`
-	SHA   string `json:"sha"`
-	Title string `json:"title"`
-	Body  string `json:"body,omitempty"`
-	Adds  int    `json:"adds"`
-	Dels  int    `json:"dels"`
-	Time  int64  `json:"time"` // author time in ms, which a rebase keeps
+	Chat     string `json:"chat,omitempty"`
+	SHA      string `json:"sha"`
+	Title    string `json:"title"`
+	Body     string `json:"body,omitempty"`
+	Adds     int    `json:"adds"`
+	Dels     int    `json:"dels"`
+	Time     int64  `json:"time"` // author time in ms, which a rebase keeps
+	LandedAt int64  `json:"landed_at,omitempty"`
 }
 
 // chatCommits lists the commits on a worktree's branch since it left base,

@@ -180,6 +180,12 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 		}
 		if c.Status == StatusWorking || c.Status == StatusBlocked {
 			c.Unseen = true
+			// The stored turn was interrupted. Its last update bounds the time
+			// we observed it working, so a server outage never counts as runtime.
+			if c.Status == StatusWorking && c.Since > 0 {
+				c.ActiveMS += max(0, c.Updated-c.Since)
+			}
+			c.Since = 0
 			c.set(StatusInterrupted)
 		}
 		// Legacy cards have no action kind. An interrupted execution may have

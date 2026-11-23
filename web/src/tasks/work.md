@@ -10,7 +10,7 @@ dismisses it if the bases match again before anyone starts it.
 ## Origin
 
 `human` (a plan approved with Save for later or Do now), `chat` (an agent's `queue` call), `sync`
-(GitHub reconcile) or `guide` (reserved for the planned project guide agent). Items saved before
+(GitHub reconcile) or `guide` (a project guide's `queue` call). Items saved before
 origin was recorded have it inferred from their first approval. Every origin enters through the
 same states; no origin can approve or start work.
 
@@ -52,6 +52,7 @@ Do now approves the displayed plan and note and starts in the current chat. Save
 approves without parking that conversation; if quota prevents Do now, it also saves approved work
 for a manual start. Start creates one fresh chat from the current base, with the exact approval and
 source link. The execution chat receives the abstract, attached context and approved images.
+It uses the Worker role's model slots from Settings → Models → Agents.
 An interrupted start retains its reserved chat identity; retries reuse its branch and worktree and
 never create another execution. Closed chats are not marked done; merging the execution scope is.
 If a chat approves a different scope, the original work stalls for review rather than completing.

@@ -175,13 +175,14 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("PUT /api/models", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Roster []Slot `json:"roster"`
+			Roster []Slot      `json:"roster"`
+			Roles  *ModelRoles `json:"roles"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.SetModels(b.Roster))
+		reply(w, nil, a.SetModels(b.Roster, b.Roles))
 	})
 	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
 		report, err := a.usageReport(r.URL.Query().Get("period"), time.Now())
@@ -470,6 +471,10 @@ func (a *App) routes() http.Handler {
 			out["sync"] = st
 		}
 		reply(w, out, nil)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/guide", func(w http.ResponseWriter, r *http.Request) {
+		c, err := a.openGuide(r.PathValue("slug"))
+		reply(w, c, err)
 	})
 	mux.HandleFunc("GET /api/projects/{slug}/history", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := a.project(r.PathValue("slug"))
@@ -793,7 +798,7 @@ func agentViews() []AgentView {
 
 func (a *App) models() map[string]any {
 	a.mu.RLock()
-	out := map[string]any{"roster": slices.Clone(a.cfg.Roster)}
+	out := map[string]any{"roster": slices.Clone(a.cfg.Roster), "roles": a.cfg.ModelRoles}
 	a.mu.RUnlock()
 	agents := agentViews()
 	for i, v := range agents {
@@ -809,16 +814,21 @@ func (a *App) models() map[string]any {
 
 // SetModels saves the roster and applies it at once. Chats keep the agent and
 // model they started with, so removing a slot can't break one.
-func (a *App) SetModels(roster []Slot) error {
+func (a *App) SetModels(roster []Slot, roles *ModelRoles) error {
+	a.flowConfigMu.Lock()
+	defer a.flowConfigMu.Unlock()
 	for i := range roster {
 		roster[i].Name = strings.TrimSpace(roster[i].Name)
 		roster[i].Model = strings.TrimSpace(roster[i].Model)
 	}
-	if err := saveModels(roster); err != nil {
+	if err := saveModels(roster, roles); err != nil {
 		return err
 	}
 	a.mu.Lock()
 	a.cfg.Roster = roster
+	if roles != nil {
+		a.cfg.ModelRoles = *roles
+	}
 	a.mu.Unlock()
 	return nil
 }

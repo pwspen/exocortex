@@ -17,6 +17,11 @@ export interface AgentInfo {
 export interface ModelInfo {
   roster: Slot[];
   agents: AgentInfo[];
+  roles?: ModelRoles;
+}
+export interface ModelRoles {
+  guide?: string[];
+  worker?: string[];
 }
 export interface Toolchain {
   id: string;
@@ -126,6 +131,7 @@ export interface Chat {
   approval?: { id: string; source: string; scope: string; at: number; completed?: number; revoked?: number };
   parent?: string;
   queue_task?: string;
+  role?: "guide" | "worker";
   id: string;
   title: string;
   short?: string;
@@ -140,6 +146,7 @@ export interface Chat {
   effort?: string;
   unseen: boolean;
   error?: string;
+  limited?: boolean;
   checks?: CheckResult;
   cost: number;
   cost_unknown?: boolean;
@@ -154,6 +161,7 @@ export interface Chat {
   created: number;
   updated: number;
   since?: number;
+  active_ms?: number;
   asks?: ToolReview[];
   proposal?: Proposal;
   calls?: ToolReview[];
@@ -176,6 +184,7 @@ export interface Commit {
   adds: number;
   dels: number;
   time: number;
+  landed_at?: number;
 }
 export interface Tool {
   model_reviews?: ModelReview[];

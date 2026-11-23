@@ -2,12 +2,14 @@ import "./overview.css";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
+import { post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
-import { showToast } from "../shared/events";
+import { fail, showToast } from "../shared/events";
 import { ago, elapsed } from "../shared/format";
-import { splitClick } from "../shared/navigation";
+import { chatsProject, splitClick } from "../shared/navigation";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
 import { CommandBar } from "./command";
+import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
   typeof Notification === "undefined" ? "denied" : Notification.permission;
@@ -52,7 +54,7 @@ export function endedInProject(chats: Chat[]) {
   return [...ended.slice(0, 30), ...chats.filter((c) => c.status === "imported").slice(0, 50)];
 }
 
-type Section = "queued" | "running" | "merged";
+type Section = "queued" | "running" | "recap" | "merged";
 const hiddenKey = "exo.overview.hidden";
 
 function hiddenSections(): Section[] {
@@ -130,6 +132,7 @@ export function ProjectOverview({
   const [hidden, setHidden] = useState(hiddenSections);
   const [selected, setSelected] = useState(() => localStorage.getItem(targetKey) ?? undefined);
   const [focus, setFocus] = useState<unknown>();
+  const [openingGuide, setOpeningGuide] = useState(false);
   const { items, error, reload } = useWork();
   const pick = (id?: string) => {
     setSelected(id);
@@ -144,6 +147,24 @@ export function ProjectOverview({
   const seats = projectSeats(state.chats, slug);
   const open = state.chats.filter((c) => c.project === slug);
   const live = open.find((c) => c.id === selected);
+  const openGuide = async () => {
+    const existing = open.find((c) => c.role === "guide");
+    if (existing) {
+      pick(existing.id);
+      setFocus({});
+      return;
+    }
+    setOpeningGuide(true);
+    try {
+      const guide = await post<Chat>(`/api/projects/${slug}/guide`);
+      pick(guide.id);
+      setFocus({});
+    } catch (err) {
+      fail(err);
+    } finally {
+      setOpeningGuide(false);
+    }
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -182,11 +203,12 @@ export function ProjectOverview({
     setHidden(next);
     localStorage.setItem(hiddenKey, JSON.stringify(next));
   };
-  const sections: [Section, string, number][] = [
+  const sections: [Section, string, number?][] = [
     ["queued", "Queued", queued.length],
     ["running", "Running", open.length],
     ["merged", "Merged", ended.length],
   ];
+  if (slug !== chatsProject) sections.splice(2, 0, ["recap", "Recap"]);
   return (
     <div class="station">
       <div class="station-head">
@@ -198,9 +220,14 @@ export function ProjectOverview({
             aria-pressed={!hidden.includes(s)}
             onClick={() => toggle(s)}
           >
-            {label} <span class="n">{n}</span>
+            {label} {n !== undefined && <span class="n">{n}</span>}
           </button>
         ))}
+        {slug !== chatsProject && (
+          <button type="button" class="btn sm" disabled={openingGuide} onClick={() => void openGuide()}>
+            {openingGuide ? "Opening guide" : "Guide"}
+          </button>
+        )}
         <span class="sub">
           {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}
           <kbd>n</kbd> next · <kbd>← →</kbd> move · <kbd>Enter</kbd> type
@@ -248,6 +275,9 @@ export function ProjectOverview({
               +
             </button>
           </section>
+        )}
+        {slug !== chatsProject && !hidden.includes("recap") && (
+          <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
         )}
         {!hidden.includes("merged") && (
           <section class="box merged" aria-label="Merged">
