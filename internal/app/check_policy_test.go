@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"exocortex/agent"
 	"exocortex/internal/jsonfile"
 )
 
@@ -163,14 +165,14 @@ func TestCheckPolicyGuidance(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "exo.json", `{"readme_max_lines":90}`)
 	p := Project{Repo: root, Path: "."}
-	guide := agentGuide(p, 4)
+	guide := agentGuide(checkPolicyGuide(p, p.Dir(), 4))
 	for _, want := range []string{"Every folder with files needs", "at most 90 lines", "at least a week old", "add at most 10,000 lines"} {
 		if !strings.Contains(guide, want) {
 			t.Fatalf("missing %q: %s", want, guide)
 		}
 	}
 	p.CheckPolicy = CheckPolicy{Disabled: slices.Clone(checkNames)}
-	guide = agentGuide(p, 4)
+	guide = agentGuide(checkPolicyGuide(p, p.Dir(), 4))
 	for _, unwanted := range []string{"Every folder with files needs", "at most 90 lines", "must be at least a week old", "Each commit may add", "Formatting, linting and type checks run automatically"} {
 		if strings.Contains(guide, unwanted) {
 			t.Fatalf("disabled requirement still in briefing: %q", unwanted)
@@ -235,6 +237,76 @@ func TestPolicyReachesResumedChatWithContext(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("lost %q in resumed turn: %s", want, got)
 		}
+	}
+}
+
+// policyRunner records both parts of the model input and can reject a send.
+type policyRunner struct {
+	quietRunner
+	host         host
+	prompt, text string
+	err          error
+}
+
+func (r *policyRunner) Send(c agent.Chat, _ []Msg, text string, _ []Image) (string, error) {
+	prompt, err := r.host.Prompt(c, "session", c.Session != "")
+	if err != nil {
+		return "", err
+	}
+	r.prompt, r.text = prompt, text
+	return "session", r.err
+}
+
+func TestPolicyDeliveredOnceAcrossResumeAndRetry(t *testing.T) {
+	isolatedGitHooks(t)
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, _ := mergeSetup(t)
+	run := &policyRunner{host: host{a}}
+	a.runners[c.Agent] = run
+	send := func() {
+		t.Helper()
+		if _, err := a.Send(c.ID, Reply{Text: "Continue"}); err != run.err {
+			t.Fatalf("send returned %v, want %v", err, run.err)
+		}
+		if run.err == nil {
+			a.event(c.ID, Event{Kind: "end"})
+		}
+		eventually(t, "turn saved", func() bool {
+			_, busy := a.finishing.Load(c.ID)
+			return !busy
+		})
+	}
+
+	write(t, c.Worktree, "exo.json", `{"readme_max_lines":81}`)
+	send()
+	if run.text != "Continue" || !strings.Contains(run.prompt, "at most 81 lines") ||
+		!strings.Contains(run.prompt, "consult the applicable README") {
+		t.Fatalf("initial prompt %q, message %q", run.prompt, run.text)
+	}
+	briefing := run.prompt
+	if err := a.loadChats(); err != nil {
+		t.Fatal(err)
+	}
+	send()
+	if run.text != "Continue" || run.prompt != briefing {
+		t.Fatalf("unchanged resume repeated guidance: %q", run.text)
+	}
+
+	write(t, c.Worktree, "exo.json", `{"readme_max_lines":82}`)
+	run.err = errors.New("rejected turn")
+	send()
+	update := run.text
+	if !strings.Contains(update, "at most 82 lines") || !strings.HasSuffix(update, "Continue") {
+		t.Fatalf("missing updated policy: %q", update)
+	}
+	run.err = nil
+	send()
+	if run.text != update || run.prompt != briefing {
+		t.Fatalf("retry lost the policy update: %q", run.text)
+	}
+	send()
+	if run.text != "Continue" {
+		t.Fatalf("accepted update repeated: %q", run.text)
 	}
 }
 

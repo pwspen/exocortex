@@ -32,9 +32,7 @@ func (h *fakeHost) Sandbox(string) (Sandbox, error) {
 	return localSandbox{}, nil
 }
 
-func (h *fakeHost) Prompt(string, string, bool) (string, error) { return "prompt", nil }
-
-func (h *fakeHost) Rules(string) (string, error) { return "rules", nil }
+func (h *fakeHost) Prompt(Chat, string, bool) (string, error) { return "prompt", nil }
 
 func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, h.tools }
 

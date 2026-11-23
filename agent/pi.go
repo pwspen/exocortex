@@ -234,7 +234,7 @@ func (pi *Pi) launch(c Chat, session string, extra ...string) (*piProc, error) {
 		if err != nil {
 			return nil, err
 		}
-		prompt, err := pi.host.Prompt(c.ID, c.Session, c.Session != "")
+		prompt, err := pi.host.Prompt(c, session, session != "")
 		if err != nil {
 			return nil, err
 		}
@@ -489,13 +489,6 @@ func (pi *Pi) Send(c Chat, msgs []Msg, text string, images []Image) (string, err
 		if err = p.call(map[string]any{"type": "set_thinking_level", "level": c.Effort}, nil); err != nil {
 			return "", err
 		}
-	}
-	rules, err := pi.host.Rules(c.ID)
-	if err != nil {
-		return "", err
-	}
-	if rules != "" {
-		text = "Current folder guidance:\n" + rules + "\n\n" + text
 	}
 	cmd := map[string]any{"type": "prompt", "message": text}
 	if len(images) > 0 {

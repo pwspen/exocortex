@@ -100,6 +100,8 @@ type Chat struct {
 	Model   string
 	Effort  string
 	Session string
+	// CheckPolicy is the effective guidance for this send and any fresh briefing.
+	CheckPolicy string
 	// Worktree is the chat's, and Dir the project's folder inside it, where the
 	// agent works.
 	Worktree string
@@ -122,9 +124,7 @@ type Host interface {
 	Sandbox(chat string) (Sandbox, error)
 	// Prompt is the system prompt for a chat, fixed when it first starts so
 	// resuming keeps the cached history.
-	Prompt(chat, session string, resume bool) (string, error)
-	// Rules supplies current folder README guidance.
-	Rules(chat string) (string, error)
+	Prompt(chat Chat, session string, resume bool) (string, error)
 	// Allowed is the shell commands agents run without asking, and exo's MCP
 	// tools by whether they do.
 	Allowed() ([]string, map[string]bool)

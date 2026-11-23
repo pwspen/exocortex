@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"exocortex/agent"
 )
@@ -87,20 +86,20 @@ func (h host) Sandbox(id string) (agent.Sandbox, error) {
 // Rebuilding it would pick up edited READMEs, and any change to the system
 // prompt throws away the cached history. Later README edits reach the agent
 // through the hook instead, as new messages.
-func (h host) Prompt(id, session string, resume bool) (string, error) {
-	file := filepath.Join(exoHome(), "cache", "prompts", id+".txt")
+func (h host) Prompt(chat agent.Chat, session string, resume bool) (string, error) {
+	file := filepath.Join(exoHome(), "cache", "prompts", chat.ID+".txt")
 	if b, err := os.ReadFile(file); err == nil && resume {
 		return string(b), nil
 	}
-	c, p, err := h.chat(id)
+	c, p, err := h.chat(chat.ID)
 	if err != nil {
 		return "", err
 	}
 	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(p.Path), nil)
 	writeSeen(session, seen)
-	guide := guidePrompt
-	if c.Role != roleGuide {
-		guide = agentGuide(p, h.a.limits().CommitMagnitude)
+	guide := agentGuide(chat.CheckPolicy)
+	if c.Role == roleGuide {
+		guide = guidePrompt + "\n\n" + folderGuidance + "\n\n" + chat.CheckPolicy
 	}
 	prompt := guide + "\n\n" + stack
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {
@@ -154,27 +153,3 @@ func (b boundSandbox) ClaudeHome() string           { return b.sb.ClaudeHome(b.c
 func (b boundSandbox) CodexHome() string            { return b.sb.CodexHome(b.c) }
 func (b boundSandbox) PiHome() (string, string)     { return b.sb.PiHome(b.c) }
 func (b boundSandbox) Contained() bool              { return b.sb.Contained() }
-
-// Rules refreshes tracked folder guidance before each turn, including edits
-// since the stable briefing. Native AGENTS links also deliver deeper folders.
-func (h host) Rules(id string) (string, error) {
-	c, _, err := h.chat(id)
-	if err != nil {
-		return "", err
-	}
-	files, err := git(c.Worktree, "ls-files", "-z", "--", "**/README.md", "README.md")
-	if err != nil {
-		return "", err
-	}
-	seen := map[string]string{}
-	var out strings.Builder
-	for _, f := range strings.Split(files, "\x00") {
-		if f == "" || isVendored(f) {
-			continue
-		}
-		text, next := readmeStack(c.Worktree, filepath.ToSlash(filepath.Dir(f)), seen)
-		seen = next
-		out.WriteString(text)
-	}
-	return out.String(), nil
-}

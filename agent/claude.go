@@ -292,7 +292,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err != nil {
 		return nil, err
 	}
-	prompt, err := cl.host.Prompt(c.ID, session, resume)
+	prompt, err := cl.host.Prompt(c, session, resume)
 	if err != nil {
 		return nil, err
 	}

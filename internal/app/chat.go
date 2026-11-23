@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -77,6 +78,8 @@ type Chat struct {
 	Session  string `json:"session"`
 	Branch   string `json:"branch"`
 	Worktree string `json:"worktree"`
+	// PolicyFingerprint identifies the check guidance delivered by the last successful send.
+	PolicyFingerprint string `json:"policy_fingerprint,omitempty"`
 	// Sandbox is where the chat runs, fixed when it starts. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
 	Status  string `json:"status"`
@@ -503,7 +506,6 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
 	}
 	approvedContext := attached
-	attached = checkPolicyGuide(p, filepath.Join(c.Worktree, p.Path), a.limits().CommitMagnitude) + attached
 	if c.Role == roleGuide {
 		attached += a.guideContext(p, c.Worktree)
 	}
@@ -590,7 +592,13 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 
 	timing.phase("worktree-state")
 	defer a.useSandbox(id)()
-	session, err := a.runners[c.Agent].Send(a.agentChat(snap), prior, attached+r.Text, r.Images)
+	turn := a.agentChat(snap)
+	turn.CheckPolicy = checkPolicyGuide(p, turn.Dir, a.limits().CommitMagnitude)
+	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(turn.CheckPolicy)))
+	if (snap.Session != "" || len(prior) > 0) && snap.PolicyFingerprint != fingerprint {
+		attached = turn.CheckPolicy + attached
+	}
+	session, err := a.runners[c.Agent].Send(turn, prior, attached+r.Text, r.Images)
 
 	timing.phase("agent-start")
 	if err != nil {
@@ -598,6 +606,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		return snap, err
 	}
 	a.mu.Lock()
+	live.PolicyFingerprint = fingerprint
 	// A forked run reports its new session id once it starts.
 	if session != "" {
 		live.Session = session
@@ -647,6 +656,7 @@ func (a *App) event(id string, e Event) {
 	c.Updated = nowMs()
 	switch e.Kind {
 	case "recovery":
+		c.PolicyFingerprint = ""
 		c.Recovery = e.Notice
 	case "session":
 		c.Session, c.Fork = e.Session, false
@@ -1532,12 +1542,14 @@ func (a *App) chatAt(dir string) (Chat, Project, bool) {
 
 const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
 
+const folderGuidance = "When working in a folder, consult the applicable README and AGENTS.md guidance from the repository root down to that folder."
+
 // agentGuide is the short briefing every agent gets about how exo works.
-func agentGuide(p Project, commitMagnitude int) string {
-	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicyGuide(p, p.Dir(), commitMagnitude) +
+func agentGuide(checkPolicy string) string {
+	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicy +
 		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
 		commitDescriptionGuidance + " " +
-		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. Agents receive the README of each folder from the repo root down to wherever they work. " +
+		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. " + folderGuidance + " " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
 		browserGuide + " " +

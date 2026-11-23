@@ -212,7 +212,8 @@ func (a *App) ContextPreview(project, chat string, items []ContextItem) (map[str
 		for dir := range seen {
 			folders = append(folders, dir)
 		}
-		res["readmes"] = map[string]any{"tokens": estTokens(agentGuide(p, a.limits().CommitMagnitude) + stack), "folders": folders}
+		policy := checkPolicyGuide(p, p.Dir(), a.limits().CommitMagnitude)
+		res["readmes"] = map[string]any{"tokens": estTokens(agentGuide(policy) + stack), "folders": folders}
 	}
 	return res, nil
 }

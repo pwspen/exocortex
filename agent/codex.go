@@ -323,7 +323,7 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 	p.chat = c
 	p.mu.Unlock()
 	if p.session == "" || c.Fork {
-		prompt, err := cx.host.Prompt(c.ID, c.Session, c.Session != "")
+		prompt, err := cx.host.Prompt(c, c.Session, c.Session != "")
 		if err != nil {
 			return "", err
 		}
@@ -349,6 +349,11 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 		err = p.call(method, params, &r)
 		if err != nil && c.Session != "" && codexMissingThread(err) {
 			delete(params, "threadId")
+			// The replacement thread has no policy updates from the lost history.
+			params["developerInstructions"], err = cx.host.Prompt(c, "", false)
+			if err != nil {
+				return "", err
+			}
 			err = p.call("thread/start", params, &r)
 			notice := "Native thread unavailable. Restored saved conversation text; tool state, reasoning and images may be missing."
 			text = transcriptPreamble(msgs) + text + "\n[Recovery: " + notice + "]"
@@ -382,13 +387,6 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 	}
 	if effort == "" {
 		return "", fmt.Errorf("Codex model %q has no default effort in model/list", c.Model)
-	}
-	rules, err := cx.host.Rules(c.ID)
-	if err != nil {
-		return "", err
-	}
-	if rules != "" {
-		text = "Current folder guidance:\n" + rules + "\n\n" + text
 	}
 	input := []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}}
 	for _, img := range images {

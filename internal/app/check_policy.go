@@ -139,8 +139,7 @@ func (a *App) changeProjectChecks(slug string, change func(*Project) error) erro
 	return nil
 }
 
-// Sent with every turn so a resumed agent's cached briefing cannot override a
-// policy changed since that chat started. Repository-authored rules still apply.
+// checkPolicyGuide renders the initial policy and subsequent policy updates.
 func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 	policy := p.CheckPolicy
 	var enabled, disabled []string

@@ -197,9 +197,9 @@ skipped. Add `"folder/"` to `exempt` to skip others, or set `readme_max_lines` i
 with a long public README. The project panel can override that limit; leaving its line-limit field
 blank inherits `exo.json`. README presence and length can be disabled independently.
 
-They double as agent context. An agent gets the README of every folder from the repo root down to
-where it's working, general to specific, read from its own worktree. Keep them short: what the folder
-is and the rules that apply there. Link to separate topic documents for feature behavior and read only the relevant topics.
+The initial briefing includes the READMEs from the repository root down to the project's starting
+directory in the chat worktree. It asks each agent to consult the applicable folder guidance as it
+works elsewhere. Keep READMEs short and describe the folder's purpose and rules. Link to separate topic documents for feature behavior and read only the relevant topics.
 Links are relative to their README and are not expanded into context automatically. Update a README
 only when its purpose, boundaries or rules change; code volume does not imply stale guidance.
 Use the generated file map for inventories. Group source, tests and documentation by responsibility;
@@ -207,7 +207,6 @@ extract a folder or package when it has a clear boundary and dependency directio
 
 - Claude Code gets the stack in its system prompt, and a per-chat hook adds deeper READMEs the first
   time it touches a folder with a file tool. Shell commands don't trigger the hook.
-- Codex receives a stable briefing, native README links, and current folder guidance before every turn.
 - pi and Codex read `AGENTS.md`, so their worktrees get links from `AGENTS.md` to each `README.md`.
   The links are ignored by git. A folder with its own `AGENTS.md` keeps it.
 
@@ -447,7 +446,7 @@ Codex currently uses native sandbox approvals, not exo's command-prefix allowlis
 commands can run without a card, and this limitation is shown on every Codex chat. Native command,
 file and network requests use the attention queue. Native permission profiles can be granted for
 a single turn. Think and Build use the same approval behavior. The core still enforces bounded commit
-nudges, checks and checked merges. Current README guidance is supplied before every turn.
+nudges, checks and checked merges. The initial briefing includes folder guidance for the starting directory.
 
 Raw thread exports pass through the existing redactor, with inline images stored separately. If native
 history disappears, exo starts a new thread from saved conversation text and displays a recovery

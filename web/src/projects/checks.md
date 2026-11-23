@@ -31,8 +31,8 @@ and feed the bounded automatic fix flow after turns. Disable individual checks t
 for an existing repo. Run checks validates the base branch. The strip shows Passed, Failed or
 Not run; a failure offers Fix these, and clicking Failed opens its output below the strip.
 
-Every agent turn receives the current policy so resumed chats learn about changes without replacing
-their cached briefing. Exo stops requesting disabled requirements; repository-authored instructions
+Each chat gets the effective check policy in its initial briefing. When the policy text changes,
+exo includes the update in the next turn, including after a resume. Exo stops requesting disabled requirements; repository-authored instructions
 remain applicable. Reading README context remains available even when README checks are disabled.
 
 ## Languages and toolchains
