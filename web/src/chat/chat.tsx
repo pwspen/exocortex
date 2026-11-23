@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Chat, ChatEvent, Commit, ModelReview, Msg, Proposal, Tool, ToolReview } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
-import { statusText } from "../shared/chat";
-import { Checks, EditBars } from "../shared/components";
+import { mergeState, statusText } from "../shared/chat";
+import { Checks, CommitLine } from "../shared/components";
 import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
@@ -293,7 +293,7 @@ function RunBar({ chat, msgs }: { chat: Chat; msgs: Msg[] }) {
 
 // CommitList sits in the chat's side column, newest at the bottom, so commits
 // stay readable however far the messages scroll.
-function CommitList({ commits }: { commits?: Commit[] }) {
+function CommitList({ commits, landed = 0 }: { commits?: Commit[]; landed?: number }) {
   const rail = useRef<HTMLDivElement>(null);
   const count = commits?.length ?? 0;
   useEffect(() => {
@@ -303,10 +303,8 @@ function CommitList({ commits }: { commits?: Commit[] }) {
   if (!commits?.length) return null;
   return (
     <div class="commits" ref={rail}>
-      {commits.map((c) => (
-        <div key={c.sha} class="commit" title={`${c.sha.slice(0, 7)} ${c.title}`}>
-          <EditBars adds={c.adds} dels={c.dels} /> <span class="ct">{c.title}</span>
-        </div>
+      {commits.map((c, i) => (
+        <CommitLine key={c.sha} commit={c} landed={i < landed} />
       ))}
     </div>
   );
@@ -504,6 +502,13 @@ export function canMerge(chat: Chat) {
   );
 }
 
+// mergeLabel names the Merge button: Merged once every commit has landed, and
+// how many would land when it's more than one.
+export function mergeLabel(pending?: number) {
+  if (pending === 0) return "✓ Merged";
+  return pending && pending > 1 ? `Merge ${pending} ⌥M` : "Merge ⌥M";
+}
+
 // at is a message's time to scroll to and mark, as search links to it.
 let focusedChatPane = "";
 export function chatShortcut(
@@ -683,6 +688,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
   const open = !["merged", "closed", "imported"].includes(chat.status);
+  const merge = mergeState(chat);
   const proposal = tab === "chat" && open && !live ? chat.proposal : undefined;
   const act = async (name: string) => {
     setBusy(name);
@@ -823,11 +829,11 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
                 )}
                 <button
                   type="button"
-                  class="btn primary"
+                  class={`btn ${merge?.pending === 0 ? "merged" : "primary"}`}
                   disabled={!canMerge(chat) || !!busy}
                   onClick={() => act("merge")}
                 >
-                  {busy === "merge" ? "Merging" : "Merge ⌥M"}
+                  {busy === "merge" ? "Merging" : mergeLabel(merge?.pending)}
                 </button>
                 <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
                   Close ⌥W
@@ -839,7 +845,7 @@ export function ChatView({ id, at, onClose }: { id: string; at?: number; onClose
           {notices}
           {chat.parent && <a href={`#/c/${chat.parent}`}>Source conversation</a>}
           <WorkReminders sourceChat={chat.id} />
-          <CommitList commits={chat.commits} />
+          <CommitList commits={chat.commits} landed={chat.landed} />
         </div>
         <div class={`chat-main${proposal ? " proposing" : ""}`}>
           <div class="chat-body" ref={body} onScroll={onScroll}>

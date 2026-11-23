@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { ChatView, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
@@ -38,7 +38,8 @@ const { outputFiles } = await build({
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
-      export { EditBars, editFills, Checks } from "./src/shared/components";
+      export { EditBars, editFills, Checks, CommitLine } from "./src/shared/components";
+      export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
@@ -59,7 +60,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, homeSections, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -357,6 +358,23 @@ test("Merge requires commits and keeps its existing restrictions", () => {
       if (merge) assert.equal(merge.props.disabled, !enabled);
     }
   }
+});
+
+test("merge state marks landed commits and sums them up per chat", () => {
+  const commits = ["a", "b", "c"].map(sha => ({ sha, title: sha, adds: 1, dels: 0 }));
+  assert.equal(mergeState({}), undefined);
+  assert.deepEqual(mergeState({ commits, landed: 1 }), { label: "2 unmerged", tone: "warn", pending: 2 });
+  assert.deepEqual(mergeState({ commits, landed: 3 }), { label: "✓ merged", tone: "good", pending: 0 });
+  assert.deepEqual([0, 1, 2, undefined].map(mergeLabel), ["✓ Merged", "Merge ⌥M", "Merge 2 ⌥M", "Merge ⌥M"]);
+  const line = landed => CommitLine({ commit: commits[0], landed });
+  assert.equal(line(true).props.class, "commit landed");
+  assert.equal(line(false).props.class, "commit");
+  assert.match(line(false).props.title, /not merged$/);
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0, commits, landed: 3 };
+  snapshot(chatState({ chat }));
+  const merged = nodes(ChatView({ id: "c" }), n => n.type === "button" && n.props.children === "✓ Merged")[0];
+  assert.equal(merged.props.class, "btn merged");
+  assert.equal(merged.props.disabled, true);
 });
 
 test("an open proposal sits in its own column beside the messages, never in the footer", () => {

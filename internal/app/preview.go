@@ -22,6 +22,7 @@ type previewChat struct {
 	Messages                                        []Msg
 	Turns                                           []Turn
 	Commits                                         []Commit
+	Landed                                          int
 }
 
 func snapshotPath(repo string) string { return filepath.Join(repo, ".exo", "preview.json") }
@@ -69,7 +70,7 @@ func (a *App) savePreview(dir string) error {
 		if e != nil {
 			return e
 		}
-		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, turns, c.Commits})
+		s.Chats = append(s.Chats, previewChat{c.ID, c.Project, c.Title, c.Short, c.Agent, c.Model, c.Status, c.Created, c.Updated, msgs, turns, c.Commits, c.Landed})
 	}
 	items, err := a.workItems()
 	if err != nil {
@@ -178,7 +179,7 @@ func previewCommand(args []string) error {
 		return err
 	}
 	for _, v := range s.Chats {
-		c := &Chat{ID: v.ID, Project: v.Project, Title: v.Title, Short: v.Short, Agent: v.Agent, Model: v.Model, Status: v.Status, Created: v.Created, Updated: v.Updated, Worktree: clone, Commits: v.Commits}
+		c := &Chat{ID: v.ID, Project: v.Project, Title: v.Title, Short: v.Short, Agent: v.Agent, Model: v.Model, Status: v.Status, Created: v.Created, Updated: v.Updated, Worktree: clone, Commits: v.Commits, Landed: v.Landed}
 		if c.Status == StatusWorking || c.Status == StatusBlocked {
 			c.Status = StatusInterrupted
 		}

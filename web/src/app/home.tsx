@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { ToolReviewCard } from "../chat/chat";
 import type { AppState, OpenChat, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
-import { chatChip, chatName, statusText } from "../shared/chat";
+import { chatChip, chatName, mergeState, statusText } from "../shared/chat";
 import { fail } from "../shared/events";
 import { elapsed, money } from "../shared/format";
 import { sidebarOrder, splitClick } from "../shared/navigation";
@@ -44,6 +44,7 @@ function ChatRow({ chat, project }: { chat: OpenChat; project?: string }) {
   const cost =
     chat.cost > 0 ? `${money(chat.cost)}${chat.billing === "subscription" ? " API equivalent" : ""}` : "";
   const chip = chatChip(chat);
+  const merge = mergeState(chat);
   // Leave out a status the chip already says.
   const status = chat.reason ?? statusText(chat);
   const facts = [
@@ -61,6 +62,7 @@ function ChatRow({ chat, project }: { chat: OpenChat; project?: string }) {
         </a>
         {project && <span class="proj">{project}</span>}
         <span class="meta">
+          {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
           {facts.join(" · ")}
           {chat.activity && <code> {chat.activity}</code>}
         </span>

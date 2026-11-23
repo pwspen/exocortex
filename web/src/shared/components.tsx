@@ -1,4 +1,4 @@
-import type { Chat, CheckResult } from "./api";
+import type { Chat, CheckResult, Commit } from "./api";
 import { chatName, statusText } from "./chat";
 import { ago } from "./format";
 import { splitClick } from "./navigation";
@@ -21,6 +21,20 @@ export function ChatRow({ chat, dot, reason }: { chat: Chat; dot: string; reason
         <div class="s">{[reason ?? statusText(chat), ago(chat.updated)].join(" · ")}</div>
       </span>
     </a>
+  );
+}
+
+// CommitLine is one commit in a chat's list: a tick once it's on the base, a
+// hollow ring while it isn't.
+export function CommitLine({ commit: c, landed }: { commit: Commit; landed: boolean }) {
+  const state = landed ? "merged" : "not merged";
+  return (
+    <div class={`commit${landed ? " landed" : ""}`} title={`${c.sha.slice(0, 7)} ${c.title} · ${state}`}>
+      <span class="merge-mark" role="img" aria-label={state}>
+        {landed ? "✓" : "○"}
+      </span>
+      <EditBars adds={c.adds} dels={c.dels} /> <span class="ct">{c.title}</span>
+    </div>
   );
 }
 

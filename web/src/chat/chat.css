@@ -115,6 +115,15 @@
   margin: 0;
   font-size: 12px;
 }
+/* Merge turns into a green Merged once every commit has landed. */
+.chat-side .btn.merged,
+.chat-side .btn.merged:disabled {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--good) 45%, transparent);
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+  color: var(--good);
+  font-weight: 600;
+}
 .chat-side .commits {
   flex: 1 0 60px;
   min-height: 60px;

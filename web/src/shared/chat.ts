@@ -25,4 +25,15 @@ export function chatChip(c: OpenChat): { label: string; tone: string } {
   return { label: "Idle", tone: "" };
 }
 
+// mergeState sums up how much of a chat's work is on the base: nothing without
+// commits, merged once all of them have landed, else how many haven't.
+export function mergeState(c: Chat): { label: string; tone: string; pending: number } | undefined {
+  const total = c.commits?.length ?? 0;
+  if (!total) return undefined;
+  const pending = Math.max(total - (c.landed ?? 0), 0);
+  return pending
+    ? { label: `${pending} unmerged`, tone: "warn", pending }
+    : { label: "✓ merged", tone: "good", pending };
+}
+
 export const projectDot = (p: Project) => (p.top >= 0 ? `r${p.top}` : p.working > 0 ? "working" : "");

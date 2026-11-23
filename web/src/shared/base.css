@@ -355,6 +355,21 @@ pre {
 .commit .ct {
   color: var(--text);
 }
+/* A commit on the base gets a green tick and a quieter title; one still on
+   the branch gets an amber ring. */
+.commit .merge-mark {
+  display: inline-block;
+  width: 1.1em;
+  color: var(--warn);
+  font-weight: 700;
+  text-align: center;
+}
+.commit.landed .merge-mark {
+  color: var(--good);
+}
+.commit.landed .ct {
+  color: var(--muted);
+}
 .notice {
   border-radius: 8px;
   padding: 8px 12px;
@@ -434,6 +449,11 @@ pre {
 .state.working {
   --tone: var(--working);
   animation: pulse 1.4s infinite;
+}
+.state.sm {
+  margin-right: 6px;
+  padding: 0 6px;
+  font-size: 10.5px;
 }
 .state.outline {
   --tone: var(--text);

@@ -8,10 +8,10 @@ import { AddProject } from "../projects/add";
 import { ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
-import type { AgentInfo, AppState, ChatEvent, Meter, RunPodMeter } from "../shared/api";
+import type { AgentInfo, AppState, Chat, ChatEvent, Meter, RunPodMeter } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
-import { chatDot, chatName, projectDot, statusText } from "../shared/chat";
-import { EditBars, Gauge, setCommitBlocks } from "../shared/components";
+import { chatDot, chatName, mergeState, projectDot, statusText } from "../shared/chat";
+import { CommitLine, Gauge, setCommitBlocks } from "../shared/components";
 import {
   chatListeners,
   fail,
@@ -36,6 +36,18 @@ import { UsagePage } from "../usage/usage";
 import { Home, notifyPermission } from "./home";
 import "./main.css";
 import { ThemeButton } from "./theme";
+
+// NavMerge marks a chat's line with a tick once all its commits have landed,
+// else how many haven't.
+function NavMerge({ chat }: { chat: Chat }) {
+  const m = mergeState(chat);
+  if (!m) return null;
+  return (
+    <span class={`nav-merge ${m.tone}`} title={m.label.replace("✓ ", "")}>
+      {m.pending || "✓"}
+    </span>
+  );
+}
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   const [dragging, setDragging] = useState("");
@@ -192,6 +204,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
                 >
                   <span class={`dot ${chatDot(c)}`} />
                   <span class="name">{chatName(c)}</span>
+                  <NavMerge chat={c} />
                 </a>
                 <button
                   type="button"
@@ -204,10 +217,8 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
                 </button>
                 {c.commits?.length ? (
                   <div class="nav-commits">
-                    {c.commits.map((m) => (
-                      <div key={m.sha} class="commit" title={`${m.sha.slice(0, 7)} ${m.title}`}>
-                        <EditBars adds={m.adds} dels={m.dels} /> <span class="ct">{m.title}</span>
-                      </div>
+                    {c.commits.map((m, i) => (
+                      <CommitLine key={m.sha} commit={m} landed={i < (c.landed ?? 0)} />
                     ))}
                   </div>
                 ) : null}

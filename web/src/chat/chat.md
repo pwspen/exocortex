@@ -48,6 +48,9 @@ scrolling column right of the messages at any width, never the footer.
 Chat actions use Option+M (merge), Option+W (close), Option+R (reopen), and Option+D
 (Chat / Changes), including while typing. Target the focused or last-focused pane; ignore repeats.
 Merge and Option+M require a commit the chat hasn't landed yet; keep Merge disabled until then.
+Merge counts the commits it would land when there are several, and turns into a green, disabled
+✓ Merged once all have landed. Each commit in the side column and sidebar shows a green tick once
+it's on the base and an amber ring before; Overview rows and sidebar lines sum that up per chat.
 The Auto-merge switch beside it is per chat; new chats take the default from Settings, Chats.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
 
