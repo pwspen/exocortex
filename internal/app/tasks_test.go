@@ -21,6 +21,15 @@ func decideWork(t *testing.T, a *App, w WorkItem, action string) WorkItem {
 	}
 	return got
 }
+
+func enableWorkTestSync(t *testing.T, a *App) {
+	t.Helper()
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare", "-b", "main")
+	gitRun(t, a.projects[0].Repo, "remote", "add", "origin", bare)
+	a.projects[0].Sync = true
+}
+
 func TestQueueToolPersistsWithoutEndingOrAuthorizingTurn(t *testing.T) {
 	a := taskTestApp(t)
 	result, _ := a.mcpCall("c", "tools/call", json.RawMessage(`{"name":"queue","arguments":{"title":"Return to x","abstract":"Implement x after y; preserve the original output format.","state":"queued","approval":{"scope":"fake"}}}`))
@@ -77,6 +86,7 @@ func TestWorkEditsInvalidateApprovalAndRejectStaleDecisions(t *testing.T) {
 func TestWorkStartClaimsOnceAndCarriesApproval(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
+	enableWorkTestSync(t, a)
 	a.cfg.Roster = []Slot{{Name: "test", Agent: "fake"}}
 	a.cfg.Flows = map[string]FlowConfig{FlowText: {Use: "missing"}}
 	w, err := a.proposeWork(c.ID, "Return to x", "Make the human-requested change")
@@ -85,6 +95,9 @@ func TestWorkStartClaimsOnceAndCarriesApproval(t *testing.T) {
 	}
 	w = decideWork(t, a, w, "approve")
 	started := decideWork(t, a, w, "start")
+	if st := a.syncState(a.projects[0]); st == nil || st.Synced == 0 {
+		t.Fatalf("work started without a successful base sync: %+v", st)
+	}
 	child, ok := a.chat(started.Chat)
 	if !ok || child.ideating() || child.Approval.ID != w.Approval.ID || child.Parent != c.ID || child.ID == c.ID {
 		t.Fatalf("wrong execution: %+v", child)
@@ -110,6 +123,28 @@ func TestWorkStartClaimsOnceAndCarriesApproval(t *testing.T) {
 		t.Fatal("restart duplicated execution")
 	}
 }
+
+func TestWorkReservationBlocksOtherDecisionsDuringLaunch(t *testing.T) {
+	a := taskTestApp(t)
+	w, err := a.proposeWork("c", "x", "Implement x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = decideWork(t, a, w, "approve")
+	reserved, launch, err := a.claimWork(taskEdit{ID: w.ID, Updated: w.Updated, Action: "start"})
+	if err != nil || launch == nil {
+		t.Fatalf("could not claim work: %v", err)
+	}
+	if got := readWork(t, a); got.Lane != LaneStarting || got.CanRetry || got.Chat != reserved.Chat {
+		t.Fatalf("reservation looks interrupted while launch is in progress: %+v", got)
+	}
+	for _, action := range []string{"retry-start", "dismiss", "done"} {
+		if _, err := a.editTask(taskEdit{ID: reserved.ID, Updated: reserved.Updated, Action: action}); err == nil {
+			t.Fatalf("%s changed work during launch", action)
+		}
+	}
+}
+
 func TestSaveForLaterSurvivesSourceReplyAndStartsFresh(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
@@ -145,6 +180,7 @@ func TestSaveForLaterSurvivesSourceReplyAndStartsFresh(t *testing.T) {
 func TestInterruptedPreparationReusesReservation(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
+	enableWorkTestSync(t, a)
 	a.cfg.Roster = []Slot{{Name: "test", Agent: "fake"}}
 	a.cfg.Flows = map[string]FlowConfig{FlowText: {Use: "missing"}}
 	w, err := a.proposeWork(c.ID, "x", "Implement original x")

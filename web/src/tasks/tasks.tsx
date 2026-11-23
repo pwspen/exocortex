@@ -16,7 +16,7 @@ export function laneOf(w: WorkItem): Lane {
 }
 export function taskActions(w: WorkItem) {
   const lane = laneOf(w);
-  if (lane === "closed" || lane === "in_flight") return [];
+  if (lane === "closed" || lane === "starting" || lane === "in_flight") return [];
   if (lane === "stalled") return [...(w.can_retry ? ["retry-start"] : []), "done", "dismiss"];
   return [w.state === "pending" ? "approve" : "start", "edit", "done", "dismiss"];
 }
@@ -59,6 +59,7 @@ export function workChip(w: WorkItem): { label: string; tone: string } {
   if (lane === "decide") return { label: "Approve?", tone: "warn" };
   if (lane === "stalled") return { label: "Stalled", tone: "bad" };
   if (lane === "ready") return { label: "Ready", tone: "outline" };
+  if (lane === "starting") return { label: "Starting", tone: "working" };
   if (lane === "in_flight") return { label: "Running", tone: "working" };
   if (lane === "stale") return { label: "Stale", tone: "" };
   const status = workStatus(w);
@@ -170,7 +171,7 @@ export function WorkRow({
               <a href={`#/c/${item.source_chat}`}>chat</a>
             </>
           )}
-          {item.chat && item.chat !== item.source_chat && (
+          {item.chat && item.chat !== item.source_chat && lane !== "starting" && (
             <>
               {" · "}
               <a href={`#/c/${item.chat}`}>execution</a>
@@ -278,11 +279,11 @@ export function WorkRow({
   );
 }
 
-// Work a chat filed that hasn't started yet, beside that conversation.
+// Work a chat filed that is still waiting for its execution chat.
 export function WorkReminders({ sourceChat }: { sourceChat: string }) {
   const { items, error, reload } = useWork();
   const shown = (items ?? []).filter(
-    (w) => w.source_chat === sourceChat && !w.chat && laneOf(w) !== "closed",
+    (w) => w.source_chat === sourceChat && ((!w.chat && laneOf(w) !== "closed") || laneOf(w) === "starting"),
   );
   if (!shown.length && !error) return null;
   return (

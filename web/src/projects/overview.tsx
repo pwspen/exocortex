@@ -40,7 +40,7 @@ export function nextNeeding(order: OpenChat[], current?: string) {
   return [...order.slice(at + 1), ...order.slice(0, at + 1)].find((c) => c.rank >= 0 && c.id !== current);
 }
 
-const laneOrder = ["decide", "stalled", "ready", "stale"];
+const laneOrder = ["decide", "starting", "stalled", "ready", "stale"];
 
 export function queuedWork(items: WorkItem[], slug: string) {
   return items

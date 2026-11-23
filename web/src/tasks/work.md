@@ -27,6 +27,7 @@ writes:
 | --------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Decide    | `pending`                                                                    | Approve, Edit, Already done, Dismiss                  |
 | Ready     | `queued`                                                                     | Start, Edit, Already done, Dismiss                    |
+| Starting  | `active`, launch in progress                                                 | none                                                  |
 | In flight | `active`, execution chat open                                                | continue in that chat                                 |
 | Stalled   | `active`, execution chat closed unmerged, missing, or moved to another scope | Retry preparation (if missing), Already done, Dismiss |
 | Stale     | unstarted, source chat ended, untouched for 14 days                          | as Decide or Ready                                    |
@@ -38,12 +39,12 @@ source chat reopens. Already done records that another chat covered the work; no
 ## Views
 
 Each project’s Overview lists its work as one-line rows beside chats (see
-[navigation](../app/navigation.md)): Decide, Stalled, Ready and Stale rows, in that order, in the
+[navigation](../app/navigation.md)): Decide, Starting, Stalled, Ready and Stale rows, in that order, in the
 Queued box. In-flight work isn't listed, since its execution chat's tile already is; Closed work
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
 Dismiss sit in its ⋯ menu, and Edit opens the form in place.
-Source chats show their own unstarted, unclosed items as the same rows.
+Source chats show their own unstarted and starting items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 
 ## Execution

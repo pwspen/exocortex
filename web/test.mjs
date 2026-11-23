@@ -167,6 +167,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "queued", lane: "stale" }), ["start", "edit", "done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "active", chat: "c" }), []);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "starting" }), []);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "in_flight" }), []);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled" }), ["done", "dismiss"]);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "done", "dismiss"]);
@@ -183,6 +184,10 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   const ready = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Start"]);
   assert.deepEqual(nodes(ready,n=>n.type==="details").length,1);
+  snapshot([]);
+  const starting = WorkRow({item:{id:"r",title:"Go",project:"p",state:"active",lane:"starting",chat:"reserved",updated:Date.now()},reload:async()=>{}});
+  assert.deepEqual(nodes(starting,n=>n.props?.class==="state working").map(n=>n.props.children),["Starting"]);
+  assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
 });
 
 test("project Overview scopes fixed seats, attention, and queued work", () => {
@@ -198,10 +203,10 @@ test("project Overview scopes fixed seats, attention, and queued work", () => {
   assert.equal(nextNeeding(chats.filter((c) => c.project === "a"), "a1")?.id, "a3");
   const work = (id, lane, project = "a") => ({ id, lane, state: "queued", updated: 1, project });
   const q = queuedWork(
-    [work("r", "ready"), work("d", "decide"), work("f", "in_flight"), work("x", "closed"), work("st", "stalled"), work("old", "stale"), work("hid", "decide", "z")],
+    [work("r", "ready"), work("d", "decide"), work("f", "in_flight"), work("start", "starting"), work("x", "closed"), work("st", "stalled"), work("old", "stale"), work("hid", "decide", "z")],
     "a",
   );
-  assert.deepEqual(q.map((w) => w.id), ["d", "st", "r", "old"]);
+  assert.deepEqual(q.map((w) => w.id), ["d", "start", "st", "r", "old"]);
   assert.equal(lastReply([{ role: "assistant", text: "one" }, { role: "assistant", text: " " }, { role: "user", text: "hi" }])?.text, "one");
 });
 

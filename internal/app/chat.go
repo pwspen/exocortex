@@ -186,8 +186,10 @@ func (c *Chat) open() bool {
 }
 
 type App struct {
+	tasks        sync.Mutex // guards work edits and startingWork
+	startingWork map[string]bool
+
 	previewMode bool
-	tasks       sync.Mutex
 	finishing   sync.Map // chats whose end-of-turn checks are still running
 	cleanups    sync.Map // chat id -> completion channel for asynchronous teardown
 	cfg         Config

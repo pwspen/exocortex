@@ -22,6 +22,7 @@ const (
 const (
 	LaneDecide   = "decide"    // proposed; a person approves, edits or dismisses it
 	LaneReady    = "ready"     // approved and waiting to be started
+	LaneStarting = "starting"  // reserved and preparing its execution chat
 	LaneInFlight = "in_flight" // its execution chat is open
 	LaneStalled  = "stalled"   // its execution ended without merging this scope
 	LaneStale    = "stale"     // never started, and its source chat ended long ago
@@ -117,6 +118,8 @@ func (a *App) completeWork(id string) {
 func (a *App) workChanged() { a.hub.send([]byte(`{"tasks":true}`)) }
 
 func (a *App) taskView() (any, error) {
+	a.tasks.Lock()
+	defer a.tasks.Unlock()
 	items, err := a.workItems()
 	if err != nil {
 		return nil, err
@@ -130,7 +133,7 @@ func (a *App) taskView() (any, error) {
 	}{items}, nil
 }
 
-// classify fills the display fields. Status refines the lane for its label.
+// classify fills the display fields with tasks held. Status refines the lane for its label.
 func (a *App) classify(w *WorkItem, now int64) {
 	w.Origin, w.Status, w.Lane = workOrigin(*w), w.State, LaneClosed
 	switch w.State {
@@ -144,6 +147,10 @@ func (a *App) classify(w *WorkItem, now int64) {
 		if source, ok := a.chat(w.SourceChat); (!ok || !source.open()) && now-w.Updated > staleAfter.Milliseconds() {
 			w.Lane = LaneStale
 		}
+		return
+	}
+	if a.startingWork[w.ID] {
+		w.Lane, w.Status = LaneStarting, "starting"
 		return
 	}
 	c, ok := a.chat(w.Chat)
@@ -238,70 +245,79 @@ type taskEdit struct {
 	Updated int64 `json:"updated"`
 }
 
-func (a *App) editTask(e taskEdit) (WorkItem, error) {
-	a.tasks.Lock()
-	defer a.tasks.Unlock()
+// workForEdit reads the current version with tasks held.
+func (a *App) workForEdit(id string, updated int64) (WorkItem, error) {
 	items, err := a.workItems()
 	if err != nil {
 		return WorkItem{}, err
 	}
 	for _, w := range items {
-		if w.ID != e.ID {
+		if w.ID != id {
 			continue
 		}
-		if e.Updated != w.Updated {
+		if updated != w.Updated {
 			return w, errors.New("work item changed; refresh before deciding")
 		}
-		if e.Action == "start" || e.Action == "retry-start" {
-			return a.startWork(w, e.Action == "retry-start")
-		}
-		// Only a stalled execution may be closed here; open ones continue in their chat.
-		if view := w; w.Chat != "" {
-			if a.classify(&view, nowMs()); view.Lane != LaneStalled || (e.Action != "dismiss" && e.Action != "done") {
-				return w, errors.New("work already has an execution chat; continue it there")
-			}
-		}
-		switch e.Action {
-		case "approve":
-			if w.State != "pending" {
-				return w, errors.New("only pending work needs approval")
-			}
-			w.Approval, w.State = approval("queue", w.Abstract), "queued"
-			w.Approval.Images = append([]string(nil), w.Images...)
-		case "edit":
-			clean := a.chatRedactor(w.SourceChat).Clean
-			title, abstract := strings.TrimSpace(clean(e.Title)), strings.TrimSpace(clean(e.Abstract))
-			if title == "" || abstract == "" || len(title) > 300 || len(abstract) > 30000 {
-				return w, errors.New("give a title and a self-contained abstract within the size limits")
-			}
-			if title == w.Title && abstract == w.Abstract {
-				return w, nil
-			}
-			if w.Approval != nil {
-				old := *w.Approval
-				old.Revoked = nowMs()
-				w.ApprovalHistory = append(w.ApprovalHistory, old)
-			}
-			w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
-		case "done":
-			// The person says another chat already covered it; nothing runs.
-			w.State = "done"
-		case "dismiss":
-			w.State = "dismissed"
-			if w.Approval != nil {
-				old := *w.Approval
-				old.Revoked = nowMs()
-				w.Approval = &old
-			}
-		default:
-			return w, errors.New("unknown work action")
-		}
-		w.Updated = max(nowMs(), w.Updated+1)
-		if err := a.saveWork(w); err != nil {
-			return w, err
-		}
-		a.workChanged()
 		return w, nil
 	}
 	return WorkItem{}, errors.New("no such work item")
+}
+
+func (a *App) editTask(e taskEdit) (WorkItem, error) {
+	if e.Action == "start" || e.Action == "retry-start" {
+		return a.startWork(e)
+	}
+	a.tasks.Lock()
+	defer a.tasks.Unlock()
+	w, err := a.workForEdit(e.ID, e.Updated)
+	if err != nil {
+		return w, err
+	}
+	// Only a stalled execution may be closed here; open ones continue in their chat.
+	if view := w; w.Chat != "" {
+		if a.classify(&view, nowMs()); view.Lane != LaneStalled || (e.Action != "dismiss" && e.Action != "done") {
+			return w, errors.New("work already has an execution chat; continue it there")
+		}
+	}
+	switch e.Action {
+	case "approve":
+		if w.State != "pending" {
+			return w, errors.New("only pending work needs approval")
+		}
+		w.Approval, w.State = approval("queue", w.Abstract), "queued"
+		w.Approval.Images = append([]string(nil), w.Images...)
+	case "edit":
+		clean := a.chatRedactor(w.SourceChat).Clean
+		title, abstract := strings.TrimSpace(clean(e.Title)), strings.TrimSpace(clean(e.Abstract))
+		if title == "" || abstract == "" || len(title) > 300 || len(abstract) > 30000 {
+			return w, errors.New("give a title and a self-contained abstract within the size limits")
+		}
+		if title == w.Title && abstract == w.Abstract {
+			return w, nil
+		}
+		if w.Approval != nil {
+			old := *w.Approval
+			old.Revoked = nowMs()
+			w.ApprovalHistory = append(w.ApprovalHistory, old)
+		}
+		w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
+	case "done":
+		// The person says another chat already covered it; nothing runs.
+		w.State = "done"
+	case "dismiss":
+		w.State = "dismissed"
+		if w.Approval != nil {
+			old := *w.Approval
+			old.Revoked = nowMs()
+			w.Approval = &old
+		}
+	default:
+		return w, errors.New("unknown work action")
+	}
+	w.Updated = max(nowMs(), w.Updated+1)
+	if err := a.saveWork(w); err != nil {
+		return w, err
+	}
+	a.workChanged()
+	return w, nil
 }
