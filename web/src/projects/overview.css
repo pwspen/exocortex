@@ -1,5 +1,3 @@
-/* Overview fills main: a head of section toggles, a scrolling body of fixed
-   regions, and the command bar pinned below. */
 .station {
   display: flex;
   flex-direction: column;
@@ -16,34 +14,39 @@
     margin: 0 0 0 auto;
     font-size: 12px;
   }
-  .toggle {
-    opacity: 0.55;
-  }
-  .toggle.on {
-    opacity: 1;
-    border-color: var(--faint);
-  }
-  .toggle .n {
+  .n {
     color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  h2 {
+    font-size: 15px;
+    margin: 0;
+    padding: 6px 0;
   }
   .station-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    container-type: inline-size;
+    scroll-padding-block-start: 6px;
     padding: 0 20px 12px;
     display: flex;
     flex-direction: column;
     gap: 10px;
   }
-  /* Queued and Merged are fixed-height boxes that scroll inside, so a row
-     coming or going never moves the seats. */
   .box {
     flex: none;
-    height: 8.5rem;
-    overflow-y: auto;
     border: 1px solid var(--line);
     border-radius: 9px;
     padding: 2px 10px;
+  }
+  .box > .row {
+    flex-wrap: wrap;
+  }
+  .box .line > .t,
+  .box .line > .meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .box .empty {
     padding: 10px 0;
@@ -51,15 +54,15 @@
   }
   .seats {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     padding: 3px;
-    overflow-x: auto;
   }
   /* Every tile is the same size whatever it says. */
   .tile {
     --tone: var(--line);
     flex: none;
-    width: 13rem;
+    width: min(13rem, 100%);
     height: 4.5rem;
     display: grid;
     grid-template-rows: auto auto 1fr;
@@ -141,5 +144,19 @@
     border: 1px dashed var(--faint);
     color: var(--muted);
     font-size: 18px;
+  }
+}
+
+@container (max-width: 600px) {
+  .station .box .line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .station .box .line > .meta,
+  .station .box .line > .acts {
+    grid-column: 2;
+  }
+  .station .box .line > .acts {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }

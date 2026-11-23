@@ -69,9 +69,11 @@ export function ProjectRecap({ slug, chats, items }: { slug: string; chats: Chat
     setSince(at);
   };
   return (
-    <section class="box recap" aria-label="Since last review">
+    <section class="box recap" aria-labelledby="overview-recap">
       <div class="row">
-        <strong>Since last review</strong>
+        <h2 id="overview-recap" tabIndex={-1}>
+          Recap <span class="n">{rows.length}</span>
+        </h2>
         <button type="button" class="btn sm" disabled={!rows.length} onClick={markReviewed}>
           Mark reviewed
         </button>
@@ -109,7 +111,7 @@ export function ProjectRecap({ slug, chats, items }: { slug: string; chats: Chat
           </ul>
         </details>
       ))}
-      {!rows.length && <p class="empty">No new activity to review.</p>}
+      {!rows.length && <p class="empty">No new activity since your last review.</p>}
     </section>
   );
 }

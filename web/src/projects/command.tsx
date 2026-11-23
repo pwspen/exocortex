@@ -33,7 +33,7 @@ function useLastReply(id: string, status: string, since?: number) {
   return reply;
 }
 
-function ChatStrip({
+export function ChatStrip({
   chat,
   picks,
   setPicks,
@@ -64,7 +64,7 @@ function ChatStrip({
   const asks = [...(chat.asks ?? []), ...(live ? [] : (chat.calls ?? []))];
   const ask = asks.length > 0 || (!live && !!chat.proposal) || !!chat.error;
   return (
-    <div class="strip">
+    <section class="chat-strip" aria-label="Selected conversation">
       <div class="strip-head">
         <span class={`state ${chip.tone}`}>{chip.label}</span>
         <span class="seat">{chat.seat}</span>
@@ -127,30 +127,30 @@ function ChatStrip({
           {reply ? <Markdown text={reply.text} chatId={chat.id} /> : <p class="hint">No reply yet.</p>}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
-// CommandBar is the bottom of Overview: what the picked chat last said and
-// asks, and the one box that writes to it or starts a chat.
+// CommandBar writes to the selected chat or starts a new one.
 export function CommandBar({
   project,
   roster,
   chat,
   focus,
   startChat,
+  picks,
+  setPicks,
 }: {
   project: Project;
   roster: Slot[];
   chat?: OpenChat;
   focus?: unknown;
   startChat: StartChat;
+  picks: number[];
+  setPicks: (picks: number[]) => void;
 }) {
-  const [picks, setPicks] = useState<number[]>([]);
   const [slot, setSlot] = useState("auto");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
-  const proposalKey = JSON.stringify(chat?.proposal ?? null);
-  useEffect(() => setPicks([]), [chat?.id, proposalKey]);
   const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
   const picked = roster.find((s) => s.name === current);
   const query = new URLSearchParams({
@@ -163,7 +163,6 @@ export function CommandBar({
   const live = chat && (chat.status === "working" || chat.status === "blocked");
   return (
     <div class="command">
-      {chat && <ChatStrip key={chat.id} chat={chat} picks={picks} setPicks={setPicks} />}
       {chat ? (
         <Composer
           key={chat.id}

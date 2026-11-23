@@ -9,6 +9,7 @@
 - Think and Build share permission policies. One attention queue covers every project, including paid approvals.
   Review stages, starting with a decision model, approve routine requests first, so only uncertain ones wait for you.
 - Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; Each project’s Overview queues work beside its chats, requires human approval and manual Start, and ages out stale work.
+- Overview places running chats and the selected conversation above the queue, recap, and recent ended chats in one scroll area. Section buttons jump to their headings, the composer stays visible, and Search all ended chats opens project-scoped history search.
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.
 - Typing or dictating a codeword into a message box sends it.

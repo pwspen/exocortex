@@ -1,5 +1,5 @@
 import "./overview.css";
-import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
@@ -8,7 +8,7 @@ import { fail, showToast } from "../shared/events";
 import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
-import { CommandBar } from "./command";
+import { ChatStrip, CommandBar } from "./command";
 import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
@@ -52,17 +52,6 @@ export function endedInProject(chats: Chat[]) {
   const ended = chats.filter((c) => c.status === "merged" || c.status === "closed");
   ended.sort((a, b) => (b.since || b.updated) - (a.since || a.updated) || a.id.localeCompare(b.id));
   return [...ended.slice(0, 30), ...chats.filter((c) => c.status === "imported").slice(0, 50)];
-}
-
-type Section = "queued" | "running" | "recap" | "merged";
-const hiddenKey = "exo.overview.hidden";
-
-function hiddenSections(): Section[] {
-  try {
-    return JSON.parse(localStorage.getItem(hiddenKey) ?? "[]") as Section[];
-  } catch {
-    return [];
-  }
 }
 
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
@@ -129,7 +118,8 @@ export function ProjectOverview({
   const slug = project.slug;
   const targetKey = `exo.overview.target.${slug}`;
   const [permission, setPermission] = useState(notifyPermission);
-  const [hidden, setHidden] = useState(hiddenSections);
+  const body = useRef<HTMLDivElement>(null);
+  const [picks, setPicks] = useState<number[]>([]);
   const [selected, setSelected] = useState(() => localStorage.getItem(targetKey) ?? undefined);
   const [focus, setFocus] = useState<unknown>();
   const [openingGuide, setOpeningGuide] = useState(false);
@@ -147,17 +137,28 @@ export function ProjectOverview({
   const seats = projectSeats(state.chats, slug);
   const open = state.chats.filter((c) => c.project === slug);
   const live = open.find((c) => c.id === selected);
+  const proposalKey = JSON.stringify(live?.proposal ?? null);
+  useLayoutEffect(() => setPicks([]), [live?.id, proposalKey]);
+  const jump = (section: string) => {
+    const heading = body.current?.querySelector<HTMLElement>(`#overview-${section}`);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  };
+  const pickRunning = (id: string) => {
+    pick(id);
+    jump("running");
+  };
   const openGuide = async () => {
     const existing = open.find((c) => c.role === "guide");
     if (existing) {
-      pick(existing.id);
+      pickRunning(existing.id);
       setFocus({});
       return;
     }
     setOpeningGuide(true);
     try {
       const guide = await post<Chat>(`/api/projects/${slug}/guide`);
-      pick(guide.id);
+      pickRunning(guide.id);
       setFocus({});
     } catch (err) {
       fail(err);
@@ -178,14 +179,18 @@ export function ProjectOverview({
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (control && !control.matches(".seats .tile")) return;
         const next = stepSeat(seats, live?.id, e.key === "ArrowLeft" ? -1 : 1);
-        if (next) pick(next);
+        if (next) {
+          if (control) pick(next);
+          else pickRunning(next);
+        }
       } else if (e.key === "n") {
         const next = nextNeeding(open, live?.id);
-        if (next) pick(next.id);
+        if (next) pickRunning(next.id);
         else showToast("Nothing else in this project needs you right now.");
       } else if (e.key === "Enter" && !control) setFocus({});
       else if (/^[1-9]$/.test(e.key) && live?.proposal) {
-        const option = document.querySelectorAll<HTMLButtonElement>(".command .option")[Number(e.key) - 1];
+        const option =
+          body.current?.querySelectorAll<HTMLButtonElement>(".chat-strip .option")[Number(e.key) - 1];
         if (!option) return;
         option.click();
       } else return;
@@ -198,28 +203,17 @@ export function ProjectOverview({
   const queued = queuedWork(items ?? [], slug);
   const ended = endedInProject(chats);
   const needs = open.filter((c) => c.rank >= 0).length + queued.filter((w) => laneOf(w) === "decide").length;
-  const toggle = (s: Section) => {
-    const next = hidden.includes(s) ? hidden.filter((h) => h !== s) : [...hidden, s];
-    setHidden(next);
-    localStorage.setItem(hiddenKey, JSON.stringify(next));
-  };
-  const sections: [Section, string, number?][] = [
-    ["queued", "Queued", queued.length],
+  const sections: [string, string, number?][] = [
     ["running", "Running", open.length],
-    ["merged", "Merged", ended.length],
+    ["queued", "Queued", queued.length],
   ];
-  if (slug !== chatsProject) sections.splice(2, 0, ["recap", "Recap"]);
+  if (slug !== chatsProject) sections.push(["recap", "Recap"]);
+  sections.push(["merged", "Merged", ended.length]);
   return (
     <div class="station">
       <div class="station-head">
         {sections.map(([s, label, n]) => (
-          <button
-            type="button"
-            key={s}
-            class={`btn sm toggle${hidden.includes(s) ? "" : " on"}`}
-            aria-pressed={!hidden.includes(s)}
-            onClick={() => toggle(s)}
-          >
+          <button type="button" key={s} class="btn sm" onClick={() => jump(s)}>
             {label} {n !== undefined && <span class="n">{n}</span>}
           </button>
         ))}
@@ -242,19 +236,13 @@ export function ProjectOverview({
           </button>
         )}
       </div>
-      <div class="station-body">
+      <div class="station-body" ref={body}>
         {error && <p role="alert">{error}</p>}
-        {!hidden.includes("queued") && (
-          <section class="box queued" aria-label="Queued">
-            {queued.length ? (
-              queued.map((w) => <WorkRow key={w.id} item={w} reload={reload} onStarted={pick} />)
-            ) : (
-              <p class="empty">Nothing queued.</p>
-            )}
-          </section>
-        )}
-        {!hidden.includes("running") && (
-          <section class="seats" aria-label="Running">
+        <section aria-labelledby="overview-running">
+          <h2 id="overview-running" tabIndex={-1}>
+            Running <span class="n">{open.length}</span>
+          </h2>
+          <div class="seats">
             {seats.map((c, i) =>
               c ? (
                 <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
@@ -274,22 +262,45 @@ export function ProjectOverview({
             >
               +
             </button>
-          </section>
-        )}
-        {slug !== chatsProject && !hidden.includes("recap") && (
-          <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
-        )}
-        {!hidden.includes("merged") && (
-          <section class="box merged" aria-label="Merged">
-            {ended.length ? (
-              ended.map((c) => <EndedRow key={c.id} chat={c} />)
-            ) : (
-              <p class="empty">Nothing merged or closed yet.</p>
-            )}
-          </section>
-        )}
+          </div>
+        </section>
+        {live && <ChatStrip key={live.id} chat={live} picks={picks} setPicks={setPicks} />}
+        <section class="box queued" aria-labelledby="overview-queued">
+          <h2 id="overview-queued" tabIndex={-1}>
+            Queued <span class="n">{queued.length}</span>
+          </h2>
+          {queued.length ? (
+            queued.map((w) => <WorkRow key={w.id} item={w} reload={reload} onStarted={pickRunning} />)
+          ) : (
+            <p class="empty">Nothing queued.</p>
+          )}
+        </section>
+        {slug !== chatsProject && <ProjectRecap slug={slug} chats={chats} items={items ?? []} />}
+        <section class="box merged" aria-labelledby="overview-merged">
+          <div class="row">
+            <h2 id="overview-merged" tabIndex={-1}>
+              Merged <span class="n">{ended.length}</span>
+            </h2>
+            <a class="btn sm" href={`#/search/${slug}`}>
+              Search all ended chats
+            </a>
+          </div>
+          {ended.length ? (
+            ended.map((c) => <EndedRow key={c.id} chat={c} />)
+          ) : (
+            <p class="empty">Nothing merged or closed yet.</p>
+          )}
+        </section>
       </div>
-      <CommandBar project={project} roster={state.roster} chat={live} focus={focus} startChat={startChat} />
+      <CommandBar
+        project={project}
+        roster={state.roster}
+        chat={live}
+        focus={focus}
+        startChat={startChat}
+        picks={picks}
+        setPicks={setPicks}
+      />
     </div>
   );
 }

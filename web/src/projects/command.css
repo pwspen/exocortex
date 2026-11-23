@@ -1,28 +1,31 @@
-/* The command bar keeps one height for its strip, whatever the picked chat
-   holds; long replies and asks scroll inside it. */
 .command {
   flex: none;
   border-top: 1px solid var(--line);
   background: var(--panel);
   padding: 8px 20px 12px;
-  .strip {
-    display: flex;
-    flex-direction: column;
-    height: 13rem;
-    margin-bottom: 8px;
+
+  .composer textarea {
+    max-height: 8rem;
   }
+}
+
+.chat-strip {
+  flex: none;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+
   .strip-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    min-width: 0;
     padding-bottom: 6px;
   }
-  .strip-head .t {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
+  .strip-head .t,
+  .strip-body {
+    overflow-wrap: anywhere;
   }
   .strip-head .seat {
     color: var(--faint);
@@ -31,32 +34,19 @@
   .strip-head .meta {
     color: var(--muted);
     font-size: 12px;
-    white-space: nowrap;
   }
   .strip-body {
-    flex: 1;
-    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-  .strip-body.asking {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .strip-ask,
-  .strip-reply {
-    min-height: 0;
-    overflow-y: auto;
   }
   .strip-reply .activity {
     display: block;
     margin-bottom: 6px;
     color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .composer textarea {
-    max-height: 8rem;
-  }
+}
+
+.chat-strip .strip-body.asking {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
 }
