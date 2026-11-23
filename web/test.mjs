@@ -34,6 +34,7 @@ const { outputFiles } = await build({
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest, syncLabel } from "./src/projects/project";
       export { packCode } from "./src/projects/code-map";
       export { activeProjects, sidebarOrder, parseRoute } from "./src/shared/navigation";
+      export { nextTheme } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
@@ -59,9 +60,12 @@ const { outputFiles } = await build({
   }],
 });
 const { ProjectChecks, toggleCheck, Checks, applyChatEvent, activeProjects, sidebarOrder, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, homeSections, markdownHTML, imageSource, packCode, restoreDraft } = await import(
+  taskActions, workStatus, WorkRow, homeSections, markdownHTML, imageSource, packCode, restoreDraft, nextTheme } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
+test("theme button cycles system, light and dark", () => {
+  assert.deepEqual([nextTheme("system"), nextTheme("light"), nextTheme("dark")], ["light", "dark", "system"]);
+});
 test("code pack sums folders and preserves file area across depths", () => {
   const root = packCode({ "main.go": 25, "web/app.ts": 100, "web/shared/api.ts": 49 });
   assert.equal(root.value, 174);

@@ -125,6 +125,25 @@ aside {
   color: var(--text);
   background: color-mix(in srgb, var(--line) 80%, transparent);
 }
+.nav-settings-row {
+  display: flex;
+  gap: 2px;
+}
+.nav-theme {
+  flex: none;
+  width: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+.nav-theme:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
 .nav-commits {
   padding: 0 10px 4px 42px;
   font-size: 11.5px;
@@ -261,7 +280,8 @@ main {
   .nav kbd {
     display: none;
   }
-  .nav-project-row {
+  .nav-project-row,
+  .nav-settings-row {
     flex: none;
   }
   .nav {

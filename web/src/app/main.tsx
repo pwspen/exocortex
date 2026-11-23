@@ -35,6 +35,7 @@ import {
 import { UsagePage } from "../usage/usage";
 import { Home, notifyPermission } from "./home";
 import "./main.css";
+import { ThemeButton } from "./theme";
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   const [dragging, setDragging] = useState("");
@@ -230,9 +231,12 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           <span class="name">Usage</span>
         </a>
       )}
-      <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
-        <span class="name">Settings</span>
-      </a>
+      <div class="nav-settings-row">
+        <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
+          <span class="name">Settings</span>
+        </a>
+        <ThemeButton />
+      </div>
     </aside>
   );
 }

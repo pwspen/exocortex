@@ -1,60 +1,39 @@
+/* Each color is light-dark(light, dark). The scheme follows the system unless
+   data-theme on <html>, set by the sidebar's theme button, forces one. */
 :root {
   color-scheme: light dark;
-  --bg: #fbfaf8;
-  --panel: #f3f1ed;
-  --raised: #ffffff;
-  --line: #e2dfd8;
-  --text: #23211e;
-  --muted: #6d6962;
-  --faint: #99948b;
-  --accent: #3d6fd9;
-  --accent-text: #ffffff;
-  --good: #2a8a5c;
-  --warn: #b7791f;
-  --bad: #c8453b;
-  --working: #3d6fd9;
-  --code: #f1efea;
-  --add: #e2f3e8;
-  --del: #fae6e4;
+  --bg: light-dark(#fbfaf8, #181715);
+  --panel: light-dark(#f3f1ed, #201f1c);
+  --raised: light-dark(#ffffff, #272522);
+  --line: light-dark(#e2dfd8, #35332f);
+  --text: light-dark(#23211e, #ece9e3);
+  --muted: light-dark(#6d6962, #a5a097);
+  --faint: light-dark(#99948b, #76716a);
+  --accent: light-dark(#3d6fd9, #7ba3f2);
+  --accent-text: light-dark(#ffffff, #14161a);
+  --good: light-dark(#2a8a5c, #56bb8a);
+  --warn: light-dark(#b7791f, #dda94e);
+  --bad: light-dark(#c8453b, #ec7c71);
+  --working: light-dark(#3d6fd9, #7ba3f2);
+  --code: light-dark(#f1efea, #24221f);
+  --add: light-dark(#e2f3e8, #1e3328);
+  --del: light-dark(#fae6e4, #3b2422);
   /* LOC chart lines per language, the same palette as langPalette in plot.go */
-  --lang-1: #0e8a9a;
-  --lang-2: #7b4fd0;
-  --lang-3: #b8860b;
-  --lang-4: #4f8a2a;
-  --lang-5: #c8553b;
-  --lang-6: #c2408a;
-  --lang-7: #8a6a45;
-  --lang-8: #5d6b7a;
-  --lang-other: #aaa59c;
+  --lang-1: light-dark(#0e8a9a, #4cc3d1);
+  --lang-2: light-dark(#7b4fd0, #ad8cf0);
+  --lang-3: light-dark(#b8860b, #e2b84e);
+  --lang-4: light-dark(#4f8a2a, #8fc65a);
+  --lang-5: light-dark(#c8553b, #ee8a6f);
+  --lang-6: light-dark(#c2408a, #ea7dbb);
+  --lang-7: light-dark(#8a6a45, #c4a27a);
+  --lang-8: light-dark(#5d6b7a, #9aa8b6);
+  --lang-other: light-dark(#aaa59c, #6a665f);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #181715;
-    --panel: #201f1c;
-    --raised: #272522;
-    --line: #35332f;
-    --text: #ece9e3;
-    --muted: #a5a097;
-    --faint: #76716a;
-    --accent: #7ba3f2;
-    --accent-text: #14161a;
-    --good: #56bb8a;
-    --warn: #dda94e;
-    --bad: #ec7c71;
-    --working: #7ba3f2;
-    --code: #24221f;
-    --add: #1e3328;
-    --del: #3b2422;
-    --lang-1: #4cc3d1;
-    --lang-2: #ad8cf0;
-    --lang-3: #e2b84e;
-    --lang-4: #8fc65a;
-    --lang-5: #ee8a6f;
-    --lang-6: #ea7dbb;
-    --lang-7: #c4a27a;
-    --lang-8: #9aa8b6;
-    --lang-other: #6a665f;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
