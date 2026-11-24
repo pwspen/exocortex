@@ -16,6 +16,16 @@ There are two ways in: harness asks, from `event`, and gateway calls held for ap
 - Each stage's review is logged to `tool_call_reviews` as it finishes, kept on the request as
   `model_reviews`, and shown on the card and, for approvals, in the transcript.
 
+## Stages
+
+1. `decision`: the decision flow's provider, approving at `approval.threshold`. 0 turns it off.
+2. `second`: a roster model the person picks in Settings → Decisions, with its own threshold.
+   It sees the same request plus the earlier stages' scores and reasons. Saving the roster
+   refuses to remove the model while the stage is on, and a model that has gone fails as
+   "unavailable".
+
+Both run through `Choose`, so their calls count as decision flow usage.
+
 ## Timing
 
 Harness asks are reviewed in the background and stay off the attention queue until the stages

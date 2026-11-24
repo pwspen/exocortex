@@ -578,7 +578,10 @@ function DecisionSettings() {
         Try={DecideTry}
         intro="A decision model reads some context and picks one of a fixed set of answers, with a probability for each. It decides which agent requests run without asking you. Local and Hosted connect to a System One API. Roster chat models report their own confidence estimates."
       />
+      <h2>Approving requests</h2>
       <FieldsSection id="approval" />
+      <h2>Second opinion</h2>
+      <FieldsSection id="second_opinion" />
     </>
   );
 }

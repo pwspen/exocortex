@@ -92,6 +92,9 @@ func findFlow(id string) (flow, error) {
 	return flow{}, fmt.Errorf("unknown flow %q", id)
 }
 
+// rosterPrefix starts a roster model's provider id, after which comes its name.
+const rosterPrefix = "roster:"
+
 // providers is a flow's catalog with the saved overrides applied.
 func (a *App) providers(f flow) []Provider {
 	a.mu.RLock()
@@ -102,7 +105,7 @@ func (a *App) providers(f flow) []Provider {
 	if f.ID == FlowText || f.ID == FlowDecide {
 		var models []Provider
 		for _, slot := range roster {
-			models = append(models, Provider{ID: "roster:" + slot.Name, Name: slot.Name, Protocol: "agent", Agent: slot.Agent, Model: slot.Model})
+			models = append(models, Provider{ID: rosterPrefix + slot.Name, Name: slot.Name, Protocol: "agent", Agent: slot.Agent, Model: slot.Model})
 		}
 		out = append(models, out...)
 	}

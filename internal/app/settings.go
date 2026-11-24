@@ -7,6 +7,7 @@ package app
 import (
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 
 	"exocortex/agent"
@@ -18,6 +19,8 @@ type section struct {
 	fields.Section
 	get func(a *App) any
 	set func(a *App, values map[string]any) error
+	// suggest offers values that depend on the app, by field key.
+	suggest func(a *App) map[string][]string
 }
 
 var sections = map[string]section{
@@ -125,6 +128,39 @@ var sections = map[string]section{
 		get: func(a *App) any { return map[string]any{"public_host": a.publicHost()} },
 		set: func(a *App, v map[string]any) error { return a.SetPublicHost(v["public_host"].(string)) },
 	},
+	"second_opinion": {
+		Section: fields.Section{
+			Help: "A model from your roster reviews each request the decision model didn't approve, seeing the same " +
+				"request and what the decision model concluded. It approves when its own probability reaches its " +
+				"threshold. Otherwise, or if it fails, the request waits for you. It never denies.",
+			Fields: []fields.Field{
+				{Key: "on", Label: "Ask for a second opinion", Kind: fields.Bool},
+				{Key: "model", Label: "Roster model", Kind: fields.Text},
+				{Key: "threshold", Label: "Approve at this probability or above", Kind: fields.Decimal, Max: 1},
+			},
+		},
+		get: func(a *App) any {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			return a.cfg.SecondOpinion
+		},
+		set: func(a *App, v map[string]any) error {
+			var cfg SecondOpinionConfig
+			if err := fields.Into(v, &cfg); err != nil {
+				return err
+			}
+			return a.SetSecondOpinion(cfg)
+		},
+		suggest: func(a *App) map[string][]string {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			var names []string
+			for _, s := range a.cfg.Roster {
+				names = append(names, s.Name)
+			}
+			return map[string][]string{"model": names}
+		},
+	},
 	"chats": {
 		Section: fields.Section{
 			Help: "A chat closes this long after you read the agent's reply without answering. Its branch stays, " +
@@ -192,6 +228,15 @@ func (a *App) Settings(id string) (SettingsView, error) {
 	s, ok := settingsSection(id)
 	if !ok {
 		return SettingsView{}, errors.New("no such settings")
+	}
+	if s.suggest != nil {
+		offers := s.suggest(a)
+		s.Fields = slices.Clone(s.Fields)
+		for i, f := range s.Fields {
+			if v, ok := offers[f.Key]; ok {
+				s.Fields[i].Suggest = v
+			}
+		}
 	}
 	return SettingsView{s.Section, s.Values(s.get(a))}, nil
 }

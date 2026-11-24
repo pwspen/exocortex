@@ -69,7 +69,7 @@ function SafetyMeter({ safety, threshold }: { safety: number; threshold: number 
   );
 }
 
-const stageNames: Record<string, string> = { decision: "Decision model" };
+const stageNames: Record<string, string> = { decision: "Decision model", second: "Second opinion" };
 
 function StageReview({ review }: { review: ModelReview }) {
   const { stage, safety, threshold, reason, outcome } = review;

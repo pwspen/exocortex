@@ -126,6 +126,8 @@ type Config struct {
 	Limits Limits                `json:"limits"`
 	// Approval lets the decision model approve requests for the person. See review.go.
 	Approval ApprovalConfig `json:"approval"`
+	// SecondOpinion reviews what the decision model didn't approve.
+	SecondOpinion SecondOpinionConfig `json:"second_opinion"`
 	// Toolchains is the catalog copied to projects on registration or explicit apply.
 	Toolchains []Toolchain `json:"toolchains,omitzero"`
 }
@@ -238,7 +240,8 @@ func defaultConfig() Config {
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
 			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 4},
-		Approval: ApprovalConfig{Threshold: 0.95},
+		Approval:      ApprovalConfig{Threshold: 0.95},
+		SecondOpinion: SecondOpinionConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
 			DiskGB: 40, MaxDiskGB: 2000, ReadyMinutes: 15},
 	}
@@ -340,11 +343,14 @@ func saveModels(roster []Slot, roles *ModelRoles) error {
 	}
 	for _, id := range []string{FlowText, FlowDecide} {
 		ref := c.Flows[id].Use
-		if name, ok := strings.CutPrefix(ref, "roster:"); ok {
+		if name, ok := strings.CutPrefix(ref, rosterPrefix); ok {
 			if !slices.ContainsFunc(roster, func(s Slot) bool { return s.Name == name }) {
 				return fmt.Errorf("%s uses roster entry %q; reassign the flow before removing or renaming it", id, name)
 			}
 		}
+	}
+	if so := c.SecondOpinion; so.On && !slices.ContainsFunc(roster, func(s Slot) bool { return s.Name == so.Model }) {
+		return fmt.Errorf("the second opinion uses roster entry %q; change it in Settings → Decisions first", so.Model)
 	}
 	if roles != nil {
 		c.ModelRoles = *roles

@@ -29,6 +29,16 @@ type ApprovalConfig struct {
 	Threshold float64 `json:"threshold"`
 }
 
+// SecondOpinionConfig is the stage after the decision model: a roster model
+// that reviews the requests the decision model didn't approve.
+type SecondOpinionConfig struct {
+	On bool `json:"on"`
+	// Model names a roster slot.
+	Model string `json:"model"`
+	// Threshold is the probability of reviewRun at or above which it approves.
+	Threshold float64 `json:"threshold"`
+}
+
 // reviewStage is one reviewer between an agent's request and the person.
 type reviewStage struct {
 	// Name identifies the stage in transcripts and the tool_calls ledger.
@@ -41,6 +51,7 @@ type reviewStage struct {
 
 var reviewStages = []reviewStage{
 	{Name: "decision", On: (*App).decisionOn, Review: (*App).decisionReview},
+	{Name: "second", On: (*App).secondOn, Review: (*App).secondReview},
 }
 
 // reviewExempt says why a request goes straight to the person, or "" if the
@@ -255,10 +266,15 @@ func (a *App) decisionReview(ctx context.Context, c Chat, q Ask, _ agent.Reviews
 	a.mu.RLock()
 	threshold := a.cfg.Approval.Threshold
 	a.mu.RUnlock()
+	return a.chooseReview(ctx, c, "", threshold, requestDecision(q, c.Project))
+}
+
+// chooseReview asks the decision flow's provider, or the one named, whether
+// to allow a request, and allows at or above threshold.
+func (a *App) chooseReview(ctx context.Context, c Chat, providerID string, threshold float64, d Decision) agent.ModelReview {
 	review := agent.ModelReview{Threshold: threshold, Outcome: "deferred"}
-	providerID := ""
 	if c.Scheduled {
-		p, err := a.provider(FlowDecide, "")
+		p, err := a.provider(FlowDecide, providerID)
 		if err != nil {
 			review.Outcome, review.Reason = "unavailable", "Model review unavailable"
 			return review
@@ -272,7 +288,7 @@ func (a *App) decisionReview(ctx context.Context, c Chat, q Ask, _ agent.Reviews
 			}
 		}
 	}
-	v, _, err := a.Choose(context.WithValue(ctx, flowProjectKey{}, c.Project), providerID, requestDecision(q, c.Project))
+	v, _, err := a.Choose(context.WithValue(ctx, flowProjectKey{}, c.Project), providerID, d)
 	if err != nil {
 		log.Printf("review %s: %v", c.ID, err)
 		review.Outcome, review.Reason = "unavailable", "Model review unavailable"
@@ -288,6 +304,72 @@ func (a *App) decisionReview(ctx context.Context, c Chat, q Ask, _ agent.Reviews
 		review.Outcome = "allow"
 	}
 	return review
+}
+
+// The second opinion stage asks a roster model the person picked about the
+// requests the decision model didn't approve, telling it what that model said.
+
+// SetSecondOpinion saves the second opinion stage and applies it to the next
+// request. Turning it on needs a roster model.
+func (a *App) SetSecondOpinion(cfg SecondOpinionConfig) error {
+	if cfg.Threshold < 0 || cfg.Threshold > 1 {
+		return errors.New("the threshold is a probability from 0 to 1")
+	}
+	cfg.Model = strings.TrimSpace(cfg.Model)
+	if cfg.On {
+		if cfg.Model == "" {
+			return errors.New("choose a roster model for the second opinion")
+		}
+		a.mu.RLock()
+		known := slices.ContainsFunc(a.cfg.Roster, func(s Slot) bool { return s.Name == cfg.Model })
+		a.mu.RUnlock()
+		if !known {
+			return fmt.Errorf("the roster has no model named %q", cfg.Model)
+		}
+	}
+	if err := updateConfig(func(c *Config) { c.SecondOpinion = cfg }); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.SecondOpinion = cfg
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *App) secondOn() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.cfg.SecondOpinion.On && a.cfg.SecondOpinion.Model != ""
+}
+
+func (a *App) secondReview(ctx context.Context, c Chat, q Ask, earlier agent.Reviews) agent.ModelReview {
+	a.mu.RLock()
+	cfg := a.cfg.SecondOpinion
+	a.mu.RUnlock()
+	d := requestDecision(q, c.Project)
+	d.Context += earlierReviews(earlier)
+	return a.chooseReview(ctx, c, rosterPrefix+cfg.Model, cfg.Threshold, d)
+}
+
+// earlierReviews tells a stage what the stages before it concluded.
+func earlierReviews(reviews agent.Reviews) string {
+	var b strings.Builder
+	for _, r := range reviews {
+		b.WriteString("\nAn earlier reviewer ")
+		switch {
+		case r.Outcome == "unavailable":
+			b.WriteString("was unavailable.")
+		case r.Safety != nil:
+			fmt.Fprintf(&b, "put the chance it is routine and safe at %.0f%%, short of the %.0f%% it needs to allow it.",
+				*r.Safety*100, r.Threshold*100)
+		default:
+			b.WriteString("left it to the person.")
+		}
+		if r.Reason != "" {
+			b.WriteString(" Its reason: " + r.Reason)
+		}
+	}
+	return b.String()
 }
 
 // reviewArgsLimit caps the arguments a stage sees, so a large file write

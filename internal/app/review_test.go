@@ -26,6 +26,7 @@ type reviewRunner struct {
 	reply   func(prompt string) string
 	mu      sync.Mutex
 	answers []string
+	models  []string
 	sent    chan string
 }
 
@@ -34,9 +35,10 @@ func (r *reviewRunner) Send(_ agent.Chat, _ []Msg, text string, _ []Image) (stri
 	return "", nil
 }
 
-func (r *reviewRunner) Text(_ context.Context, _, _, prompt string) (string, Turn, error) {
+func (r *reviewRunner) Text(_ context.Context, model, _, prompt string) (string, Turn, error) {
 	r.mu.Lock()
 	reply := r.reply
+	r.models = append(r.models, model)
 	r.mu.Unlock()
 	return reply(prompt), Turn{}, nil
 }
@@ -47,6 +49,12 @@ func (r *reviewRunner) Answer(c agent.Chat, ask string, ans Answer) error {
 	r.mu.Unlock()
 	r.a.event(c.ID, Event{Kind: "ask_done", AskID: ask, Decision: ans.Decision})
 	return nil
+}
+
+func (r *reviewRunner) asked() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.models...)
 }
 
 func (r *reviewRunner) answered() []string {
@@ -377,5 +385,125 @@ func TestApprovalThresholdIsAProbability(t *testing.T) {
 	}
 	if cfg, _ := loadConfig(); cfg.Approval.Threshold != 0.8 {
 		t.Fatalf("saved %v", cfg.Approval.Threshold)
+	}
+}
+
+// secondOpinionApp has the decision model, "fast", defer with 60% and the
+// second opinion, "deep", answer with second.
+func secondOpinionApp(t *testing.T, second string) (*App, *reviewRunner, *[]string) {
+	t.Helper()
+	var prompts []string
+	var mu sync.Mutex
+	a, run := reviewApp(t, func(p string) string {
+		mu.Lock()
+		prompts = append(prompts, p)
+		mu.Unlock()
+		if strings.Contains(p, "An earlier reviewer") {
+			return second
+		}
+		return `{"1": 0.6, "2": 0.4}`
+	})
+	a.mu.Lock()
+	a.cfg.Roster = append(a.cfg.Roster, Slot{Name: "deep", Agent: "claude", Model: "opus"})
+	a.cfg.SecondOpinion = SecondOpinionConfig{On: true, Model: "deep", Threshold: 0.8}
+	a.mu.Unlock()
+	return a, run, &prompts
+}
+
+func TestSecondOpinionApprovesWhatTheDecisionModelDefers(t *testing.T) {
+	a, run, prompts := secondOpinionApp(t, `{"1": 0.85, "2": 0.15}`)
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "rm -rf build")})
+	eventually(t, "the second opinion did not approve", func() bool { return len(run.answered()) == 1 })
+	if c, _ := a.chat("c"); len(c.Asks) != 0 {
+		t.Fatalf("an approved command reached the person: %+v", c.Asks)
+	}
+	if got := run.asked(); !slices.Equal(got, []string{"haiku", "opus"}) {
+		t.Fatalf("models asked %v", got)
+	}
+	if p := (*prompts)[1]; !strings.Contains(p, "rm -rf build") || !strings.Contains(p, "at 60%, short of the 90%") {
+		t.Fatalf("second prompt lacks the request or the decision model's review: %s", p)
+	}
+	db, _ := a.historyDB()
+	eventually(t, "the ledger lacks both reviews", func() bool {
+		row, err := db.LoadCall("c/tool/call-r1")
+		return err == nil && row.Decision == "allow" && row.Source == "model" && len(row.Reviews) == 2 &&
+			row.Reviews[0].Stage == "decision" && row.Reviews[0].Outcome == "deferred" &&
+			row.Reviews[1].Stage == "second" && row.Reviews[1].Outcome == "allow" &&
+			*row.Reviews[1].Safety == 0.85 && row.Reviews[1].Threshold == 0.8
+	})
+}
+
+func TestBothStagesDeferToThePerson(t *testing.T) {
+	a, run, _ := secondOpinionApp(t, `{"1": 0.5, "2": 0.5}`)
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "git push --force")})
+	eventually(t, "the command never reached the person", func() bool {
+		c, _ := a.chat("c")
+		return len(c.Asks) == 1
+	})
+	if len(run.answered()) != 0 {
+		t.Fatal("a stage answered a command both deferred")
+	}
+	c, _ := a.chat("c")
+	reviews := c.Asks[0].ModelReviews
+	if len(reviews) != 2 || reviews[0].Stage != "decision" || *reviews[0].Safety != 0.6 ||
+		reviews[1].Stage != "second" || *reviews[1].Safety != 0.5 || reviews[1].Outcome != "deferred" {
+		t.Fatalf("approval card reviews: %+v", reviews)
+	}
+}
+
+func TestUnavailableSecondOpinionPassesTheRequestOn(t *testing.T) {
+	a, _, _ := secondOpinionApp(t, `{"1": 0.99, "2": 0.01}`)
+	a.mu.Lock()
+	a.cfg.SecondOpinion.Model = "gone"
+	a.mu.Unlock()
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "ls")})
+	eventually(t, "the command never reached the person", func() bool {
+		c, _ := a.chat("c")
+		return len(c.Asks) == 1
+	})
+	c, _ := a.chat("c")
+	if r := c.Asks[0].ModelReviews; len(r) != 2 || r[1].Stage != "second" || r[1].Outcome != "unavailable" {
+		t.Fatalf("approval card reviews: %+v", r)
+	}
+}
+
+func TestSecondOpinionOffChangesNothing(t *testing.T) {
+	a, run, _ := secondOpinionApp(t, `{"1": 0.99, "2": 0.01}`)
+	a.mu.Lock()
+	a.cfg.SecondOpinion.On = false
+	a.mu.Unlock()
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "ls")})
+	eventually(t, "the command never reached the person", func() bool {
+		c, _ := a.chat("c")
+		return len(c.Asks) == 1
+	})
+	c, _ := a.chat("c")
+	if r := c.Asks[0].ModelReviews; len(r) != 1 || r[0].Stage != "decision" || len(run.asked()) != 1 {
+		t.Fatalf("reviews %+v after asking %v", r, run.asked())
+	}
+}
+
+func TestSecondOpinionNeedsARosterModel(t *testing.T) {
+	a := flowApp(t)
+	roster := []Slot{{Name: "fast", Agent: "claude", Model: "haiku"}, {Name: "deep", Agent: "claude", Model: "opus"}}
+	if err := saveModels(roster, &ModelRoles{}); err != nil {
+		t.Fatal(err)
+	}
+	a.cfg.Roster = roster
+	if err := a.SaveSettings("second_opinion", map[string]any{"on": true, "model": "gone", "threshold": 0.9}); err == nil {
+		t.Fatal("a model outside the roster was saved")
+	}
+	if err := a.SaveSettings("second_opinion", map[string]any{"on": true, "model": "deep", "threshold": 0.9}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := loadConfig(); cfg.SecondOpinion != (SecondOpinionConfig{On: true, Model: "deep", Threshold: 0.9}) {
+		t.Fatalf("saved %+v", cfg.SecondOpinion)
+	}
+	view, err := a.Settings("second_opinion")
+	if err != nil || !slices.Equal(view.Fields[1].Suggest, []string{"fast", "deep"}) {
+		t.Fatalf("suggested %+v, %v", view.Fields, err)
+	}
+	if err := saveModels(roster[:1], nil); err == nil {
+		t.Fatal("removed the roster model the second opinion uses")
 	}
 }
