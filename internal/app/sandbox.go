@@ -222,6 +222,9 @@ func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly b
 	args := []string{"sandbox-check", dir, "--project", p.Slug}
 	if head, err := gitLine(dir, "rev-parse", "HEAD"); err == nil {
 		args = append(args, "--head", head)
+		if !dirty(dir) {
+			args = append(args, "--clean")
+		}
 	}
 	if formatOnly {
 		args = append(args, "--format-only")
@@ -260,7 +263,7 @@ func (l *limitedBuffer) String() string { return string(l.b) }
 // sandbox. It prints the result as JSON for the exo outside.
 func (a *App) sandboxCheckCommand(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: exo sandbox-check <dir> [--format] [--head <sha>]")
+		return errors.New("usage: exo sandbox-check <dir> [--format] [--head <sha> [--clean]]")
 	}
 	p := Project{}
 	if i := slices.Index(args, "--project"); i >= 0 {
@@ -273,7 +276,7 @@ func (a *App) sandboxCheckCommand(args []string) error {
 		}
 	}
 	if i := slices.Index(args, "--head"); i >= 0 && i+1 < len(args) {
-		awaitHead(args[0], args[i+1])
+		awaitHead(args[0], args[i+1], slices.Contains(args, "--clean"))
 	}
 	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(p, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
 }
@@ -285,14 +288,24 @@ var headWait = 10 * time.Second
 // awaitHead waits until git inside sees the commit exo saw out here. Right
 // after exo rebases a worktree, a VM's file sharing can briefly serve the git
 // files the rebase replaced, and git calls the worktree "not a git repository".
+// The working files lag the same way: a file the rebase rewrote can be listed
+// but fail to open, so clean, set when exo saw no changes out here, also waits
+// until git inside sees none. File modes are ignored because the share may
+// report them differently, and the status doesn't rewrite the index.
 // After the wait, checks run regardless and report whatever git says.
-func awaitHead(dir, want string) {
+func awaitHead(dir, want string, clean bool) {
 	deadline := time.Now().Add(headWait)
 	for {
 		got, err := gitLine(dir, "rev-parse", "HEAD")
 		if err == nil && got == want {
 			if _, err = git(dir, "ls-files", "-z"); err == nil {
-				return
+				if !clean {
+					return
+				}
+				status, err := git(dir, "-c", "core.fileMode=false", "--no-optional-locks", "status", "--porcelain")
+				if err == nil && strings.TrimSpace(status) == "" {
+					return
+				}
 			}
 		}
 		if time.Now().After(deadline) {

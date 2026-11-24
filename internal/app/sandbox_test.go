@@ -328,7 +328,7 @@ func TestChecksWaitForTheRebasedHead(t *testing.T) {
 	_, _ = git(repo, "checkout", "-q", "main")
 
 	done := make(chan time.Time)
-	go func() { awaitHead(repo, rebased); done <- time.Now() }()
+	go func() { awaitHead(repo, rebased, false); done <- time.Now() }()
 	time.Sleep(300 * time.Millisecond)
 	moved := time.Now()
 	_, _ = git(repo, "checkout", "-q", "side")
@@ -340,9 +340,29 @@ func TestChecksWaitForTheRebasedHead(t *testing.T) {
 	headWait = 200 * time.Millisecond
 	t.Cleanup(func() { headWait = old })
 	start := time.Now()
-	awaitHead(repo, "0000000000000000000000000000000000000000")
+	awaitHead(repo, "0000000000000000000000000000000000000000", false)
 	if time.Since(start) > 2*time.Second {
 		t.Fatal("checks run anyway once the wait is over")
+	}
+}
+
+func TestChecksWaitForTheRebasedFiles(t *testing.T) {
+	repo := t.TempDir()
+	gitInit(t, repo)
+	write(t, repo, "f.go", "package f\n")
+	commitAll(t, repo, "init")
+	head, _ := gitLine(repo, "rev-parse", "HEAD")
+	// The share briefly lists a file the rebase rewrote as missing.
+	if err := os.Rename(filepath.Join(repo, "f.go"), filepath.Join(t.TempDir(), "f.go")); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan time.Time)
+	go func() { awaitHead(repo, head, true); done <- time.Now() }()
+	time.Sleep(300 * time.Millisecond)
+	back := time.Now()
+	write(t, repo, "f.go", "package f\n")
+	if got := <-done; got.Before(back) {
+		t.Fatal("checks started while a committed file was missing")
 	}
 }
 
