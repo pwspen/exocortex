@@ -35,6 +35,27 @@ type Slot struct {
 	Name  string `json:"name"`
 	Agent string `json:"agent"`
 	Model string `json:"model"`
+	// Icon tells slots apart at a glance; each slot has a different one.
+	Icon string `json:"icon,omitempty"`
+}
+
+// slotIcons are the shapes a slot can wear, one per possible slot.
+var slotIcons = []string{"circle", "triangle", "square", "diamond", "star"}
+
+// fillIcons gives slots without an icon the first one no other slot uses, so
+// rosters saved before icons existed need no migration.
+func fillIcons(roster []Slot) {
+	for i := range roster {
+		if roster[i].Icon != "" {
+			continue
+		}
+		for _, icon := range slotIcons {
+			if !slices.ContainsFunc(roster, func(s Slot) bool { return s.Icon == icon }) {
+				roster[i].Icon = icon
+				break
+			}
+		}
+	}
 }
 
 // Budget is the scale of the bar at the top of the app: Limit dollars over the
@@ -179,9 +200,9 @@ func defaultConfig() Config {
 	return Config{
 		Listen: "127.0.0.1:7777",
 		Roster: []Slot{
-			{"fast", "claude", "haiku"},
-			{"strong", "claude", "sonnet"},
-			{"best", "claude", "opus"},
+			{Name: "fast", Agent: "claude", Model: "haiku", Icon: "circle"},
+			{Name: "strong", Agent: "claude", Model: "sonnet", Icon: "triangle"},
+			{Name: "best", Agent: "claude", Model: "opus", Icon: "square"},
 		},
 		ScanDirs:            []string{filepath.Join(home, "projects")},
 		ClaudeMode:          "acceptEdits",
@@ -218,6 +239,7 @@ func readConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	fillIcons(c.Roster)
 	if err := validateRoster(c.Roster); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
@@ -234,8 +256,15 @@ func validateRoster(roster []Slot) error {
 	if n := len(roster); n < minSlots || n > maxSlots {
 		return fmt.Errorf("roster needs %d to %d models, found %d", minSlots, maxSlots, n)
 	}
-	seen := map[string]bool{}
+	seen, worn := map[string]bool{}, map[string]bool{}
 	for _, s := range roster {
+		if !slices.Contains(slotIcons, s.Icon) {
+			return fmt.Errorf("slot %q needs one of the icons %s", s.Name, strings.Join(slotIcons, ", "))
+		}
+		if worn[s.Icon] {
+			return fmt.Errorf("two slots use the %s icon", s.Icon)
+		}
+		worn[s.Icon] = true
 		name := strings.ToLower(strings.TrimSpace(s.Name))
 		if name == "auto" {
 			return fmt.Errorf("Auto is reserved for automatic agent selection")
@@ -273,6 +302,7 @@ func updateConfig(change func(*Config)) error {
 }
 
 func saveModels(roster []Slot, roles *ModelRoles) error {
+	fillIcons(roster)
 	if err := validateRoster(roster); err != nil {
 		return err
 	}

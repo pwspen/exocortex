@@ -11,12 +11,23 @@ import type {
 } from "../shared/api";
 import { api } from "../shared/api";
 import { fail, showToast } from "../shared/events";
+import { IconChoice, slotIcons } from "../shared/slots";
 import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry } from "./flows";
 import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
+
+// wearIcon gives slot i an icon; a slot already wearing it takes i's old one.
+export function wearIcon(roster: Slot[], i: number, icon: string): Slot[] {
+  const old = roster[i]?.icon;
+  return roster.map((s, j) => (j === i ? { ...s, icon } : s.icon === icon ? { ...s, icon: old } : s));
+}
+
+export function unusedIcon(roster: Slot[]): string | undefined {
+  return slotIcons.find((icon) => !roster.some((s) => s.icon === icon));
+}
 
 function RoleSlots({
   label,
@@ -154,6 +165,13 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       ))}
       {roster.map((s, i) => (
         <div class="slot" key={i}>
+          <IconChoice
+            name={`slot-icon-${i}`}
+            label={`Icon for ${s.name || "this slot"}`}
+            options={slotIcons.map((icon) => ({ value: icon, icon, label: icon }))}
+            value={s.icon ?? ""}
+            onChange={(icon) => setRoster(wearIcon(roster, i, icon))}
+          />
           <input
             class="field"
             aria-label="Slot name"
@@ -217,7 +235,12 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
           type="button"
           class="btn"
           disabled={roster.length >= 5}
-          onClick={() => setRoster([...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "" }])}
+          onClick={() =>
+            setRoster([
+              ...roster,
+              { name: "", agent: info.agents[0]?.id ?? "", model: "", icon: unusedIcon(roster) },
+            ])
+          }
         >
           Add slot
         </button>

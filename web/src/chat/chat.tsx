@@ -6,6 +6,7 @@ import { Checks, CommitLine } from "../shared/components";
 import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
+import { SlotMark } from "../shared/slots";
 import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
@@ -399,7 +400,9 @@ export function PendingChatView({
           </div>
           <div class="chat-facts">
             <a href={source}>{request.project === chatsProject ? "Chats" : request.project}</a>
-            <span>{request.slot}</span>
+            <span>
+              <SlotMark name={request.slot} />
+            </span>
           </div>
         </div>
         <div class="chat-main">
@@ -798,7 +801,9 @@ export function ChatView({
               #{chat.id.split("-").at(-1)}
             </button>
             <a href={`#/p/${chat.project}`}>{chat.project === chatsProject ? "Chats" : chat.project}</a>
-            <span>{chat.slot}</span>
+            <span>
+              <SlotMark name={chat.slot} />
+            </span>
             <span>{statusText(chat)}</span>
             {chat.approval && (
               <span title={chat.approval.scope}>

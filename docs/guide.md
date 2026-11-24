@@ -112,7 +112,10 @@ merges.
 
 **Roster.** 2 to 5 slots, edited under **Settings → Models → Agents** and applied as soon as you save. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
-with. The agent decides the login:
+with. Each slot also wears one of five icons (circle, triangle, square, diamond, star), different
+per slot; picking one another slot wears swaps them. A new chat's composer shows the slots as these
+icons, with Auto as a half-filled ring, and chat tiles and headers show the icon instead of the slot
+name. Slots saved without an icon get the first free one. The agent decides the login:
 
 | agent | login |
 |---|---|

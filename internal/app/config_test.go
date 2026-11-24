@@ -9,28 +9,43 @@ import (
 )
 
 func TestValidateRoster(t *testing.T) {
-	good := []Slot{{"fast", "claude", "haiku"}, {"local", "pi", "ollama/qwen3:latest"}}
+	good := []Slot{{Name: "fast", Agent: "claude", Model: "haiku"}, {Name: "local", Agent: "pi", Model: "ollama/qwen3:latest"}}
+	fillIcons(good)
 	if err := validateRoster(good); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRoster([]Slot{{"a", "pi", "openrouter/~anthropic/claude-haiku-latest"}, {"b", "claude", "claude-sonnet-5-5[1m]"}}); err != nil {
+	other := []Slot{{Name: "a", Agent: "pi", Model: "openrouter/~anthropic/claude-haiku-latest"}, {Name: "b", Agent: "claude", Model: "claude-sonnet-5-5[1m]"}}
+	fillIcons(other)
+	if err := validateRoster(other); err != nil {
 		t.Fatal(err)
 	}
 	bad := map[string][]Slot{
 		"one slot":       good[:1],
-		"duplicate name": {{"Fast", "claude", "haiku"}, {"fast", "claude", "opus"}},
-		"blank name":     {{" ", "claude", "haiku"}, {"b", "claude", "opus"}},
-		"unknown agent":  {{"a", "missing", "x"}, {"b", "claude", "opus"}},
-		"flag as model":  {{"a", "claude", "--dangerous"}, {"b", "claude", "opus"}},
-		"space in model": {{"a", "claude", "a b"}, {"b", "claude", "opus"}},
-		"no provider":    {{"a", "pi", "qwen3"}, {"b", "claude", "opus"}},
-		"empty model":    {{"a", "claude", ""}, {"b", "claude", "opus"}},
-		"trailing slash": {{"a", "pi", "ollama/"}, {"b", "claude", "opus"}},
+		"duplicate name": {{Name: "Fast", Agent: "claude", Model: "haiku"}, {Name: "fast", Agent: "claude", Model: "opus"}},
+		"blank name":     {{Name: " ", Agent: "claude", Model: "haiku"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"unknown agent":  {{Name: "a", Agent: "missing", Model: "x"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"flag as model":  {{Name: "a", Agent: "claude", Model: "--dangerous"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"space in model": {{Name: "a", Agent: "claude", Model: "a b"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"no provider":    {{Name: "a", Agent: "pi", Model: "qwen3"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"empty model":    {{Name: "a", Agent: "claude", Model: ""}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"trailing slash": {{Name: "a", Agent: "pi", Model: "ollama/"}, {Name: "b", Agent: "claude", Model: "opus"}},
+		"same icon":      {{Name: "a", Agent: "claude", Model: "haiku", Icon: "star"}, {Name: "b", Agent: "claude", Model: "opus", Icon: "star"}},
+		"unknown icon":   {{Name: "a", Agent: "claude", Model: "haiku", Icon: "moon"}, {Name: "b", Agent: "claude", Model: "opus"}},
 	}
 	for name, roster := range bad {
+		fillIcons(roster)
 		if validateRoster(roster) == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestFillIconsKeepsChosenOnes(t *testing.T) {
+	roster := []Slot{{Name: "a"}, {Name: "b", Icon: "circle"}, {Name: "c", Icon: "star"}, {Name: "d"}}
+	fillIcons(roster)
+	got := []string{roster[0].Icon, roster[1].Icon, roster[2].Icon, roster[3].Icon}
+	if !slices.Equal(got, []string{"triangle", "circle", "star", "square"}) {
+		t.Errorf("icons = %v", got)
 	}
 }
 
@@ -42,7 +57,7 @@ func TestSaveModelsKeepsOtherSettings(t *testing.T) {
 	if err := jsonfile.Write(filepath.Join(home, "config.json"), c); err != nil {
 		t.Fatal(err)
 	}
-	roster := []Slot{{"a", "claude", "haiku"}, {"b", "claude", "opus"}}
+	roster := []Slot{{Name: "a", Agent: "claude", Model: "haiku"}, {Name: "b", Agent: "claude", Model: "opus"}}
 	roles := ModelRoles{Guide: []string{"b", "a"}, Worker: []string{"a"}}
 	if err := saveModels(roster, &roles); err != nil {
 		t.Fatal(err)

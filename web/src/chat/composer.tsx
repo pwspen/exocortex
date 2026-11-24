@@ -3,6 +3,7 @@ import type { Attachment, Chat, ContextItem, Slot } from "../shared/api";
 import { readImage } from "../shared/api";
 import { codeword, withoutCodeword } from "../shared/codeword";
 import { fail } from "../shared/events";
+import { SlotPicker } from "../shared/slots";
 import { type EffortControl, EffortSlider } from "./effort";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
 import "./composer.css";
@@ -262,21 +263,12 @@ export function Composer(props: {
       />
       <div class="row">
         {props.roster && (
-          <div class="pills">
-            {[{ name: "auto", agent: "Auto", model: "Most short-term quota remaining" }, ...props.roster].map(
-              (s) => (
-                <button
-                  key={s.name}
-                  type="button"
-                  class={`pill ${props.slot === s.name ? "on" : ""}`}
-                  title={`${s.agent}: ${s.model}`}
-                  onClick={() => props.onSlot?.(s.name)}
-                >
-                  {s.name}
-                </button>
-              ),
-            )}
-          </div>
+          <SlotPicker
+            name={`slot-${props.draft}`}
+            roster={props.roster}
+            value={props.slot ?? ""}
+            onChange={(s) => props.onSlot?.(s)}
+          />
         )}
         {props.effortControl && (
           <EffortSlider

@@ -32,6 +32,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
+import { setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 import { ThemeButton } from "./theme";
@@ -394,6 +395,7 @@ function App() {
     api<AppState>("/api/state")
       .then((s) => {
         setCommitBlocks(s.commit_magnitude);
+        setRosterIcons(s.roster);
         setState(s);
       })
       .catch(fail);

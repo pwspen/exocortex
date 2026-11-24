@@ -49,6 +49,8 @@ const { outputFiles } = await build({
       export { projectSeats, stepSeat, queuedWork, endedInProject } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
+      export { stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
+      export { wearIcon, unusedIcon } from "./src/settings/settings";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -66,7 +68,8 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
+  taskActions, workStatus, WorkRow, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wearIcon, unusedIcon } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -470,7 +473,10 @@ test("an open proposal sits in its own column beside the messages, never in the 
 test("composer offers Auto", () => {
   snapshot(composerState());
   const tree = Composer({ draft: "test", placeholder: "Reply", roster: [], slot: "auto", onSend: async () => {} });
-  assert.equal(nodes(tree, n => n.type === "button" && n.props?.title === "Auto: Most short-term quota remaining").length, 1);
+  const picker = nodes(tree, n => n.type === SlotPicker)[0];
+  const choice = nodes(SlotPicker(picker.props), n => n.type === IconChoice)[0];
+  assert.deepEqual(choice.props.options[0], { value: "auto", icon: "auto", label: "Auto" });
+  assert.equal(choice.props.value, "auto");
 });
 
 test("effort slider uses model levels and maps steps to the native effort", async () => {
@@ -933,4 +939,20 @@ test("activity buckets preserve partial UTC weeks, quiet days and usage categori
   assert.equal(months.unit, "month");
   assert.equal(months.buckets[2].end, "2024-02-29");
   assert.equal(months.buckets[2].count, 4);
+});
+
+test("slot icons swap on reuse, fill the first unused one and step with wrapping", () => {
+  const roster = [
+    { name: "a", agent: "claude", model: "haiku", icon: "circle" },
+    { name: "b", agent: "claude", model: "opus", icon: "star" },
+  ];
+  assert.deepEqual(wearIcon(roster, 0, "star").map((s) => s.icon), ["star", "circle"]);
+  assert.deepEqual(wearIcon(roster, 1, "square").map((s) => s.icon), ["circle", "square"]);
+  assert.equal(unusedIcon(roster), "triangle");
+  assert.equal(stepSlot(["auto", "a", "b"], "b", 1), "auto");
+  assert.equal(stepSlot(["auto", "a", "b"], "auto", -1), "b");
+  assert.equal(stepSlot(["auto", "a", "b"], "gone", 1), "auto");
+  setRosterIcons(roster);
+  assert.equal(SlotMark({ name: "b" }).props.icon, "star");
+  assert.equal(SlotMark({ name: "renamed" }).props.children, "renamed");
 });

@@ -11,6 +11,7 @@ import { chatChip, chatName, mergeState } from "../shared/chat";
 import { fail } from "../shared/events";
 import { elapsed } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
+import { SlotMark } from "../shared/slots";
 
 // lastReply is the agent's latest message, once a turn has ended.
 export function lastReply(msgs: Msg[]): Msg | undefined {
@@ -72,7 +73,8 @@ export function ChatStrip({
           {chatName(chat)}
         </b>
         <span class="meta">
-          {[chat.slot, chat.since ? `for ${elapsed(chat.since)}` : ""].filter(Boolean).join(" · ")}
+          <SlotMark name={chat.slot} />
+          {chat.since ? ` for ${elapsed(chat.since)}` : ""}
         </span>
         {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
         <span class="spacer" />

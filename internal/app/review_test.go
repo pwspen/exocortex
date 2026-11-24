@@ -60,7 +60,7 @@ func reviewApp(t *testing.T, reply func(string) string) (*App, *reviewRunner) {
 	a := historyApp(t, Project{Slug: "p"})
 	a.hub = &Hub{}
 	a.cfg.Approval.Threshold = 0.9
-	a.cfg.Roster = []Slot{{"fast", "claude", "haiku"}}
+	a.cfg.Roster = []Slot{{Name: "fast", Agent: "claude", Model: "haiku"}}
 	run := &reviewRunner{a: a, reply: reply, sent: make(chan string, 4)}
 	a.runners = map[string]Runner{"claude": run}
 	a.chats["c"] = &Chat{ID: "c", Project: "p", Agent: "claude", Status: StatusWorking, Worktree: t.TempDir()}

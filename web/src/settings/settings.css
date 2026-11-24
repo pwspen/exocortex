@@ -43,7 +43,7 @@
 }
 .slot {
   display: grid;
-  grid-template-columns: 130px 130px minmax(0, 1fr) auto;
+  grid-template-columns: auto 130px 130px minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
   margin-bottom: 10px;
@@ -61,6 +61,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .slot > input[list],
+  .icon-choice,
   .slot-actions {
     grid-column: 1 / -1;
   }
