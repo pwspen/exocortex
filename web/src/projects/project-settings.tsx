@@ -3,10 +3,12 @@ import type { StartChat } from "../chat/start";
 import { newChatItems } from "../chat/tray";
 import type { AppState, CheckPolicy, CheckResult, ProjectDetail, SyncState } from "../shared/api";
 import { api, post } from "../shared/api";
+import { Switch, saveSetting } from "../shared/controls";
 import { fail } from "../shared/events";
 import { ago } from "../shared/format";
 import { homePath } from "../shared/navigation";
 import { ProjectChecks } from "./checks";
+import { ProjectDispatch } from "./dispatch";
 import { ProjectToolchains } from "./toolchains";
 
 export function syncLabel(s: SyncState | undefined): string {
@@ -42,25 +44,16 @@ export function ProjectSettings({
     }
   };
   const settings = async (patch: { base?: string; auto_restart?: boolean }) => {
-    try {
-      await post(`/api/projects/${slug}/settings`, {
-        base: d.project.base,
-        auto_restart: !!d.project.auto_restart,
-        ...patch,
-      });
-      setD((current) => current && { ...current, project: { ...current.project, ...patch } });
-    } catch (e) {
-      fail(e);
-    }
+    await post(`/api/projects/${slug}/settings`, {
+      base: d.project.base,
+      auto_restart: !!d.project.auto_restart,
+      ...patch,
+    });
+    setD((current) => current && { ...current, project: { ...current.project, ...patch } });
   };
-  const toggleSync = async () => {
-    const on = !d.project.sync;
-    try {
-      await post(`/api/projects/${slug}/sync`, { on });
-      setD((current) => current && { ...current, project: { ...current.project, sync: on } });
-    } catch (e) {
-      fail(e);
-    }
+  const toggleSync = async (on: boolean) => {
+    await post(`/api/projects/${slug}/sync`, { on });
+    setD((current) => current && { ...current, project: { ...current.project, sync: on } });
   };
   const archive = async () => {
     try {
@@ -117,47 +110,39 @@ export function ProjectSettings({
         {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
         {d.project.sync && ` · ${syncLabel(d.sync)}`}
       </p>
-      <div class="row">
-        <button
-          type="button"
-          class={`switch${d.project.sync ? " on" : ""}`}
-          role="switch"
-          aria-checked={!!d.project.sync}
+      <div class="fields">
+        <Switch
+          on={!!d.project.sync}
+          label="Sync with GitHub"
           title="Pull the base branch from GitHub and push what merges. Only for private repos you own."
-          onClick={() => void toggleSync()}
-        >
-          <span class="knob" />
-          Sync
-        </button>
+          toggle={(on) => saveSetting(() => toggleSync(on))}
+        />
         {d.restart && (
-          <>
-            <button
-              type="button"
-              class={`switch${d.project.auto_restart ? " on" : ""}`}
-              role="switch"
-              aria-checked={!!d.project.auto_restart}
-              title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
-              onClick={() => void settings({ auto_restart: !d.project.auto_restart })}
-            >
-              <span class="knob" />
-              Restart on merge
-            </button>
-            <button type="button" class="btn" onClick={() => void restart("frontend")}>
-              Restart frontend
-            </button>
-            {d.restart.backend && (
-              <button
-                type="button"
-                class="btn"
-                disabled={status?.running}
-                onClick={() => void restart("backend")}
-              >
-                {status?.running ? "Restarting backend" : "Restart backend"}
-              </button>
-            )}
-          </>
+          <Switch
+            on={!!d.project.auto_restart}
+            label="Restart on merge"
+            title="After each merge, restart whatever it changed. The backend waits for running chats to finish."
+            toggle={(auto_restart) => saveSetting(() => settings({ auto_restart }))}
+          />
         )}
       </div>
+      {d.restart && (
+        <div class="row">
+          <button type="button" class="btn" onClick={() => void restart("frontend")}>
+            Restart frontend
+          </button>
+          {d.restart.backend && (
+            <button
+              type="button"
+              class="btn"
+              disabled={status?.running}
+              onClick={() => void restart("backend")}
+            >
+              {status?.running ? "Restarting backend" : "Restart backend"}
+            </button>
+          )}
+        </div>
+      )}
       {d.project.sync && d.sync?.error && <div class="notice bad">{d.sync.error}</div>}
       {d.restart && status?.pending && (
         <div class="notice">The backend restarts when {status.waiting} running chat(s) finish.</div>
@@ -184,6 +169,15 @@ export function ProjectSettings({
         }}
       />
       <ProjectToolchains project={d.project} />
+      {!d.project.archived && (
+        <ProjectDispatch
+          slug={slug}
+          target={d.project.queue_target ?? 1}
+          onTarget={(queue_target) =>
+            setD((current) => current && { ...current, project: { ...current.project, queue_target } })
+          }
+        />
+      )}
       <div class="row">
         <button type="button" class="btn" onClick={archive}>
           {d.project.archived ? "Reactivate project" : "Archive project"}

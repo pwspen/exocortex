@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../shared/api";
+import { FieldRow, SettingInput } from "../shared/controls";
 
 interface Allocation {
   supported: boolean;
@@ -13,57 +14,25 @@ interface Allocation {
   worker_tokens: number;
 }
 
-function NumberSetting({
-  label,
-  value,
-  max,
-  suffix,
-  save,
-}: {
-  label: string;
-  value: number;
-  max?: number;
-  suffix?: string;
-  save: (value: number) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(String(value));
-  const [busy, setBusy] = useState(false);
+function usage(row: Allocation): string {
   return (
-    <form
-      class="line-item"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        try {
-          await save(Number(draft));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <div class="row">
-        <label>
-          {label}{" "}
-          <input
-            type="number"
-            min="0"
-            max={max}
-            step="1"
-            required
-            value={draft}
-            onInput={(e) => setDraft(e.currentTarget.value)}
-          />{" "}
-          {suffix}
-        </label>
-        <button class="btn sm" type="submit" disabled={busy || draft === "" || Number(draft) === value}>
-          Save
-        </button>
-      </div>
-    </form>
+    `Estimated weekly quota used today ${(row.used * 100).toFixed(2)}% · target ` +
+    `${(row.target * 100).toFixed(2)}% · Guide ${row.guide_tokens.toLocaleString()} tokens · Worker ` +
+    `${row.worker_tokens.toLocaleString()} tokens · Other project usage ${row.other_tokens.toLocaleString()} tokens`
   );
 }
 
-export function ProjectDispatch({ slug, target }: { slug: string; target: number }) {
+// ProjectDispatch is the project's automatic dispatch settings, with how much
+// of each harness's daily share it has used, refreshed every 15 seconds.
+export function ProjectDispatch({
+  slug,
+  target,
+  onTarget,
+}: {
+  slug: string;
+  target: number;
+  onTarget: (target: number) => void;
+}) {
   const [rows, setRows] = useState<Allocation[]>([]);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -90,53 +59,60 @@ export function ProjectDispatch({ slug, target }: { slug: string; target: number
       clearTimeout(timer);
     };
   }, [path, version]);
-  async function save(url: string, body: unknown) {
-    try {
-      await api(url, "PUT", body);
-      setVersion((n) => n + 1);
-    } catch (err) {
-      setError(String(err));
-    }
-  }
   return (
-    <section class="box" aria-label="Automatic dispatch">
-      <h2>Automatic dispatch</h2>
-      <NumberSetting
-        key={target}
-        label="Queue target"
-        value={target}
-        save={(target) => save(`/api/projects/${slug}/queue-target`, { target })}
-      />
-      <p class="meta">
-        Keep this many tasks ready or awaiting approval. Set 0 to pause proposals. All project subscription
-        activity counts toward the daily share.
+    <section class="fields project-dispatch" aria-labelledby="dispatch-title">
+      <h2 id="dispatch-title">Automatic dispatch</h2>
+      <p class="sub">
+        exo starts approved Ready work within each harness's daily share. All project subscription activity
+        counts toward the share. 0 leaves starts manual.
       </p>
-      {rows.map((row) => (
-        <div key={row.harness} class="line-item">
-          {row.supported || row.share ? (
-            <NumberSetting
-              key={row.share}
-              label={`${row.harness} daily share`}
-              value={row.share}
+      <FieldRow
+        id="dispatch-queue-target"
+        label="Queue target"
+        help="Keep this many tasks ready or awaiting approval. 0 pauses proposals."
+      >
+        <SettingInput
+          id="dispatch-queue-target"
+          class="number"
+          type="number"
+          min={0}
+          step={1}
+          value={String(target)}
+          save={async (v) => {
+            await api(`/api/projects/${slug}/queue-target`, "PUT", { target: Number(v) });
+            onTarget(Number(v));
+          }}
+        />
+      </FieldRow>
+      {rows.map((row) =>
+        row.supported || row.share ? (
+          <FieldRow
+            key={row.harness}
+            id={`dispatch-${row.harness}`}
+            label={`${row.harness} daily share, %`}
+            help={row.supported ? `${row.reason}. ${usage(row)}` : row.reason}
+          >
+            <SettingInput
+              id={`dispatch-${row.harness}`}
+              class="number"
+              type="number"
+              min={0}
               max={100}
-              suffix="%"
-              save={(share) => save(path, { harness: row.harness, share })}
+              step={1}
+              value={String(row.share)}
+              save={async (v) => {
+                await api(path, "PUT", { harness: row.harness, share: Number(v) });
+                setVersion((n) => n + 1);
+              }}
             />
-          ) : (
-            row.harness
-          )}
-          <span>{row.reason}</span>
-          {row.supported && (
-            <div class="meta">
-              Estimated weekly quota used today {(row.used * 100).toFixed(2)}% · target{" "}
-              {(row.target * 100).toFixed(2)}% · Guide {row.guide_tokens.toLocaleString()} tokens · Worker{" "}
-              {row.worker_tokens.toLocaleString()} tokens · Other project usage{" "}
-              {row.other_tokens.toLocaleString()} tokens
-            </div>
-          )}
-        </div>
-      ))}
-      {error && <p role="alert">{error}</p>}
+          </FieldRow>
+        ) : (
+          <p key={row.harness} class="sub">
+            {row.harness}: {row.reason}
+          </p>
+        ),
+      )}
+      {error && <p class="notice bad">{error}</p>}
     </section>
   );
 }

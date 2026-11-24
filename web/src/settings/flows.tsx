@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { FlowInfo, FlowProvider, FlowRun, LocalDecisionStatus } from "../shared/api";
 import { api, post } from "../shared/api";
+import { SettingInput } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
 import { money } from "../shared/format";
 import "./flows.css";
@@ -42,7 +43,6 @@ function ProviderRow({
   const savedModel = p.managed ? "" : (p.model ?? "");
   const [url, setUrl] = useState(savedURL);
   const [model, setModel] = useState(savedModel);
-  const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setUrl(savedURL);
@@ -61,7 +61,12 @@ function ProviderRow({
     }
   };
   const used = flow.use === p.id;
-  const edited = url !== savedURL || model !== savedModel;
+  // A custom endpoint saves once it has both a URL and a model.
+  const commit = () => {
+    if (busy || (url === savedURL && model === savedModel)) return;
+    if (p.managed && (!url.trim() || !model.trim())) return;
+    void run(() => api(`/api/flows/${flow.id}/providers/${p.id}`, "PUT", { url, model }), "Saved");
+  };
   const showModel = !p.agent;
   return (
     <div class={`provider${used ? " on" : ""}`}>
@@ -90,7 +95,7 @@ function ProviderRow({
       </label>
       {p.tier === "local" && (
         <p class="sub provider-fields">
-          {p.managed ? "Switch to a custom endpoint" : "Current local endpoint"}
+          {p.managed ? "Enter a URL and model to switch to a custom endpoint" : "Current local endpoint"}
         </p>
       )}
       {(p.url !== undefined || showModel) && (
@@ -102,6 +107,8 @@ function ProviderRow({
               aria-label="System One base URL"
               placeholder={p.managed ? "Custom System One base URL" : "System One base URL"}
               onInput={(e) => setUrl(e.currentTarget.value)}
+              onChange={commit}
+              onKeyDown={(e) => e.key === "Enter" && commit()}
             />
           )}
           {showModel && (
@@ -111,45 +118,27 @@ function ProviderRow({
               aria-label="Model"
               placeholder="Model"
               onInput={(e) => setModel(e.currentTarget.value)}
+              onChange={commit}
+              onKeyDown={(e) => e.key === "Enter" && commit()}
             />
-          )}
-          {edited && (
-            <button
-              type="button"
-              class="btn"
-              disabled={busy || (!!p.managed && (!url.trim() || !model.trim()))}
-              onClick={() =>
-                run(() => api(`/api/flows/${flow.id}/providers/${p.id}`, "PUT", { url, model }), "Saved")
-              }
-            >
-              {p.managed ? "Use custom endpoint" : "Save"}
-            </button>
           )}
         </div>
       )}
       {p.secret && !p.managed && (
         <div class="row provider-fields">
-          <input
-            class="field"
+          <SettingInput
             type="password"
             autocomplete="off"
-            placeholder={p.key_hint ? `Saved key ending ${p.key_hint}` : `${p.name} API key`}
-            value={key}
-            onInput={(e) => setKey(e.currentTarget.value)}
+            aria-label={`${p.name} API key`}
+            placeholder={p.key_hint ? `Saved key ending ${p.key_hint}` : `Paste a ${p.name} API key`}
+            value=""
+            clear
+            done="Key saved"
+            save={async (key) => {
+              await api(`/api/keys/${p.secret}`, "PUT", { key });
+              await onChange();
+            }}
           />
-          <button
-            type="button"
-            class="btn"
-            disabled={busy || key.trim() === ""}
-            onClick={() =>
-              run(async () => {
-                await api(`/api/keys/${p.secret}`, "PUT", { key });
-                setKey("");
-              }, "Key saved")
-            }
-          >
-            Save key
-          </button>
           {p.key_hint && (
             <button
               type="button"

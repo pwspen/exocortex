@@ -275,6 +275,30 @@ a.plain {
 select.field {
   appearance: auto;
 }
+/* A settings list: .fields > .fields-field rows of a .fields-name label and
+   its control (shared/controls.tsx), with switches at full text size. */
+.fields {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  justify-items: start;
+  .fields-name {
+    width: 260px;
+  }
+  input.number {
+    width: 90px;
+  }
+  input.text {
+    width: 320px;
+  }
+  .fields-field .sub {
+    margin: 2px 0 6px;
+  }
+  .switch {
+    font-size: inherit;
+    color: var(--text);
+  }
+}
 select.field option {
   background: var(--raised);
   color: var(--text);

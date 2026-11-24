@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AppState, UsageReport, UsageRow } from "../shared/api";
 import { api } from "../shared/api";
 import { Gauge } from "../shared/components";
-import { fail, showToast } from "../shared/events";
+import { FieldRow, SettingInput, saveSetting } from "../shared/controls";
+import { fail } from "../shared/events";
 import { compact, money, quotaName } from "../shared/format";
 import "./usage.css";
 
@@ -129,22 +130,15 @@ export function UsagePage({
   const [period, setPeriod] = useState("week");
   const [measure, setMeasure] = useState<Measure>("billed");
   const [report, setReport] = useState<UsageReport | null>(null);
-  const [limit, setLimit] = useState("");
-  const [budgetPeriod, setBudgetPeriod] = useState("");
   const meter = state?.meter;
   useEffect(() => {
     api<UsageReport>(`/api/usage?period=${period}`).then(setReport).catch(fail);
   }, [period, tick]);
-  const shownLimit = limit || String(meter?.limit ?? "");
-  const shownPeriod = budgetPeriod || meter?.period || "day";
-  const saveBudget = async () => {
-    try {
-      await api("/api/usage/budget", "PUT", { limit: Number(shownLimit), period: shownPeriod });
-      onSaved();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    }
+  const limit = String(meter?.limit ?? "");
+  const budgetPeriod = meter?.period || "day";
+  const saveBudget = async (budget: { limit: string; period: string }) => {
+    await api("/api/usage/budget", "PUT", { limit: Number(budget.limit), period: budget.period });
+    onSaved();
   };
   return (
     <div class="page">
@@ -250,36 +244,35 @@ export function UsagePage({
       )}
       <h2>Budget bar</h2>
       <p class="sub">The bar at the top of the app shows billed dollars against this limit.</p>
-      <div class="row">
-        <label class="row">
-          Limit in dollars
-          <input
-            class="field"
-            style={{ width: 90 }}
+      <div class="fields">
+        <FieldRow id="budget-limit" label="Limit in dollars">
+          <SettingInput
+            id="budget-limit"
+            class="number"
             type="number"
-            min="0"
+            min={0}
             step="any"
-            value={shownLimit}
-            onInput={(e) => setLimit(e.currentTarget.value)}
+            value={limit}
+            save={(next) => saveBudget({ limit: next, period: budgetPeriod })}
           />
-        </label>
-        <label class="row">
-          Over the last
+        </FieldRow>
+        <FieldRow id="budget-period" label="Over the last">
           <select
+            id="budget-period"
             class="field"
             style={{ width: "auto" }}
-            value={shownPeriod}
-            onChange={(e) => setBudgetPeriod(e.currentTarget.value)}
+            value={budgetPeriod}
+            onChange={(e) => {
+              const period = e.currentTarget.value;
+              void saveSetting(() => saveBudget({ limit, period }));
+            }}
           >
             <option value="hour">Hour</option>
             <option value="day">Day</option>
             <option value="week">Week</option>
             <option value="month">Month</option>
           </select>
-        </label>
-        <button type="button" class="btn primary" onClick={saveBudget}>
-          Save
-        </button>
+        </FieldRow>
       </div>
     </div>
   );

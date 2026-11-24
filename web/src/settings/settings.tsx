@@ -10,6 +10,7 @@ import type {
   ToolView,
 } from "../shared/api";
 import { api } from "../shared/api";
+import { SettingInput } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
 import { IconChoice, slotIcons } from "../shared/slots";
 import { CodewordSettings } from "./codeword";
@@ -98,8 +99,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
   const [roster, setRoster] = useState<Slot[]>([]);
   const [roles, setRoles] = useState<ModelRoles>({});
   const [saved, setSaved] = useState("");
-  const [busy, setBusy] = useState(false);
-  const snapshot = JSON.stringify({ roster, roles });
+  const [error, setError] = useState("");
   useEffect(() => {
     api<ModelInfo>("/api/models")
       .then((m) => {
@@ -111,43 +111,52 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       .catch(fail);
   }, []);
   if (!info) return <p class="sub">Loading models</p>;
-  const edit = (i: number, patch: Partial<Slot>) => {
+  // update shows a change; commit also saves it, once every slot has a name.
+  const update = (nextRoster: Slot[], nextRoles: ModelRoles, commit = true) => {
+    setRoster(nextRoster);
+    setRoles(nextRoles);
+    if (commit) void save(nextRoster, nextRoles);
+  };
+  const save = async (nextRoster: Slot[], nextRoles: ModelRoles) => {
+    const snapshot = JSON.stringify({ roster: nextRoster, roles: nextRoles });
+    if (snapshot === saved || nextRoster.some((s) => !s.name.trim())) return;
+    const trim = (names?: string[]) => names?.map((name) => name.trim());
+    try {
+      await api("/api/models", "PUT", {
+        roster: nextRoster,
+        roles: { guide: trim(nextRoles.guide), worker: trim(nextRoles.worker) },
+      });
+      setSaved(snapshot);
+      setError("");
+      onSaved();
+      showToast("Saved");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const edit = (i: number, patch: Partial<Slot>, commit = true) => {
     const newName = patch.name;
     const previous = roster[i]?.name;
-    if (newName !== undefined) {
-      const rename = (names?: string[]) => names?.map((name) => (name === previous ? newName : name));
-      setRoles({ guide: rename(roles.guide), worker: rename(roles.worker) });
-    }
-    setRoster(roster.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+    const rename = (names?: string[]) => names?.map((name) => (name === previous ? newName : name) ?? name);
+    update(
+      roster.map((s, j) => (j === i ? { ...s, ...patch } : s)),
+      newName === undefined ? roles : { guide: rename(roles.guide), worker: rename(roles.worker) },
+      commit,
+    );
   };
   const remove = (i: number) => {
     const removed = roster[i]?.name;
     const keep = (names?: string[]) => names?.filter((name) => name !== removed);
-    setRoles({ guide: keep(roles.guide), worker: keep(roles.worker) });
-    setRoster(roster.filter((_, j) => j !== i));
+    update(
+      roster.filter((_, j) => j !== i),
+      { guide: keep(roles.guide), worker: keep(roles.worker) },
+    );
   };
   const move = (i: number, by: number) => {
     const next = [...roster];
     const [slot] = next.splice(i, 1);
     if (slot) next.splice(i + by, 0, slot);
-    setRoster(next);
-  };
-  const save = async () => {
-    setBusy(true);
-    try {
-      const trim = (names?: string[]) => names?.map((name) => name.trim());
-      await api("/api/models", "PUT", {
-        roster,
-        roles: { guide: trim(roles.guide), worker: trim(roles.worker) },
-      });
-      setSaved(snapshot);
-      onSaved();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
+    update(next, roles);
   };
   const agentOf = (s: Slot) => info.agents.find((a) => a.id === s.agent);
   const known = (s: Slot) => agentOf(s)?.models?.includes(s.model) ?? false;
@@ -170,7 +179,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
             label={`Icon for ${s.name || "this slot"}`}
             options={slotIcons.map((icon) => ({ value: icon, icon, label: icon }))}
             value={s.icon ?? ""}
-            onChange={(icon) => setRoster(wearIcon(roster, i, icon))}
+            onChange={(icon) => update(wearIcon(roster, i, icon), roles)}
           />
           <input
             class="field"
@@ -178,7 +187,8 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
             placeholder="Name"
             maxLength={24}
             value={s.name}
-            onInput={(e) => edit(i, { name: e.currentTarget.value })}
+            onInput={(e) => edit(i, { name: e.currentTarget.value }, false)}
+            onChange={(e) => edit(i, { name: e.currentTarget.value })}
           />
           <select
             class="field"
@@ -198,7 +208,8 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
             list={`models-${s.agent}`}
             placeholder={agentOf(s)?.hint}
             value={s.model}
-            onInput={(e) => edit(i, { model: e.currentTarget.value })}
+            onInput={(e) => edit(i, { model: e.currentTarget.value }, false)}
+            onChange={(e) => edit(i, { model: e.currentTarget.value })}
           />
           <div class="row slot-actions">
             <button
@@ -236,32 +247,31 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
           class="btn"
           disabled={roster.length >= 5}
           onClick={() =>
-            setRoster([
-              ...roster,
-              { name: "", agent: info.agents[0]?.id ?? "", model: "", icon: unusedIcon(roster) },
-            ])
+            update(
+              [...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "", icon: unusedIcon(roster) }],
+              roles,
+            )
           }
         >
           Add slot
         </button>
       </div>
+      {roster.some((s) => !s.name.trim()) && <p class="sub">Name the new slot to save the roster.</p>}
+      {error && <p class="notice bad">Not saved: {error}</p>}
       <h2>Roles</h2>
       <p class="sub">Each role tries its slots in order. An empty list uses Auto.</p>
       <RoleSlots
         label="Guide"
         roster={roster}
         order={roles.guide ?? []}
-        onChange={(guide) => setRoles({ ...roles, guide })}
+        onChange={(guide) => update(roster, { ...roles, guide })}
       />
       <RoleSlots
         label="Worker"
         roster={roster}
         order={roles.worker ?? []}
-        onChange={(worker) => setRoles({ ...roles, worker })}
+        onChange={(worker) => update(roster, { ...roles, worker })}
       />
-      <button type="button" class="btn primary" disabled={busy || snapshot === saved} onClick={save}>
-        {busy ? "Saving" : "Save"}
-      </button>
       {info.agents.map((a) => (
         <Fragment key={a.id}>
           <h2>{a.name}</h2>
@@ -277,7 +287,6 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
 // sandbox it started in.
 function SandboxSettings() {
   const [info, setInfo] = useState<SandboxSettingsInfo | null>(null);
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => setInfo(await api<SandboxSettingsInfo>("/api/sandbox")), []);
   useEffect(() => {
@@ -331,27 +340,19 @@ function SandboxSettings() {
             resolved from your host pi login.
           </p>
           <div class="row">
-            <input
-              class="field"
+            <SettingInput
               type="password"
               autocomplete="off"
-              placeholder={info.token_set ? "Token saved" : "Claude Code token"}
-              value={token}
-              onInput={(e) => setToken(e.currentTarget.value)}
+              aria-label="Claude Code token"
+              placeholder={info.token_set ? "Token saved" : "Paste a Claude Code token"}
+              value=""
+              clear
+              done="Token saved"
+              save={async (token) => {
+                await api("/api/sandbox/token", "PUT", { token });
+                await load();
+              }}
             />
-            <button
-              type="button"
-              class="btn primary"
-              disabled={busy || token.trim() === ""}
-              onClick={() =>
-                run(async () => {
-                  await api("/api/sandbox/token", "PUT", { token });
-                  setToken("");
-                })
-              }
-            >
-              Save token
-            </button>
             {info.token_set && (
               <button
                 type="button"
@@ -422,7 +423,6 @@ function ToolPolicies({
 // runs, and the pods exo has rented. The key is never sent back to the page.
 function RunPodSettings() {
   const [info, setInfo] = useState<RunPodSettingsInfo | null>(null);
-  const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const s = await api<RunPodSettingsInfo>("/api/runpod");
@@ -451,27 +451,19 @@ function RunPodSettings() {
         is up. The RunPod API key stays on this machine.
       </p>
       <div class="row">
-        <input
-          class="field"
+        <SettingInput
           type="password"
           autocomplete="off"
-          placeholder={info.key_hint ? `Saved key ending ${info.key_hint}` : "RunPod API key"}
-          value={key}
-          onInput={(e) => setKey(e.currentTarget.value)}
+          aria-label="RunPod API key"
+          placeholder={info.key_hint ? `Saved key ending ${info.key_hint}` : "Paste a RunPod API key"}
+          value=""
+          clear
+          done="Key checked and saved"
+          save={async (key) => {
+            await api("/api/runpod/key", "PUT", { key });
+            await load();
+          }}
         />
-        <button
-          type="button"
-          class="btn primary"
-          disabled={busy || key.trim() === ""}
-          onClick={() =>
-            run(async () => {
-              await api("/api/runpod/key", "PUT", { key });
-              setKey("");
-            }, "Key checked and saved")
-          }
-        >
-          Save key
-        </button>
         {info.key_hint && (
           <button
             type="button"

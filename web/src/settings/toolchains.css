@@ -44,4 +44,8 @@
     flex-wrap: wrap;
     margin-top: 10px;
   }
+
+  & .toolchain-actions .field {
+    width: auto;
+  }
 }

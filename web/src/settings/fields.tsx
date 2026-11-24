@@ -1,95 +1,90 @@
-import "./fields.css";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Field, SettingsView } from "../shared/api";
 import { api } from "../shared/api";
-import { fail, showToast } from "../shared/events";
+import { FieldRow, SettingInput, Switch, saveSetting } from "../shared/controls";
+import { fail } from "../shared/events";
 
-export type Draft = Record<string, string | boolean>;
-
-// fieldDraft is what the inputs hold: text for numbers, as typed.
-export function fieldDraft(fields: Field[], values: Record<string, unknown>): Draft {
-  return Object.fromEntries(
-    fields.map((f) => {
-      const v = values[f.key];
-      return [f.key, f.kind === "bool" ? v === true : String(v ?? "")];
-    }),
-  );
-}
-
-function fieldValue(f: Field, raw: string | boolean | undefined): unknown {
+function fieldValue(f: Field, raw: string | boolean): unknown {
   if (f.kind === "bool") return raw === true;
-  if (f.kind === "number" || f.kind === "decimal") return Number(raw);
-  return String(raw ?? "").trim();
+  if (f.kind === "number" || f.kind === "decimal") return raw === "" ? Number.NaN : Number(raw);
+  return String(raw).trim();
 }
 
-function fieldValid(f: Field, v: unknown): boolean {
-  if (f.kind !== "number" && f.kind !== "decimal") return true;
-  const n = v as number;
+// sectionValues is what saving one field sends: the saved section with that
+// field's new value. The server checks it against the same descriptors.
+export function sectionValues(
+  fields: Field[],
+  saved: Record<string, unknown>,
+  key: string,
+  raw: string | boolean,
+): Record<string, unknown> {
+  return Object.fromEntries(fields.map((f) => [f.key, f.key === key ? fieldValue(f, raw) : saved[f.key]]));
+}
+
+// FieldsSection draws a settings section from the server's descriptors and
+// saves each field through /api/settings/<id> as it's committed. onSaved runs
+// after each save, for a panel that shows what depends on it.
+export function FieldsSection({ id, onSaved }: { id: string; onSaved?: () => void }) {
+  const [view, setView] = useState<SettingsView | null>(null);
+  const load = useCallback(async () => setView(await api<SettingsView>(`/api/settings/${id}`)), [id]);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!view) return <p class="sub">Loading settings</p>;
+  const save = async (key: string, raw: string | boolean) => {
+    await api(`/api/settings/${id}`, "PUT", sectionValues(view.fields, view.values, key, raw));
+    await load();
+    onSaved?.();
+  };
   return (
-    Number.isFinite(n) &&
-    (f.kind === "decimal" || Number.isInteger(n)) &&
-    n >= f.min &&
-    (!f.max || n <= f.max)
+    <div class="fields">
+      {view.help && <p class="sub">{view.help}</p>}
+      {view.fields.map((f) =>
+        f.kind === "bool" ? (
+          <div key={f.key} class="fields-field">
+            <Switch
+              on={view.values[f.key] === true}
+              label={f.label}
+              toggle={(on) => saveSetting(() => save(f.key, on))}
+            />
+            {f.help && <p class="sub">{f.help}</p>}
+          </div>
+        ) : (
+          <FieldRow key={f.key} id={`${id}-${f.key}`} label={f.label} help={f.help}>
+            <FieldInput id={`${id}-${f.key}`} f={f} value={String(view.values[f.key] ?? "")} save={save} />
+          </FieldRow>
+        ),
+      )}
+    </div>
   );
 }
 
-// draftValues is what Save sends, whether every field can be saved, and
-// whether anything differs from the saved values.
-export function draftValues(fields: Field[], saved: Record<string, unknown>, draft: Draft) {
-  const values = Object.fromEntries(fields.map((f) => [f.key, fieldValue(f, draft[f.key])]));
-  return {
-    values,
-    valid: fields.every((f) => fieldValid(f, values[f.key])),
-    changed: fields.some((f) => values[f.key] !== fieldValue(f, fieldDraft([f], saved)[f.key])),
-  };
-}
-
-function Input({
+function FieldInput({
   id,
   f,
   value,
-  set,
+  save,
 }: {
   id: string;
   f: Field;
-  value: string | boolean;
-  set: (v: string | boolean) => void;
+  value: string;
+  save: (key: string, raw: string) => Promise<void>;
 }) {
-  if (f.kind === "bool") {
-    return (
-      <input
-        id={id}
-        type="checkbox"
-        checked={value === true}
-        onChange={(e) => set(e.currentTarget.checked)}
-      />
-    );
-  }
-  if (f.kind === "number" || f.kind === "decimal") {
-    return (
-      <input
-        id={id}
-        class="field number"
-        type="number"
-        min={f.min}
-        max={f.max || undefined}
-        step={f.kind === "decimal" ? "any" : 1}
-        value={String(value)}
-        onInput={(e) => set(e.currentTarget.value)}
-      />
-    );
-  }
+  const number = f.kind === "number" || f.kind === "decimal";
   const list = `${id}-suggest`;
   return (
     <>
-      <input
+      <SettingInput
         id={id}
-        class="field text"
-        type="text"
+        class={number ? "number" : "text"}
+        type={number ? "number" : "text"}
+        min={number ? f.min : undefined}
+        max={(number && f.max) || undefined}
+        step={f.kind === "decimal" ? "any" : number ? 1 : undefined}
         list={f.suggest ? list : undefined}
         placeholder={f.placeholder}
-        value={String(value)}
-        onInput={(e) => set(e.currentTarget.value)}
+        value={value}
+        save={(raw) => save(f.key, raw)}
       />
       {f.suggest && (
         <datalist id={list}>
@@ -99,61 +94,5 @@ function Input({
         </datalist>
       )}
     </>
-  );
-}
-
-// FieldsSection draws a settings section from the server's descriptors and
-// saves through /api/settings/<id>, which checks against the same ones.
-// onSaved runs after each save, for a panel that shows what depends on it.
-export function FieldsSection({ id, onSaved }: { id: string; onSaved?: () => void }) {
-  const [view, setView] = useState<SettingsView | null>(null);
-  const [draft, setDraft] = useState<Draft>({});
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const v = await api<SettingsView>(`/api/settings/${id}`);
-    setView(v);
-    setDraft(fieldDraft(v.fields, v.values));
-  }, [id]);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  if (!view) return <p class="sub">Loading settings</p>;
-  const { values, valid, changed } = draftValues(view.fields, view.values, draft);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api(`/api/settings/${id}`, "PUT", values);
-      await load();
-      onSaved?.();
-      showToast("Saved");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div class="fields">
-      {view.help && <p class="sub">{view.help}</p>}
-      {view.fields.map((f) => (
-        <div key={f.key} class="fields-field">
-          <div class="row">
-            <label class="fields-name" htmlFor={`${id}-${f.key}`}>
-              {f.label}
-            </label>
-            <Input
-              id={`${id}-${f.key}`}
-              f={f}
-              value={draft[f.key] ?? ""}
-              set={(v) => setDraft({ ...draft, [f.key]: v })}
-            />
-          </div>
-          {f.help && <p class="sub">{f.help}</p>}
-        </div>
-      ))}
-      <button type="button" class="btn primary" disabled={busy || !valid || !changed} onClick={save}>
-        {busy ? "Saving" : "Save"}
-      </button>
-    </div>
   );
 }

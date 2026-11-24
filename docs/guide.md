@@ -15,7 +15,7 @@ If quota prevents Do now, the approved work is saved for a later start when quot
 
 The project's Overview lists unstarted work under **Queued**, one line each: requests to approve first, then
 **Stalled** work (its execution chat closed without merging), approved work, and **Stale** work
-whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Set a daily harness share on the project's **Dispatch** tab
+whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Set a daily harness share under **Automatic dispatch** in the project's Settings
 to start approved Ready work automatically. Zero leaves starts manual.
 
 Items live in the private SQLite history database. Existing queued approvals and execution links
@@ -110,7 +110,7 @@ The rail on the right is pinned: it lists the chat's commits with lines added an
 the bottom, and stays put while the messages scroll under it. Commits stay on the chat after it
 merges.
 
-**Roster.** 2 to 5 slots, edited under **Settings → Models → Agents** and applied as soon as you save. Each slot
+**Roster.** 2 to 5 slots, edited under **Settings → Models → Agents** and saved as you change them. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
 with. Each slot also wears one of five icons (circle, triangle, square, diamond, star), different
 per slot; picking one another slot wears swaps them. A new chat's composer shows the slots as these

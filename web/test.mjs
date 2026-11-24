@@ -44,7 +44,7 @@ const { outputFiles } = await build({
       export { EditBars, editFills, Checks, CommitLine } from "./src/shared/components";
       export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
-      export { fieldDraft, draftValues } from "./src/settings/fields";
+      export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
       export { projectSeats, stepSeat, queuedWork, endedInProject } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
@@ -67,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wearIcon, unusedIcon } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -303,21 +303,17 @@ test("the meter names each agent that used tokens, whatever agents there are", (
   assert.deepEqual(agentTokens(meter, agents), ["Codex: in 1.0K · out 20 · cache read 0 · cache write 0"]);
 });
 
-test("a settings section saves typed values, and only valid changes", () => {
+test("saving one settings field sends the saved section with its typed value", () => {
   const fields = [
     { key: "n", label: "N", kind: "number", min: 1, max: 5 },
     { key: "t", label: "T", kind: "text", min: 0 },
     { key: "b", label: "B", kind: "bool", min: 0 },
   ];
   const saved = { n: 2, t: "x", b: false };
-  const draft = fieldDraft(fields, saved);
-  assert.deepEqual(draft, { n: "2", t: "x", b: false });
-  assert.deepEqual(draftValues(fields, saved, draft), { values: saved, valid: true, changed: false });
-  const next = draftValues(fields, saved, { ...draft, n: "4", t: " y " });
-  assert.deepEqual(next, { values: { n: 4, t: "y", b: false }, valid: true, changed: true });
-  assert.equal(draftValues(fields, saved, { ...draft, n: "6" }).valid, false);
-  assert.equal(draftValues(fields, saved, { ...draft, n: "1.5" }).valid, false);
-  assert.equal(draftValues(fields, saved, { ...draft, b: true }).changed, true);
+  assert.deepEqual(sectionValues(fields, saved, "n", "4"), { n: 4, t: "x", b: false });
+  assert.deepEqual(sectionValues(fields, saved, "t", " y "), { n: 2, t: "y", b: false });
+  assert.deepEqual(sectionValues(fields, saved, "b", true), { n: 2, t: "x", b: true });
+  assert.ok(Number.isNaN(sectionValues(fields, saved, "n", "").n));
 });
 
 test("untilShort rounds to one whole m, h or d", () => {

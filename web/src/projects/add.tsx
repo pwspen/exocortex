@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { GithubRepo, ImportReport, Project } from "../shared/api";
 import { api, post } from "../shared/api";
 import { Checks } from "../shared/components";
+import { Switch } from "../shared/controls";
 import { fail } from "../shared/events";
 
 function ImportDetails({
@@ -137,17 +138,14 @@ function NewProject({ onAdded }: { onAdded: () => void }) {
         </button>
       </form>
       <p>
-        <label class="row">
-          <input
-            type="checkbox"
-            checked={github}
-            onChange={(e) => {
-              setGithub(e.currentTarget.checked);
-              localStorage.setItem(githubKey, e.currentTarget.checked ? "1" : "0");
-            }}
-          />
-          Also create a private GitHub repo and keep it synced
-        </label>
+        <Switch
+          on={github}
+          label="Also create a private GitHub repo and keep it synced"
+          toggle={(on) => {
+            setGithub(on);
+            localStorage.setItem(githubKey, on ? "1" : "0");
+          }}
+        />
       </p>
     </>
   );

@@ -64,6 +64,7 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
   const [saved, setSaved] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const openOnMount = useRef("");
   useEffect(() => {
     api<Catalog>("/api/toolchains")
@@ -78,7 +79,25 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
   if (!drafts) return <p class="sub">Loading toolchains…</p>;
 
   const dirty = saved !== JSON.stringify(drafts);
-  const edit = (next: Draft) => setDrafts(drafts.map((draft) => (draft.id === next.id ? next : draft)));
+  // save keeps every change it can, and says why one it can't keep isn't saved.
+  const save = async (next: Draft[]) => {
+    setDrafts(next);
+    if (JSON.stringify(next) === saved) return;
+    try {
+      const catalog = next.map(toToolchain);
+      await api("/api/toolchains", "PUT", catalog);
+      setSaved(JSON.stringify(next));
+      setError("");
+      showToast("Global defaults saved.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const edit = (next: Draft, commit = false) => {
+    const all = drafts.map((draft) => (draft.id === next.id ? next : draft));
+    if (commit) void save(all);
+    else setDrafts(all);
+  };
   const restore = builtins.filter((chain) => !drafts.some((draft) => draft.id === chain.id));
   const add = () => {
     const id = name
@@ -91,23 +110,8 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
       return;
     }
     openOnMount.current = id;
-    setDrafts([...drafts, { id, name: name.trim(), extensions: "", commands: {} }]);
+    void save([...drafts, { id, name: name.trim(), extensions: "", commands: {} }]);
     setName("");
-  };
-  const save = async () => {
-    setBusy(true);
-    try {
-      const catalog = drafts.map(toToolchain);
-      await api("/api/toolchains", "PUT", catalog);
-      const next = catalog.map(toDraft);
-      setDrafts(next);
-      setSaved(JSON.stringify(next));
-      showToast("Global defaults saved.");
-    } catch (error) {
-      fail(error);
-    } finally {
-      setBusy(false);
-    }
   };
   const apply = async () => {
     if (
@@ -156,25 +160,38 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
             <div class="toolchain-fields">
               <label>
                 Name
-                <input value={draft.name} onInput={(e) => edit({ ...draft, name: e.currentTarget.value })} />
+                <input
+                  class="field"
+                  value={draft.name}
+                  onInput={(e) => edit({ ...draft, name: e.currentTarget.value })}
+                  onChange={(e) => edit({ ...draft, name: e.currentTarget.value }, true)}
+                />
               </label>
               <label>
                 File extensions
                 <input
+                  class="field"
                   value={draft.extensions}
                   placeholder=".ext"
                   onInput={(e) => edit({ ...draft, extensions: e.currentTarget.value })}
+                  onChange={(e) => edit({ ...draft, extensions: e.currentTarget.value }, true)}
                 />
               </label>
               {toolchainPhases(draft.id).map(([phase, label]) => (
                 <label key={phase}>
                   {label}
                   <input
-                    class="toolchain-command"
+                    class="field toolchain-command"
                     spellcheck={false}
                     value={draft.commands[phase] ?? ""}
                     onInput={(e) =>
                       edit({ ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } })
+                    }
+                    onChange={(e) =>
+                      edit(
+                        { ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } },
+                        true,
+                      )
                     }
                   />
                 </label>
@@ -182,7 +199,7 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
               <button
                 type="button"
                 class="btn danger"
-                onClick={() => setDrafts(drafts.filter((entry) => entry.id !== draft.id))}
+                onClick={() => void save(drafts.filter((entry) => entry.id !== draft.id))}
               >
                 Remove {draft.name}
               </button>
@@ -191,6 +208,7 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
         ))}
         <div class="row toolchain-actions">
           <input
+            class="field"
             aria-label="New language name"
             placeholder="Language name"
             value={name}
@@ -204,11 +222,12 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
           </button>
           {restore.length > 0 && (
             <select
+              class="field"
               aria-label="Add a built-in toolchain"
               value=""
               onChange={(e) => {
                 const chain = restore.find((entry) => entry.id === e.currentTarget.value);
-                if (chain) setDrafts([...drafts, toDraft(chain)]);
+                if (chain) void save([...drafts, toDraft(chain)]);
               }}
             >
               <option value="">Add built-in…</option>
@@ -220,10 +239,8 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
             </select>
           )}
         </div>
+        {error && <p class="notice bad">Not saved: {error}</p>}
         <div class="row toolchain-actions">
-          <button type="button" class="btn primary" disabled={!dirty} onClick={() => void save()}>
-            Save global defaults
-          </button>
           <button type="button" class="btn" disabled={dirty} onClick={() => void apply()}>
             Apply to all active projects
           </button>
