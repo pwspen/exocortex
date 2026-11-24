@@ -59,12 +59,14 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <span class="name">Search</span>
         <kbd>/</kbd>
       </a>
-      <a class="nav" href={newChat}>
-        + New chat
-      </a>
-      <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
-        Chats
-      </a>
+      <div class="nav-project-row">
+        <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
+          Chats
+        </a>
+        <a class="nav-new" href={newChat} title="New chat" aria-label="New chat">
+          +
+        </a>
+      </div>
       {state?.chats
         .filter((c) => c.project === chatsProject)
         .map((c) => (
