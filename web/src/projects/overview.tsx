@@ -1,6 +1,7 @@
 import "./overview.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { chatShortcut } from "../chat/chat";
+import { canMerge, chatShortcut } from "../chat/chat";
+import { ChatPane } from "../chat/pane";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
@@ -10,7 +11,7 @@ import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
-import { ChatStrip, CommandBar } from "./command";
+import { CommandBar } from "./command";
 import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
@@ -75,6 +76,12 @@ export function closable(chat: Chat) {
   );
 }
 
+// mergeable is a chat with auto-merge off and commits waiting to land: the
+// one time its tile offers Merge.
+export function mergeable(chat: Chat) {
+  return !!chat.manual_merge && canMerge(chat);
+}
+
 // tileNote is the one line a tile adds under its name: why the chat needs the
 // person, and nothing while it just works, so the name can take two lines.
 export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? "") : "");
@@ -82,18 +89,19 @@ export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? ""
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
-  const [closing, setClosing] = useState(false);
-  const close = async () => {
-    setClosing(true);
+  const [acting, setActing] = useState(false);
+  const act = async (run: () => Promise<unknown>) => {
+    setActing(true);
     try {
-      await closeChat(chat.id);
+      await run();
     } catch (err) {
       fail(err);
     } finally {
-      setClosing(false);
+      setActing(false);
     }
   };
   const done = closable(chat);
+  const merging = !done && mergeable(chat);
   // The tile holds two buttons, so the pick button is the tile's body rather than the tile.
   return (
     <div class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}>
@@ -116,11 +124,26 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
           <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
         </span>
         <span class="name">{chatName(chat)}</span>
-        {!done && tileNote(chat) && <span class="act">{tileNote(chat)}</span>}
+        {!done && !merging && tileNote(chat) && <span class="act">{tileNote(chat)}</span>}
       </button>
       {done && (
-        <button type="button" class="close-bar" disabled={closing} onClick={() => void close()}>
-          {closing ? "Closing" : "Close"}
+        <button
+          type="button"
+          class="tile-bar close-bar"
+          disabled={acting}
+          onClick={() => void act(() => closeChat(chat.id))}
+        >
+          {acting ? "Closing" : "Close"}
+        </button>
+      )}
+      {merging && (
+        <button
+          type="button"
+          class="tile-bar merge-bar"
+          disabled={acting}
+          onClick={() => void act(() => post(`/api/chats/${chat.id}/merge`))}
+        >
+          {acting ? "Merging" : merge && merge.pending > 1 ? `Merge ${merge.pending}` : "Merge"}
         </button>
       )}
     </div>
@@ -217,13 +240,10 @@ export function ProjectOverview({
         if (e.shiftKey || e.repeat) return;
         if (e.code === "KeyN") newChat();
         else if (e.code === "KeyG" && slug !== chatsProject) void openGuide();
-        else if (chatShortcut(e) === "close") {
-          const close = body.current?.querySelector<HTMLButtonElement>(
-            '.chat-strip [aria-keyshortcuts="Alt+W"]',
-          );
-          if (!close || close.disabled) return;
-          close.click();
-        } else return;
+        else if (chatShortcut(e) === "close" && live) void closeChat(live.id).catch(fail);
+        else if (chatShortcut(e) === "merge" && live && canMerge(live))
+          void post(`/api/chats/${live.id}/merge`).catch(fail);
+        else return;
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -250,7 +270,7 @@ export function ProjectOverview({
       } else if (e.key === "Enter" && !control) setFocus({});
       else if (!e.shiftKey && /^[1-9]$/.test(e.key) && live?.proposal) {
         const option =
-          body.current?.querySelectorAll<HTMLButtonElement>(".chat-strip .option")[Number(e.key) - 1];
+          body.current?.querySelectorAll<HTMLButtonElement>(".chat-pane .option")[Number(e.key) - 1];
         if (!option) return;
         option.click();
       } else return;
@@ -308,49 +328,51 @@ export function ProjectOverview({
       </div>
       <div class="station-body" ref={body}>
         {error && <p role="alert">{error}</p>}
-        {!hidden.includes("running") && (
-          <section aria-labelledby="overview-running">
-            <h2 id="overview-running">
-              Running <span class="n">{workers.length}</span>
-            </h2>
-            <div class="seats">
-              {slug !== chatsProject &&
-                (guide ? (
-                  <Tile chat={guide} selected={live?.id === guide.id} onPick={() => pick(guide.id)} />
-                ) : (
-                  <button
-                    type="button"
-                    class="tile guide-open"
-                    aria-keyshortcuts="Alt+G"
-                    title={`Open ${project.name}'s guide`}
-                    disabled={openingGuide}
-                    onClick={() => void openGuide()}
-                  >
-                    {openingGuide ? "Opening guide" : "Guide"}
-                  </button>
-                ))}
-              {slug !== chatsProject && <span class="guide-rule" aria-hidden="true" />}
-              {seats.map((c, i) =>
-                c ? (
-                  <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
-                ) : (
-                  <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
-                ),
-              )}
-              <button
-                type="button"
-                class={`tile add${live ? "" : " on"}`}
-                aria-label={`New chat in ${project.name}`}
-                aria-keyshortcuts="Alt+N"
-                title={`New chat in ${project.name}`}
-                onClick={newChat}
-              >
-                +
-              </button>
-            </div>
-          </section>
-        )}
-        {live && <ChatStrip key={live.id} chat={live} picks={picks} setPicks={setPicks} />}
+        <div class={`focus${live ? " on" : ""}`}>
+          {!hidden.includes("running") && (
+            <section aria-labelledby="overview-running">
+              <h2 id="overview-running">
+                Running <span class="n">{workers.length}</span>
+              </h2>
+              <div class="seats">
+                {slug !== chatsProject &&
+                  (guide ? (
+                    <Tile chat={guide} selected={live?.id === guide.id} onPick={() => pick(guide.id)} />
+                  ) : (
+                    <button
+                      type="button"
+                      class="tile guide-open"
+                      aria-keyshortcuts="Alt+G"
+                      title={`Open ${project.name}'s guide`}
+                      disabled={openingGuide}
+                      onClick={() => void openGuide()}
+                    >
+                      {openingGuide ? "Opening guide" : "Guide"}
+                    </button>
+                  ))}
+                {slug !== chatsProject && <span class="guide-rule" aria-hidden="true" />}
+                {seats.map((c, i) =>
+                  c ? (
+                    <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
+                  ) : (
+                    <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
+                  ),
+                )}
+                <button
+                  type="button"
+                  class={`tile add${live ? "" : " on"}`}
+                  aria-label={`New chat in ${project.name}`}
+                  aria-keyshortcuts="Alt+N"
+                  title={`New chat in ${project.name}`}
+                  onClick={newChat}
+                >
+                  +
+                </button>
+              </div>
+            </section>
+          )}
+          {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
+        </div>
         {!hidden.includes("queued") && (
           <section class="box queued" aria-labelledby="overview-queued">
             <h2 id="overview-queued">

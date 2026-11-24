@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Chat, ChatEvent, Commit, ModelReview, Msg, Proposal, Tool, ToolReview } from "../shared/api";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Chat, Commit, ModelReview, Msg, Proposal, Tool, ToolReview } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
 import { mergeState, statusText } from "../shared/chat";
 import { Checks, CommitLine } from "../shared/components";
-import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
+import { fail, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
 import { rosterSlots, SlotIcon, SlotMark } from "../shared/slots";
@@ -12,7 +12,7 @@ import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
 import { ProjectHandoff } from "./standalone";
 import { newChatSource, type PendingChat } from "./start";
-import { applyChatEvent, type ChatSync } from "./sync";
+import { useChatSync } from "./sync";
 import { dragPath } from "./tray";
 import "./chat.css";
 
@@ -444,9 +444,36 @@ export function PendingChatView({
   );
 }
 
+// toolSummary folds a reply's tool calls into one line: how many, how long
+// they spanned and how many failed.
+export function toolSummary(tools: Tool[], now: number): string {
+  const timed = tools.filter((t) => t.start);
+  const from = Math.min(...timed.map((t) => t.start ?? 0));
+  const to = Math.max(...timed.map((t) => t.end || now));
+  const failed = tools.filter((t) => t.error).length;
+  return [
+    `${tools.length} tool${tools.length === 1 ? "" : "s"}`,
+    timed.length ? took(Math.max(to - from, 0)) : "",
+    failed ? `${failed} failed` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 // Message renders one message. Lead marks the agent's first message after the
-// person's, which gets the "Agent" label that opens its reply.
-function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean }) {
+// person's, which gets the "Agent" label that opens its reply. Fold puts the
+// reply's tool calls behind one summary line.
+export function Message({
+  chatId,
+  m,
+  lead,
+  fold,
+}: {
+  chatId: string;
+  m: Msg;
+  lead: boolean;
+  fold?: boolean;
+}) {
   const fall = useWaterfall(m.tools);
   if (m.auto) {
     return (
@@ -463,24 +490,32 @@ function Message({ chatId, m, lead }: { chatId: string; m: Msg; lead: boolean })
       <UserMessage m={m} images={m.images?.map((name) => `/api/chats/${chatId}/images/${name}`) ?? []} />
     );
   }
+  const calls = m.tools?.map((t, i) => {
+    const approval = t.model_reviews?.at(-1);
+    return (
+      <details key={i} class={`tool ${t.error ? "err" : ""}`}>
+        <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
+          {fall?.(t)}
+          {approval?.outcome === "allow" && approval.safety !== undefined && (
+            <SafetyMeter safety={approval.safety} threshold={approval.threshold} />
+          )}
+          {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
+        </summary>
+        {t.output && <pre>{t.output}</pre>}
+      </details>
+    );
+  });
   return (
     <div class="msg" data-time={m.time}>
       {lead && <div class="who">Agent</div>}
-      {m.tools?.map((t, i) => {
-        const approval = t.model_reviews?.at(-1);
-        return (
-          <details key={i} class={`tool ${t.error ? "err" : ""}`}>
-            <summary {...(/^(Read|Edit|Write|MultiEdit)$/.test(t.name) && t.input ? dragPath(t.input) : {})}>
-              {fall?.(t)}
-              {approval?.outcome === "allow" && approval.safety !== undefined && (
-                <SafetyMeter safety={approval.safety} threshold={approval.threshold} />
-              )}
-              {exoToolLabel(t) ?? `${t.name} ${t.input ?? ""}`}
-            </summary>
-            {t.output && <pre>{t.output}</pre>}
-          </details>
-        );
-      })}
+      {fold && m.tools?.length ? (
+        <details class="tool tools">
+          <summary>{toolSummary(m.tools, Date.now())}</summary>
+          {calls}
+        </details>
+      ) : (
+        calls
+      )}
       <Markdown text={m.text} chatId={chatId} />
     </div>
   );
@@ -506,22 +541,6 @@ function DiffView({ text }: { text: string }) {
       })}
     </pre>
   );
-}
-
-// Where each chat was scrolled to, so switching back lands in the same place.
-// A chat that isn't here was at the bottom.
-const scrolls = new Map<string, number>();
-
-// atBottom is whether a scroller sits at its end, so new output should follow.
-export function atBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 8;
-}
-
-// heldOnUpdate is what the pane keeps showing when an update arrives: nothing
-// held while it follows the bottom, otherwise the messages already on screen,
-// so scrolled-up text never moves or re-renders under the reader.
-export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]): Msg[] | null {
-  return pinned ? null : (held ?? shown);
 }
 
 // ChatSlot is the chat's model. Between turns the person can switch it; the
@@ -594,141 +613,17 @@ export function ChatView({
   commit?: string;
   onClose?: () => void;
 }) {
-  const [chat, setChat] = useState<Chat | null>(null);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
   const [tab, setTab] = useState<"chat" | "changes">("chat");
+  const { chat, msgs, shown, held, load, body, inner, toBottom, onScroll } = useChatSync(id, {
+    at,
+    follow: tab === "chat",
+  });
   const [diff, setDiff] = useState("");
   const [busy, setBusy] = useState("");
   const [picks, setPicks] = useState<number[]>([]);
-  const [held, setHeld] = useState<Msg[] | null>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  const restored = useRef(false);
-  const pinned = useRef(true);
-  const shown = held ?? msgs;
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
-  const following = useRef(false);
-  following.current = tab === "chat";
-  // synced is the chat as of its last event. While a fetch is out, events
-  // queue for it, and one more fetch is owed if something asked meanwhile.
-  const synced = useRef<ChatSync | null>(null);
-  const queued = useRef<ChatEvent[] | null>(null);
-  const owed = useRef(false);
-  const shownId = useRef(id);
-  shownId.current = id;
-  const load = useCallback(async () => {
-    if (queued.current) {
-      owed.current = true;
-      return;
-    }
-    queued.current = [];
-    try {
-      for (;;) {
-        owed.current = false;
-        const d = await api<{ chat: Chat; messages: Msg[]; seq: number }>(`/api/chats/${id}`);
-        if (shownId.current !== id) return;
-        let s: ChatSync | null = { chat: d.chat, msgs: d.messages, seq: d.seq };
-        for (const ev of queued.current?.splice(0) ?? []) s = s && applyChatEvent(s, ev);
-        if (s && !owed.current) {
-          synced.current = s;
-          setChat(s.chat);
-          setMsgs(s.msgs);
-          return;
-        }
-      }
-    } finally {
-      if (shownId.current === id) queued.current = null;
-    }
-  }, [id]);
   const proposalKey = JSON.stringify(chat?.proposal ?? null);
   useEffect(() => setPicks([]), [id, proposalKey]);
-  useEffect(() => {
-    setChat(null);
-    setTab("chat");
-    setHeld(null);
-    restored.current = false;
-    synced.current = queued.current = null;
-    load().catch(fail);
-    void post(`/api/chats/${id}/seen`);
-  }, [id, load]);
-  useEffect(() => {
-    const listen = (event: ChatEvent) => {
-      if (event.id !== id) return;
-      if (queued.current) {
-        queued.current.push(event);
-        return;
-      }
-      const cur = synced.current;
-      if (!cur) return;
-      const next = applyChatEvent(cur, event);
-      if (!next) {
-        load().catch(fail);
-        return;
-      }
-      if (next === cur) return;
-      synced.current = next;
-      if (next.msgs !== cur.msgs) {
-        setHeld((h) => heldOnUpdate(pinned.current, h, shownRef.current));
-        setMsgs(next.msgs);
-      }
-      setChat(next.chat);
-      if (event.chat?.unseen && document.visibilityState === "visible") void post(`/api/chats/${id}/seen`);
-    };
-    const reconnected = () => void load().catch(fail);
-    chatListeners.add(listen);
-    reconnectListeners.add(reconnected);
-    return () => {
-      chatListeners.delete(listen);
-      reconnectListeners.delete(reconnected);
-    };
-  }, [id, load]);
-  // Following the bottom happens before paint, so new output never shows a
-  // frame at the old position, and only while the person is at the bottom.
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    if (!restored.current) {
-      restored.current = true;
-      const found = at ? inner.current?.querySelector<HTMLElement>(`[data-time="${at}"]`) : null;
-      if (found) {
-        found.classList.add("found");
-        found.scrollIntoView({ block: "center" });
-        pinned.current = atBottom(el);
-        return;
-      }
-      const kept = scrolls.get(id);
-      pinned.current = kept === undefined;
-      el.scrollTop = kept ?? el.scrollHeight;
-    } else if (pinned.current && following.current) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [id, at, shown, chat?.asks?.length]);
-  // Images loading and the footer growing change sizes without a render.
-  const ready = !!chat;
-  useEffect(() => {
-    const el = body.current;
-    if (!el || !inner.current) return;
-    const stick = new ResizeObserver(() => {
-      if (pinned.current && following.current) el.scrollTop = el.scrollHeight;
-    });
-    stick.observe(el);
-    stick.observe(inner.current);
-    return () => stick.disconnect();
-  }, [ready]);
-  const toBottom = () => {
-    pinned.current = true;
-    setHeld(null);
-  };
-  const onScroll = () => {
-    const el = body.current;
-    if (!el || tab !== "chat") return;
-    pinned.current = atBottom(el);
-    if (pinned.current) {
-      scrolls.delete(id);
-      if (held) setHeld(null);
-    } else scrolls.set(id, el.scrollTop);
-  };
+  useEffect(() => setTab("chat"), [id]);
   const showDiff = async () => {
     setTab("changes");
     const d = await api<{ diff: string }>(`/api/chats/${id}/diff`);

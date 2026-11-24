@@ -63,6 +63,15 @@ Add to project starts a linked destination chat with conversation text as backgr
 active project or create one through the normal repository creation flow. Stop a live chat first.
 Files, attachments and agent sessions stay with the source; implementation approval does not transfer.
 
+## Overview pane
+
+A project's Overview shows the picked chat in a pane with no header or chat actions: the full
+conversation from both sides, kept live like the chat page. Each reply's tool calls fold into one
+line, such as "6 tools · 41s · 1 failed", which expands to the usual list. While a turn runs, one line
+under the messages says what the agent is doing. Errors, tool approvals, proposals and a one-line
+note when checks failed sit beside the messages in a wide pane, under them in a narrow one. Model,
+effort, cost, exports, Changes, Auto-merge, Reopen, commits and other notices stay on the chat page.
+
 Previously imported chats remain read-only. Open them from the project’s Merged section or from search results.
 
 Export Markdown and Export JSONL download saved conversation text without tools, attachments, context

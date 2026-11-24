@@ -57,6 +57,19 @@
     padding: 10px 0;
     margin: 0;
   }
+  /* Running and the picked chat: with a chat picked they fill the visible
+     height, and the lists below follow on scrolling. */
+  .focus {
+    display: contents;
+  }
+  .focus.on {
+    flex: none;
+    height: 100%;
+    min-height: 24rem;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
   .seats {
     display: flex;
     flex-wrap: wrap;
@@ -99,20 +112,26 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .tile .close-bar {
+  /* A tile's one action, under its body: Close once everything merged,
+     Merge while commits wait with auto-merge off. */
+  .tile .tile-bar {
+    --bar: var(--good);
     flex: none;
     height: 1.375rem;
     border: 0;
-    border-top: 1px solid color-mix(in srgb, var(--good) 35%, var(--line));
-    background: color-mix(in srgb, var(--good) 14%, var(--raised));
-    color: var(--good);
+    border-top: 1px solid color-mix(in srgb, var(--bar) 35%, var(--line));
+    background: color-mix(in srgb, var(--bar) 14%, var(--raised));
+    color: var(--bar);
     font: inherit;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
-  .tile .close-bar:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--good) 26%, var(--raised));
+  .tile .merge-bar {
+    --bar: var(--accent);
+  }
+  .tile .tile-bar:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--bar) 26%, var(--raised));
   }
   .tile.tone-warn {
     --tone: var(--warn);

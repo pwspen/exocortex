@@ -31,12 +31,16 @@ Running shows one horizontal strip of tiles. A chat sits at its server-assigned 
 closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
 fixed size and show the chat's model as its slot icon, the chat state, merge state, time, name and
 latest activity or attention reason. Once an idle chat has merged every commit and nothing waits
-on the person, the activity line becomes a full-width **Close** bar; other tiles have none.
+on the person, the activity line becomes a full-width **Close** bar. With auto-merge off and
+commits waiting, it becomes a **Merge** bar instead; other tiles have neither.
 
-Clicking a tile picks it and double-clicking opens the chat. The command bar shows the picked
-chat's last reply, proposals, approvals and actions. **+** returns it to a new chat in that project.
-In Overview and standalone Chats, **Option+N** focuses the new-chat composer and **Option+W**
-closes the selected chat through the standard Close action. Outside text fields, **Left** and
+Clicking a tile picks it and double-clicking opens the chat. The picked chat opens in a pane under
+the tiles that fills the rest of the view; the lists below follow on scrolling. The pane is only the
+conversation and what waits on you, since the tile is its header: see
+[the Overview pane](../chat/chat.md#overview-pane). The command bar replies to it, with Stop while
+it works. **+** returns it to a new chat in that project.
+In Overview and standalone Chats, **Option+N** focuses the new-chat composer, **Option+W**
+closes the selected chat and **Option+M** merges it when it has commits to land. Outside text fields, **Left** and
 **Right** move between tiles, **Shift+1–9** selects the chat in that numbered seat, **Enter**
 focuses the composer and **1–9** pick proposal options. **Escape** leaves the composer.
 

@@ -27,10 +27,11 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
+      export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
-      export { applyChatEvent } from "./src/chat/sync";
+      export { applyChatEvent, atBottom, heldOnUpdate } from "./src/chat/sync";
       export { activityBuckets } from "./src/projects/activity-plot";
       export { presetRange } from "./src/projects/history-range";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
@@ -46,9 +47,8 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
-      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
-      export { lastReply } from "./src/projects/command";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -67,8 +67,8 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -105,7 +105,8 @@ globalThis.localStorage = {
 const composerState = ({ items = [], text = "", images = [], drag = false, busy = false, effortBusy = false } = {}) =>
   [items, text, images, drag, busy, effortBusy];
 const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks = [], held = null }) =>
-  [chat, msgs, tab, diff, busy, picks, held];
+  [tab, chat, msgs, held, diff, busy, picks];
+const paneState = ({ chat, msgs = [], held = null }) => [chat, msgs, held];
 const projectChecksState = ({ saving = false, open = false } = {}) => [saving, open];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
 const workRowState = ({ open = false, editing = false, saving = false, title = "", abstract = "", note = "" } = {}) =>
@@ -202,7 +203,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
 });
 
-test("a running tile offers Close only once its idle chat merged everything", () => {
+test("a running tile offers Close once its idle chat merged everything, and Merge when auto-merge is off", () => {
   const commits = [{ sha: "a" }, { sha: "b" }];
   const merged = { status: "idle", commits, landed: 2 };
   assert.equal(closable(merged), true);
@@ -212,6 +213,11 @@ test("a running tile offers Close only once its idle chat merged everything", ()
   assert.equal(closable({ ...merged, role: "guide" }), false);
   assert.equal(closable({ ...merged, proposal: { options: [] } }), false);
   assert.equal(closable({ ...merged, asks: [{}] }), false);
+  const pending = { status: "idle", project: "exo", commits, landed: 1 };
+  assert.equal(mergeable({ ...pending, manual_merge: true }), true);
+  assert.equal(mergeable(pending), false);
+  assert.equal(mergeable({ ...pending, manual_merge: true, landed: 2 }), false);
+  assert.equal(mergeable({ ...pending, manual_merge: true, status: "working" }), false);
   assert.equal(tileNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
   assert.equal(tileNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
 });
@@ -238,7 +244,6 @@ test("project Overview scopes fixed seats and queued work", () => {
     "a",
   );
   assert.deepEqual(q.map((w) => w.id), ["d", "start", "st", "r", "old"]);
-  assert.equal(lastReply([{ role: "assistant", text: "one" }, { role: "assistant", text: " " }, { role: "user", text: "hi" }])?.text, "one");
 });
 
 test("project Overview opens on a new chat with the composer focused", () => {
@@ -391,6 +396,31 @@ test("scrolled-up chats hold what's on screen until the person returns to the bo
   const tree = ChatView({ id: "c" });
   assert.equal(nodes(tree, n => n.props?.m).length, 1);
   assert.equal(nodes(tree, n => n.props?.class === "btn new-output").length, 1);
+});
+
+test("the Overview pane shows both sides of the chat and folds each reply's tools into one line", () => {
+  const tools = [
+    { name: "Read", input: "a.go", start: 1000, end: 3000 },
+    { name: "Bash", input: "go test", start: 2000, end: 42500, error: true },
+  ];
+  assert.equal(toolSummary(tools, 0), "2 tools · 42s · 1 failed");
+  assert.equal(toolSummary([{ name: "Read" }], 0), "1 tool");
+  const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
+  const msgs = [{ role: "user", text: "go", time: 1 }, { role: "assistant", text: "done", time: 2, tools }];
+  snapshot(paneState({ chat, msgs }));
+  const pane = ChatPane({ id: "c", picks: [], setPicks() {} });
+  const shown = nodes(pane, n => n.type === Message);
+  assert.deepEqual(shown.map(n => [n.props.m.role, n.props.fold]), [["user", true], ["assistant", true]]);
+  assert.equal(nodes(pane, n => n.props?.class === "pane-asks").length, 0);
+  snapshot([]);
+  const reply = Message(shown[1].props);
+  const fold = nodes(reply, n => n.props?.class === "tool tools");
+  assert.equal(fold.length, 1);
+  assert.equal(nodes(fold[0], n => n.type === "details").length, 3);
+  snapshot(paneState({ chat: { ...chat, checks: { ok: false, steps: [] }, error: "boom" }, msgs }));
+  const asking = ChatPane({ id: "c", picks: [], setPicks() {} });
+  assert.equal(asking.props.class, "chat-pane asking");
+  assert.equal(nodes(asking, n => n.props?.class === "notice").length, 1);
 });
 
 test("chat events apply in seq order, and a missed one asks for a refetch", () => {
