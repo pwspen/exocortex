@@ -40,14 +40,11 @@ type Reply struct {
 	expectedUpdated int64
 	origin          string
 	authorization   *Approval
-	// replay pastes the conversation in ahead of the message, for an agent
-	// with none of the chat's session. See quotaFallback.
-	replay  bool
-	Action  string        `json:"action,omitempty"`
-	Text    string        `json:"text"`
-	Images  []Image       `json:"images"`
-	Context []ContextItem `json:"context"`
-	Picks   []int         `json:"picks"`
+	Action          string        `json:"action,omitempty"`
+	Text            string        `json:"text"`
+	Images          []Image       `json:"images"`
+	Context         []ContextItem `json:"context"`
+	Picks           []int         `json:"picks"`
 	// Codeword is set when the send codeword sent the message.
 	Codeword bool `json:"codeword,omitempty"`
 }
@@ -131,6 +128,9 @@ type Chat struct {
 	Limited bool `json:"limited,omitempty"`
 	// QuotaFallback means the chat moved agents since the person last wrote.
 	QuotaFallback bool `json:"quota_fallback,omitempty"`
+	// Replay pastes the conversation in ahead of the next message, for an
+	// agent with none of the chat's session. See switchSlot.
+	Replay bool `json:"replay,omitempty"`
 	// Context is the prompt size after the last turn and ContextAt when that
 	// turn ended. The prompt cache expires an hour later, so a reply after that
 	// pays to write the whole history again.
@@ -654,7 +654,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		attached = turn.CheckPolicy + attached
 	}
 	msgs := prior
-	if r.replay {
+	if snap.Replay {
 		attached, msgs = agent.TranscriptPreamble(prior)+attached, nil
 	}
 	session, err := a.runners[c.Agent].Send(turn, msgs, attached+r.Text, r.Images)
@@ -668,7 +668,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		return snap, err
 	}
 	a.mu.Lock()
-	live.PolicyFingerprint = fingerprint
+	live.PolicyFingerprint, live.Replay = fingerprint, false
 	// A forked run reports its new session id once it starts.
 	if session != "" {
 		live.Session = session

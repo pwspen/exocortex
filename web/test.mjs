@@ -993,12 +993,18 @@ test("slot icons swap on reuse, fill the first unused one and step with wrapping
   assert.equal(SlotMark({ name: "renamed" }).props.children, "renamed");
 });
 
-test("unstarted work cycles its model through Default and each slot by icon alone", () => {
+test("work cycles its model by icon alone; started work skips Default and waits out a turn", () => {
   assert.equal(nextPin(["a", "b"], ""), "a");
   assert.equal(nextPin(["a", "b"], "b"), "");
   assert.equal(nextPin(["a", "b"], "removed"), "a");
   assert.equal(pinnable({ state: "queued" }), true);
-  assert.equal(pinnable({ state: "active", chat: "x" }), false);
+  assert.equal(nextPin(["a", "b"], "b", true), "a");
+  assert.equal(nextPin(["a", "b"], "removed", true), "a");
+  assert.equal(pinnable({ state: "active", chat: "x", lane: "in_flight", status: "working" }), false);
+  assert.equal(pinnable({ state: "active", chat: "x", lane: "in_flight", status: "needs_you" }), true);
+  assert.equal(pinnable({ state: "active", chat: "x", lane: "stalled", status: "closed" }), true);
+  assert.equal(pinnable({ state: "active", chat: "x", lane: "starting" }), false);
+  assert.equal(pinnable({ state: "done", chat: "x" }), false);
   setRosterIcons([{ name: "a", agent: "claude", model: "opus", icon: "x" }]);
   const slotOf = (item) => {
     snapshot([]);

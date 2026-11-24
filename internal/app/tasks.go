@@ -53,6 +53,7 @@ type WorkItem struct {
 	Origin          string     `json:"origin,omitempty"`
 	// Slot pins the roster slot the work starts on; empty uses the Worker role.
 	// It isn't part of the approved scope, so changing it keeps approval.
+	// Views of started work show their chat's slot instead.
 	Slot string `json:"slot,omitempty"`
 	// Display-only fields are derived from chats, never persisted.
 	Lane     string `json:"lane,omitempty"`
@@ -175,6 +176,10 @@ func (a *App) classify(w *WorkItem, now int64) {
 		return
 	}
 	c, ok := a.chat(w.Chat)
+	if ok {
+		// Started work runs on its chat's slot, which the pin no longer sets.
+		w.Slot = c.Slot
+	}
 	switch {
 	case !ok:
 		w.Lane, w.Status = LaneStalled, "needs_you"
@@ -314,6 +319,9 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 	if e.Action == "start" || e.Action == "retry-start" {
 		return a.startWork(e)
 	}
+	if e.Action == "slot" {
+		return a.pinWork(e)
+	}
 	a.tasks.Lock()
 	defer a.tasks.Unlock()
 	w, err := a.workForEdit(e.ID, e.Updated)
@@ -348,17 +356,6 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 			w.ApprovalHistory = append(w.ApprovalHistory, old)
 		}
 		w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
-	case "slot":
-		if w.State != "pending" && w.State != "queued" {
-			return w, errors.New("only unstarted work can change its model")
-		}
-		a.mu.RLock()
-		_, ok := namedSlot(a.cfg.Roster, e.Slot)
-		a.mu.RUnlock()
-		if e.Slot != "" && !ok {
-			return w, fmt.Errorf("no roster slot named %q", e.Slot)
-		}
-		w.Slot = e.Slot
 	case "done":
 		// The person says another chat already covered it; nothing runs.
 		w.State = "done"
@@ -378,4 +375,47 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 	}
 	a.workChanged()
 	return w, nil
+}
+
+// pinWork changes the model work runs on. Work without a chat keeps the pin
+// for its start or retry. A started chat switches slot itself, so the pin
+// isn't saved: the row shows the chat's slot.
+func (a *App) pinWork(e taskEdit) (WorkItem, error) {
+	a.mu.RLock()
+	to, ok := namedSlot(a.cfg.Roster, e.Slot)
+	a.mu.RUnlock()
+	if e.Slot != "" && !ok {
+		return WorkItem{}, fmt.Errorf("no roster slot named %q", e.Slot)
+	}
+	a.tasks.Lock()
+	w, err := a.workForEdit(e.ID, e.Updated)
+	view := w
+	if err == nil {
+		a.classify(&view, nowMs())
+	}
+	c, started := a.chat(w.Chat)
+	switch {
+	case err != nil:
+	case view.Lane == LaneClosed || view.Lane == LaneStarting:
+		err = errors.New("this work can't change its model now")
+	case !started:
+		w.Slot, w.Updated = e.Slot, max(nowMs(), w.Updated+1)
+		if err = a.saveWork(w); err == nil {
+			view.Slot, view.Updated = w.Slot, w.Updated
+		}
+	case w.Approval != nil && c.QueueTask != "" && c.QueueTask != w.ID:
+		err = errors.New("its chat moved to other work; change the model there")
+	case !ok:
+		err = errors.New("pick a model for started work")
+	}
+	a.tasks.Unlock()
+	if err == nil && started {
+		if err = a.switchWorkChat(c.ID, to); err == nil {
+			view.Slot = to.Name
+		}
+	}
+	if err == nil {
+		a.workChanged()
+	}
+	return view, err
 }

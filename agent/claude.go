@@ -49,9 +49,10 @@ type claudeProc struct {
 	idle     *time.Timer
 	// mode is the permission mode the process was last given.
 	mode string
-	// effort is fixed at launch; changing it resumes this session in a new process.
-	effort string
-	done   chan struct{}
+	// effort and model are fixed at launch; changing either resumes this
+	// session in a new process.
+	effort, model string
+	done          chan struct{}
 }
 
 type Claude struct {
@@ -352,7 +353,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start claude (is Claude Code installed?): %w", err)
 	}
-	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]json.RawMessage{}, mode: mode, effort: c.Effort,
+	p := &claudeProc{cmd: cmd, stdin: stdin, pending: map[string]json.RawMessage{}, mode: mode, effort: c.Effort, model: c.Model,
 		done: make(chan struct{}), totals: c.Totals, baseline: resume && len(c.Totals) == 0}
 	go cl.read(c, p, stdout, &stderr)
 	return p, nil
@@ -625,7 +626,7 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 			return "", ErrSubscriptionRequired
 		}
 	}
-	if p != nil && p.effort != c.Effort {
+	if p != nil && (p.effort != c.Effort || p.model != c.Model) {
 		// Wait for the old process to flush its transcript before restoring it.
 		cl.Forget(c.ID)
 		select {

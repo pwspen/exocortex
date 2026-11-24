@@ -96,18 +96,23 @@ export function useWork() {
   return { items, error, reload };
 }
 
-// pinnable is work that hasn't started, so its model can still change.
+// pinnable is work whose model can still change: unstarted work, or work whose
+// chat isn't mid-turn. Started work switches its chat's slot instead.
 export function pinnable(w: WorkItem) {
-  return (w.state === "pending" || w.state === "queued") && !w.chat;
+  const lane = laneOf(w);
+  if (lane === "closed" || lane === "starting") return false;
+  return lane !== "in_flight" || (w.status !== "working" && w.status !== "blocked");
 }
 
-// nextPin cycles Default (empty) and then each roster slot.
-export function nextPin(names: string[], current: string) {
-  return stepSlot(["", ...names], names.includes(current) ? current : "", 1);
+// nextPin cycles Default (empty) and then each roster slot. Started work has
+// no Default: its chat is already on a slot.
+export function nextPin(names: string[], current: string, started = false) {
+  const cycle = started ? names : ["", ...names];
+  return stepSlot(cycle, cycle.includes(current) ? current : "", 1);
 }
 
-// WorkSlot is the model work starts on, as an icon only: Overview has no room
-// for model names on every row.
+// WorkSlot is the model work starts or runs on, as an icon only: Overview has
+// no room for model names on every row.
 function WorkSlot({
   item,
   disabled,
@@ -119,7 +124,12 @@ function WorkSlot({
 }) {
   const slots = rosterSlots();
   const slot = slots.find((s) => s.name === item.slot);
-  const label = slot ? `Starts on ${slot.name}` : "Starts on the Worker role's model";
+  const started = !!item.chat;
+  const label = started
+    ? `Runs on ${slot?.name ?? "a removed model"}`
+    : slot
+      ? `Starts on ${slot.name}`
+      : "Starts on the Worker role's model";
   const icon = <SlotIcon icon={slot?.icon ?? "default"} color={slot?.color} label={label} />;
   if (!pinnable(item)) return slot ? <span class="work-slot">{icon}</span> : null;
   return (
@@ -127,12 +137,13 @@ function WorkSlot({
       type="button"
       class="work-slot"
       disabled={disabled}
-      title={`${label}. Click for the next model.`}
+      title={`${label}. Click for the next model${started ? "; another harness re-reads the whole chat" : ""}.`}
       onClick={() =>
         onPick(
           nextPin(
             slots.map((s) => s.name),
             item.slot ?? "",
+            started,
           ),
         )
       }

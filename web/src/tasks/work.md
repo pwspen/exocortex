@@ -44,9 +44,11 @@ Queued box. In-flight work isn't listed, since its execution chat's tile already
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
 Dismiss sit in its ⋯ menu, and Edit opens the form in place.
-Each row starts with the model it will start on, as an icon only (see the roster icons in the
-[guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, or a roster slot's
-icon when pinned. On Decide, Ready and Stale rows, clicking it cycles Default and then each slot.
+Each row starts with the model it will start or runs on, as an icon only (see the roster icons in the
+[guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, a roster slot's
+icon when pinned, or the execution chat's slot once started. On Decide, Ready and Stale rows,
+clicking it cycles Default and then each slot. Started rows cycle the slots alone, except while
+starting or mid-turn; a closed execution reopens on the new slot.
 Source chats show their own unstarted and starting items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 
@@ -58,7 +60,10 @@ for a later start. Start creates one fresh chat from the current base, with the 
 source link. The execution chat receives the abstract, attached context and approved images.
 It uses its pinned slot, or else the Worker role's model slots from Settings → Models → Agents.
 Pinning a slot keeps approval, since the model isn't part of the scope. A pin to a removed slot
-falls back to the Worker role.
+falls back to the Worker role. Changing started work's model switches its chat: the same harness
+resumes its session on the new model, while another harness starts a new session and its next turn
+re-reads the conversation as text, a new cache write without earlier tool output. Quota fallback
+moves chats the same way.
 An interrupted start retains its reserved chat identity; retries reuse its branch and worktree and
 never create another execution. Closed chats are not marked done; merging the execution scope is.
 If a chat approves a different scope, the original work stalls for review rather than completing.
