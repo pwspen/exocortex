@@ -48,8 +48,27 @@ func (a *App) switchSlot(id string, to Slot, check func(*Chat) error) (Chat, err
 	return from, nil
 }
 
-// switchWorkChat is the person's model change on started work.
-func (a *App) switchWorkChat(id string, to Slot) error {
+// SwitchChat is the person's model change from a chat's header. Work rows show
+// their chat's slot, so started work follows without a pin of its own.
+func (a *App) SwitchChat(id, name string) (Chat, error) {
+	a.mu.RLock()
+	to, ok := namedSlot(a.cfg.Roster, name)
+	a.mu.RUnlock()
+	if !ok {
+		return Chat{}, fmt.Errorf("no roster slot named %q", name)
+	}
+	if err := a.switchChat(id, to); err != nil {
+		return Chat{}, err
+	}
+	c, _ := a.chat(id)
+	if c.QueueTask != "" {
+		a.workChanged()
+	}
+	return c, nil
+}
+
+// switchChat is the person's model change on a chat or its started work.
+func (a *App) switchChat(id string, to Slot) error {
 	from, err := a.switchSlot(id, to, func(c *Chat) error {
 		c.Notice = fmt.Sprintf("Switched to %s (%s) here.", to.Name, to.Model)
 		if c.Agent != to.Agent {

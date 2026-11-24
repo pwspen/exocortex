@@ -732,6 +732,15 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetAutoMerge(id, b.On)
 	})
+	act("slot", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Slot string `json:"slot"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		return a.SwitchChat(id, b.Slot)
+	})
 	act("reopen", func(id string, _ *http.Request) (any, error) { return a.Reopen(id) })
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })

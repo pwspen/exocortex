@@ -427,7 +427,7 @@ func (a *App) pinWork(e taskEdit) (WorkItem, error) {
 	}
 	a.tasks.Unlock()
 	if err == nil && started {
-		if err = a.switchWorkChat(c.ID, to); err == nil {
+		if err = a.switchChat(c.ID, to); err == nil {
 			view.Slot = to.Name
 		}
 	}

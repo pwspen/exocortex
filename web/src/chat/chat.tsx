@@ -6,7 +6,7 @@ import { Checks, CommitLine } from "../shared/components";
 import { chatListeners, fail, reconnectListeners, showToast } from "../shared/events";
 import { compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
-import { SlotMark } from "../shared/slots";
+import { rosterSlots, SlotIcon, SlotMark } from "../shared/slots";
 import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
@@ -524,6 +524,40 @@ export function heldOnUpdate(pinned: boolean, held: Msg[] | null, shown: Msg[]):
   return pinned ? null : (held ?? shown);
 }
 
+// ChatSlot is the chat's model. Between turns the person can switch it; the
+// same harness resumes its session, another re-reads the whole chat.
+function ChatSlot({
+  chat,
+  editable,
+  onPick,
+}: {
+  chat: Chat;
+  editable: boolean;
+  onPick: (slot: string) => void;
+}) {
+  const slots = rosterSlots();
+  const slot = slots.find((s) => s.name === chat.slot);
+  if (!editable || !slots.length) return <SlotMark name={chat.slot} named />;
+  return (
+    <span class="slot-mark chat-slot">
+      <SlotIcon icon={slot?.icon ?? "circle"} color={slot?.color} label={chat.slot} />
+      <select
+        aria-label="Model"
+        title="Switch this chat's model. Another harness re-reads the whole chat."
+        value={chat.slot}
+        onChange={(e) => onPick(e.currentTarget.value)}
+      >
+        {!slot && <option value={chat.slot}>{chat.slot || chat.model || "Removed model"}</option>}
+        {slots.map((s) => (
+          <option key={s.name} value={s.name}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 export function canMerge(chat: Chat) {
   return (
     chat.role !== "guide" &&
@@ -802,7 +836,11 @@ export function ChatView({
             </button>
             <a href={`#/p/${chat.project}`}>{chat.project === chatsProject ? "Chats" : chat.project}</a>
             <span>
-              <SlotMark name={chat.slot} named />
+              <ChatSlot
+                chat={chat}
+                editable={open && !live && !busy}
+                onPick={(slot) => void post(`/api/chats/${id}/slot`, { slot }).then(load).catch(fail)}
+              />
             </span>
             <span>{statusText(chat)}</span>
             {chat.approval && (

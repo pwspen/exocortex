@@ -431,3 +431,11 @@
 .chat-side .notice pre {
   white-space: pre-wrap;
 }
+.chat-side .chat-slot select {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}

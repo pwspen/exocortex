@@ -53,3 +53,23 @@ func TestStartedWorkSwitchesItsChat(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestAnyIdleChatSwitchesItsModel(t *testing.T) {
+	a := taskTestApp(t)
+	claude := fallbackRunner{sent: make(chan string, 2), forgot: make(chan string, 2)}
+	a.runners = map[string]Runner{"claude": claude, "codex": claude}
+	a.cfg.Roster = append([]Slot{{Name: "sonnet", Agent: "claude", Model: "sonnet"}}, bothAgents...)
+	g := &Chat{ID: "g", Project: "p", Role: roleGuide, Slot: "opus", Agent: "claude", Model: "opus", Session: "s1", Status: StatusWorking}
+	a.chats["g"] = g
+	if _, err := a.SwitchChat("g", "sonnet"); err == nil {
+		t.Fatal("switched a chat mid-turn")
+	}
+	g.Status = StatusIdle
+	if _, err := a.SwitchChat("g", "nope"); err == nil {
+		t.Fatal("switched to a slot that isn't on the roster")
+	}
+	got, err := a.SwitchChat("g", "sonnet")
+	if err != nil || got.Slot != "sonnet" || g.Model != "sonnet" || g.Session != "s1" || g.Role != roleGuide {
+		t.Fatalf("the guide should resume its session on the new model: %+v %v", g, err)
+	}
+}
