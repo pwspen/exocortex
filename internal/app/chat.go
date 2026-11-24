@@ -182,11 +182,15 @@ func (c *Chat) set(status string) {
 }
 
 // seat gives c the lowest seat no other open chat in its project holds, unless
-// its own is still free. Hold a.mu.
+// its own is still free. A guide has its own tile, so it holds no seat. Hold a.mu.
 func (a *App) seat(c *Chat) {
+	if c.Role == roleGuide {
+		c.Seat = 0
+		return
+	}
 	taken := map[int]bool{}
 	for _, o := range a.chats {
-		if o.ID != c.ID && o.Project == c.Project && o.open() {
+		if o.ID != c.ID && o.Project == c.Project && o.open() && o.Role != roleGuide {
 			taken[o.Seat] = true
 		}
 	}

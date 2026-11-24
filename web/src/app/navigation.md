@@ -38,8 +38,10 @@ closes the selected chat through the standard Close action. Outside text fields,
 **Right** move between tiles, **Shift+1–9** selects the chat in that numbered seat, **Enter**
 focuses the composer and **1–9** pick proposal options. **Escape** leaves the composer.
 
-**Guide** in Overview selects the project's guide in the command bar, reopening its conversation
-if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
+The project's guide holds no seat: its tile sits first in Running, split from the workers by a rule,
+and isn't counted or reached by Left, Right or Shift+1–9. With no guide open the tile reads
+**Guide**. Clicking it or pressing **Option+G** selects the guide in the command bar, reopening its
+conversation if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
 titles and can file independent tasks for approval. Guide turns stay in Think. Approved tasks
 start in separate worker chats through Start or opt-in [automatic dispatch](../tasks/work.md#automatic-dispatch).
 

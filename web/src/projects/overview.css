@@ -191,6 +191,20 @@
     color: var(--muted);
     font-size: 18px;
   }
+  /* The guide sits first, apart from the seated workers. */
+  .tile.guide-open {
+    place-items: center;
+    display: grid;
+    background: none;
+    border: 1px dashed var(--faint);
+    color: var(--muted);
+  }
+  .guide-rule {
+    align-self: stretch;
+    width: 1px;
+    margin: 0 4px;
+    background: var(--line);
+  }
 }
 
 @container (max-width: 600px) {

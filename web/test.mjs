@@ -218,7 +218,13 @@ test("a running tile offers Close only once its idle chat merged everything", ()
 
 test("project Overview scopes fixed seats and queued work", () => {
   const chat = (id, project, seat, rank = -1) => ({ id, project, seat, rank, status: "idle" });
-  const chats = [chat("b1", "b", 1, 0), chat("a3", "a", 3, 2), chat("a1", "a", 1, 0), chat("s", "_chats", 1, 3)];
+  const chats = [
+    chat("b1", "b", 1, 0),
+    chat("a3", "a", 3, 2),
+    chat("a1", "a", 1, 0),
+    chat("s", "_chats", 1, 3),
+    { ...chat("g", "a", undefined), role: "guide" },
+  ];
   const seats = projectSeats(chats, "a");
   assert.deepEqual(seats.map((c) => c?.id ?? null), ["a1", null, "a3"]);
   assert.deepEqual(projectSeats(chats, "_chats").map((c) => c.id), ["s"]);

@@ -26,3 +26,19 @@ func TestSeatReusesLowestFreeSeatPerProject(t *testing.T) {
 		t.Fatalf("clashing chat got seat %d, want 4", clash.Seat)
 	}
 }
+
+func TestGuideHoldsNoSeat(t *testing.T) {
+	a := &App{chats: map[string]*Chat{
+		"g": {ID: "g", Project: "p", Seat: 1, Role: roleGuide, Status: StatusIdle},
+	}}
+	worker := &Chat{ID: "w", Project: "p", Status: StatusIdle}
+	a.seat(worker)
+	if worker.Seat != 1 {
+		t.Fatalf("worker took seat %d, want 1 past the guide's stale seat", worker.Seat)
+	}
+	guide := a.chats["g"]
+	a.seat(guide)
+	if guide.Seat != 0 {
+		t.Fatalf("guide kept seat %d", guide.Seat)
+	}
+}

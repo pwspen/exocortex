@@ -21,7 +21,7 @@ export function projectSeats(chats: OpenChat[], slug: string): (OpenChat | null)
   const seats: (OpenChat | null)[] = [];
   const loose: OpenChat[] = [];
   for (const c of chats) {
-    if (c.project !== slug) continue;
+    if (c.project !== slug || c.role === "guide") continue;
     if (c.seat && !seats[c.seat - 1]) seats[c.seat - 1] = c;
     else loose.push(c);
   }
@@ -184,6 +184,8 @@ export function ProjectOverview({
   }, [fresh]);
   const seats = projectSeats(state.chats, slug);
   const open = state.chats.filter((c) => c.project === slug);
+  const guide = open.find((c) => c.role === "guide");
+  const workers = open.filter((c) => c !== guide);
   const live = open.find((c) => c.id === selected);
   const proposalKey = JSON.stringify(live?.proposal ?? null);
   useLayoutEffect(() => setPicks([]), [live?.id, proposalKey]);
@@ -196,16 +198,15 @@ export function ProjectOverview({
     setFocus({});
   };
   const openGuide = async () => {
-    const existing = open.find((c) => c.role === "guide");
-    if (existing) {
-      pickRunning(existing.id);
+    if (guide) {
+      pickRunning(guide.id);
       setFocus({});
       return;
     }
     setOpeningGuide(true);
     try {
-      const guide = await post<Chat>(`/api/projects/${slug}/guide`);
-      pickRunning(guide.id);
+      const made = await post<Chat>(`/api/projects/${slug}/guide`);
+      pickRunning(made.id);
       setFocus({});
     } catch (err) {
       fail(err);
@@ -219,6 +220,7 @@ export function ProjectOverview({
       if (e.altKey) {
         if (e.shiftKey || e.repeat) return;
         if (e.code === "KeyN") newChat();
+        else if (e.code === "KeyG" && slug !== chatsProject) void openGuide();
         else if (chatShortcut(e) === "close") {
           const close = body.current?.querySelector<HTMLButtonElement>(
             '.chat-strip [aria-keyshortcuts="Alt+W"]',
@@ -270,7 +272,7 @@ export function ProjectOverview({
     localStorage.setItem(hiddenKey, JSON.stringify(next));
   };
   const sections: [Section, string, number?][] = [
-    ["running", "Running", open.length],
+    ["running", "Running", workers.length],
     ["queued", "Queued", queued.length],
   ];
   if (slug !== chatsProject) sections.push(["recap", "Recap"]);
@@ -289,14 +291,14 @@ export function ProjectOverview({
             {label} {n !== undefined && <span class="n">{n}</span>}
           </button>
         ))}
-        {slug !== chatsProject && (
-          <button type="button" class="btn sm" disabled={openingGuide} onClick={() => void openGuide()}>
-            {openingGuide ? "Opening guide" : "Guide"}
-          </button>
-        )}
         <span class="sub">
-          <kbd>← →</kbd> move · <kbd>⇧1–9</kbd> select · <kbd>⌥N</kbd> new · <kbd>⌥W</kbd> close ·{" "}
-          <kbd>Enter</kbd> type
+          <kbd>← →</kbd> move · <kbd>⇧1–9</kbd> select · <kbd>⌥N</kbd> new ·{" "}
+          {slug !== chatsProject && (
+            <>
+              <kbd>⌥G</kbd> guide ·{" "}
+            </>
+          )}
+          <kbd>⌥W</kbd> close · <kbd>Enter</kbd> type
         </span>
         {permission === "default" && (
           <button
@@ -313,9 +315,25 @@ export function ProjectOverview({
         {!hidden.includes("running") && (
           <section aria-labelledby="overview-running">
             <h2 id="overview-running">
-              Running <span class="n">{open.length}</span>
+              Running <span class="n">{workers.length}</span>
             </h2>
             <div class="seats">
+              {slug !== chatsProject &&
+                (guide ? (
+                  <Tile chat={guide} selected={live?.id === guide.id} onPick={() => pick(guide.id)} />
+                ) : (
+                  <button
+                    type="button"
+                    class="tile guide-open"
+                    aria-keyshortcuts="Alt+G"
+                    title={`Open ${project.name}'s guide`}
+                    disabled={openingGuide}
+                    onClick={() => void openGuide()}
+                  >
+                    {openingGuide ? "Opening guide" : "Guide"}
+                  </button>
+                ))}
+              {slug !== chatsProject && <span class="guide-rule" aria-hidden="true" />}
               {seats.map((c, i) =>
                 c ? (
                   <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
