@@ -14,10 +14,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"exocortex/internal/pricing"
 )
 
 type Codex struct {
@@ -27,6 +30,8 @@ type Codex struct {
 	catalogMu   sync.Mutex
 	models      []codexModel
 	modelsUntil time.Time
+	priceOnce   sync.Once
+	prices      *pricing.Catalog
 }
 type codexRPC struct {
 	ID     json.RawMessage `json:"id,omitempty"`
@@ -657,7 +662,7 @@ func (p *codexProc) handle(m codexRPC) {
 		t := codexDelta(p.totals, p.before)
 		t.Model = p.chat.Model
 		t.Billing = p.billing
-		t = codexPrice(t)
+		t = p.owner.price(t)
 		e.Turns = []Turn{t}
 		p.owner.host.Event(p.id, e)
 		minutes := p.owner.host.Settings("codex").IdleMinutes
@@ -872,16 +877,25 @@ func codexQuota(raw json.RawMessage) Quota {
 	return q
 }
 
-// Public standard-tier text prices, checked 2026-11-07. Exact IDs only:
-// https://developers.openai.com/api/docs/models/gpt-5.1-codex
-// https://developers.openai.com/api/docs/models/gpt-5.2-codex
-// Unknown models and account-specific pricing stay explicitly unknown.
-func codexPrice(t Turn) Turn {
-	prices := map[string][3]float64{"gpt-5.1-codex": {1.25, .125, 10}, "gpt-5.2-codex": {1.75, .175, 14}}
-	p, ok := prices[t.Model]
+// price values a turn at public standard-tier API rates, since the app-server
+// reports tokens only. The catalog knows exact model IDs; other models and
+// account-specific pricing stay explicitly unknown. Without an exo home there
+// is nowhere to cache a download, so the catalog stays at its snapshot.
+func (cx *Codex) price(t Turn) Turn {
+	cx.priceOnce.Do(func() {
+		if cx.prices != nil {
+			return
+		}
+		path, fetch := "", pricing.Fetch(nil)
+		if home := cx.host.Settings("codex").Home; home != "" {
+			path, fetch = filepath.Join(home, "codex", "prices.json"), pricing.Download
+		}
+		cx.prices = pricing.Open(path, fetch)
+	})
+	r, ok := cx.prices.Lookup(t.Model)
 	t.CostUnknown = !ok
 	if ok {
-		t.Cost = (float64(t.Input)*p[0] + float64(t.CacheRead)*p[1] + float64(t.Output)*p[2]) / 1e6
+		t.Cost = r.Cost(t.Input, t.CacheRead, t.Output, t.CacheWrite)
 	}
 	return t
 }
@@ -916,7 +930,7 @@ func (cx *Codex) DefaultEffort(model, directory string) (string, error) {
 	return "", fmt.Errorf("Codex model %s is unavailable", model)
 }
 
-func (*Codex) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
+func (cx *Codex) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
 	// Keep native authentication, including OS keyring storage, with the CLI.
 	status := textProcess(ctx, "codex", "login", "status")
 	status.Dir = os.TempDir()
@@ -942,7 +956,7 @@ func (*Codex) Text(ctx context.Context, model, system, prompt string) (string, T
 	if err != nil {
 		return "", Turn{}, err
 	}
-	turn := Turn{Billing: billing, CostUnknown: true}
+	turn := Turn{Model: model, Billing: billing}
 	text, complete := "", false
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for {
@@ -988,5 +1002,5 @@ func (*Codex) Text(ctx context.Context, model, system, prompt string) (string, T
 	if !complete {
 		return "", Turn{}, errors.New("Codex text request ended without a completed turn")
 	}
-	return text, turn, nil
+	return text, cx.price(turn), nil
 }

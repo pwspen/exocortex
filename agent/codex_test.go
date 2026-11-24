@@ -422,3 +422,15 @@ func TestCodexRefreshReadsAccountWithoutATurn(t *testing.T) {
 		t.Fatal(q, err)
 	}
 }
+
+func TestCodexPrice(t *testing.T) {
+	cx := &Codex{host: &fakeHost{}}
+	known := cx.price(Turn{Model: "gpt-6.1-sol", Input: 1_000_000, CacheRead: 1_000_000, Output: 1_000_000})
+	if known.CostUnknown || known.Cost != 12.1 {
+		t.Fatalf("snapshot price %+v", known)
+	}
+	unknown := cx.price(Turn{Model: "fake-model", Input: 5})
+	if !unknown.CostUnknown || unknown.Cost != 0 {
+		t.Fatalf("unknown model %+v", unknown)
+	}
+}

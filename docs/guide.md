@@ -245,6 +245,10 @@ commits are still being counted.
 in two separate columns, because they mean different things. **Billed** is what API logins actually
 cost. **API equivalent** is subscription use priced at known API rates, for comparison only. exo tells
 them apart from what Claude Code reports about its login; pi uses its provider's OAuth or API-key login type. Codex reports its account type; unknown model prices are labelled unknown, never free.
+Claude Code and pi report dollars themselves. Codex reports only tokens, so exo prices them at public
+standard-tier rates from [models.dev](https://models.dev): a snapshot ships with exo and a copy in
+`~/.exo/codex/prices.json` is refreshed about weekly in the background. Fast-tier and negotiated
+rates aren't known, so those turns are priced as standard.
 Cache reads are shown apart from tokens, since they can outnumber everything else.
 
 The usage meter keeps Claude and Codex limits independent, with one labelled gauge per reported
@@ -483,8 +487,8 @@ nudges, checks and checked merges. The initial briefing includes folder guidance
 Raw thread exports pass through the existing redactor, with inline images stored separately. If native
 history disappears, exo starts a new thread from saved conversation text and displays a recovery
 notice: tool state, reasoning and image fidelity can be lost. Usage saves cumulative baselines and
-subtracts turn deltas, excluding cached input and reasoning subsets from double counting. Prices are
-recorded only for exact model IDs with verified public rates; other costs remain explicitly unknown.
+subtracts turn deltas, excluding cached input and reasoning subsets from double counting. Prices come
+from the models.dev catalog for exact model IDs only; other costs remain explicitly unknown.
 
 Verification on 2026-11-07 used Codex CLI 0.167.0 and a disposable repository: ideation → exo proposal
 → selected implementation → approval denial/allow → commit and checks → checked merge. The same

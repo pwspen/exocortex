@@ -19,8 +19,9 @@ full access. It ignores user configuration, disables project guidance, shell exe
 apps, skills, Code Mode, JS REPL, browser/computer use and web search. Any reported tool activity
 fails the text request. Native sandbox restrictions still apply to residual built-in tools; the
 CLI does not offer a blanket no-tools flag. `login status` determines subscription/API attribution
-without reading credentials. Cached input is separated from input; cost is unknown rather than
-invented. Requests leave the model's reasoning effort at its native default.
+without reading credentials. Cached input is separated from input and priced from the same
+models.dev catalog as chats, or left unknown rather than invented. Requests leave the model's
+reasoning effort at its native default.
 
 Tests put fake CLI entry points on PATH and exercise arguments, isolation, cancellation, replies,
 usage and failures. Never invoke a real agent in tests.
