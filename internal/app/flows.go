@@ -376,13 +376,16 @@ func (a *App) Choose(ctx context.Context, providerID string, d Decision) (Verdic
 	}
 	v, t, err := run(ctx, p, key, d)
 	if err != nil {
-		return Verdict{}, Turn{}, fmt.Errorf("%s: %w", p.Name, err)
+		if t.Billing != "" {
+			t = a.flowUsed(ctx, FlowDecide, p, priced(p, t))
+		}
+		return Verdict{}, t, fmt.Errorf("%s: %w", p.Name, err)
 	}
 	if v.Model == "" && p.Agent != "" {
 		v.Model = p.Model
 	}
 	t.Model = v.Model
-	return v, a.flowUsed(FlowDecide, p, priced(p, t)), nil
+	return v, a.flowUsed(ctx, FlowDecide, p, priced(p, t)), nil
 }
 
 // Write runs a small text task on the text flow's provider, or the one named.
@@ -399,9 +402,12 @@ func (a *App) Write(ctx context.Context, providerID, system, prompt string) (str
 	defer cancel()
 	out, t, err := a.writeProvider(ctx, p, key, system, prompt)
 	if err != nil {
-		return "", Turn{}, fmt.Errorf("%s: %w", p.Name, err)
+		if t.Billing != "" {
+			t = a.flowUsed(ctx, FlowText, p, priced(p, t))
+		}
+		return "", t, fmt.Errorf("%s: %w", p.Name, err)
 	}
-	return strings.TrimSpace(out), a.flowUsed(FlowText, p, priced(p, t)), nil
+	return strings.TrimSpace(out), a.flowUsed(ctx, FlowText, p, priced(p, t)), nil
 }
 
 // writeProvider delegates authentication and one-off inference to the roster's adapter.
@@ -424,9 +430,11 @@ func priced(p Provider, t Turn) Turn {
 	return t
 }
 
+type flowProjectKey struct{}
+
 // flowUsed stamps and records one call. A call is real money unless its
 // adapter says otherwise, and a local one costs $0.
-func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
+func (a *App) flowUsed(ctx context.Context, flowID string, p Provider, t Turn) Turn {
 	t.Time = nowMs()
 	if p.Agent != "" || t.Model == "" {
 		t.Model = p.Model
@@ -434,7 +442,30 @@ func (a *App) flowUsed(flowID string, p Provider, t Turn) Turn {
 	if t.Billing == "" {
 		t.Billing = BillingAPI
 	}
-	data, err := json.Marshal(t)
+	project, _ := ctx.Value(flowProjectKey{}).(string)
+	if project != "" && t.Billing == BillingSubscription && t.Agent != "" {
+		reading := t.QuotaReading
+		if reader, ok := a.runners[t.Agent].(interface{ ReadQuota() (Quota, error) }); ok && reading == nil {
+			if q, err := reader.ReadQuota(); err == nil {
+				reading = &q
+			}
+		}
+		if reading != nil && (len(reading.Windows) > 0 || reading.Status == "rejected") {
+			a.mu.Lock()
+			// A one-off call can finish delivering its snapshot after a chat has
+			// already reported the same consumption.
+			previous, next := weeklyWindow(a.quota.ByAgent[t.Agent]), weeklyWindow(*reading)
+			older := next.Resets != 0 && (next.Resets < previous.Resets || next.Resets == previous.Resets && next.Used < previous.Used)
+			if !older && a.pacing.ReadAt[t.Agent] <= t.Time {
+				a.saveQuotaLocked(t.Agent, project, *reading)
+			}
+			a.mu.Unlock()
+		}
+	}
+	data, err := json.Marshal(struct {
+		Turn
+		Project string `json:"project,omitempty"`
+	}{t, project})
 	if err == nil {
 		var db *history.Store
 		db, err = a.historyDB()

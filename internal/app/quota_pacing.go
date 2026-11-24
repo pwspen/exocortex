@@ -34,7 +34,7 @@ func weeklyWindow(q Quota) QuotaWindow {
 	return QuotaWindow{}
 }
 
-func (a *App) recordQuotaLocked(c *Chat, name string, q Quota, now time.Time) {
+func (a *App) recordQuotaLocked(project, name string, q Quota, now time.Time) {
 	if len(q.Windows) == 0 {
 		return
 	}
@@ -48,11 +48,11 @@ func (a *App) recordQuotaLocked(c *Chat, name string, q Quota, now time.Time) {
 	}
 	prev := weeklyWindow(a.quota.ByAgent[name])
 	w := weeklyWindow(q)
-	if c != nil && (c.Role == roleGuide || c.Role == roleWorker) && w.Resets == prev.Resets && w.Resets > now.UnixMilli() && w.Used > prev.Used && quotaDay(time.UnixMilli(p.ReadAt[name])) == p.Day {
-		if p.Used[c.Project] == nil {
-			p.Used[c.Project] = map[string]float64{}
+	if project != "" && w.Resets == prev.Resets && w.Resets > now.UnixMilli() && w.Used > prev.Used && quotaDay(time.UnixMilli(p.ReadAt[name])) == p.Day {
+		if p.Used[project] == nil {
+			p.Used[project] = map[string]float64{}
 		}
-		p.Used[c.Project][name] += w.Used - prev.Used
+		p.Used[project][name] += w.Used - prev.Used
 	}
 	p.ReadAt[name] = now.UnixMilli()
 }
@@ -64,6 +64,7 @@ type dispatchQuota struct {
 	Used         float64 `json:"used"`
 	Target       float64 `json:"target"`
 	Reason       string  `json:"reason"`
+	OtherTokens  int64   `json:"other_tokens"`
 	GuideTokens  int64   `json:"guide_tokens"`
 	WorkerTokens int64   `json:"worker_tokens"`
 }

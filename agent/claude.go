@@ -9,6 +9,7 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 
 	"crypto/rand"
@@ -883,31 +884,57 @@ func (cl *Claude) DefaultEffort(model, directory string) (string, error) {
 // unless an API key is set, the same as for chats.
 func (*Claude) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
 	out, err := textCommand(ctx, "claude", prompt, "-p", "--model", model, "--no-session-persistence",
-		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system)
+		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--system-prompt", system)
 	if err != nil {
 		return "", Turn{}, err
 	}
-	var res struct {
-		Result  string  `json:"result"`
-		IsError bool    `json:"is_error"`
-		Cost    float64 `json:"total_cost_usd"`
-		Usage   struct {
+	type response struct {
+		Type      string `json:"type"`
+		Subtype   string
+		APIKey    string          `json:"apiKeySource"`
+		RateLimit claudeRateLimit `json:"rate_limit_info"`
+		Result    string          `json:"result"`
+		IsError   bool            `json:"is_error"`
+		Cost      float64         `json:"total_cost_usd"`
+		Usage     struct {
 			Input      int64 `json:"input_tokens"`
 			Output     int64 `json:"output_tokens"`
 			CacheRead  int64 `json:"cache_read_input_tokens"`
 			CacheWrite int64 `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
 	}
-	if err := json.Unmarshal(out, &res); err != nil {
-		return "", Turn{}, fmt.Errorf("claude: %w", err)
-	}
-	if res.IsError {
-		return "", Turn{}, fmt.Errorf("claude: %s", tail(res.Result, msgTail))
-	}
 	billing := BillingSubscription
 	if os.Getenv("ANTHROPIC_API_KEY") != "" {
 		billing = BillingAPI
 	}
-	return res.Result, Turn{Billing: billing, Cost: res.Cost, Input: res.Usage.Input, Output: res.Usage.Output,
-		CacheRead: res.Usage.CacheRead, CacheWrite: res.Usage.CacheWrite}, nil
+	var res response
+	var reading *Quota
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var event response
+		if err := dec.Decode(&event); err == io.EOF {
+			break
+		} else if err != nil {
+			return "", Turn{}, fmt.Errorf("claude: %w", err)
+		}
+		switch event.Type {
+		case "system":
+			if event.Subtype == "init" && event.APIKey != "" && event.APIKey != "none" {
+				billing = BillingAPI
+			}
+		case "rate_limit_event":
+			q := event.RateLimit.quota()
+			reading = &q
+		case "result":
+			res = event
+		}
+	}
+	if res.Type == "" {
+		return "", Turn{}, errors.New("Claude text request missing result")
+	}
+	t := Turn{QuotaReading: reading, Billing: billing, Cost: res.Cost, Input: res.Usage.Input, Output: res.Usage.Output, CacheRead: res.Usage.CacheRead, CacheWrite: res.Usage.CacheWrite}
+	if res.IsError {
+		return "", t, fmt.Errorf("claude: %s", tail(res.Result, msgTail))
+	}
+	return res.Result, t, nil
 }

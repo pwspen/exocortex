@@ -39,7 +39,8 @@ func TestTextProcess(t *testing.T) {
 	}
 	switch kind {
 	case "claude":
-		fmt.Println(`{"result":"Fix chat naming","usage":{"input_tokens":10,"output_tokens":3,"cache_read_input_tokens":2},"total_cost_usd":0.001}`)
+		fmt.Println(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`)
+		fmt.Println(`{"type":"result","result":"Fix chat naming","usage":{"input_tokens":10,"output_tokens":3,"cache_read_input_tokens":2},"total_cost_usd":0.001}`)
 	case "codex":
 		if string(prompt) == "TOOL" {
 			fmt.Println(`{"type":"item.completed","item":{"type":"command_execution"}}`)

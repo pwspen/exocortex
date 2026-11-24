@@ -35,6 +35,7 @@ type Option struct {
 
 // Reply is a message from the person. Picks index the chat's Proposal.
 type Reply struct {
+	batch           int
 	dispatch        bool // an opt-in scheduler start or resume
 	expectedUpdated int64
 	origin          string
@@ -70,6 +71,7 @@ const (
 type Chat struct {
 	Scheduled       bool   `json:"scheduled,omitempty"`
 	QuotaPause      string `json:"quota_pause,omitempty"`
+	GuideBatchSize  int    `json:"guide_batch_size,omitempty"`
 	GuideBatchAt    int64  `json:"guide_batch_at,omitempty"`
 	graceSince      int64
 	Parent          string     `json:"parent,omitempty"`
@@ -425,8 +427,10 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 func (a *App) nameChat(id, text string) {
 	var short string
 	var err error
+	c, _ := a.chat(id)
+	ctx := context.WithValue(context.Background(), flowProjectKey{}, c.Project)
 	for range 2 {
-		short, _, err = a.taskName(context.Background(), "", text)
+		short, _, err = a.taskName(ctx, "", text)
 		if err == nil && short != "" {
 			break
 		}
@@ -599,7 +603,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		live.Scheduled, live.QuotaPause, live.graceSince = r.dispatch, "", 0
 	}
 	if r.dispatch && c.Role == roleGuide {
-		live.GuideBatchAt = nowMs()
+		live.GuideBatchAt, live.GuideBatchSize = max(nowMs(), live.GuideBatchAt+1), r.batch
 	}
 	if r.Action == "propose" {
 		live.Mode, live.Task = "", false

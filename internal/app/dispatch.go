@@ -12,9 +12,10 @@ import (
 )
 
 type dispatchJob struct {
-	slot Slot
-	work WorkItem
-	chat Chat // an existing guide or paused worker
+	batch int
+	slot  Slot
+	work  WorkItem
+	chat  Chat // an existing guide or paused worker
 }
 
 func (a *App) harnessBusyLocked(name, except string) bool {
@@ -69,7 +70,7 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 		return d, job
 	}
 	var ready WorkItem
-	pending := false
+	queued := 0
 	for _, w := range items {
 		if w.Project != p.Slug {
 			continue
@@ -82,14 +83,11 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 				return d, job
 			}
 		}
-		if w.State != "queued" && w.State != "pending" {
+		if !a.inBacklogLocked(w, now.UnixMilli()) {
 			continue
 		}
-		if src := a.chats[w.SourceChat]; (src == nil || !src.open()) && now.UnixMilli()-w.Updated > staleAfter.Milliseconds() {
-			continue
-		}
+		queued++
 		if w.State == "pending" {
-			pending = true
 			continue
 		}
 		if w.Chat == "" && w.approvedScope() && (ready.ID == "" || w.Created < ready.Created) {
@@ -106,11 +104,15 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 			}
 		}
 		d.Reason = "Worker role has no slot on this harness"
-		return d, job
 	}
-	d.Reason = "Waiting for approved Ready work"
-	if pending {
+	if ready.ID == "" {
+		d.Reason = "Waiting for approved Ready work"
+	}
+	if queued > 0 && ready.ID == "" {
 		d.Reason = "Waiting for scope approval"
+	}
+	missing := p.queueTarget() - queued
+	if missing <= 0 {
 		return d, job
 	}
 	for _, c := range a.chats {
@@ -121,10 +123,14 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 		// request always belongs to the person.
 		idle := c.Status == StatusIdle || c.Status == StatusInterrupted && c.QuotaPause != ""
 		waiting := c.Proposal != nil || len(c.Calls) > 0 || len(c.reviewingCalls) > 0
-		batchedToday := quotaDay(time.UnixMilli(c.GuideBatchAt)) == quotaDay(now)
-		if idle && !waiting && !batchedToday && len(a.msgs[c.ID]) > 0 {
+		held := guideHolding(*c, items, a.msgs[c.ID], now)
+		if held {
+			d.Reason = "Guide waits for your next message or the next UTC day"
+		}
+		if idle && !waiting && !held && len(a.msgs[c.ID]) > 0 {
 			job.chat = *c
-			d.Reason = "Guide can propose a small batch"
+			job.batch = min(3, missing)
+			d.Reason = "Guide can replenish the queue"
 		}
 	}
 	return d, job
@@ -134,6 +140,16 @@ func (a *App) checkDispatchSend(c Chat, r Reply) error {
 	p, ok := a.project(c.Project)
 	if !ok {
 		return errors.New("project removed")
+	}
+	if c.Role == roleGuide {
+		items, err := a.workItems()
+		if err != nil {
+			return err
+		}
+		_, job := a.nextDispatch(p, c.Agent, items, time.Now())
+		if job.chat.ID != c.ID || job.batch != r.batch {
+			return errors.New("queue changed before guide dispatch")
+		}
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -252,7 +268,8 @@ func (a *App) launchDispatch(j dispatchJob) error {
 	}
 	r := Reply{dispatch: true, expectedUpdated: j.chat.Updated}
 	if j.chat.Role == roleGuide {
-		r.Text = "Using our agreed project priorities, queue up to three independent tasks for human approval. If priorities are unclear, ask me."
+		r.batch = j.batch
+		r.Text = fmt.Sprintf("Using our agreed project priorities, propose up to %d tasks for human approval. If priorities are unclear, ask me.", j.batch)
 	} else {
 		r.authorization = j.work.Approval
 		r.Text = "Resume the existing approved task from its current worktree."
@@ -349,6 +366,7 @@ func (a *App) dispatchReport(slug string) ([]dispatchQuota, error) {
 	rows := []dispatchQuota{}
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		d, _ := a.nextDispatch(p, name, items, now)
+		d.OtherTokens = usage[name][""]
 		d.GuideTokens = usage[name][roleGuide]
 		d.WorkerTokens = usage[name][roleWorker]
 		rows = append(rows, d)

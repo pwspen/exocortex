@@ -1,9 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 )
 
 const guidePrompt = "You are the project guide. Discuss priorities with the person, read project context as needed, " +
@@ -12,6 +15,50 @@ const guidePrompt = "You are the project guide. Discuss priorities with the pers
 	"to avoid duplicating queued or recently completed work. Use exo search and read_chat for earlier decisions " +
 	"and exo ask for clarification when needed. Work in conversation and leave code changes to workers. " +
 	"Every queued task needs explicit human approval before a worker can start."
+
+func (w WorkItem) fromGuideBatch(c Chat) bool {
+	if w.SourceChat != c.ID || c.GuideBatchAt == 0 {
+		return false
+	}
+	if c.GuideBatchSize == 0 {
+		return w.Created >= c.GuideBatchAt
+	}
+	return w.GuideBatch == c.GuideBatchAt
+}
+
+// A dismissal or an empty batch holds automatic proposals until another
+// human guide message or the next UTC day.
+func guideHolding(c Chat, items []WorkItem, msgs []Msg, now time.Time) bool {
+	today := now.UTC().Truncate(24 * time.Hour).UnixMilli()
+	hold := int64(0)
+	produced := false
+	for _, w := range items {
+		if w.Project != c.Project {
+			continue
+		}
+		if w.fromGuideBatch(c) {
+			produced = true
+		}
+		if w.State == "dismissed" && workOrigin(w) != OriginSync {
+			hold = max(hold, w.Updated)
+		}
+	}
+	if !produced {
+		hold = max(hold, c.GuideBatchAt)
+	}
+	if hold < today {
+		return false
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Time <= hold {
+			break
+		}
+		if msgs[i].Role == "user" && !msgs[i].Auto {
+			return false
+		}
+	}
+	return true
+}
 
 func (a *App) openGuide(slug string) (Chat, error) {
 	lock := repoLock("guide:" + slug)
@@ -60,6 +107,26 @@ func (a *App) guideContext(p Project, worktree string) string {
 			}
 			fmt.Fprintf(&b, "- [%s] %q\n", w.State, w.Title)
 			count++
+		}
+		// Sample each outcome so a run of approvals does not hide recent dismissals.
+		for _, outcome := range []string{"approved", "dismissed"} {
+			var examples []WorkItem
+			for _, w := range items {
+				if w.Project != p.Slug {
+					continue
+				}
+				if outcome == "dismissed" && w.State == "dismissed" && workOrigin(w) != OriginSync {
+					examples = append(examples, w)
+				}
+				if outcome == "approved" && w.approvedScope() {
+					w.Updated = w.Approval.At
+					examples = append(examples, w)
+				}
+			}
+			slices.SortStableFunc(examples, func(a, b WorkItem) int { return cmp.Compare(b.Updated, a.Updated) })
+			for _, w := range examples[:min(3, len(examples))] {
+				fmt.Fprintf(&b, "Recent human decision [%s]: %q — %.400s\n", outcome, w.Title, w.Abstract)
+			}
 		}
 	}
 	if b.Len() == 0 {

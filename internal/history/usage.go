@@ -163,10 +163,14 @@ func (s *Store) ProjectUsageDays(project string, start, end int64) ([]ProjectUsa
 // RoleTokens returns measured subscription tokens using the same token
 // definition as the usage report. Roles are fixed when chats are created.
 func (s *Store) RoleTokens(project string, since int64) (map[string]map[string]int64, error) {
-	rows, err := s.db.Query(`SELECT u.agent,json_extract(c.data,'$.role'),sum(u.input+u.output+u.cache_write)
+	rows, err := s.db.Query(`SELECT u.agent,coalesce(json_extract(c.data,'$.role'),''),sum(u.input+u.output+u.cache_write)
  FROM usage_records u JOIN chats c ON c.id=u.chat
- WHERE u.project=? AND u.time>=? AND u.billing='subscription' AND json_extract(c.data,'$.role') IN ('worker','guide')
- GROUP BY 1,2`, project, since)
+ WHERE u.project=? AND u.time>=? AND u.billing='subscription'
+ GROUP BY 1,2
+ UNION ALL SELECT json_extract(data,'$.agent'),'',
+ sum(coalesce(json_extract(data,'$.input'),0)+coalesce(json_extract(data,'$.output'),0)+coalesce(json_extract(data,'$.cache_write'),0))
+ FROM flow_usage WHERE json_extract(data,'$.project')=? AND json_extract(data,'$.time')>=?
+ AND json_extract(data,'$.billing')='subscription' AND json_extract(data,'$.agent') IS NOT NULL GROUP BY 1`, project, since, project, since)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +185,7 @@ func (s *Store) RoleTokens(project string, since int64) (map[string]map[string]i
 		if out[name] == nil {
 			out[name] = map[string]int64{}
 		}
-		out[name][role] = tokens
+		out[name][role] += tokens
 	}
 	return out, rows.Err()
 }

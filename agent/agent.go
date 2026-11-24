@@ -349,6 +349,7 @@ const (
 
 // Turn is one model's share of one agent turn.
 type Turn struct {
+	QuotaReading *Quota `json:"-"` // Optional subscription snapshot from a one-off text call.
 	// Agent preserves attribution when a chat moves to another adapter.
 	Agent       string  `json:"agent,omitempty"`
 	Time        int64   `json:"time,omitempty"`

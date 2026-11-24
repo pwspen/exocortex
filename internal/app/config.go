@@ -128,6 +128,7 @@ type RunPodConfig struct {
 
 // Project is a repo plus a path. Path is "." for a whole repo.
 type Project struct {
+	QueueTarget *int           `json:"queue_target,omitempty"`
 	DailyShare  map[string]int `json:"daily_share,omitempty"`
 	CheckPolicy CheckPolicy    `json:"check_policy"`
 	Archived    bool           `json:"archived,omitempty"`
@@ -143,6 +144,13 @@ type Project struct {
 	// Toolchains is the adopted catalog. Choices are local to the project.
 	Toolchains      []Toolchain     `json:"toolchains,omitzero"`
 	LanguageChoices map[string]bool `json:"language_choices,omitempty"`
+}
+
+func (p Project) queueTarget() int {
+	if p.QueueTarget == nil {
+		return 1
+	}
+	return *p.QueueTarget
 }
 
 func (p Project) Dir() string { return filepath.Join(p.Repo, p.Path) }

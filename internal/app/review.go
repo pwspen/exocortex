@@ -272,7 +272,7 @@ func (a *App) decisionReview(ctx context.Context, c Chat, q Ask, _ agent.Reviews
 			}
 		}
 	}
-	v, _, err := a.Choose(ctx, providerID, requestDecision(q, c.Project))
+	v, _, err := a.Choose(context.WithValue(ctx, flowProjectKey{}, c.Project), providerID, requestDecision(q, c.Project))
 	if err != nil {
 		log.Printf("review %s: %v", c.ID, err)
 		review.Outcome, review.Reason = "unavailable", "Model review unavailable"

@@ -312,7 +312,9 @@ export function ProjectOverview({
             )}
           </section>
         )}
-        {slug !== chatsProject && <ProjectDispatch key={slug} slug={slug} />}
+        {slug !== chatsProject && (
+          <ProjectDispatch key={slug} slug={slug} target={project.queue_target ?? 1} />
+        )}
         {slug !== chatsProject && !hidden.includes("recap") && (
           <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
         )}

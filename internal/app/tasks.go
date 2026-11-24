@@ -33,6 +33,7 @@ const (
 const staleAfter = 14 * 24 * time.Hour
 
 type WorkItem struct {
+	GuideBatch      int64      `json:"guide_batch,omitempty"`
 	ID              string     `json:"id"`
 	Project         string     `json:"project"`
 	Title           string     `json:"title"`
@@ -137,6 +138,15 @@ func (a *App) taskView() (any, error) {
 	}{items}, nil
 }
 
+// Decide and Ready both count toward the project target. Hold a.mu.
+func (a *App) inBacklogLocked(w WorkItem, now int64) bool {
+	if w.State != "pending" && w.State != "queued" {
+		return false
+	}
+	source := a.chats[w.SourceChat]
+	return now-w.Updated <= staleAfter.Milliseconds() || source != nil && source.open()
+}
+
 // classify fills the display fields with tasks held. Status refines the lane for its label.
 func (a *App) classify(w *WorkItem, now int64) {
 	w.Origin, w.Status, w.Lane = workOrigin(*w), w.State, LaneClosed
@@ -148,7 +158,10 @@ func (a *App) classify(w *WorkItem, now int64) {
 		if w.State == "pending" {
 			w.Lane = LaneDecide
 		}
-		if source, ok := a.chat(w.SourceChat); (!ok || !source.open()) && now-w.Updated > staleAfter.Milliseconds() {
+		a.mu.RLock()
+		active := a.inBacklogLocked(*w, now)
+		a.mu.RUnlock()
+		if !active {
 			w.Lane = LaneStale
 		}
 		return
@@ -207,23 +220,35 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 			return w, nil
 		}
 	}
+	batchAt := int64(0)
 	origin := OriginChat
 	if c.Role == roleGuide {
 		origin = OriginGuide
 		if c.Scheduled {
-			count := 0
+			batchAt = c.GuideBatchAt
+			p, _ := a.project(c.Project)
+			count, queued := 0, 0
+			a.mu.RLock()
 			for _, w := range items {
-				if w.SourceChat == c.ID && w.Created >= c.GuideBatchAt {
+				if w.Project == c.Project && a.inBacklogLocked(w, nowMs()) {
+					queued++
+				}
+				if w.fromGuideBatch(c) {
 					count++
 				}
 			}
-			if count >= 3 {
+			a.mu.RUnlock()
+			// Older scheduled turns used a fixed batch of three.
+			batch := c.GuideBatchSize
+			if batch == 0 {
+				batch = 3
+			}
+			if queued >= p.queueTarget() || count >= batch {
 				return WorkItem{}, errors.New("the guide batch is full; wait for the person to review it")
 			}
 		}
-
 	}
-	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: origin, Created: nowMs(), Updated: nowMs()}
+	w := WorkItem{GuideBatch: batchAt, ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: origin, Created: nowMs(), Updated: nowMs()}
 	if err := a.saveWork(w); err != nil {
 		return WorkItem{}, err
 	}

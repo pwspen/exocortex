@@ -52,26 +52,30 @@ func (a *App) setQuota(id string, q Quota) {
 	a.mu.Lock()
 
 	name := "claude"
-	if c := a.chats[id]; c != nil && c.Agent != "" {
-		name = c.Agent
+	project := ""
+	if c := a.chats[id]; c != nil {
+		project = c.Project
+		if c.Agent != "" {
+			name = c.Agent
+		}
+		if q.Status == "rejected" || q.Status == "subscription_required" {
+			c.Limited = true
+		}
 	}
-	a.saveQuotaLocked(name, id, q)
+	a.saveQuotaLocked(name, project, q)
 	a.mu.Unlock()
 	a.publish(id)
 }
 
-func (a *App) saveQuotaLocked(name, id string, q Quota) {
+func (a *App) saveQuotaLocked(name, project string, q Quota) {
 	if a.quota.ByAgent == nil {
 		a.quota.ByAgent = map[string]Quota{}
 	}
-	a.recordQuotaLocked(a.chats[id], name, q, time.Now())
+	a.recordQuotaLocked(project, name, q, time.Now())
 	if len(q.Windows) == 0 {
 		q.Windows = a.quota.ByAgent[name].Windows
 	}
 	a.quota.ByAgent[name] = q
-	if c := a.chats[id]; c != nil && (q.Status == "rejected" || q.Status == "subscription_required") {
-		c.Limited = true
-	}
 	// Snapshot under the lock so concurrent readings cannot race JSON encoding.
 	err := jsonfile.Write(quotaPath(), quotaState{a.quota, a.pacing})
 	if err != nil {

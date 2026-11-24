@@ -66,12 +66,15 @@ A positive daily share opts the project into background work on that subscriptio
 Shares across projects sum to at most 100% per harness. Exo reserves 10% of each active
 quota window for interactive work and divides remaining weekly capacity across days to reset.
 Unused capacity carries forward in the remaining weekly balance. Each project's share of that
-daily allowance covers both roles. Overview shows estimated weekly percentage points used today
-and measured Guide and Worker subscription tokens. Counters use UTC days.
+daily allowance covers every project chat and project-owned subscription call, including naming and
+request reviews. Overview shows the estimate alongside measured Guide, Worker and other project tokens. Counters use UTC days.
 
 The dispatcher checks every 15 seconds. It resumes quota-paused work before starting another
-Ready item in the same project. Worker starts honor the configured role slots. Guides with existing
-priorities can propose up to three items once a day when Ready and Decide are empty. Workers take
+Ready item in the same project. Worker starts honor the configured role slots. The project queue target defaults to one.
+Ready and Decide count toward it. Starting a task opens a slot. An established guide proposes
+the shortfall in batches of up to three. Zero turns off replenishment. After a dismissal or an
+empty batch the guide waits for a human guide message or the next UTC day. Recent approved and
+dismissed scopes are included in its briefing. Workers take
 precedence across projects on the same harness. Every proposal goes through the usual approval.
 
 Starts stop at 95% of the daily target. A running job can finish within two minutes of reaching
@@ -80,7 +83,7 @@ keeps its session, worktree, images and approval for the next eligible dispatch.
 an unrelated agent failure leaves continuation to the person.
 
 Quota snapshots cover the whole account, including outside activity. Exo estimates a project's use
-from weekly movement reported by its role chats within the same reset window. It waits for current
+from weekly movement observed on project activity within the same reset window. It waits for current
 weekly and short-window readings, including after a reset. Codex can refresh while idle. Claude
 needs a reading from a chat when its last snapshot is older than 30 minutes. API logins cannot run
 subscription jobs. Paid review calls use the separate rolling API budget.

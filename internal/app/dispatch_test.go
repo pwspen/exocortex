@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"math"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +22,15 @@ func TestPacedShareAndRecordedMovement(t *testing.T) {
 	a := &App{projects: []Project{p}, hub: &Hub{}, chats: map[string]*Chat{"g": {ID: "g", Project: "p", Agent: "codex", Role: roleGuide}, "w": {ID: "w", Project: "p", Agent: "codex", Role: roleWorker}}}
 	a.setQuota("g", dispatchReading(now, .2, .5))
 	a.setQuota("g", dispatchReading(now, .2, .52))
-	a.setQuota("w", dispatchReading(now, .2, .53))
+	a.chats["manual"] = &Chat{ID: "manual", Project: "p", Agent: "codex"}
+	a.setQuota("manual", dispatchReading(now, .2, .525))
+	q := dispatchReading(now, .2, .53)
+	a.flowUsed(context.WithValue(t.Context(), flowProjectKey{}, "p"), FlowText, Provider{Agent: "codex"}, Turn{Agent: "codex", Billing: BillingSubscription, Output: 21, QuotaReading: &q})
+	db, _ := a.historyDB()
+	tokens, err := db.RoleTokens("p", 0)
+	if err != nil || tokens["codex"][""] != 21 {
+		t.Fatal(tokens, err)
+	}
 	saved := loadQuota()
 	a.quota, a.pacing = saved.Quota, saved.Pacing
 	d := a.quotaForLocked(p, "codex", now)
@@ -146,7 +156,7 @@ func TestFinishMarginIsBounded(t *testing.T) {
 	}
 }
 
-func TestGuideDispatchWaitsForEmptyQueueAndLimitsBatch(t *testing.T) {
+func TestGuideDispatchMaintainsQueueTarget(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, run, _ := mergeSetup(t)
 	now := time.Now()
@@ -165,32 +175,44 @@ func TestGuideDispatchWaitsForEmptyQueueAndLimitsBatch(t *testing.T) {
 	if len(run.sent) != 0 {
 		t.Fatal("guide ran while approval was pending")
 	}
-	w = decideWork(t, a, w, "dismiss")
-	// The preexisting proposal was from a previous day.
-	w.Created = now.Add(-24 * time.Hour).UnixMilli()
+	target := 4
+	a.projects[0].QueueTarget = &target
+	a.dispatchOnce(now)
+	if len(run.sent) != 1 || !strings.Contains(<-run.sent, "up to 3") {
+		t.Fatal("guide did not fill the shortfall")
+	}
+	for _, title := range []string{"one", "two", "three"} {
+		if _, err := a.proposeWork(c.ID, title, title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.proposeWork(c.ID, "four", "four"); err == nil {
+		t.Fatal("exceeded target")
+	}
+	a.mu.Lock()
+	c.set(StatusIdle)
+	a.mu.Unlock()
+	w = decideWork(t, a, w, "approve")
+	a.cfg.ModelRoles.Worker = []string{"absent"} // Ready still counts on a guide-only harness.
+	a.dispatchOnce(now)
+	if len(run.sent) != 0 {
+		t.Fatal("approval opened an extra slot")
+	}
+	w.State = "active"
+	w.Chat = "execution"
 	if err := a.saveWork(w); err != nil {
 		t.Fatal(err)
 	}
 	a.dispatchOnce(now)
-	if len(run.sent) != 1 || !strings.Contains(<-run.sent, "up to three") {
-		t.Fatal("guide did not replenish")
-	}
-	for _, title := range []string{"one", "two", "three"} {
-		w, err := a.proposeWork(c.ID, title, title)
-		if err != nil || w.Approval != nil || w.State != "pending" {
-			t.Fatal(w, err)
-		}
-		decideWork(t, a, w, "dismiss")
-	}
-	if _, err := a.proposeWork(c.ID, "four", "four"); err == nil {
-		t.Fatal("batch was unbounded")
+	if len(run.sent) != 1 || !strings.Contains(<-run.sent, "up to 1") {
+		t.Fatal("did not replace started task")
 	}
 	a.mu.Lock()
 	c.set(StatusIdle)
 	a.mu.Unlock()
 	a.dispatchOnce(now)
 	if len(run.sent) != 0 {
-		t.Fatal("guide ran twice today")
+		t.Fatal("empty batch was retried")
 	}
 	a.persist(c.ID, "test")
 }
@@ -213,5 +235,34 @@ func TestDailySharesValidateAcrossProjects(t *testing.T) {
 	ps, err := loadProjects()
 	if err != nil || ps[0].DailyShare["claude"] != 0 || ps[1].DailyShare["claude"] != 25 {
 		t.Fatal(ps, err)
+	}
+}
+
+func TestQueueTargetAndDismissal(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, _ := mergeSetup(t)
+	token, err := apiToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("PUT", "http://127.0.0.1/api/projects/p/queue-target", strings.NewReader(`{"target":0}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, req)
+	ps, err := loadProjects()
+	if rec.Code != 200 || err != nil || len(ps) != 1 || ps[0].queueTarget() != 0 {
+		t.Fatal(rec.Code, ps, err)
+	}
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	w := WorkItem{ID: "dismissed", Project: c.Project, State: "dismissed", Title: "Redesign", Abstract: "Change the front page", Updated: now.UnixMilli()}
+	if err := a.saveWork(w); err != nil {
+		t.Fatal(err)
+	}
+	items := []WorkItem{w}
+	if !guideHolding(*c, items, nil, now) || guideHolding(*c, items, []Msg{{Role: "user", Time: now.UnixMilli() + 1}}, now) || guideHolding(*c, items, nil, now.Add(24*time.Hour)) {
+		t.Fatal("dismissal hold did not follow human input and UTC day")
+	}
+	if !strings.Contains(a.guideContext(ps[0], c.Worktree), "Recent human decision [dismissed]") {
+		t.Fatal("missing guide feedback")
 	}
 }

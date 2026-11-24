@@ -31,6 +31,7 @@ export interface Toolchain {
 }
 export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback";
 export interface Project {
+  queue_target?: number;
   check_policy?: CheckPolicy;
   toolchains?: Toolchain[];
   language_choices?: Record<string, boolean>;

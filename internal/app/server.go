@@ -500,6 +500,36 @@ func (a *App) routes() http.Handler {
 		rows, err := a.dispatchReport(r.PathValue("slug"))
 		reply(w, rows, err)
 	})
+	mux.HandleFunc("PUT /api/projects/{slug}/queue-target", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Target *int }
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		if b.Target == nil || *b.Target < 0 {
+			reply(w, nil, errors.New("enter a nonnegative queue target"))
+			return
+		}
+		slug := r.PathValue("slug")
+		a.mu.Lock()
+		ps := slices.Clone(a.projects)
+		i := slices.IndexFunc(ps, func(p Project) bool { return p.Slug == slug && slug != chatsProject })
+		if i < 0 {
+			a.mu.Unlock()
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		ps[i].QueueTarget = b.Target
+		err := saveProjects(ps)
+		if err == nil {
+			a.projects = ps
+		}
+		a.mu.Unlock()
+		if err == nil {
+			a.hub.send([]byte(`{"projects":true}`))
+		}
+		reply(w, nil, err)
+	})
 	mux.HandleFunc("PUT /api/projects/{slug}/dispatch", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Harness string

@@ -10,7 +10,7 @@ whole process group, including native children of Node launchers. Stderr stays p
 login helpers and personal plugins may print credentials there. Process failures suggest checking
 the CLI login and selected model without copying stderr into logs.
 
-Claude uses its print JSON response with tools, MCP and settings sources disabled and no saved
+Claude reads print JSON events for the result and subscription quota snapshot with tools, MCP and settings sources disabled and no saved
 session. pi uses print JSON events with tools, extensions, MCP, skills, prompt templates and context
 files disabled and no saved session. Both return the CLI's usage and subscription/API attribution.
 
