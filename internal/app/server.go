@@ -241,6 +241,9 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SaveSettings(r.PathValue("id"), values))
 	})
+	mux.HandleFunc("GET /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, a.ToolViews(r.PathValue("name")), nil)
+	})
 	mux.HandleFunc("PUT /api/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Policy string `json:"policy"`

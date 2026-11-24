@@ -338,6 +338,11 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       />
       <h2>Prompts</h2>
       <FieldsSection id="prompts" />
+      <h2>Guide tools</h2>
+      <p class="sub">
+        How a project guide's approval of queued work runs. Approved work starts like work you approve.
+      </p>
+      <GuideTools />
       {info.agents.map((a) => (
         <Fragment key={a.id}>
           <h2>{a.name}</h2>
@@ -347,6 +352,29 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       ))}
     </>
   );
+}
+
+// GuideTools picks the policy of each gateway tool offered to project guides.
+function GuideTools() {
+  const [tools, setTools] = useState<ToolView[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setTools(await api<ToolView[]>("/api/tools/guide")), []);
+  useEffect(() => {
+    load().catch(fail);
+  }, [load]);
+  if (!tools) return <p class="sub">Loading guide tools</p>;
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await f();
+      await load();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <ToolPolicies tools={tools} busy={busy} run={run} />;
 }
 
 // SandboxSettings picks where new Claude Code and Codex chats run. A chat keeps the

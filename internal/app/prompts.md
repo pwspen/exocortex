@@ -19,8 +19,9 @@ The four prompts and where they enter a chat:
 
 What stays in code, so editing can't remove it: the approved abstract, the "Approved abstract
 (continue within this scope)" framing each worker turn carries, the check policy, the folder
-guidance and the README stack. Human approval of queued work is enforced by the queue, not by
-prompt text, so a prompt that omits it changes what agents are told, not what they may do.
+guidance and the README stack. Approval of queued work is enforced by the queue and the guide's
+`approve` tool policy, not by prompt text, so a prompt that omits it changes what agents are told,
+not what they may do.
 
 System prompts are fixed when a chat starts and reused on resume, so a changed guide prompt reaches
 the next guide chat, not an open one. Messages apply to the next dispatch.

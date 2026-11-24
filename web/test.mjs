@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
-      export { taskActions, workStatus, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
+      export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
       export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -179,6 +179,9 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "dismiss"]);
   assert.deepEqual(taskActions({ state: "dismissed" }), []);
   assert.equal(workStatus({state:"pending"}),"approve?");
+  // Only a guide's approval names its approver; the person's say nothing extra.
+  assert.equal(approvedBy({state:"queued",approval:{id:"a",source:"guide",by:"g",scope:"x",at:1}}),"guide");
+  assert.equal(approvedBy({state:"queued",approval:{id:"a",source:"queue",scope:"x",at:1}}),"");
   snapshot([]);
   const row = WorkRow({item:{id:"w",title:"Return to x",project:"p",source_chat:"source",chat:"execution",state:"active",lane:"stalled",updated:Date.now()},project:"P",reload:async()=>{}});
   // Stalled work that can't be retried opens its chat as the one primary action.

@@ -33,7 +33,9 @@ const guidePrompt = "You are the project guide. Discuss priorities with the pers
 	"and include the intended outcome, why it matters, and how to verify completion. Use the current project context " +
 	"to avoid duplicating queued or recently completed work. Use exo search and read_chat for earlier decisions " +
 	"and exo ask for clarification when needed. Work in conversation and leave code changes to workers. " +
-	"Every queued task needs explicit human approval before a worker can start."
+	"Every queued task needs approval before a worker can start. When exo offers you the approve tool, you may " +
+	"approve a task yourself, always with a note carrying the context the worker needs, and only for tasks whose " +
+	"scope the person has discussed with you or that follow their stated priorities."
 
 const guideRefillPrompt = "Using our agreed project priorities, propose up to " + batchToken + " tasks for human approval. If priorities are unclear, ask me."
 
@@ -43,7 +45,7 @@ const workerResumePrompt = "Resume the existing approved task from its current w
 
 const promptsHelp = "What exo tells the project guide and workers. An empty field uses the default shown. " +
 	"A project can override these on its settings page. The approved abstract, check policy, folder guidance and " +
-	"the scope-approval rule are added by exo outside these texts, and queued work still needs your approval. " +
+	"the scope-approval rule are added by exo outside these texts, and queued work still needs approval. " +
 	"Edits reach chats that start afterwards."
 
 // rolePrompts describes the editable prompts, with each default as placeholder.

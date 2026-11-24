@@ -318,6 +318,22 @@ func (a *App) addNote(w *WorkItem, note, by string) (bool, error) {
 	return true, nil
 }
 
+// approve queues pending work on its abstract plus the note, recording the
+// approval's source and, for an approver other than the person, who it was.
+// The caller holds tasks and saves w.
+func (a *App) approve(w *WorkItem, note, label, source, by string) error {
+	if w.State != "pending" {
+		return errors.New("only pending work needs approval")
+	}
+	if _, err := a.addNote(w, note, label); err != nil {
+		return err
+	}
+	w.Approval, w.State = approval(source, w.Abstract), "queued"
+	w.Approval.By = by
+	w.Approval.Images = append([]string(nil), w.Images...)
+	return nil
+}
+
 // workForEdit reads the current version with tasks held.
 func (a *App) workForEdit(id string, updated int64) (WorkItem, error) {
 	items, err := a.workItems()
@@ -357,14 +373,9 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 	}
 	switch e.Action {
 	case "approve":
-		if w.State != "pending" {
-			return w, errors.New("only pending work needs approval")
-		}
-		if _, err := a.addNote(&w, e.Note, noteByPerson); err != nil {
+		if err := a.approve(&w, e.Note, noteByPerson, "queue", ""); err != nil {
 			return w, err
 		}
-		w.Approval, w.State = approval("queue", w.Abstract), "queued"
-		w.Approval.Images = append([]string(nil), w.Images...)
 	case "edit":
 		clean := a.chatRedactor(w.SourceChat).Clean
 		title, abstract := strings.TrimSpace(clean(e.Title)), strings.TrimSpace(clean(e.Abstract))

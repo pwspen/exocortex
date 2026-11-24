@@ -48,7 +48,8 @@ type gatewayTool struct {
 	Policies []string
 	ReadOnly bool
 	// Hold checks a call before it is held and describes it for the card.
-	// Without one the card shows the raw arguments.
+	// Without one the card shows the raw arguments. Args it returns replace
+	// the agent's, so Run gets them once the call is approved.
 	Hold func(a *App, chat string, args json.RawMessage) (Call, error)
 	Run  func(a *App, chat string, args json.RawMessage) (string, error)
 }
@@ -67,6 +68,7 @@ var integrations = []integration{
 	{Name: "runpod", Title: "SkyPilot", Tools: []gatewayTool{skyGPUsTool}},
 	{Name: "runpod", Title: "SkyPilot", Secret: runpodSecret, Tools: skyTools},
 	{Name: "host", Title: "This machine", Chats: (*App).contained, Tools: hostTools},
+	{Name: "guide", Title: "Project guide", Chats: (*App).isGuide, Tools: guideTools},
 }
 
 func (in integration) on(secrets map[string]string) bool {
@@ -211,6 +213,10 @@ func (a *App) callGateway(chat, name string, args json.RawMessage) (result strin
 		}
 		q.Cwd = call.Cwd
 		q.Detail = call.Detail
+		// Hold can pin what the card shows, such as a version, for Run to check.
+		if call.Args != nil {
+			q.Args = call.Args
+		}
 		if q.Detail == "" {
 			q.Detail = "```json\n" + string(args) + "\n```"
 		}

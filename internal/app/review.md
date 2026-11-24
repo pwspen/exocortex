@@ -3,6 +3,8 @@
 Everything that would wait on the person goes through the review stages in `review.go` first.
 There are two ways in: harness asks, from `event`, and gateway calls held for approval, from
 `callGateway`. Requests a harness allows under its own rules never reach exo and aren't covered.
+A gateway call's stored arguments are what runs once approved; a tool's `Hold` may replace them to
+pin what the card showed, as `approve` pins the work item's version for guide approvals.
 
 ## Rules
 

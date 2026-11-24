@@ -9,8 +9,10 @@ import (
 // Approval retains the exact authorization independently of execution timing.
 // Records are replaced rather than mutated so chat snapshots stay safe.
 type Approval struct {
-	ID        string   `json:"id"`
-	Source    string   `json:"source"`
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	// By names an approver other than the person: the guide chat that approved.
+	By        string   `json:"by,omitempty"`
 	Scope     string   `json:"scope"`
 	At        int64    `json:"at"`
 	Completed int64    `json:"completed,omitempty"`

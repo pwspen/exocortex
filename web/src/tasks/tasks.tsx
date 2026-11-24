@@ -43,6 +43,10 @@ export function workStatus(w: WorkItem) {
     )[status] ?? status.replaceAll("_", " ")
   );
 }
+// approvedBy says who approved the work when it wasn't the person.
+export function approvedBy(w: WorkItem) {
+  return w.approval?.source === "guide" ? "guide" : "";
+}
 const actionLabels: Record<string, string> = {
   approve: "Approve",
   start: "Start",
@@ -275,6 +279,7 @@ export function WorkRow({
               <a href={`#/c/${item.chat}`}>execution</a>
             </>
           )}
+          {approvedBy(item) && ` · approved by ${approvedBy(item)}`}
           {" · "}
           {ago(item.updated)}
         </span>
@@ -345,7 +350,12 @@ export function WorkRow({
                 ))}
               </div>
             ) : null}
-            {item.approval && <p class="hint">Approved {new Date(item.approval.at).toLocaleString()}</p>}
+            {item.approval && (
+              <p class="hint">
+                Approved {approvedBy(item) && `by ${approvedBy(item)} `}
+                {new Date(item.approval.at).toLocaleString()}
+              </p>
+            )}
             {item.discussion_chat && <a href={`#/c/${item.discussion_chat}`}>Existing discussion</a>}
           </div>
         )

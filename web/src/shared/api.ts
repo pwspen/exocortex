@@ -132,7 +132,9 @@ export interface WorkItem {
   created: number;
   updated: number;
   note?: string;
-  approval?: { id: string; scope: string; at: number };
+  // source is "guide" and by its chat when the project guide approved; the
+  // person's approvals have no by.
+  approval?: { id: string; source?: string; by?: string; scope: string; at: number };
   // slot pins the roster slot the work starts on; unset uses the Worker role.
   slot?: string;
 }
