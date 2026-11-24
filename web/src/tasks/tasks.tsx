@@ -119,7 +119,7 @@ function WorkSlot({
 }) {
   const slots = rosterSlots();
   const slot = slots.find((s) => s.name === item.slot);
-  const label = slot ? `Starts on ${slot.name} · ${slot.model}` : "Starts on the Worker role's model";
+  const label = slot ? `Starts on ${slot.name}` : "Starts on the Worker role's model";
   const icon = <SlotIcon icon={slot?.icon ?? "default"} label={label} />;
   if (!pinnable(item)) return slot ? <span class="work-slot">{icon}</span> : null;
   return (

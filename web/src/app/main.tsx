@@ -8,7 +8,7 @@ import { notifyPermission } from "../projects/overview";
 import { ProjectView } from "../projects/project";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
-import type { AgentInfo, AppState, Chat, ChatEvent, Meter, RunPodMeter } from "../shared/api";
+import type { AgentInfo, AppState, Chat, ChatEvent, Meter, RunPodMeter, Slot } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, mergeState, projectDot, statusText } from "../shared/chat";
 import { CommitLine, Gauge, setCommitBlocks } from "../shared/components";
@@ -32,7 +32,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
-import { setRosterIcons } from "../shared/slots";
+import { SlotIcon, setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 import { ThemeButton } from "./theme";
@@ -240,6 +240,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         </details>
       )}
       <span class="spacer" />
+      {state && <SlotKey slots={state.roster} />}
       {state ? (
         <SidebarMeter
           meter={state.meter}
@@ -259,6 +260,22 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <ThemeButton />
       </div>
     </aside>
+  );
+}
+
+// SlotKey lists every roster slot's icon beside its name, so the icon-only marks
+// on chat strips and work rows can be read on any page.
+function SlotKey({ slots }: { slots: Slot[] }) {
+  if (slots.length === 0) return null;
+  return (
+    <a class="nav slot-key" href="#/settings/models" title="Models by icon. Click to edit the roster.">
+      {slots.map((s) => (
+        <span key={s.name} class="slot-mark">
+          <SlotIcon icon={s.icon ?? "circle"} label={s.name} />
+          {s.name}
+        </span>
+      ))}
+    </a>
   );
 }
 

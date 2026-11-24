@@ -29,7 +29,7 @@ func TestValidateRoster(t *testing.T) {
 		"no provider":    {{Name: "a", Agent: "pi", Model: "qwen3"}, {Name: "b", Agent: "claude", Model: "opus"}},
 		"empty model":    {{Name: "a", Agent: "claude", Model: ""}, {Name: "b", Agent: "claude", Model: "opus"}},
 		"trailing slash": {{Name: "a", Agent: "pi", Model: "ollama/"}, {Name: "b", Agent: "claude", Model: "opus"}},
-		"same icon":      {{Name: "a", Agent: "claude", Model: "haiku", Icon: "star"}, {Name: "b", Agent: "claude", Model: "opus", Icon: "star"}},
+		"same icon":      {{Name: "a", Agent: "claude", Model: "haiku", Icon: "x"}, {Name: "b", Agent: "claude", Model: "opus", Icon: "x"}},
 		"unknown icon":   {{Name: "a", Agent: "claude", Model: "haiku", Icon: "moon"}, {Name: "b", Agent: "claude", Model: "opus"}},
 	}
 	for name, roster := range bad {
@@ -41,10 +41,10 @@ func TestValidateRoster(t *testing.T) {
 }
 
 func TestFillIconsKeepsChosenOnes(t *testing.T) {
-	roster := []Slot{{Name: "a"}, {Name: "b", Icon: "circle"}, {Name: "c", Icon: "star"}, {Name: "d"}}
+	roster := []Slot{{Name: "a"}, {Name: "b", Icon: "circle"}, {Name: "c", Icon: "star"}, {Name: "d"}, {Name: "e", Icon: "diamond"}}
 	fillIcons(roster)
-	got := []string{roster[0].Icon, roster[1].Icon, roster[2].Icon, roster[3].Icon}
-	if !slices.Equal(got, []string{"triangle", "circle", "star", "square"}) {
+	got := []string{roster[0].Icon, roster[1].Icon, roster[2].Icon, roster[3].Icon, roster[4].Icon}
+	if !slices.Equal(got, []string{"triangle", "circle", "slash", "square", "x"}) {
 		t.Errorf("icons = %v", got)
 	}
 }

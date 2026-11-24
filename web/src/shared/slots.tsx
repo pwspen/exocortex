@@ -2,14 +2,22 @@ import type { JSX } from "preact";
 import type { Slot } from "./api";
 
 // Each roster slot wears one of these, so a model is recognizable without its name.
-export const slotIcons = ["circle", "triangle", "square", "diamond", "star"] as const;
+export const slotIcons = ["circle", "triangle", "square", "x", "slash"] as const;
+
+// x and slash are thick strokes so they read as clearly as the filled shapes.
+const stroke = {
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": 3,
+  "stroke-linecap": "round",
+} as const;
 
 const shapes: Record<string, JSX.Element> = {
   circle: <circle cx="8" cy="8" r="6" />,
   triangle: <path d="M8 1.8 14.6 13.6H1.4z" />,
   square: <rect x="2.3" y="2.3" width="11.4" height="11.4" rx="1.2" />,
-  diamond: <path d="M8 1 15 8 8 15 1 8z" />,
-  star: <path d="m8 1 2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 11.8l-4.3 2.3.9-4.8L1.1 6l4.8-.6z" />,
+  x: <path d="M3 3 13 13M13 3 3 13" {...stroke} />,
+  slash: <path d="M12.5 2.5 3.5 13.5" {...stroke} />,
   // default follows the Worker role: a dashed ring.
   default: (
     <circle
@@ -50,11 +58,19 @@ export function rosterSlots(): Slot[] {
   return roster;
 }
 
-// SlotMark shows a slot's icon, or its name once no roster slot has that name.
-export function SlotMark({ name }: { name: string }) {
+// SlotMark shows a slot's icon, with its name too when named, or just the name
+// once no roster slot has that name.
+export function SlotMark({ name, named }: { name: string; named?: boolean }) {
   const slot = roster.find((s) => s.name === name);
   if (!slot?.icon) return <span>{name}</span>;
-  return <SlotIcon icon={slot.icon} label={`${slot.name} · ${slot.model}`} />;
+  const icon = <SlotIcon icon={slot.icon} label={slot.name} />;
+  if (!named) return icon;
+  return (
+    <span class="slot-mark">
+      {icon}
+      {slot.name}
+    </span>
+  );
 }
 
 // stepSlot moves through names from current, wrapping at either end.
@@ -122,7 +138,7 @@ export function SlotPicker({
   const options = [autoSlot, ...slots].map((s) => ({
     value: s.name,
     icon: s.icon ?? "circle",
-    label: s.name === "auto" ? "Auto" : `${s.name} · ${s.model}`,
+    label: s.name === "auto" ? "Auto" : s.name,
   }));
   return (
     <div class="slot-picker">

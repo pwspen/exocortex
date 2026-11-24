@@ -401,7 +401,7 @@ export function PendingChatView({
           <div class="chat-facts">
             <a href={source}>{request.project === chatsProject ? "Chats" : request.project}</a>
             <span>
-              <SlotMark name={request.slot} />
+              <SlotMark name={request.slot} named />
             </span>
           </div>
         </div>
@@ -802,7 +802,7 @@ export function ChatView({
             </button>
             <a href={`#/p/${chat.project}`}>{chat.project === chatsProject ? "Chats" : chat.project}</a>
             <span>
-              <SlotMark name={chat.slot} />
+              <SlotMark name={chat.slot} named />
             </span>
             <span>{statusText(chat)}</span>
             {chat.approval && (

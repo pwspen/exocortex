@@ -339,11 +339,18 @@ select.field option {
 .slot-icon.square {
   color: var(--lang-2);
 }
-.slot-icon.diamond {
+.slot-icon.x {
   color: var(--lang-5);
 }
-.slot-icon.star {
+.slot-icon.slash {
   color: var(--lang-4);
+}
+/* An icon with its slot name beside it. */
+.slot-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .icon-choice {
   display: flex;

@@ -209,6 +209,13 @@ aside {
 .nav-merge.warn {
   color: var(--warn);
 }
+/* The slot key reads the icons shown alone elsewhere. */
+.nav.slot-key {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
 /* The usage meter replaces the Usage link: one gauge per line. */
 .nav.nav-meter {
   flex-direction: column;

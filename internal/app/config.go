@@ -40,11 +40,19 @@ type Slot struct {
 }
 
 // slotIcons are the shapes a slot can wear, one per possible slot.
-var slotIcons = []string{"circle", "triangle", "square", "diamond", "star"}
+var slotIcons = []string{"circle", "triangle", "square", "x", "slash"}
 
-// fillIcons gives slots without an icon the first one no other slot uses, so
-// rosters saved before icons existed need no migration.
+// retiredIcons maps icons rosters may have saved before the set changed.
+var retiredIcons = map[string]string{"diamond": "x", "star": "slash"}
+
+// fillIcons swaps retired icons for their replacements and gives slots without
+// an icon the first one no other slot uses, so saved rosters need no migration.
 func fillIcons(roster []Slot) {
+	for i := range roster {
+		if icon, ok := retiredIcons[roster[i].Icon]; ok {
+			roster[i].Icon = icon
+		}
+	}
 	for i := range roster {
 		if roster[i].Icon != "" {
 			continue

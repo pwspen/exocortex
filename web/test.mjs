@@ -940,16 +940,20 @@ test("activity buckets preserve partial UTC weeks, quiet days and usage categori
 test("slot icons swap on reuse, fill the first unused one and step with wrapping", () => {
   const roster = [
     { name: "a", agent: "claude", model: "haiku", icon: "circle" },
-    { name: "b", agent: "claude", model: "opus", icon: "star" },
+    { name: "b", agent: "claude", model: "opus", icon: "slash" },
   ];
-  assert.deepEqual(wearIcon(roster, 0, "star").map((s) => s.icon), ["star", "circle"]);
+  assert.deepEqual(wearIcon(roster, 0, "slash").map((s) => s.icon), ["slash", "circle"]);
   assert.deepEqual(wearIcon(roster, 1, "square").map((s) => s.icon), ["circle", "square"]);
   assert.equal(unusedIcon(roster), "triangle");
   assert.equal(stepSlot(["auto", "a", "b"], "b", 1), "auto");
   assert.equal(stepSlot(["auto", "a", "b"], "auto", -1), "b");
   assert.equal(stepSlot(["auto", "a", "b"], "gone", 1), "auto");
   setRosterIcons(roster);
-  assert.equal(SlotMark({ name: "b" }).props.icon, "star");
+  assert.equal(SlotMark({ name: "b" }).props.icon, "slash");
+  assert.equal(SlotMark({ name: "b" }).props.label, "b");
+  const named = SlotMark({ name: "b", named: true });
+  assert.equal(named.props.children[0].props.icon, "slash");
+  assert.equal(named.props.children[1], "b");
   assert.equal(SlotMark({ name: "renamed" }).props.children, "renamed");
 });
 
@@ -959,7 +963,7 @@ test("unstarted work cycles its model through Default and each slot by icon alon
   assert.equal(nextPin(["a", "b"], "removed"), "a");
   assert.equal(pinnable({ state: "queued" }), true);
   assert.equal(pinnable({ state: "active", chat: "x" }), false);
-  setRosterIcons([{ name: "a", agent: "claude", model: "opus", icon: "star" }]);
+  setRosterIcons([{ name: "a", agent: "claude", model: "opus", icon: "x" }]);
   const slotOf = (item) => {
     snapshot([]);
     const row = WorkRow({ item: { id: "w", title: "Go", project: "p", updated: 1, ...item }, reload: async () => {} });
@@ -969,7 +973,7 @@ test("unstarted work cycles its model through Default and each slot by icon alon
   };
   const ready = slotOf({ state: "queued", lane: "ready", slot: "a" });
   assert.equal(ready.type, "button");
-  assert.equal(ready.props.children.props.icon, "star");
+  assert.equal(ready.props.children.props.icon, "x");
   assert.equal(slotOf({ state: "queued", lane: "ready" }).props.children.props.icon, "default");
   assert.equal(slotOf({ state: "active", lane: "starting", chat: "c" }), null);
   assert.equal(slotOf({ state: "active", lane: "starting", chat: "c", slot: "a" }).type, "span");
