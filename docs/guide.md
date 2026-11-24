@@ -15,7 +15,7 @@ If quota prevents Do now, the approved work is saved for a later start when quot
 
 The project's Overview lists unstarted work under **Queued**, one line each: requests to approve first, then
 **Stalled** work (its execution chat closed without merging), approved work, and **Stale** work
-whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Set a daily harness share under **Automatic dispatch**
+whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Set a daily harness share on the project's **Dispatch** tab
 to start approved Ready work automatically. Zero leaves starts manual.
 
 Items live in the private SQLite history database. Existing queued approvals and execution links

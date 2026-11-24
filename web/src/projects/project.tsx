@@ -3,6 +3,7 @@ import type { StartChat } from "../chat/start";
 import type { AppState, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { chatsProject, type ProjectTab } from "../shared/navigation";
+import { ProjectDispatch } from "./dispatch";
 import { ProjectHistory } from "./history";
 import { presetRange } from "./history-range";
 import { ProjectOverview } from "./overview";
@@ -12,6 +13,7 @@ import "./project.css";
 const tabs = [
   ["overview", "Overview"],
   ["history", "History"],
+  ["dispatch", "Dispatch"],
   ["settings", "Settings"],
 ] as const;
 
@@ -113,6 +115,11 @@ export function ProjectView({
             ))}
           {tab === "history" && d.loc && (
             <ProjectHistory d={d} tick={tick} range={range} change={setRange} loading={query !== loaded} />
+          )}
+          {tab === "dispatch" && (
+            <div class="page">
+              <ProjectDispatch key={slug} slug={slug} target={project.queue_target ?? 1} />
+            </div>
           )}
           {tab === "settings" && <ProjectSettings d={d} setD={setD} state={state} startChat={startChat} />}
         </>

@@ -2,7 +2,7 @@ import type { AppState } from "./api";
 
 export const chatsProject = "_chats";
 
-export type ProjectTab = "overview" | "history" | "settings";
+export type ProjectTab = "overview" | "history" | "dispatch" | "settings";
 
 export type Route =
   | { view: "chats"; fresh?: boolean }
@@ -22,7 +22,7 @@ export function parseRoute(): Route {
   if (kind === "chats" || (kind === "p" && id === chatsProject))
     return { view: "chats", fresh: id === "new" || sub === "new" };
   if (kind === "p" && id) {
-    const tab = sub === "history" || sub === "settings" ? sub : "overview";
+    const tab = sub === "history" || sub === "dispatch" || sub === "settings" ? sub : "overview";
     return { view: "project", slug: id, tab, fresh: sub === "new" };
   }
   if (kind === "starting" && id) return { view: "starting", id };
