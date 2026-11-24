@@ -187,6 +187,8 @@ type Project struct {
 	Base        string         `json:"base"`
 	// AutoRestart restarts what each merge changed. Only exo's own repo offers it.
 	AutoRestart bool `json:"auto_restart,omitempty"`
+	// AutoClose closes a chat once its turn's auto-merge lands everything. See closeMerged.
+	AutoClose bool `json:"auto_close,omitempty"`
 	// Sync pulls the base from GitHub and pushes merges. See sync.go.
 	Sync bool `json:"sync,omitempty"`
 	// Toolchains is the adopted catalog. Choices are local to the project.

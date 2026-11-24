@@ -912,7 +912,23 @@ func (a *App) autoMerge(id string, p Project) {
 	if merge {
 		if _, err := a.merge(id, true); err != nil {
 			log.Printf("auto-merge %s: %v", id, err)
+			return
 		}
+		a.closeMerged(id)
+	}
+}
+
+// closeMerged ends a chat whose turn just merged everything, in a project that
+// closes chats once merged, unless something there still waits on the person.
+// Reopen brings it back to follow up.
+func (a *App) closeMerged(id string) {
+	err := a.closeWhen(id, func(c Chat) bool {
+		p, _ := a.project(c.Project)
+		return p.AutoClose && c.Status == StatusIdle && c.Proposal == nil && len(c.Asks) == 0 &&
+			len(c.Commits) > 0 && c.Landed == len(c.Commits) && !dirty(c.Worktree)
+	})
+	if err != nil {
+		log.Printf("auto-close %s: %v", id, err)
 	}
 }
 
@@ -1337,7 +1353,11 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 
 // Close ends a chat without merging. The branch stays, so the work is
 // recoverable and Reopen can bring it back; only the worktree goes.
-func (a *App) Close(id string) error {
+func (a *App) Close(id string) error { return a.closeWhen(id, nil) }
+
+// closeWhen is Close, skipped unless accept takes the chat as it is once the
+// chat's operations are serialized.
+func (a *App) closeWhen(id string, accept func(Chat) bool) error {
 	chatLock := repoLock("chat:" + id)
 	chatLock.Lock()
 	defer chatLock.Unlock()
@@ -1347,6 +1367,9 @@ func (a *App) Close(id string) error {
 	}
 	if !c.open() {
 		return errors.New("this chat has ended")
+	}
+	if accept != nil && !accept(c) {
+		return nil
 	}
 	p, _ := a.project(c.Project)
 	_ = a.runners[c.Agent].Stop(a.agentChat(c))

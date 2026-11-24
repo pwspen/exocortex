@@ -47,6 +47,8 @@ export interface Project {
   working: number;
   top: number;
   auto_restart?: boolean;
+  // auto_close closes a chat once its turn's auto-merge lands everything.
+  auto_close?: boolean;
   sync?: boolean;
 }
 export interface SyncState {

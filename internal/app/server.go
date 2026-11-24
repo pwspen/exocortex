@@ -367,12 +367,13 @@ func (a *App) routes() http.Handler {
 		var b struct {
 			Base        string `json:"base"`
 			AutoRestart bool   `json:"auto_restart"`
+			AutoClose   bool   `json:"auto_close"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart))
+		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart, b.AutoClose))
 	})
 	mux.HandleFunc("POST /api/projects/{slug}/check-policy", func(w http.ResponseWriter, r *http.Request) {
 		var policy CheckPolicy
@@ -1012,8 +1013,8 @@ func (a *App) AddProject(path string, opt AddOptions) (Project, error) {
 	return p, a.loadHistory(true, true)
 }
 
-// UpdateProject changes a project's base branch or restart on merge.
-func (a *App) UpdateProject(slug, base string, autoRestart bool) error {
+// UpdateProject changes a project's base branch, restart on merge or close once merged.
+func (a *App) UpdateProject(slug, base string, autoRestart, autoClose bool) error {
 	if slug == chatsProject {
 		return errors.New("the Chats workspace is managed by exo")
 	}
@@ -1040,6 +1041,7 @@ func (a *App) UpdateProject(slug, base string, autoRestart bool) error {
 	}
 	a.projects[i].Base = base
 	a.projects[i].AutoRestart = autoRestart && isExoRepo(a.projects[i])
+	a.projects[i].AutoClose = autoClose
 	return saveProjects(a.projects)
 }
 

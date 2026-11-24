@@ -187,6 +187,22 @@ func TestAutoMergeAfterCommittedTurn(t *testing.T) {
 	}
 }
 
+func TestAutoCloseOnlyAfterEverythingMerged(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, _, _, _ := mergeSetup(t)
+	mergeToolchain(t, a, nil)
+	a.projects[0].AutoClose = true
+	a.noteCommits("c", a.chats["c"].Worktree, "main")
+	a.closeMerged("c")
+	if got, _ := a.chat("c"); !got.open() {
+		t.Fatal("closed a chat with unmerged commits")
+	}
+	a.afterTurn("c")
+	if got, _ := a.chat("c"); got.Status != StatusClosed || got.Landed != len(got.Commits) || got.Landed == 0 {
+		t.Fatalf("a merged chat in an auto-close project stayed open: %+v", got)
+	}
+}
+
 func TestClosePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, _, _ := mergeSetup(t)

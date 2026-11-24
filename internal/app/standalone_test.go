@@ -77,7 +77,7 @@ func TestChatsWorkspaceIsManagedAndStable(t *testing.T) {
 		t.Fatalf("%+v %v", ps, err)
 	}
 	a := &App{projects: []Project{p}, chats: map[string]*Chat{}}
-	for _, err := range []error{a.RemoveProject(p.Slug), a.SetProjectArchived(p.Slug, true), a.UpdateProject(p.Slug, "other", false), a.ReorderProject(p.Slug, "")} {
+	for _, err := range []error{a.RemoveProject(p.Slug), a.SetProjectArchived(p.Slug, true), a.UpdateProject(p.Slug, "other", false, false), a.ReorderProject(p.Slug, "")} {
 		if err == nil {
 			t.Fatal("managed project was mutable")
 		}

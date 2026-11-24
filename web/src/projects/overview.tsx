@@ -3,11 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { chatShortcut } from "../chat/chat";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
-import { post } from "../shared/api";
+import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { fail } from "../shared/events";
 import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
+import { rosterSlots, SlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
 import { ChatStrip, CommandBar } from "./command";
 import { ProjectRecap } from "./recap";
@@ -62,30 +63,72 @@ function hiddenSections(): Section[] {
   }
 }
 
+// closable is a chat whose work all landed with nothing left for the person:
+// the one time its tile offers Close.
+export function closable(chat: Chat) {
+  return (
+    chat.status === "idle" &&
+    chat.role !== "guide" &&
+    !chat.proposal &&
+    !chat.asks?.length &&
+    mergeState(chat)?.pending === 0
+  );
+}
+
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
+  const slot = rosterSlots().find((s) => s.name === chat.slot);
+  const [closing, setClosing] = useState(false);
+  const close = async () => {
+    setClosing(true);
+    try {
+      await closeChat(chat.id);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setClosing(false);
+    }
+  };
+  const done = closable(chat);
+  // The tile holds two buttons, so the pick button is the tile's body rather than the tile.
   return (
-    <button
-      type="button"
-      class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}
-      aria-pressed={selected}
-      aria-keyshortcuts={chat.seat && chat.seat <= 9 ? `Shift+${chat.seat}` : undefined}
-      title={chat.title}
-      onClick={onPick}
-      onDblClick={() => {
-        location.hash = `#/c/${chat.id}`;
-      }}
-    >
-      <span class="top">
-        <span class="seat">{chat.seat ?? "·"}</span>
-        <span class={`state sm ${chip.tone}`}>{chip.label}</span>
-        {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
-        <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
-      </span>
-      <span class="name">{chatName(chat)}</span>
-      <span class="act">{chat.reason && chat.rank >= 0 ? chat.reason : (chat.activity ?? "")}</span>
-    </button>
+    <div class={`tile tone-${chip.tone || "idle"}${selected ? " on" : ""}${chat.rank >= 0 ? " needs" : ""}`}>
+      <button
+        type="button"
+        class="pick"
+        aria-pressed={selected}
+        aria-keyshortcuts={chat.seat && chat.seat <= 9 ? `Shift+${chat.seat}` : undefined}
+        title={chat.title}
+        onClick={onPick}
+        onDblClick={() => {
+          location.hash = `#/c/${chat.id}`;
+        }}
+      >
+        <span class="top">
+          <SlotIcon
+            icon={slot?.icon ?? "default"}
+            color={slot?.color}
+            label={
+              slot ? `Runs on ${slot.name}` : `Runs on ${chat.slot || "a model"}, no longer in the roster`
+            }
+          />
+          <span class="seat">{chat.seat ?? "·"}</span>
+          <span class={`state sm ${chip.tone}`}>{chip.label}</span>
+          {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
+          <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
+        </span>
+        <span class="name">{chatName(chat)}</span>
+        {!done && (
+          <span class="act">{chat.reason && chat.rank >= 0 ? chat.reason : (chat.activity ?? "")}</span>
+        )}
+      </button>
+      {done && (
+        <button type="button" class="close-bar" disabled={closing} onClick={() => void close()}>
+          {closing ? "Closing" : "Close"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -205,7 +248,7 @@ export function ProjectOverview({
         const chat = seats[seat - 1];
         if (chat?.seat === seat) pickRunning(chat.id);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        if (control && !control.matches(".seats .tile")) return;
+        if (control && !control.matches(".seats .tile .pick")) return;
         const next = stepSeat(seats, live?.id, e.key === "ArrowLeft" ? -1 : 1);
         if (next) {
           if (control) pick(next);

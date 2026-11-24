@@ -63,17 +63,15 @@
     gap: 6px;
     padding: 3px;
   }
-  /* Every tile is the same size whatever it says. */
+  /* Every tile is the same size whatever it says. A running tile's body is
+     its pick button, with a Close bar under it once everything merged. */
   .tile {
     --tone: var(--line);
     flex: none;
     width: min(13rem, 100%);
     height: 4.5rem;
-    display: grid;
-    grid-template-rows: auto auto 1fr;
-    gap: 1px;
-    padding: 6px 8px;
-    text-align: left;
+    display: flex;
+    flex-direction: column;
     font: inherit;
     color: inherit;
     background: var(--raised);
@@ -82,6 +80,39 @@
     border-radius: 7px;
     cursor: pointer;
     overflow: hidden;
+  }
+  .tile .pick {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    gap: 1px;
+    padding: 6px 8px;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .tile .pick:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .tile .close-bar {
+    flex: none;
+    height: 1.375rem;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--good) 35%, var(--line));
+    background: color-mix(in srgb, var(--good) 14%, var(--raised));
+    color: var(--good);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tile .close-bar:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--good) 26%, var(--raised));
   }
   .tile.tone-warn {
     --tone: var(--warn);

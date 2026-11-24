@@ -90,7 +90,9 @@ committing any uncommitted work to it first. It only asks to confirm when the ch
 as a turn ends clean with new commits: no proposal or question pending, nothing uncommitted. It's
 the same Merge, failures and repair included. A merge, by hand or automatic, leaves the chat open
 on its worktree, now at the base, so later turns can commit and merge again. Merging completes the
-chat's approved work and its queued work item.
+chat's approved work and its queued work item. A project's **Close chats once merged** switch, in
+its settings, closes the chat right after a turn's auto-merge lands everything, unless a proposal
+or question waits on you; Reopen it to follow up. Merging by hand never closes the chat.
 Close's completion is published before background cleanup stops the agent and sandbox and removes
 the worktree. **Reopen** waits for that cleanup, puts the worktree back on its branch and resumes
 the same session.

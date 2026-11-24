@@ -42,10 +42,11 @@ export function ProjectSettings({
       setRunning(false);
     }
   };
-  const settings = async (patch: { base?: string; auto_restart?: boolean }) => {
+  const settings = async (patch: { base?: string; auto_restart?: boolean; auto_close?: boolean }) => {
     await post(`/api/projects/${slug}/settings`, {
       base: d.project.base,
       auto_restart: !!d.project.auto_restart,
+      auto_close: !!d.project.auto_close,
       ...patch,
     });
     setD((current) => current && { ...current, project: { ...current.project, ...patch } });
@@ -96,6 +97,12 @@ export function ProjectSettings({
           label="Sync with GitHub"
           title="Pull the base branch from GitHub and push what merges. Only for private repos you own."
           toggle={(on) => saveSetting(() => toggleSync(on))}
+        />
+        <Switch
+          on={!!d.project.auto_close}
+          label="Close chats once merged"
+          title="When a turn's auto-merge lands everything and nothing waits on you, close the chat. Reopen it to follow up."
+          toggle={(auto_close) => saveSetting(() => settings({ auto_close }))}
         />
         {d.restart && (
           <Switch

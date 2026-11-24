@@ -27,7 +27,9 @@ scroll inside fixed-height boxes. See [work behavior](../tasks/work.md).
 
 Running shows one horizontal strip of tiles. A chat sits at its server-assigned seat until it
 closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
-fixed size and show the chat state, merge state, time, name and latest activity or attention reason.
+fixed size and show the chat's model as its slot icon, the chat state, merge state, time, name and
+latest activity or attention reason. Once an idle chat has merged every commit and nothing waits
+on the person, the activity line becomes a full-width **Close** bar; other tiles have none.
 
 Clicking a tile picks it and double-clicking opens the chat. The command bar shows the picked
 chat's last reply, proposals, approvals and actions. **+** returns it to a new chat in that project.

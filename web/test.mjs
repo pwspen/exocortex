@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
-      export { projectSeats, stepSeat, queuedWork, endedInProject } from "./src/projects/overview";
+      export { projectSeats, stepSeat, queuedWork, endedInProject, closable } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, closable, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -200,6 +200,18 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   const starting = WorkRow({item:{id:"r",title:"Go",project:"p",state:"active",lane:"starting",chat:"reserved",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(starting,n=>n.props?.class==="state working").map(n=>n.props.children),["Starting"]);
   assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
+});
+
+test("a running tile offers Close only once its idle chat merged everything", () => {
+  const commits = [{ sha: "a" }, { sha: "b" }];
+  const merged = { status: "idle", commits, landed: 2 };
+  assert.equal(closable(merged), true);
+  assert.equal(closable({ ...merged, landed: 1 }), false);
+  assert.equal(closable({ status: "idle" }), false);
+  assert.equal(closable({ ...merged, status: "working" }), false);
+  assert.equal(closable({ ...merged, role: "guide" }), false);
+  assert.equal(closable({ ...merged, proposal: { options: [] } }), false);
+  assert.equal(closable({ ...merged, asks: [{}] }), false);
 });
 
 test("project Overview scopes fixed seats and queued work", () => {
