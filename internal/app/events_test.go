@@ -94,6 +94,33 @@ func TestSyncChatSendsPendingOutputFirst(t *testing.T) {
 	}
 }
 
+func TestPhaseIsSentWhenItChangesAndClearsAtTheEnd(t *testing.T) {
+	a, s := eventsApp(t)
+	a.syncChat("c")
+	a.event("c", Event{Kind: "phase", Phase: Phase{Kind: "calling", Tool: "Edit"}})
+	a.flush("c", false, nil)
+	ev := nextEvent(t, s)
+	if ev.Chat != nil || ev.Phase == nil || ev.Phase.Kind != "calling" || ev.Phase.Tool != "Edit" {
+		t.Fatalf("phase = %+v", ev)
+	}
+	if view, _ := a.syncChat("c"); view.Phase == nil || view.Phase.Tool != "Edit" {
+		t.Fatalf("sync = %+v", view.Phase)
+	}
+	a.event("c", Event{Kind: "phase", Phase: Phase{Kind: "calling", Tool: "Edit"}})
+	a.flush("c", false, nil)
+	noEvent(t, s)
+
+	a.chats["c"].set(StatusIdle)
+	a.publish("c")
+	if ev = nextEvent(t, s); ev.Phase == nil || ev.Phase.Kind != "" {
+		t.Fatalf("cleared = %+v", ev.Phase)
+	}
+	a.event("c", Event{Kind: "phase", Phase: Phase{Kind: "writing"}})
+	if a.chats["c"].phase.Kind != "" {
+		t.Fatal("an idle chat took a phase")
+	}
+}
+
 func TestTakenBackMessagesShrinkTheCount(t *testing.T) {
 	a, s := eventsApp(t)
 	a.syncChat("c")

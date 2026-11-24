@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { Chat, ChatEvent, Msg } from "../shared/api";
+import type { Chat, ChatEvent, Msg, Phase } from "../shared/api";
 import { api, post } from "../shared/api";
 import { chatListeners, fail, reconnectListeners } from "../shared/events";
 
@@ -8,6 +8,11 @@ export interface ChatSync {
   chat: Chat;
   msgs: Msg[];
   seq: number;
+}
+
+// phaseOf is an event's phase as a chat holds it: none when it has no kind.
+export function phaseOf(p: NonNullable<ChatEvent["phase"]>): Phase | undefined {
+  return p.kind ? (p as Phase) : undefined;
 }
 
 // applyChatEvent returns the chat after ev: cur itself for an event already
@@ -36,7 +41,11 @@ export function applyChatEvent(cur: ChatSync, ev: ChatEvent): ChatSync | null {
   }
   if (msgs.length !== ev.count) return null;
   const same = !ev.msgs && msgs.length === cur.msgs.length;
-  return { chat: ev.chat ?? cur.chat, msgs: same ? cur.msgs : msgs, seq: ev.seq };
+  // The chat itself never carries its phase, so a new copy keeps the old one.
+  const phase = ev.phase ? phaseOf(ev.phase) : cur.chat.phase;
+  let chat = ev.chat ?? cur.chat;
+  if (chat.phase !== phase) chat = { ...chat, phase };
+  return { chat, msgs: same ? cur.msgs : msgs, seq: ev.seq };
 }
 
 // Where each chat was scrolled to, so switching back lands in the same place.
@@ -88,9 +97,9 @@ export function useChatSync(id: string, { at, follow = true }: { at?: number; fo
     try {
       for (;;) {
         owed.current = false;
-        const d = await api<{ chat: Chat; messages: Msg[]; seq: number }>(`/api/chats/${id}`);
+        const d = await api<{ chat: Chat; messages: Msg[]; seq: number; phase?: Phase }>(`/api/chats/${id}`);
         if (shownId.current !== id) return;
-        let s: ChatSync | null = { chat: d.chat, msgs: d.messages, seq: d.seq };
+        let s: ChatSync | null = { chat: { ...d.chat, phase: d.phase }, msgs: d.messages, seq: d.seq };
         for (const ev of queued.current?.splice(0) ?? []) s = s && applyChatEvent(s, ev);
         if (s && !owed.current) {
           synced.current = s;

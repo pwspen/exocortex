@@ -192,9 +192,10 @@ type Sandbox interface {
 // Event is how an adapter reports. Msg replaces the current assistant message.
 type Event struct {
 	Notice   string
-	Kind     string // session | update | ask | ask_done | end
+	Kind     string // session | update | phase | ask | ask_done | end
 	Session  string
 	Msg      *Msg
+	Phase    Phase // what the model is producing, for a phase event
 	Ask      *Ask
 	AskID    string
 	Decision string // allow or deny when an approval was answered
@@ -205,6 +206,22 @@ type Event struct {
 	// Context is the prompt size at the end of the turn, when the adapter knows it.
 	Context int64
 }
+
+// Phase is what the model is producing during a turn, as far as the adapter
+// can tell. Running tools are on the message already, so a phase covers the
+// time around them. Tool names the call a calling phase is writing, if known.
+type Phase struct {
+	Kind string `json:"kind"`
+	Tool string `json:"tool,omitempty"`
+}
+
+// Phase kinds. Waiting is a request out with nothing back yet.
+const (
+	PhaseWaiting  = "waiting"
+	PhaseThinking = "thinking"
+	PhaseWriting  = "writing"
+	PhaseCalling  = "calling"
+)
 
 // ModelReview is one review stage's assessment of an approval request.
 // Outcome is "allow", or "deferred" or "unavailable" to pass it on.

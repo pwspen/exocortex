@@ -101,9 +101,10 @@ func (a *App) events(w http.ResponseWriter, r *http.Request) {
 type chatEvent struct {
 	ID  string `json:"id"`
 	Seq int64  `json:"seq"`
-	// Chat is only sent when it changed, Activity only when the sidebar's line did.
-	Chat     *Chat   `json:"chat,omitempty"`
-	Activity *string `json:"activity,omitempty"`
+	// Chat is only sent when it changed, Phase only when what the model is
+	// producing did. A phase with no kind means it has none.
+	Chat  *Chat  `json:"chat,omitempty"`
+	Phase *Phase `json:"phase,omitempty"`
 	// Count is how many messages the chat has after Msgs apply.
 	Count int         `json:"count"`
 	Msgs  []msgChange `json:"msgs,omitempty"`
@@ -130,7 +131,7 @@ type sent struct {
 	countKnown bool
 	count      int
 	last       Msg
-	activity   string
+	phase      Phase
 	timer      *time.Timer
 }
 
@@ -141,9 +142,10 @@ type sentChats struct {
 
 // chatSync is a chat as of an event, for a page to apply later events to.
 type chatSync struct {
-	Chat     Chat  `json:"chat"`
-	Messages []Msg `json:"messages"`
-	Seq      int64 `json:"seq"`
+	Chat     Chat   `json:"chat"`
+	Messages []Msg  `json:"messages"`
+	Seq      int64  `json:"seq"`
+	Phase    *Phase `json:"phase,omitempty"`
 }
 
 // publish sends a chat's change to every open page now.
@@ -237,11 +239,11 @@ func (a *App) flush(id string, withChat bool, out *chatSync) bool {
 	if withChat {
 		ev.Chat = c
 	}
-	if act := activity(ms); act != s.activity {
-		s.activity = act
-		ev.Activity = &act
+	if c.phase != s.phase {
+		s.phase = c.phase
+		ev.Phase = &s.phase
 	}
-	if ev.Chat != nil || ev.Activity != nil || len(ev.Msgs) > 0 || ev.Count != counted {
+	if ev.Chat != nil || ev.Phase != nil || len(ev.Msgs) > 0 || ev.Count != counted {
 		s.seq++
 		ev.Seq = s.seq
 		if b, err := json.Marshal(ev); err == nil {
@@ -249,7 +251,7 @@ func (a *App) flush(id string, withChat bool, out *chatSync) bool {
 		}
 	}
 	if out != nil {
-		*out = chatSync{Chat: *c, Messages: slices.Clone(viewMsgs), Seq: s.seq}
+		*out = chatSync{Chat: *c, Messages: slices.Clone(viewMsgs), Seq: s.seq, Phase: phaseView(c)}
 		if out.Messages == nil {
 			out.Messages = []Msg{}
 		}

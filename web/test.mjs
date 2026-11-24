@@ -455,6 +455,12 @@ test("chat events apply in seq order, and a missed one asks for a refetch", () =
   assert.deepEqual(next.msgs.map((m) => m.text), ["go", "Hello", "more"]);
   const back = applyChatEvent(next, { id: "c", seq: 8, count: 2, msgs: [{ index: 1, msg: { role: "assistant", text: "Hello", time: 2 } }] });
   assert.deepEqual(back.msgs.map((m) => m.text), ["go", "Hello"]);
+  const thinking = applyChatEvent(back, { id: "c", seq: 9, count: 2, phase: { kind: "thinking" } });
+  assert.deepEqual(thinking.chat.phase, { kind: "thinking" });
+  assert.equal(thinking.msgs, back.msgs);
+  const resent = applyChatEvent(thinking, { id: "c", seq: 10, count: 2, chat: done });
+  assert.deepEqual(resent.chat.phase, { kind: "thinking" });
+  assert.equal(applyChatEvent(resent, { id: "c", seq: 11, count: 2, phase: { kind: "" } }).chat.phase, undefined);
 });
 
 test("a message's time shows the date only when it isn't today", () => {
@@ -825,7 +831,7 @@ test("sync label: divergence first, then what's left to move, then when it last 
   assert.equal(syncLabel({ ahead: 0, behind: 0, error: "offline" }), "not synced yet");
 });
 
-test("the run bar combines current-turn commentary with concurrent tools", () => {
+test("the run bar names running tools first, then what the model is producing", () => {
   const chat = { id: "c", status: "working", since: 1 };
   const user = { role: "user", text: "go", time: 100 };
   const tool = (name, input, end) => ({ name, input, start: 110, end });
@@ -834,18 +840,26 @@ test("the run bar combines current-turn commentary with concurrent tools", () =>
   const live = [reply([], "Old turn"), user,
     reply([tool("Read", "a.go", 120), tool("Bash", "make\n&& test")], "Investigating.\n\nChecking tests"),
     reply([{ ...tool("Bash", "go test"), description: "Run authentication tests" }])];
-  const state = runState(chat, live, 2110);
-  assert.equal(state.doing, "Checking tests");
+  const state = runState({ ...chat, phase: { kind: "writing" } }, live, 2110);
+  assert.equal(state.doing, "Running 2 tools");
   assert.deepEqual(state.details, [
     { label: "Bash make", elapsed: "2s" },
     { label: "Run authentication tests", elapsed: "2s" },
   ]);
-  assert.equal(runState(chat, [user, reply([tool("Read", "a.go", 120)])], 500).doing, "Working");
-  assert.equal(runState(chat, [user, reply([tool("Bash", "make")])], 500).doing, "Running tools");
-  assert.deepEqual(runState({ ...chat, status: "blocked" }, live, 500), {
+  assert.equal(runState(chat, [user, reply([tool("mcp__exo__search", "q")])], 500).doing, "Running search");
+  const done = [user, reply([tool("Read", "a.go", 120)], "Commentary is in the messages already")];
+  assert.equal(runState(chat, done, 500).doing, "Working");
+  for (const [phase, doing] of [
+    [{ kind: "waiting" }, "Waiting for the model"],
+    [{ kind: "thinking" }, "Thinking"],
+    [{ kind: "writing" }, "Writing reply"],
+    [{ kind: "calling", tool: "Edit" }, "Preparing Edit call"],
+    [{ kind: "calling" }, "Preparing a tool call"],
+  ])
+    assert.equal(runState({ ...chat, phase }, done, 500).doing, doing);
+  assert.deepEqual(runState({ ...chat, status: "blocked", phase: { kind: "thinking" } }, live, 500), {
     doing: "Waiting on you", details: [], blocked: true, start: 100,
   });
-  assert.equal(runState(chat, [...live, { ...user, time: 600 }], 700).doing, "Working");
   assert.equal(runState(chat, [], 500).start, 1);
 });
 

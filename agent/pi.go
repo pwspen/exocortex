@@ -61,8 +61,14 @@ type piLine struct {
 	Data    json.RawMessage `json:"data"`
 	Message json.RawMessage `json:"message"`
 	Event   struct {
-		Type  string `json:"type"`
-		Delta string `json:"delta"`
+		Type    string `json:"type"`
+		Delta   string `json:"delta"`
+		Index   int    `json:"contentIndex"`
+		Partial struct {
+			Content []struct {
+				Name string `json:"name"`
+			} `json:"content"`
+		} `json:"partial"`
 	} `json:"assistantMessageEvent"`
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
@@ -533,6 +539,9 @@ func (p *piProc) handle(m piLine) {
 			p.texts[len(p.texts)-1] += m.Event.Delta
 			p.update()
 		}
+		if phase, ok := piPhase(m); ok {
+			p.owner.host.Event(p.id, Event{Kind: "phase", Phase: phase})
+		}
 	case "message_end":
 		var msg piMessage
 		if json.Unmarshal(m.Message, &msg) != nil || msg.Role != "assistant" {
@@ -565,9 +574,27 @@ func (p *piProc) handle(m piLine) {
 			}
 		}
 		p.update()
+		p.owner.host.Event(p.id, Event{Kind: "phase", Phase: Phase{Kind: PhaseWaiting}})
 	case "agent_settled":
 		p.settle(m.Aborted)
 	}
+}
+
+// piPhase is what a message update says the model has started producing.
+func piPhase(m piLine) (Phase, bool) {
+	switch m.Event.Type {
+	case "thinking_start":
+		return Phase{Kind: PhaseThinking}, true
+	case "text_start":
+		return Phase{Kind: PhaseWriting}, true
+	case "toolcall_start":
+		phase := Phase{Kind: PhaseCalling}
+		if c := m.Event.Partial.Content; m.Event.Index >= 0 && m.Event.Index < len(c) {
+			phase.Tool = c[m.Event.Index].Name
+		}
+		return phase, true
+	}
+	return Phase{}, false
 }
 
 // usage adds one model call to the turn, by model.

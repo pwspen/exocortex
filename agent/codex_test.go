@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -141,6 +142,8 @@ func finishTurn(enc *json.Encoder, session string, turn int, params map[string]a
 	if turn == 1 && params["effort"] != "high" || turn > 1 && params["effort"] != "medium" {
 		os.Exit(10)
 	}
+	emit("item/started", map[string]any{"threadId": session, "item": map[string]string{"id": "think", "type": "reasoning"}})
+	emit("item/completed", map[string]any{"threadId": session, "item": map[string]string{"id": "think", "type": "reasoning"}})
 	emit("item/started", map[string]any{"threadId": session, "item": map[string]string{"id": "text", "type": "agentMessage", "text": ""}})
 	emit("item/agentMessage/delta", map[string]any{"threadId": session, "itemId": "text", "delta": "hello"})
 	emit("item/completed", map[string]any{"threadId": session, "item": map[string]any{"id": "text", "type": "agentMessage", "text": "hello"}})
@@ -266,6 +269,9 @@ func TestCodexLifecycle(t *testing.T) {
 	}
 	c.Session = session
 	awaitCodex(t, h, 1)
+	if got, want := h.phases(), []string{"thinking", "waiting", "writing", "waiting"}; !slices.Equal(got, want) {
+		t.Fatalf("phases %q, want %q", got, want)
+	}
 	c.Effort = ""
 	if _, err = cx.Send(c, nil, "follow up", nil); err != nil {
 		t.Fatal(err)

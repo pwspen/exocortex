@@ -426,6 +426,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 				Type string `json:"type"`
 				Text string `json:"text"`
 			} `json:"delta"`
+			Block struct {
+				Type string `json:"type"`
+				Name string `json:"name"`
+			} `json:"content_block"`
 		} `json:"event"`
 		Parent  *string `json:"parent_tool_use_id"`
 		Message struct {
@@ -462,6 +466,11 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 	case "rate_limit_event":
 		cl.host.SetQuota(c.ID, m.RateLimit.quota())
 	case "stream_event":
+		if m.Parent == nil {
+			if phase, ok := claudePhase(m.Event.Type, m.Event.Block.Type, m.Event.Block.Name); ok {
+				cl.host.Event(c.ID, Event{Kind: "phase", Phase: phase})
+			}
+		}
 		if m.Event.Type == "content_block_delta" && m.Event.Delta.Type == "text_delta" {
 			p.mu.Lock()
 			p.msg.Text += m.Event.Delta.Text
@@ -503,10 +512,12 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		}
 		_ = json.Unmarshal(m.Message.Content, &blocks)
 		p.mu.Lock()
+		results := false
 		for _, b := range blocks {
 			if b.Type != "tool_result" {
 				continue
 			}
+			results = true
 			for i := range p.msg.Tools {
 				if p.msg.Tools[i].ID == b.ToolUseID {
 					p.msg.Tools[i].Output = toolText(b.Content)
@@ -518,6 +529,10 @@ func (cl *Claude) line(c Chat, p *claudeProc, line []byte) {
 		snap := p.snap()
 		p.mu.Unlock()
 		cl.host.Event(c.ID, Event{Kind: "update", Msg: &snap})
+		// The main agent's tool results go back to the model next.
+		if m.Parent == nil && results {
+			cl.host.Event(c.ID, Event{Kind: "phase", Phase: Phase{Kind: PhaseWaiting}})
+		}
 	case "control_request":
 		if m.Request.Subtype != "can_use_tool" {
 			return
@@ -856,6 +871,21 @@ func claudeTurns(prev, now map[string]Turn, billing string) []Turn {
 		out = append(out, d)
 	}
 	return out
+}
+
+// claudePhase is what a stream event says the model has started producing.
+func claudePhase(event, block, name string) (Phase, bool) {
+	switch {
+	case event != "content_block_start":
+		return Phase{}, false
+	case block == "thinking" || block == "redacted_thinking":
+		return Phase{Kind: PhaseThinking}, true
+	case block == "text":
+		return Phase{Kind: PhaseWriting}, true
+	case strings.HasSuffix(block, "tool_use"):
+		return Phase{Kind: PhaseCalling, Tool: name}, true
+	}
+	return Phase{}, false
 }
 
 // claudeRateLimit is the rate_limit_info of a rate_limit_event.

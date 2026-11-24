@@ -69,7 +69,11 @@ func TestPiProcess(t *testing.T) {
 			call, _ := json.Marshal(map[string]any{"id": "t1", "tool": "bash", "input": map[string]string{"command": tool}})
 			_ = enc.Encode(map[string]any{"type": "agent_start"})
 			_ = enc.Encode(map[string]any{"type": "message_start", "message": map[string]any{"role": "assistant", "content": []any{}}})
+			_ = enc.Encode(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "thinking_start", "contentIndex": 0}})
+			_ = enc.Encode(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_start", "contentIndex": 1}})
 			_ = enc.Encode(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "delta": "Look"}})
+			_ = enc.Encode(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "toolcall_start", "contentIndex": 2,
+				"partial": map[string]any{"content": []any{map[string]string{"type": "thinking"}, map[string]string{"type": "text"}, map[string]string{"type": "toolCall", "name": "bash"}}}}})
 			_ = enc.Encode(map[string]any{"type": "message_end", "message": map[string]any{"role": "assistant", "provider": "fake", "model": "m",
 				"content": []any{map[string]string{"type": "text", "text": "Looking."}}, "stopReason": "toolUse",
 				"usage": map[string]any{"input": 10, "output": 5, "cacheRead": 100, "cacheWrite": 1, "cost": map[string]any{"total": 0.01}}}})
@@ -174,6 +178,9 @@ func TestPiAsksAndEnds(t *testing.T) {
 	}
 	if end.Context != 222 {
 		t.Fatalf("context %d", end.Context)
+	}
+	if got, want := h.phases(), []string{"thinking", "writing", "calling bash", "waiting"}; !slices.Equal(got, want) {
+		t.Fatalf("phases %q, want %q", got, want)
 	}
 	m := lastUpdate(h)
 	if m.Text != "Looking.\n\nDone." || len(m.Tools) != 1 || m.Tools[0].Output != "allow" || m.Tools[0].Error {

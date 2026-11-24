@@ -77,6 +77,7 @@ type codexProc struct {
 	msg                    Msg
 	texts                  map[string]string
 	order                  []string
+	phase                  string // last reported, so deltas don't repeat it
 	pending                map[string]codexApproval
 	catalog                []codexModel
 	totals, before         Turn
@@ -406,6 +407,7 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 	p.msg = Msg{Role: "assistant", Model: c.Model, Time: nowMs()}
 	p.texts = map[string]string{}
 	p.order = nil
+	p.phase = PhaseWaiting
 	p.before = p.totals
 	p.active = true
 	p.turn = ""
@@ -618,9 +620,11 @@ func (p *codexProc) handle(m codexRPC) {
 		}
 		p.texts[v.ItemID] += v.Delta
 		p.update()
+		p.report(PhaseWriting)
 	case "item/started", "item/completed":
 		p.item(v.Item, m.Method == "item/completed")
 		p.update()
+		p.itemPhase(v.Item, m.Method == "item/completed")
 	case "item/commandExecution/outputDelta":
 		for i := range p.msg.Tools {
 			if p.msg.Tools[i].ID == v.ItemID {
@@ -687,6 +691,32 @@ func (p *codexProc) update() {
 	m.Tools = append([]Tool(nil), m.Tools...)
 	p.owner.host.Event(p.id, Event{Kind: "update", Msg: &m})
 }
+
+// itemPhase reports what an item starting or ending says the model is doing.
+// Tools show as running on the message, and anything that ends leaves the
+// model working on what comes next.
+func (p *codexProc) itemPhase(raw json.RawMessage, done bool) {
+	var i struct{ Type string }
+	_ = json.Unmarshal(raw, &i)
+	switch {
+	case done:
+		p.report(PhaseWaiting)
+	case i.Type == "reasoning":
+		p.report(PhaseThinking)
+	case i.Type == "agentMessage":
+		p.report(PhaseWriting)
+	}
+}
+
+// report sends a phase unless it was the last one sent.
+func (p *codexProc) report(kind string) {
+	if p.phase == kind {
+		return
+	}
+	p.phase = kind
+	p.owner.host.Event(p.id, Event{Kind: "phase", Phase: Phase{Kind: kind}})
+}
+
 func (p *codexProc) item(raw json.RawMessage, done bool) {
 	var i struct {
 		ID, Type, Text, Command, Server, Tool, Status, AggregatedOutput, Cwd, Query, Path string

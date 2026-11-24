@@ -3,6 +3,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChatView, PendingChatView } from "../chat/chat";
 import { useChatStart } from "../chat/start";
+import { phaseOf } from "../chat/sync";
 import { notifyPermission } from "../projects/overview";
 import { ProjectView } from "../projects/project";
 import { ProjectsPage } from "../projects/projects";
@@ -373,9 +374,11 @@ function App() {
       }
       if ("seq" in ev) {
         for (const listen of chatListeners) listen(ev);
-        const { id, activity } = ev;
-        if (activity !== undefined)
-          setState((s) => s && { ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, activity } : c)) });
+        const { id } = ev;
+        if (ev.phase) {
+          const phase = phaseOf(ev.phase);
+          setState((s) => s && { ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, phase } : c)) });
+        }
         // An agent's output alone changes nothing else the page shows.
         if (!ev.chat) return;
       }

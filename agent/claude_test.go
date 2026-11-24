@@ -34,6 +34,27 @@ func TestClaudeToolsAreTimed(t *testing.T) {
 	}
 }
 
+func TestClaudeReportsWhatTheModelIsProducing(t *testing.T) {
+	c := Chat{ID: "c"}
+	cl, h := claudeHost()
+	p := &claudeProc{pending: map[string]json.RawMessage{}}
+	for _, l := range []string{
+		`{"type":"stream_event","event":{"type":"message_start"}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Edit"}}}`,
+		`{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"content_block_start","content_block":{"type":"text"}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`,
+	} {
+		cl.line(c, p, []byte(l))
+	}
+	if got, want := h.phases(), []string{"thinking", "writing", "calling Edit", "waiting"}; !slices.Equal(got, want) {
+		t.Fatalf("phases %q, want %q", got, want)
+	}
+}
+
 func TestClaudeEfforts(t *testing.T) {
 	for _, family := range []string{"OPUS", "SONNET", "HAIKU", "FABLE"} {
 		t.Setenv("ANTHROPIC_DEFAULT_"+family+"_MODEL", "")

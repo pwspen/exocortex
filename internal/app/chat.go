@@ -153,6 +153,9 @@ type Chat struct {
 	// Calls are gateway tool calls held for the person to approve. See gateway.go.
 	Calls []Call `json:"calls,omitempty"`
 	held  []Call // gateway calls made during the current turn
+	// phase is what the model is producing while it works. It isn't saved:
+	// pages get it from chat events and syncChat.
+	phase Phase
 	// Source and Origin preserve the session ID and Git branch of legacy imports.
 	Source string `json:"source,omitempty"`
 	Origin string `json:"origin,omitempty"`
@@ -178,6 +181,9 @@ func (c *Chat) set(status string) {
 			c.ActiveMS += max(0, now-c.Since)
 		}
 		c.Status, c.Since = status, now
+	}
+	if status != StatusWorking && status != StatusBlocked {
+		c.phase = Phase{}
 	}
 }
 
@@ -305,10 +311,9 @@ func (a *App) slot(name string) (Slot, error) {
 
 // Lengths in characters of what exo shows of a chat.
 const (
-	titleRunes    = 72   // a chat's title, from its first line
-	shortRunes    = 28   // the generated name, one line on an overview tile
-	activityRunes = 140  // the line saying what the agent is doing
-	nameInput     = 2000 // how much of the first message naming a chat reads
+	titleRunes = 72   // a chat's title, from its first line
+	shortRunes = 28   // the generated name, one line on an overview tile
+	nameInput  = 2000 // how much of the first message naming a chat reads
 )
 
 func title(text string) string {
@@ -627,6 +632,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	abandoned := live.Calls
 	live.Proposal, live.Calls = nil, nil
 	live.set(StatusWorking)
+	live.phase = Phase{Kind: agent.PhaseWaiting}
 	if deferWork {
 		live.set(StatusIdle)
 	}
@@ -726,6 +732,10 @@ func (a *App) event(id string, e Event) {
 		c.Recovery = e.Notice
 	case "session":
 		c.Session, c.Fork = e.Session, false
+	case "phase":
+		if c.Status == StatusWorking || c.Status == StatusBlocked {
+			c.phase = e.Phase
+		}
 	case "update":
 		ms := a.msgs[id]
 		msg := *e.Msg
@@ -827,6 +837,8 @@ func (a *App) event(id string, e Event) {
 				a.observeTool(id, tool, started)
 			}
 		}
+		a.streamed(id)
+	} else if e.Kind == "phase" {
 		a.streamed(id)
 	} else {
 		a.publish(id)
@@ -1543,9 +1555,18 @@ func (a *App) finish(id, status, commit string) {
 // attention rank, or -1 when it needs no one.
 type ChatView struct {
 	Chat
-	Rank     int    `json:"rank"`
-	Reason   string `json:"reason,omitempty"`
-	Activity string `json:"activity,omitempty"`
+	Rank   int    `json:"rank"`
+	Reason string `json:"reason,omitempty"`
+	Phase  *Phase `json:"phase,omitempty"`
+}
+
+// phaseView is a chat's phase as pages get it, or nil when it has none.
+func phaseView(c *Chat) *Phase {
+	if c.phase.Kind == "" {
+		return nil
+	}
+	p := c.phase
+	return &p
 }
 
 // OpenChats lists open chats in the order they started, so rows stay put while
@@ -1559,40 +1580,12 @@ func (a *App) OpenChats() []ChatView {
 			continue
 		}
 		rank, why := attention(c)
-		out = append(out, ChatView{*c, rank, why, activity(a.msgs[c.ID])})
+		out = append(out, ChatView{*c, rank, why, phaseView(c)})
 	}
 	slices.SortFunc(out, func(x, y ChatView) int {
 		return cmp.Or(cmp.Compare(x.Created, y.Created), strings.Compare(x.ID, y.ID))
 	})
 	return out
-}
-
-// activity is one line on what a chat is doing: its latest tool while it works,
-// otherwise the end of what it last said.
-func activity(msgs []Msg) string {
-	if len(msgs) == 0 || msgs[len(msgs)-1].Role != "assistant" {
-		return ""
-	}
-	m := msgs[len(msgs)-1]
-	tool := ""
-	if n := len(m.Tools); n > 0 {
-		tool = strings.TrimSpace(m.Tools[n-1].Name + " " + m.Tools[n-1].Input)
-	}
-	text := ""
-	for line := range strings.Lines(m.Text) {
-		if l := strings.TrimLeft(strings.TrimSpace(line), "#*->` "); l != "" {
-			text = l
-		}
-	}
-	line := text
-	if line == "" {
-		line = tool
-	}
-	line, _, _ = strings.Cut(line, "\n")
-	if r := []rune(line); len(r) > activityRunes {
-		line = string(r[:activityRunes]) + "…"
-	}
-	return line
 }
 
 // attention ranks what needs a person: blocked first, then anything broken,

@@ -37,7 +37,11 @@ original composer when its draft is empty. Navigating away leaves startup runnin
 Returning to the pending page shows its outcome.
 
 While a turn is live, a pulsing run bar above the reply box
-shows the latest nonempty line of agent commentary from the current turn, with the turn's run time at its top right. Running tools appear underneath with their description (when supplied), otherwise their name and input, and elapsed time. All concurrent tools remain visible. Without commentary the headline is Running tools or Working; blocked chats show Waiting on you. Commentary is the agent's last stated activity and can remain visible between tool calls.
+says what the agent is doing, with the turn's run time at its top right. Blocked chats show Waiting on you.
+Otherwise running tools come first: Running Bash, or Running 3 tools, with each tool underneath by its
+description (when supplied), otherwise its name and input, and elapsed time. Between tools it shows the
+phase the agent adapter reports: Waiting for the model, Thinking, Writing reply or Preparing Edit call.
+Without a phase it says Working. It never repeats the agent's text, which is already in the messages.
 Each of the person's messages opens a turn: a rule with "You · time" above a right-aligned bubble with
 an accent rail, and the agent's reply starts with an "Agent" label.
 Messages follow new output only while scrolled to the bottom. Scrolled up, the pane holds the messages

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"os/exec"
+	"strings"
 	"sync"
 )
 
@@ -49,6 +50,19 @@ func (h *fakeHost) SetQuota(_ string, q Quota) {
 func (h *fakeHost) ClaudeHomes() []string { return nil }
 
 func (h *fakeHost) Settings(string) Settings { return h.settings }
+
+// phases are the phases reported, one string each: kind, then tool if any.
+func (h *fakeHost) phases() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for _, e := range h.events {
+		if e.Kind == "phase" {
+			out = append(out, strings.TrimSpace(e.Phase.Kind+" "+e.Phase.Tool))
+		}
+	}
+	return out
+}
 
 // turns are every turn the ended turns reported.
 func (h *fakeHost) turns() []Turn {

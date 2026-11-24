@@ -19,6 +19,7 @@ type (
 	Runner      = agent.Runner
 	Event       = agent.Event
 	Msg         = agent.Msg
+	Phase       = agent.Phase
 	Tool        = agent.Tool
 	Image       = agent.Image
 	Ask         = agent.Ask

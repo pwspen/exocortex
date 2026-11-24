@@ -136,7 +136,15 @@ export interface WorkItem {
   // slot pins the roster slot the work starts on; unset uses the Worker role.
   slot?: string;
 }
+// Phase is what the model is producing while a chat works. Calling is writing
+// a call to tool; waiting is a request out with nothing back yet.
+export interface Phase {
+  kind: "waiting" | "thinking" | "writing" | "calling";
+  tool?: string;
+}
 export interface Chat {
+  // phase comes from chat events and the chat's fetch, never with the chat itself.
+  phase?: Phase;
   approval?: { id: string; source: string; scope: string; at: number; completed?: number; revoked?: number };
   parent?: string;
   queue_task?: string;
@@ -225,7 +233,6 @@ export interface Msg {
 export interface OpenChat extends Chat {
   rank: number;
   reason?: string;
-  activity?: string;
 }
 export interface QuotaWindow {
   agent?: string;
@@ -503,7 +510,8 @@ export interface ChatEvent {
   seq: number;
   count: number;
   chat?: Chat;
-  activity?: string;
+  // A phase with no kind means the chat has none now.
+  phase?: Phase | { kind: "" };
   msgs?: MsgChange[];
 }
 // MsgChange is a whole message, or text and tools a message gained.

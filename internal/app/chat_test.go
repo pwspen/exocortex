@@ -97,16 +97,6 @@ func TestMarkSeenStartsTheClock(t *testing.T) {
 	}
 }
 
-func TestActivityPrefersCommentary(t *testing.T) {
-	msgs := []Msg{{Role: "assistant", Text: "Looking.\n\n- Found it", Tools: []Tool{{Name: "Bash", Input: "go test ./..."}}}}
-	if got := activity(msgs); got != "Found it" {
-		t.Fatalf("got %q", got)
-	}
-	if got := activity([]Msg{{Role: "user", Text: "hi"}}); got != "" {
-		t.Fatalf("user last: %q", got)
-	}
-}
-
 func TestSetMovesSinceOnlyOnChange(t *testing.T) {
 	c := &Chat{Status: StatusIdle, Since: 1}
 	c.set(StatusIdle)

@@ -9,7 +9,8 @@ every token.
 Each chat numbers its events with `seq`. An event can carry:
 
 - `chat`: the whole chat, only when something about it changed. An agent's output alone doesn't send it.
-- `activity`: the sidebar's one-line summary, when it changed.
+- `phase`: what the model is producing while the chat works, when it changed. An empty `kind` means none.
+  It isn't saved or part of `chat`; `GET /api/chats/{id}` returns it beside the chat.
 - `count`: how many messages the chat has once the event applies.
 - `msgs`: changes by message index. A change is either a whole message, or text appended to the end of a
   message the page has plus the tools that started or finished, by position.

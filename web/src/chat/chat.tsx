@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Chat, Commit, ModelReview, Msg, Proposal, Tool, ToolReview } from "../shared/api";
+import type { Chat, Commit, ModelReview, Msg, Phase, Proposal, Tool, ToolReview } from "../shared/api";
 import { api, closeChat, post } from "../shared/api";
 import { mergeState, statusText } from "../shared/chat";
 import { Checks, CommitLine } from "../shared/components";
@@ -254,17 +254,13 @@ function clock(ms: number): string {
 
 // runState is what the run bar shows: what the agent is doing, whether it's
 // waiting on the person, and when the turn started (the last user message).
+// Running tools come first, then what the agent reports the model producing.
 export function runState(chat: Chat, msgs: Msg[], now: number) {
   const start = msgs.findLast((m) => m.role === "user")?.time ?? chat.since ?? now;
   const turn = msgs.slice(msgs.findLastIndex((m) => m.role === "user") + 1);
   const tools = turn
     .flatMap((m) => (m.role === "assistant" ? (m.tools ?? []) : []))
     .filter((t) => t.start && !t.end);
-  const commentary = turn
-    .filter((m) => m.role === "assistant")
-    .flatMap((m) => m.text.split("\n"))
-    .map((line) => line.replace(/^[#*\->` ]+/, "").trim())
-    .findLast((line) => line.length > 0);
   const blocked = chat.status === "blocked";
   const details = blocked
     ? []
@@ -272,8 +268,30 @@ export function runState(chat: Chat, msgs: Msg[], now: number) {
         label: (t.description || `${t.name} ${t.input ?? ""}`).split("\n")[0]?.trim() ?? t.name,
         elapsed: clock(now - (t.start ?? now)),
       }));
-  const doing = blocked ? "Waiting on you" : commentary || (details.length ? "Running tools" : "Working");
+  let doing = phaseLabel(chat.phase);
+  if (blocked) doing = "Waiting on you";
+  else if (tools.length > 1) doing = `Running ${tools.length} tools`;
+  else if (tools[0]) doing = `Running ${shortTool(tools[0].name)}`;
   return { doing, details, blocked, start };
+}
+
+// shortTool drops an MCP tool's server prefix: mcp__exo__propose is propose.
+function shortTool(name: string): string {
+  return name.split("__").at(-1) || name;
+}
+
+function phaseLabel(phase?: Phase): string {
+  switch (phase?.kind) {
+    case "waiting":
+      return "Waiting for the model";
+    case "thinking":
+      return "Thinking";
+    case "writing":
+      return "Writing reply";
+    case "calling":
+      return phase.tool ? `Preparing ${shortTool(phase.tool)} call` : "Preparing a tool call";
+  }
+  return "Working";
 }
 
 // RunBar sits above the reply box while a turn is live, with the turn's run time.
