@@ -308,6 +308,11 @@ export interface SettingsView {
   fields: Field[];
   values: Record<string, unknown>;
 }
+// RemoteView is the public host a phone reaches exo at, empty when off. The
+// sign-in link itself only leaves the server as the QR image.
+export interface RemoteView {
+  host: string;
+}
 export interface SandboxInfo {
   id: string;
   name: string;

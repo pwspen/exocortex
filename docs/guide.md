@@ -382,6 +382,26 @@ Programs and agents on the same machine are on loopback too, so this, not the ad
 them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
 `~/.exo` is readable only by your account.
 
+**From your phone.** exo keeps listening on loopback. To reach it from a phone, a proxy on this machine
+serves it over HTTPS on your private network, and exo accepts that one extra hostname. With
+[Tailscale](https://tailscale.com) on both machine and phone:
+
+```bash
+tailscale serve --bg 7777        # prints https://<machine>.<tailnet>.ts.net
+```
+
+Enter that hostname under **Settings → Rules → Remote access**, or as `public_host` in `config.json`,
+and a QR code of the phone's sign-in link appears there; `exo open --remote` prints the same code in a
+terminal. Scan it with the phone on the tailnet, and the link sets the cookie once, like `exo open`
+does here. Then add the page to the home screen. Requests for the public host pass the host check
+that refuses every other name; the token, the sign-in and the API are otherwise unchanged, and the
+cookie is marked Secure when it is set over HTTPS. HTTPS is what makes the microphone and dictation
+work on the phone: browsers only allow them on a secure page, and Tailscale Serve provides the
+certificate. Hosted project pages at `<project>.localhost` stay on this machine. Leave the host blank
+to turn remote access off. Other proxies work the same way as long as they forward the hostname
+and set `X-Forwarded-Proto: https`; a public tunnel would expose a page that approves shell commands,
+so keep to a private network.
+
 **Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code, Codex and pi chats run. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.

@@ -14,6 +14,7 @@ import { fail, showToast } from "../shared/events";
 import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry } from "./flows";
+import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
 
@@ -534,6 +535,7 @@ const settingsSections = [
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "toolchains", group: "Rules", label: "Languages & Toolchains", View: ToolchainSettings },
   { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
+  { id: "remote", group: "Rules", label: "Remote access", View: RemoteSettings },
   { id: "runpod", group: "Services", label: "SkyPilot", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];

@@ -41,7 +41,8 @@ const usage = `exo: run coding agents across your repos from a local website
   exo restart [backend|frontend]
                                 rebuild exo's own repo and restart the running exo;
                                 a backend restart stops every running agent
-  exo open                      sign this machine's browser in to exo
+  exo open [--remote]           sign this machine's browser in to exo, or print the
+                                phone's sign-in link and QR code for the public host
   exo add <path>                add a repo, or a folder inside one
   exo new <name> [--github]     start an empty repo in the first scan folder and add it,
                                 optionally as a private GitHub repo that syncs
@@ -146,7 +147,11 @@ func Main() {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
 		}
 	case "open":
-		err = openCommand(a.cfg.Listen)
+		if slices.Contains(args, "--remote") {
+			err = openRemote(a.cfg.PublicHost)
+		} else {
+			err = openCommand(a.cfg.Listen)
+		}
 	case "projects":
 		for _, p := range a.projects {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())

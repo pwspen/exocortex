@@ -13,6 +13,7 @@
 - Every language gets a formatter, linter and type checker, and locked dependencies must be a week old.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.
 - Typing or dictating a codeword into a message box sends it.
+- A phone on your tailnet reaches exo over HTTPS through Tailscale Serve, signing in from a QR code.
 - Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
 - Redacted chat history lives in private SQLite storage, with shared user/agent search,

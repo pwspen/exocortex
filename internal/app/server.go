@@ -160,10 +160,13 @@ func (a *App) routes() http.Handler {
 			err = errors.New("that isn't exo's token")
 		}
 		if err == nil {
-			setTokenCookie(w, tok)
+			setTokenCookie(w, r, tok)
 		}
 		reply(w, nil, err)
 	})
+	// A phone's way in; see remote.go.
+	mux.HandleFunc("GET /api/remote", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.remoteView(), nil) })
+	mux.HandleFunc("GET /api/remote/signin.png", a.signInQR)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("/mcp", a.serveMCP)
@@ -707,7 +710,8 @@ func (a *App) guard(app http.Handler) http.Handler {
 			return
 		}
 		// Refusing other hostnames stops DNS rebinding from reaching the API.
-		if host != "127.0.0.1" && host != "localhost" && host != "::1" && !containerHosts[host] {
+		// The one other name allowed is the public host a proxy forwards from.
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" && !containerHosts[host] && !a.remoteHost(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -720,7 +724,8 @@ func (a *App) guard(app http.Handler) http.Handler {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
-		if o := r.Header.Get("Origin"); strings.HasPrefix(r.URL.Path, "/api/") && o != "" && o != "http://"+r.Host {
+		// Through the HTTPS proxy the browser's origin is https://<public host>.
+		if o := r.Header.Get("Origin"); strings.HasPrefix(r.URL.Path, "/api/") && o != "" && o != "http://"+r.Host && o != "https://"+r.Host {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}

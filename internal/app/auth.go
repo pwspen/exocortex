@@ -86,9 +86,11 @@ func signedIn(r *http.Request) bool {
 	return sameToken(bearerToken(r), tok)
 }
 
-func setTokenCookie(w http.ResponseWriter, tok string) {
+// setTokenCookie marks the cookie Secure when the browser came over HTTPS, as
+// a phone through Tailscale Serve does, so it never travels in the clear.
+func setTokenCookie(w http.ResponseWriter, r *http.Request, tok string) {
 	http.SetCookie(w, &http.Cookie{Name: tokenCookie, Value: tok, Path: "/", MaxAge: 10 * 365 * 24 * 3600,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: forwardedHTTPS(r)})
 }
 
 // signIn takes the token from the link `exo open` prints, sets the cookie and
@@ -103,7 +105,7 @@ func signIn(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "That sign-in link is out of date. Run exo open for a new one.", http.StatusForbidden)
 		return true
 	}
-	setTokenCookie(w, tok)
+	setTokenCookie(w, r, tok)
 	q := r.URL.Query()
 	q.Del("token")
 	u := *r.URL

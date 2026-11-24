@@ -5,9 +5,21 @@ Decisions to revisit, and what was deliberately left out.
 ## Multiple machines (deferred)
 
 The backend and UI are separate on purpose, so this stays possible. Today `listen` must be a
-loopback address. When it comes back, look at Herdr's model first: connect over SSH, keep a
+loopback address; a phone reaches it through a proxy on the same machine (`public_host`, see the
+guide), which keeps that true. When it comes back, look at Herdr's model first: connect over SSH, keep a
 server per machine, show unreachable machines dimmed. Resume across machines needs the worktree
 recreated from a pushed `exo/chat/*` branch as well as the restored transcript.
+
+## Voice from a phone
+
+The next steps toward using exo with earbuds, in order: a voice-shaped API (`brief` of the attention
+queue in spoken form, `say` taking one utterance and routing approve, deny, pick, reply or new chat,
+a per-device cursor, and a scoped token so a Siri Shortcut never holds the master one); then a
+push-to-talk page using the Media Session API so an earbud press records; then Web Push for the
+queue, which AirPods can read aloud. A web page can't keep the microphone open in the background on
+iOS, so always-listening is out; Siri Shortcuts give wake word, dictation and speech without exo
+carrying a speech runtime. Server-side speech (Whisper in, `say` out) would reverse the Dictation
+decision below and needs its own design.
 
 ## New projects
 

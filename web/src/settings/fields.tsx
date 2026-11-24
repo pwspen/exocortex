@@ -104,7 +104,8 @@ function Input({
 
 // FieldsSection draws a settings section from the server's descriptors and
 // saves through /api/settings/<id>, which checks against the same ones.
-export function FieldsSection({ id }: { id: string }) {
+// onSaved runs after each save, for a panel that shows what depends on it.
+export function FieldsSection({ id, onSaved }: { id: string; onSaved?: () => void }) {
   const [view, setView] = useState<SettingsView | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [busy, setBusy] = useState(false);
@@ -123,6 +124,7 @@ export function FieldsSection({ id }: { id: string }) {
     try {
       await api(`/api/settings/${id}`, "PUT", values);
       await load();
+      onSaved?.();
       showToast("Saved");
     } catch (e) {
       fail(e);

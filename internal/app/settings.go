@@ -111,6 +111,20 @@ var sections = map[string]section{
 			return a.SetApproval(cfg)
 		},
 	},
+	"remote": {
+		Section: fields.Section{
+			Help: "Reach exo from your phone. exo itself only listens on this machine; a proxy here serves it over " +
+				"HTTPS on your tailnet, and this is that hostname. With Tailscale installed, tailscale serve --bg 7777 " +
+				"prints it. Requests for this name pass the host check that refuses every other; everything else, " +
+				"the sign-in and its token included, stays the same. HTTPS matters: browsers only allow the microphone " +
+				"and dictation on a secure page. Leave it blank to turn remote access off.",
+			Fields: []fields.Field{
+				{Key: "public_host", Label: "Public host", Kind: fields.Text, Placeholder: "mac.tail1234.ts.net", CheckText: checkPublicHost},
+			},
+		},
+		get: func(a *App) any { return map[string]any{"public_host": a.publicHost()} },
+		set: func(a *App, v map[string]any) error { return a.SetPublicHost(v["public_host"].(string)) },
+	},
 	"chats": {
 		Section: fields.Section{
 			Help: "A chat closes this long after you read the agent's reply without answering. Its branch stays, " +

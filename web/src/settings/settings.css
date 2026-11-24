@@ -93,3 +93,11 @@
   flex-direction: column;
   gap: 2px;
 }
+.remote-signin .remote-qr {
+  display: block;
+  margin: 8px 0;
+  border: 8px solid #fff;
+  border-radius: 6px;
+  background: #fff;
+  image-rendering: pixelated;
+}

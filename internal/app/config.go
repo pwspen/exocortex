@@ -45,7 +45,10 @@ type Budget struct {
 }
 
 type Config struct {
-	Listen     string     `json:"listen"`
+	Listen string `json:"listen"`
+	// PublicHost is the HTTPS hostname a proxy on this machine serves exo at,
+	// for a phone on the same tailnet. See remote.go.
+	PublicHost string     `json:"public_host,omitempty"`
 	Roster     []Slot     `json:"roster"`
 	ModelRoles ModelRoles `json:"model_roles,omitzero"`
 	ScanDirs   []string   `json:"scan_dirs"`
