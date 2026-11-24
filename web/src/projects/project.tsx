@@ -100,7 +100,7 @@ export function ProjectView({
             (project.archived ? (
               <div class="page">
                 <p>This project is archived.</p>
-                <a href={`${href}/settings`}>Open project settings</a>
+                <a href="#/projects">Reactivate it from Projects</a>
               </div>
             ) : (
               <ProjectOverview

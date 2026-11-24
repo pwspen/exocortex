@@ -1,0 +1,9 @@
+.projects-page {
+  .project-row {
+    cursor: default;
+  }
+  .project-row .main {
+    display: flex;
+    flex-direction: column;
+  }
+}

@@ -3,9 +3,9 @@ import { Fragment, render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChatView, PendingChatView } from "../chat/chat";
 import { useChatStart } from "../chat/start";
-import { AddProject } from "../projects/add";
 import { notifyPermission } from "../projects/overview";
 import { ProjectView } from "../projects/project";
+import { ProjectsPage } from "../projects/projects";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
 import type { AgentInfo, AppState, Chat, ChatEvent, Meter, RunPodMeter, Slot } from "../shared/api";
@@ -58,7 +58,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
     post("/api/projects/reorder", { slug, before }).catch(fail);
   };
   const projects = state ? activeProjects(state) : [];
-  const archived = state?.projects.filter((p) => p.archived) ?? [];
   const shown = shownChats(route);
   const newChat = "#/chats/new";
   return (
@@ -222,23 +221,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
             ))}
         </Fragment>
       ))}
-      <a class={`nav ${route.view === "add" ? "on" : ""}`} href="#/add">
-        <span class="name">Add project</span>
-      </a>
-      {archived.length > 0 && (
-        <details>
-          <summary class="section">Archived projects</summary>
-          {archived.map((p) => (
-            <a
-              key={p.slug}
-              class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
-              href={`#/p/${p.slug}/settings`}
-            >
-              <span class="name">{p.name}</span>
-            </a>
-          ))}
-        </details>
-      )}
       <span class="spacer" />
       {state && <SlotKey slots={state.roster} />}
       {state ? (
@@ -253,6 +235,9 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           <span class="name">Usage</span>
         </a>
       )}
+      <a class={`nav ${route.view === "projects" ? "on" : ""}`} href="#/projects">
+        <span class="name">Projects</span>
+      </a>
       <div class="nav-settings-row">
         <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
           <span class="name">Settings</span>
@@ -542,7 +527,7 @@ function App() {
     <div class="shell">
       <Sidebar state={state} route={route} />
       <main>
-        {route.view === "add" && <AddProject onAdded={reload} />}
+        {route.view === "projects" && <ProjectsPage state={state} onChanged={reload} />}
         {route.view === "usage" && <UsagePage state={state} tick={tick} onSaved={reload} />}
         {route.view === "settings" && <SettingsPage section={route.section} onSaved={reload} />}
         {state && (route.view === "project" || route.view === "chats") && (

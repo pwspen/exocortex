@@ -5,7 +5,7 @@ import { Checks } from "../shared/components";
 import { Switch } from "../shared/controls";
 import { fail } from "../shared/events";
 
-function ImportDetails({
+export function ImportDetails({
   report,
   onDone,
   onBack,
@@ -151,11 +151,18 @@ function NewProject({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-export function AddProject({ onAdded }: { onAdded: () => void }) {
+// AddProject is the add section of the Projects page, which shows an inspected
+// repo's report in place of the whole page.
+export function AddProject({
+  onAdded,
+  onReport,
+}: {
+  onAdded: () => void;
+  onReport: (report: ImportReport) => void;
+}) {
   const [source, setSource] = useState("");
   const [found, setFound] = useState<string[]>([]);
   const [github, setGithub] = useState<GithubRepo[]>([]);
-  const [report, setReport] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState("");
   useEffect(() => {
     api<string[]>("/api/scan").then(setFound).catch(fail);
@@ -167,14 +174,13 @@ export function AddProject({ onAdded }: { onAdded: () => void }) {
   const inspect = async (s: string) => {
     setBusy(s);
     try {
-      setReport(await post<ImportReport>("/api/import/inspect", { source: s }));
+      onReport(await post<ImportReport>("/api/import/inspect", { source: s }));
     } catch (e) {
       fail(e);
     } finally {
       setBusy("");
     }
   };
-  if (report) return <ImportDetails report={report} onDone={onAdded} onBack={() => setReport(null)} />;
   const q = source.trim().toLowerCase();
   const local = new Set(found.map((p) => p.split("/").pop()?.toLowerCase()));
   const remote = github
@@ -184,8 +190,7 @@ export function AddProject({ onAdded }: { onAdded: () => void }) {
     )
     .slice(0, 12);
   return (
-    <div class="page">
-      <h1>Add project</h1>
+    <>
       <NewProject onAdded={onAdded} />
       <h2>Existing repo</h2>
       <p class="sub">
@@ -233,6 +238,6 @@ export function AddProject({ onAdded }: { onAdded: () => void }) {
           <span class="s">{r.isPrivate ? "Private" : "Public"}</span>
         </button>
       ))}
-    </div>
+    </>
   );
 }

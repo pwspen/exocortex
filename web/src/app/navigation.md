@@ -1,13 +1,17 @@
 # Navigation and project Overview
 
-The bare URL opens the first active project in sidebar order, then falls back to Chats or Add
-project. Sidebar handles, move buttons and arrow keys reorder projects and their number shortcuts.
-Archived projects are excluded from those shortcuts. Open their Settings from the sidebar's
-**Archived projects** group to reactivate them. Usage gauges live at the foot of the sidebar.
+The bare URL opens the first active project in sidebar order, then falls back to Chats or Projects.
+Sidebar handles, move buttons and arrow keys reorder projects and their number shortcuts.
+Archived projects are left out of the sidebar and shortcuts. Usage gauges live at the foot of the
+sidebar, with **Projects** above Settings.
+
+**Projects** lists active projects, then archived ones, then the forms to create or import a
+project (`#/add` still opens it). It is the only place to archive, reactivate or remove a
+project. Inspecting a repo replaces the page with its report until it is added or you go Back.
 The button beside Settings opens the theme presets and token color picker.
 
 A project opens on **Overview**. **History** shows code plots and recent commits. **Settings**
-holds project checks, toolchains, sync, restart and registration controls. Tabs have their own
+holds project checks, toolchains, sync, restart and dispatch controls. Tabs have their own
 links and support browser Back and Forward.
 
 Chats sits above Projects and uses the same workspace layout for standalone conversations.

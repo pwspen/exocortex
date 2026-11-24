@@ -30,7 +30,7 @@ icon counts the chats that need you. Firefox can't install sites on macOS withou
 extension, and has no Dock badge. In Chrome, the chevron in the app's title bar hides it, letting
 exo use the full window height, with the window controls drawn over the page.
 
-**Importing.** Add project accepts a local path, a folder inside a repo, or a GitHub repo, which `gh`
+**Importing.** The Projects page, at the foot of the sidebar, accepts a local path, a folder inside a repo, or a GitHub repo, which `gh`
 clones into your first `scan_dirs` folder. Before anything is set up, a report shows languages,
 missing tools, an existing pre-commit hook and what fails today. Inspecting runs the checks without
 formatting, so tracked files stay as they are, though tools may leave ignored caches like

@@ -2,11 +2,10 @@ import { type Dispatch, type StateUpdater, useState } from "preact/hooks";
 import type { StartChat } from "../chat/start";
 import { newChatItems } from "../chat/tray";
 import type { AppState, CheckPolicy, CheckResult, ProjectDetail, SyncState } from "../shared/api";
-import { api, post } from "../shared/api";
+import { post } from "../shared/api";
 import { Switch, saveSetting } from "../shared/controls";
 import { fail } from "../shared/events";
 import { ago } from "../shared/format";
-import { homePath } from "../shared/navigation";
 import { ProjectChecks } from "./checks";
 import { ProjectDispatch } from "./dispatch";
 import { ProjectToolchains } from "./toolchains";
@@ -54,25 +53,6 @@ export function ProjectSettings({
   const toggleSync = async (on: boolean) => {
     await post(`/api/projects/${slug}/sync`, { on });
     setD((current) => current && { ...current, project: { ...current.project, sync: on } });
-  };
-  const archive = async () => {
-    try {
-      const archived = !d.project.archived;
-      await post(`/api/projects/${slug}/archive`, { archived });
-      setD((current) => current && { ...current, project: { ...current.project, archived } });
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const remove = async () => {
-    if (!confirm(`Remove ${d.project.name} from exo? The repository and chat logs will not be deleted.`))
-      return;
-    try {
-      await api<unknown>(`/api/projects/${slug}`, "DELETE");
-      location.hash = homePath(state, slug);
-    } catch (e) {
-      fail(e);
-    }
   };
   const fixThese = () => {
     const failures = (d.checks?.steps ?? [])
@@ -178,14 +158,6 @@ export function ProjectSettings({
           }
         />
       )}
-      <div class="row">
-        <button type="button" class="btn" onClick={archive}>
-          {d.project.archived ? "Reactivate project" : "Archive project"}
-        </button>
-        <button type="button" class="btn danger" onClick={remove}>
-          Remove project
-        </button>
-      </div>
     </div>
   );
 }

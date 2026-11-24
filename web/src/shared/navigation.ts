@@ -7,7 +7,7 @@ export type ProjectTab = "overview" | "history" | "settings";
 export type Route =
   | { view: "chats"; fresh?: boolean }
   | { view: "landing" }
-  | { view: "add" }
+  | { view: "projects" }
   | { view: "usage" }
   | { view: "settings"; section: string }
   // fresh means the page was opened to start a chat, so its composer takes focus.
@@ -33,7 +33,8 @@ export function parseRoute(): Route {
     return { view: "chat", ids, at: Number(sub) || undefined };
   }
   if (kind === "search") return { view: "search", slug: id || undefined };
-  if (kind === "add") return { view: "add" };
+  // #/add is the old address of the add form, now part of Projects.
+  if (kind === "projects" || kind === "add") return { view: "projects" };
   if (kind === "usage") return { view: "usage" };
   if (kind === "settings") return { view: "settings", section: id ?? "" };
   return { view: "landing" };
@@ -56,11 +57,13 @@ export function splitClick(id: string) {
 export const activeProjects = (state: AppState) =>
   state.projects.filter((p) => !p.archived && p.slug !== chatsProject);
 
+export const archivedProjects = (state: AppState) => state.projects.filter((p) => p.archived);
+
 // Old Overview links and the bare URL open the first available workspace.
 export function homePath(state: AppState, excluded?: string) {
   const project = activeProjects(state).find((p) => p.slug !== excluded);
   if (project) return `#/p/${project.slug}`;
-  return state.projects.some((p) => p.slug === chatsProject) ? "#/chats" : "#/add";
+  return state.projects.some((p) => p.slug === chatsProject) ? "#/chats" : "#/projects";
 }
 
 export const waiting = (state: AppState | null) => state?.chats.filter((c) => c.rank >= 0).length ?? 0;

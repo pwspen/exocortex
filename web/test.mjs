@@ -36,7 +36,7 @@ const { outputFiles } = await build({
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel } from "./src/projects/project-settings";
       export { packCode } from "./src/projects/code-map";
-      export { activeProjects, parseRoute, homePath } from "./src/shared/navigation";
+      export { activeProjects, archivedProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
@@ -67,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -246,6 +246,8 @@ test("project tabs, fresh composers, and default workspace have distinct routes"
   };
   try {
     assert.deepEqual(at("#/"), { view: "landing" });
+    assert.deepEqual(at("#/projects"), { view: "projects" });
+    assert.deepEqual(at("#/add"), { view: "projects" });
     assert.deepEqual(at("#/p/exo"), { view: "project", slug: "exo", tab: "overview", fresh: false });
     assert.deepEqual(at("#/p/exo/new"), { view: "project", slug: "exo", tab: "overview", fresh: true });
     assert.deepEqual(at("#/p/exo/history"), { view: "project", slug: "exo", tab: "history", fresh: false });
@@ -259,7 +261,7 @@ test("project tabs, fresh composers, and default workspace have distinct routes"
   const state = { projects: [{ slug: "_chats" }, { slug: "archived", archived: true }, { slug: "exo" }] };
   assert.equal(homePath(state), "#/p/exo");
   assert.equal(homePath(state, "exo"), "#/chats");
-  assert.equal(homePath({ projects: [] }), "#/add");
+  assert.equal(homePath({ projects: [] }), "#/projects");
 });
 
 function nodes(node, predicate) {
@@ -887,6 +889,7 @@ test("workflow actions require a selection to approve", () => {
  test("archived projects are excluded from navigation without changing state", () => {
  const state = { projects: [{ slug: "a" }, { slug: "b", archived: true }, { slug: "c" }] };
  assert.deepEqual(activeProjects(state).map(p => p.slug), ["a", "c"]);
+ assert.deepEqual(archivedProjects(state).map(p => p.slug), ["b"]);
  assert.equal(state.projects.length, 3);
  state.projects[1].archived = false;
  assert.deepEqual(activeProjects(state).map(p => p.slug), ["a", "b", "c"]);
