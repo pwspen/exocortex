@@ -333,8 +333,10 @@ main {
     border-bottom: 1px solid var(--line);
     padding: 6px;
   }
-  .panes {
-    --cols: 1 !important;
+  .panes.n2,
+  .panes.n3,
+  .panes.n4 {
+    --cols: 1;
   }
   aside .brand,
   aside .section,
