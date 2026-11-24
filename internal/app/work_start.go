@@ -43,7 +43,7 @@ func (a *App) claimWork(e taskEdit) (WorkItem, *workLaunch, error) {
 	// A note typed with Start is the person's own words, so it re-approves the
 	// abstract it extends in the same step.
 	if !retry {
-		if noted, err := a.addNote(&w, e.Note); err != nil {
+		if noted, err := a.addNote(&w, e.Note, noteByPerson); err != nil {
 			return w, nil, err
 		} else if noted {
 			prior := *w.Approval

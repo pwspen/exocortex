@@ -299,14 +299,18 @@ type taskEdit struct {
 	Updated int64 `json:"updated"`
 }
 
-// addNote appends the person's note to the abstract, so it joins the approved
-// scope and reaches the execution chat with it.
-func (a *App) addNote(w *WorkItem, note string) (bool, error) {
+// noteByPerson labels notes from human HTTP actions. Another approver, such as
+// the guide, passes its own label to addNote.
+const noteByPerson = "the person"
+
+// addNote appends a note to the abstract under who wrote it, so it joins the
+// approved scope and reaches the execution chat with it.
+func (a *App) addNote(w *WorkItem, note, by string) (bool, error) {
 	note = strings.TrimSpace(a.chatRedactor(w.SourceChat).Clean(note))
 	if note == "" {
 		return false, nil
 	}
-	abstract := w.Abstract + "\n\nNote from the person when approving:\n" + note
+	abstract := w.Abstract + "\n\nNote from " + by + " when approving:\n" + note
 	if len(abstract) > 30000 {
 		return false, errors.New("the note makes the abstract too long")
 	}
@@ -356,7 +360,7 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 		if w.State != "pending" {
 			return w, errors.New("only pending work needs approval")
 		}
-		if _, err := a.addNote(&w, e.Note); err != nil {
+		if _, err := a.addNote(&w, e.Note, noteByPerson); err != nil {
 			return w, err
 		}
 		w.Approval, w.State = approval("queue", w.Abstract), "queued"

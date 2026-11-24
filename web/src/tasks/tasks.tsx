@@ -54,6 +54,43 @@ const primaryActions = ["approve", "start", "retry-start"];
 // Only a fresh Approve or Start carries a note; Retry reuses its approval.
 const notable = (action: string) => action === "approve" || action === "start";
 
+// noteAction is the action a note can go with on this task, if any.
+export function noteAction(w: WorkItem) {
+  const primary = taskActions(w).find((a) => primaryActions.includes(a));
+  return primary && notable(primary) ? primary : undefined;
+}
+
+// taskNotePlaceholder is the composer's prompt while a task is selected.
+export function taskNotePlaceholder(w: WorkItem) {
+  const action = noteAction(w);
+  return action ? `Note to send with ${actionLabels[action]} of ‘${w.title}’ (optional)` : "";
+}
+
+// sendTask posts one task action. The server records the note as the person's
+// words in the approved scope, so every caller sends it this one way.
+export async function sendTask(
+  w: WorkItem,
+  action: string,
+  fields: { title?: string; abstract?: string; slot?: string; note?: string } = {},
+) {
+  return post<WorkItem>("/api/tasks", {
+    action,
+    id: w.id,
+    updated: w.updated,
+    title: fields.title ?? w.title,
+    abstract: fields.abstract ?? w.abstract,
+    slot: fields.slot,
+    note: notable(action) ? (fields.note ?? "") : "",
+  });
+}
+
+// showStarted opens a started task's new chat, or hands it to onStarted.
+export function showStarted(action: string, next: WorkItem, onStarted?: (chat: string) => void) {
+  if ((action !== "start" && action !== "retry-start") || !next.chat) return;
+  if (onStarted) onStarted(next.chat);
+  else location.hash = `/c/${next.chat}`;
+}
+
 // workChip names the lane in words. Ready is outlined rather than blue so it
 // can't be mistaken for running work.
 export function workChip(w: WorkItem): { label: string; tone: string } {
@@ -155,43 +192,36 @@ function WorkSlot({
 }
 
 // WorkRow is one line: title, what it needs, where it came from, and its
-// actions. The title expands the abstract and a note for Approve or Start;
-// Edit opens the form in place.
+// actions. The title expands the abstract, or selects the row where onSelect
+// is given; Edit opens the form in place. Notes come from the page composer.
 export function WorkRow({
   item,
   reload,
   onStarted,
+  selected,
+  onSelect,
 }: {
   item: WorkItem;
   reload: () => Promise<void>;
   // onStarted takes the new chat instead of opening it.
   onStarted?: (chat: string) => void;
+  selected?: boolean;
+  // onSelect makes the title select the row, which also expands it.
+  onSelect?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState(item.title);
   const [abstract, setAbstract] = useState(item.abstract);
-  const [note, setNote] = useState("");
+  const open = onSelect ? !!selected : expanded;
   const change = async (action: string, slot?: string) => {
     setSaving(true);
     try {
-      const next = await post<WorkItem>("/api/tasks", {
-        action,
-        id: item.id,
-        updated: item.updated,
-        title,
-        abstract,
-        slot,
-        note: notable(action) ? note : "",
-      });
+      const next = await sendTask(item, action, { title, abstract, slot });
       setEditing(false);
-      if (notable(action)) setNote("");
       await reload();
-      if ((action === "start" || action === "retry-start") && next.chat) {
-        if (onStarted) onStarted(next.chat);
-        else location.hash = `/c/${next.chat}`;
-      }
+      showStarted(action, next, onStarted);
     } catch (err) {
       fail(err);
       await reload();
@@ -210,12 +240,10 @@ export function WorkRow({
   const actions = taskActions(item);
   const primary = actions.find((a) => primaryActions.includes(a));
   const others = actions.filter((a) => a !== primary);
-  const noteFor = primary && notable(primary) ? actionLabels[primary] : "";
-  const primaryLabel = primary && (noteFor && note.trim() ? `${noteFor} with note` : actionLabels[primary]);
   // Stalled work nobody can retry still needs a way in: its chat.
   const openChat = !primary && lane === "stalled" ? item.chat || item.source_chat : "";
   return (
-    <div class={`line-item work ${lane}`}>
+    <div class={`line-item work ${lane}${selected ? " on" : ""}`}>
       <div class="line">
         <span class="lead">
           <WorkSlot item={item} disabled={saving} onPick={(slot) => void change("slot", slot)} />
@@ -225,8 +253,9 @@ export function WorkRow({
           type="button"
           class="t"
           aria-expanded={open}
+          aria-pressed={onSelect ? !!selected : undefined}
           title={item.title}
-          onClick={() => setOpen(!open)}
+          onClick={onSelect ?? (() => setExpanded(!expanded))}
         >
           {item.title}
         </button>
@@ -252,7 +281,7 @@ export function WorkRow({
         <span class="acts">
           {primary && (
             <button type="button" class="btn sm primary" disabled={saving} onClick={() => act(primary)}>
-              {primaryLabel}
+              {actionLabels[primary]}
             </button>
           )}
           {openChat && (
@@ -301,22 +330,6 @@ export function WorkRow({
       ) : (
         open && (
           <div class="more">
-            {noteFor && (
-              <textarea
-                class="work-note"
-                value={note}
-                maxLength={4000}
-                placeholder={`Note to send with ${noteFor}: more context, a changed plan, or "check whether this is already done first"`}
-                aria-label={`Note to send with ${noteFor}`}
-                onInput={(e) => setNote(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (primary && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !saving) {
-                    e.preventDefault();
-                    void change(primary);
-                  }
-                }}
-              />
-            )}
             <Markdown text={item.abstract} chatId={item.source_chat} />
             {item.images_chat && item.images?.length ? (
               <div class="work-images">

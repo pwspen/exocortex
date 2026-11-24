@@ -48,11 +48,11 @@
     min-height: 160px;
     resize: vertical;
   }
-  textarea.work-note {
-    display: block;
-    min-height: 3.5em;
-    margin: 8px 0;
-  }
+}
+/* A selected row is what the Overview composer's note goes with. */
+.line-item.work.on {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .work-images {
   display: flex;

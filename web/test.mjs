@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
-      export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
+      export { taskActions, workStatus, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
       export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -109,8 +109,8 @@ const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks 
 const paneState = ({ chat, msgs = [], held = null }) => [chat, msgs, held];
 const projectChecksState = ({ saving = false, open = false } = {}) => [saving, open];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
-const workRowState = ({ open = false, editing = false, saving = false, title = "", abstract = "", note = "" } = {}) =>
-  [open, editing, saving, title, abstract, note];
+const workRowState = ({ expanded = false, editing = false, saving = false, title = "", abstract = "" } = {}) =>
+  [expanded, editing, saving, title, abstract];
 
 test("Markdown renders inline and display TeX without consuming prices or code", () => {
   for (const source of ["The energy is $E=mc^2$.", String.raw`The energy is \(E=mc^2\).`, "$$x^2$$", String.raw`\[x^2\]`]) {
@@ -192,11 +192,15 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   // Every action is its own button; nothing hides in a menu.
   assert.deepEqual(nodes(ready,n=>n.type==="details"),[]);
   assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm").map(n=>n.props.children),["Edit","Dismiss"]);
-  // An expanded row with a typed note says it sends the note.
-  snapshot(workRowState({ open: true, title: "Go", note: "Check it first" }));
-  const noted = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",abstract:"",updated:Date.now()},reload:async()=>{}});
-  assert.deepEqual(nodes(noted,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Start with note"]);
-  assert.equal(nodes(noted,n=>n.props?.class==="work-note").length,1);
+  // A selected row expands without a note box: the page composer carries the note.
+  snapshot(workRowState({ title: "Go" }));
+  const picked = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",abstract:"",updated:Date.now()},reload:async()=>{},selected:true,onSelect:()=>{}});
+  assert.match(nodes(picked,n=>n.type==="div"&&n.props?.class)[0].props.class,/ on$/);
+  assert.equal(nodes(picked,n=>n.props?.class==="more").length,1);
+  assert.equal(nodes(picked,n=>n.type==="textarea").length,0);
+  assert.equal(taskNotePlaceholder({id:"r",title:"Go",state:"queued",lane:"ready"}),"Note to send with Start of ‘Go’ (optional)");
+  assert.equal(taskNotePlaceholder({id:"d",title:"Fix it",state:"pending",lane:"decide"}),"Note to send with Approve of ‘Fix it’ (optional)");
+  assert.equal(taskNotePlaceholder({id:"s",title:"Go",state:"active",chat:"c",lane:"stalled",can_retry:true}),"");
   snapshot([]);
   const starting = WorkRow({item:{id:"r",title:"Go",project:"p",state:"active",lane:"starting",chat:"reserved",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(starting,n=>n.props?.class==="state working").map(n=>n.props.children),["Starting"]);

@@ -194,8 +194,19 @@ export function ProjectOverview({
   const [selected, setSelected] = useState<string>();
   const [focus, setFocus] = useState<unknown>(() => ({}));
   const [openingGuide, setOpeningGuide] = useState(false);
+  // A selected task takes the composer in place of a chat; picking either clears the other.
+  const [selectedTask, setSelectedTask] = useState<string>();
   const { items, error, reload } = useWork();
-  const pick = (id?: string) => setSelected(id);
+  const pick = (id?: string) => {
+    setSelected(id);
+    setSelectedTask(undefined);
+  };
+  const pickTask = (id: string) => {
+    if (selectedTask === id) return setSelectedTask(undefined);
+    setSelected(undefined);
+    setSelectedTask(id);
+    setFocus({});
+  };
   useLayoutEffect(() => {
     if (!fresh) return;
     pick();
@@ -281,6 +292,7 @@ export function ProjectOverview({
     return () => removeEventListener("keydown", onKey, true);
   });
   const queued = queuedWork(items ?? [], slug);
+  const task = queued.find((w) => w.id === selectedTask);
   const ended = endedInProject(chats);
   const toggle = (section: Section) => {
     const next = hidden.includes(section) ? hidden.filter((s) => s !== section) : [...hidden, section];
@@ -360,7 +372,7 @@ export function ProjectOverview({
                 )}
                 <button
                   type="button"
-                  class={`tile add${live ? "" : " on"}`}
+                  class={`tile add${live || task ? "" : " on"}`}
                   aria-label={`New chat in ${project.name}`}
                   aria-keyshortcuts="Alt+N"
                   title={`New chat in ${project.name}`}
@@ -379,7 +391,16 @@ export function ProjectOverview({
               Queued <span class="n">{queued.length}</span>
             </h2>
             {queued.length ? (
-              queued.map((w) => <WorkRow key={w.id} item={w} reload={reload} onStarted={pickRunning} />)
+              queued.map((w) => (
+                <WorkRow
+                  key={w.id}
+                  item={w}
+                  reload={reload}
+                  onStarted={pickRunning}
+                  selected={w.id === task?.id}
+                  onSelect={() => pickTask(w.id)}
+                />
+              ))
             ) : (
               <p class="empty">Nothing queued.</p>
             )}
@@ -410,6 +431,7 @@ export function ProjectOverview({
         project={project}
         roster={state.roster}
         chat={live}
+        task={task && { item: task, reload, onStarted: pickRunning }}
         focus={focus}
         startChat={startChat}
         picks={picks}

@@ -44,9 +44,12 @@ Queued box. In-flight work isn't listed, since its execution chat's tile already
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit and Dismiss are
 plain buttons beside it, never in a menu, and Edit opens the form in place.
-An expanded Decide or Ready row has a note box above the abstract. Typed text turns the button into Approve or Start
-with note (⌘/Ctrl+Enter sends it) and is appended to the abstract under "Note from the person when
-approving", so it joins the approved scope the execution chat receives. A note with Start
+Rows have no text box of their own. On Overview, clicking a title selects the row, clearing any
+selected chat, and a Decide or Ready row takes the bottom composer: its placeholder names the
+action and task, and Enter sends Approve or Start with the typed note, or without one when empty.
+Clicking the title again, picking a chat or ⌥N clears the selection. The note is appended to the
+abstract under "Note from the person when approving" (other approvers pass their own label to
+`addNote`), so it joins the approved scope the execution chat receives. A note with Start
 re-approves the extended abstract in the same step.
 Each row starts with the model it will start or runs on, as an icon only (see the roster icons in the
 [guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, a roster slot's
