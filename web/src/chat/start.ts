@@ -11,6 +11,7 @@ interface NewChatRequest {
   text: string;
   images: Attachment[];
   context: ContextItem[];
+  codeword?: boolean;
 }
 
 export type StartChat = (request: NewChatRequest) => Promise<void>;

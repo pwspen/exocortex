@@ -60,7 +60,14 @@ export function Composer(props: {
   // focus moves the cursor into the box each time it changes to a new truthy value.
   focus?: unknown;
   actions?: { label: string; value: string; disabled?: boolean }[];
-  onSend: (text: string, images: Attachment[], context: ContextItem[], action?: string) => Promise<void>;
+  // codeword is set when the send codeword sent the draft.
+  onSend: (
+    text: string,
+    images: Attachment[],
+    context: ContextItem[],
+    action?: string,
+    codeword?: boolean,
+  ) => Promise<void>;
 }) {
   const key = `exo.draft.${props.draft}`;
   const ctxKey = `exo.ctx.${props.draft}`;
@@ -135,7 +142,7 @@ export function Composer(props: {
   const sending = useRef(false);
   // There's no send button: Enter sends, and so does the codeword. The draft clears at once rather than when the server answers, and comes
   // back if the send fails.
-  const send = async (action?: string) => {
+  const send = async (action?: string, codeword?: boolean) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
     if (
       composition.current ||
@@ -156,6 +163,7 @@ export function Composer(props: {
     setItems(defaults);
     try {
       if (action) await props.onSend(draft.text, draft.images, context, action);
+      else if (codeword) await props.onSend(draft.text, draft.images, context, undefined, true);
       else await props.onSend(draft.text, draft.images, context);
     } catch (e) {
       fail(e);
@@ -181,7 +189,7 @@ export function Composer(props: {
     composition.current = null;
     const rest = value === initial ? null : withoutCodeword(value, codeword());
     updateText(rest ?? value);
-    if (rest !== null) void send();
+    if (rest !== null) void send(undefined, true);
   };
   const latestEdit = useRef(edited);
   latestEdit.current = edited;

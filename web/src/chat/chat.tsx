@@ -335,10 +335,17 @@ export function sentAt(time: number, now: number): string {
   return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm}`;
 }
 
+// userWho labels a message from the person, noting when the codeword sent it.
+export function userWho(m: Msg, now: number): string {
+  return `You · ${sentAt(m.time, now)}${m.codeword ? " · via codeword" : ""}`;
+}
+
 function UserMessage({ m, images }: { m: Msg; images: string[] }) {
   return (
     <div class="msg user" data-time={m.time}>
-      <div class="who">You · {sentAt(m.time, Date.now())}</div>
+      <div class="who" title={m.codeword ? "The agent was told it may be dictated" : undefined}>
+        {userWho(m, Date.now())}
+      </div>
       <div class="bubble">
         {m.picked && m.picked.length > 0 && <div class="attached">Picked: {m.picked.join(", ")}</div>}
         {m.text}
@@ -958,13 +965,14 @@ export function ChatView({
                   tray={{ project: chat.project, chat: id, defaults: [] }}
                   picked={chat.proposal ? picks.length : 0}
                   actions={workflowActions(chat, picks)}
-                  onSend={async (text, images, context, action) => {
+                  onSend={async (text, images, context, action, codeword) => {
                     toBottom();
                     await post(`/api/chats/${id}/send`, {
                       text,
                       images,
                       context,
                       action,
+                      codeword,
                       picks: chat.proposal ? picks : [],
                     });
                     setPicks([]);

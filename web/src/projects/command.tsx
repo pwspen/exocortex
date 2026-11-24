@@ -188,12 +188,13 @@ export function CommandBar({
           picked={chat.proposal ? picks.length : 0}
           actions={workflowActions(chat, picks)}
           focus={focus}
-          onSend={async (text, images, context, action) => {
+          onSend={async (text, images, context, action, codeword) => {
             await post(`/api/chats/${chat.id}/send`, {
               text,
               images,
               context,
               action,
+              codeword,
               picks: chat.proposal ? picks : [],
             });
             setPicks([]);
@@ -220,8 +221,8 @@ export function CommandBar({
           }
           tray={project.slug === chatsProject ? undefined : { project: project.slug, defaults: newChatItems }}
           focus={focus}
-          onSend={(text, images, context) =>
-            startChat({ project: project.slug, slot: current, effort, text, images, context })
+          onSend={(text, images, context, _action, codeword) =>
+            startChat({ project: project.slug, slot: current, effort, text, images, context, codeword })
           }
         />
       )}

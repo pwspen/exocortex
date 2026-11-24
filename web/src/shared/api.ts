@@ -208,6 +208,8 @@ export interface Msg {
   context?: ContextItem[];
   // The options the person picked from the agent's proposal.
   picked?: string[];
+  // Set when the send codeword sent it, so the agent read it as maybe dictated.
+  codeword?: boolean;
 }
 // OpenChat is an open chat in the sidebar and overview. Rank is its attention
 // rank: 0 needs an answer, 1 broke, 2 checks failed, 3 finished unseen, -1 none.

@@ -250,6 +250,8 @@ type Msg struct {
 	// Picked is the options the person chose from the agent's proposal. The
 	// agent got them before Text.
 	Picked []string `json:"picked,omitempty"`
+	// Codeword marks a message the send codeword sent, so maybe dictated.
+	Codeword bool `json:"codeword,omitempty"`
 }
 
 // ContextItem is one attachment. Kind is "map", a symbol map of the project's

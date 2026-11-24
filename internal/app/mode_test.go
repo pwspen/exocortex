@@ -29,6 +29,32 @@ func endTurn(a *App, tool string, input string) {
 	a.event("c", Event{Kind: "end"})
 }
 
+func TestCodewordNote(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	run := sendRunner{sent: make(chan string, 2)}
+	c := &Chat{ID: "c", Agent: "fake", Status: StatusIdle}
+	a := &App{chats: map[string]*Chat{"c": c}, msgs: map[string][]Msg{}, runners: map[string]Runner{"fake": run},
+		hub: &Hub{}}
+	if _, err := a.Send("c", Reply{Text: "typed"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.sent; strings.Contains(got, codewordNote) {
+		t.Fatalf("a typed message shouldn't carry the note: %q", got)
+	}
+	a.mu.Lock()
+	c.Status = StatusIdle
+	a.mu.Unlock()
+	if _, err := a.Send("c", Reply{Text: "spoken", Codeword: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.sent; !strings.Contains(got, codewordNote) || !strings.HasSuffix(got, "spoken") {
+		t.Fatalf("got %q", got)
+	}
+	if m := a.msgs["c"][1]; !m.Codeword || m.Text != "spoken" {
+		t.Fatalf("the message should be marked and keep its text, got %+v", m)
+	}
+}
+
 func TestPickedPlanStartsTask(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	run := sendRunner{sent: make(chan string, 4)}

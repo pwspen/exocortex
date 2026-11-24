@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt } from "./src/chat/chat";
+      export { ChatView, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho } from "./src/chat/chat";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent } from "./src/chat/sync";
@@ -65,7 +65,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -382,6 +382,13 @@ test("a message's time shows the date only when it isn't today", () => {
   assert.match(sentAt(sent, new Date(2026, 10, 9, 9, 0).getTime()), /Nov/);
 });
 
+test("a message the codeword sent says so", () => {
+  const m = { role: "user", text: "hi", time: new Date(2026, 10, 7, 14, 32).getTime() };
+  const now = new Date(2026, 10, 7, 20, 0).getTime();
+  assert.doesNotMatch(userWho(m, now), /codeword/);
+  assert.match(userWho({ ...m, codeword: true }, now), /· via codeword$/);
+});
+
 test("chat actions stay in the side column in both conversation and Changes views", () => {
   const chat = { id: "c", title: "Test", project: "exo", slot: "test", status: "idle", cost: 0 };
   for (const tab of ["chat", "changes"]) {
@@ -585,7 +592,7 @@ async function typeInto(value, state = {}) {
 
 test("typing the codeword sends the draft without it, through the usual checks", async () => {
   const image = { mime: "image/png", data: "test" };
-  assert.deepEqual(await typeInto("ship it computer send message", { images: [image] }), [["ship it", [image], []]]);
+  assert.deepEqual(await typeInto("ship it computer send message", { images: [image] }), [["ship it", [image], [], undefined, true]]);
   assert.deepEqual(await typeInto("ship it computer send"), []);
   assert.deepEqual(await typeInto("computer send message", { status: "working" }), []);
   assert.deepEqual(await typeInto("computer send message"), []);

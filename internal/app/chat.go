@@ -42,7 +42,13 @@ type Reply struct {
 	Images        []Image       `json:"images"`
 	Context       []ContextItem `json:"context"`
 	Picks         []int         `json:"picks"`
+	// Codeword is set when the send codeword sent the message.
+	Codeword bool `json:"codeword,omitempty"`
 }
+
+// codewordNote tells the agent a message may have been dictated.
+const codewordNote = "<note>Sent with the send codeword, so it may have been dictated: read past typos, " +
+	"words that sound alike, and words that seem out of place, and go with the most likely meaning.</note>\n\n"
 
 // Chat statuses. "idle" with Unseen set is the "finished, not looked at" state.
 const (
@@ -502,7 +508,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		r.Text = "Propose 1–3 concrete plans now. Order them from a focused short-term change to progressively broader structural improvements; later options should subsume earlier ones where useful. Explain edit cost and tradeoffs, and identify your recommendation. Call exo propose and end the turn.\n\n" + r.Text
 	}
 	p, _ := a.project(c.Project)
-	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto}
+	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Codeword: r.Codeword}
 	attached := ""
 	if len(r.Context) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
@@ -517,6 +523,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		attached += "Approved abstract (continue within this scope):\n" + c.Approval.Scope + "\n\n"
 	}
 	attached += unansweredCalls(c.Calls)
+	if r.Codeword {
+		attached += codewordNote
+	}
 	if len(r.Picks) > 0 {
 		attached += pickedText(*c.Proposal, r.Picks)
 		for _, i := range r.Picks {
