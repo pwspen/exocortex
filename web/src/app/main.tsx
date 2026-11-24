@@ -1,5 +1,5 @@
 import "../shared/base.css";
-import { Fragment, render } from "preact";
+import { render } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ChatView, PendingChatView } from "../chat/chat";
 import { useChatStart } from "../chat/start";
@@ -8,10 +8,10 @@ import { ProjectView } from "../projects/project";
 import { ProjectsPage } from "../projects/projects";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
-import type { AgentInfo, AppState, Chat, ChatEvent, Meter, RunPodMeter, Slot } from "../shared/api";
+import type { AgentInfo, AppState, ChatEvent, Meter, RunPodMeter, Slot } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
-import { chatDot, chatName, mergeState, projectDot, statusText } from "../shared/chat";
-import { CommitLine, Gauge, setCommitBlocks } from "../shared/components";
+import { chatDot, chatName, projectDot } from "../shared/chat";
+import { Gauge, setCommitBlocks } from "../shared/components";
 import {
   chatListeners,
   fail,
@@ -36,18 +36,6 @@ import { SlotIcon, setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 import { ThemeButton } from "./theme";
-
-// NavMerge marks a chat's line with a tick once all its commits have landed,
-// else how many haven't.
-function NavMerge({ chat }: { chat: Chat }) {
-  const m = mergeState(chat);
-  if (!m) return null;
-  return (
-    <span class={`nav-merge ${m.tone}`} title={m.label.replace("✓ ", "")}>
-      {m.pending || "✓"}
-    </span>
-  );
-}
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
   const [dragging, setDragging] = useState("");
@@ -101,125 +89,93 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         ))}
       <div class="section">Projects</div>
       {projects.map((p, i) => (
-        <Fragment key={p.slug}>
-          {/* biome-ignore lint/a11y/useSemanticElements: project navigation groups contain drag targets and separate keyboard move controls. */}
-          <div
-            role="group"
-            aria-label={p.name}
-            class={`nav-project-row ${target === p.slug ? "insert-before" : target === "end" && i === projects.length - 1 ? "insert-after" : ""}`}
-            onDragOver={(e) => {
-              if (dragging) {
+        // biome-ignore lint/a11y/useSemanticElements: project navigation groups contain drag targets and separate keyboard move controls.
+        <div
+          key={p.slug}
+          role="group"
+          aria-label={p.name}
+          class={`nav-project-row ${target === p.slug ? "insert-before" : target === "end" && i === projects.length - 1 ? "insert-after" : ""}`}
+          onDragOver={(e) => {
+            if (dragging) {
+              e.preventDefault();
+              setTarget(
+                e.clientY >
+                  e.currentTarget.getBoundingClientRect().top +
+                    e.currentTarget.getBoundingClientRect().height / 2
+                  ? (projects[i + 1]?.slug ?? "end")
+                  : p.slug,
+              );
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (dragging && target) move(dragging, target === "end" ? "" : target);
+          }}
+        >
+          <button
+            type="button"
+            class="project-grip"
+            draggable
+            title={`Drag to reorder ${p.name}`}
+            aria-label={`Reorder ${p.name}; use arrow keys to move`}
+            onDragStart={(e) => {
+              setDragging(p.slug);
+              e.dataTransfer?.setData("text/plain", p.slug);
+            }}
+            onDragEnd={() => {
+              setDragging("");
+              setTarget("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowUp" && i > 0) {
                 e.preventDefault();
-                setTarget(
-                  e.clientY >
-                    e.currentTarget.getBoundingClientRect().top +
-                      e.currentTarget.getBoundingClientRect().height / 2
-                    ? (projects[i + 1]?.slug ?? "end")
-                    : p.slug,
-                );
+                move(p.slug, projects[i - 1]?.slug);
+              }
+              if (e.key === "ArrowDown" && i < projects.length - 1) {
+                e.preventDefault();
+                move(p.slug, projects[i + 2]?.slug);
               }
             }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragging && target) move(dragging, target === "end" ? "" : target);
-            }}
           >
+            ⠿
+          </button>
+          <span class="project-moves">
             <button
               type="button"
-              class="project-grip"
-              draggable
-              title={`Drag to reorder ${p.name}`}
-              aria-label={`Reorder ${p.name}; use arrow keys to move`}
-              onDragStart={(e) => {
-                setDragging(p.slug);
-                e.dataTransfer?.setData("text/plain", p.slug);
-              }}
-              onDragEnd={() => {
-                setDragging("");
-                setTarget("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowUp" && i > 0) {
-                  e.preventDefault();
-                  move(p.slug, projects[i - 1]?.slug);
-                }
-                if (e.key === "ArrowDown" && i < projects.length - 1) {
-                  e.preventDefault();
-                  move(p.slug, projects[i + 2]?.slug);
-                }
-              }}
+              aria-label={`Move ${p.name} up`}
+              disabled={i === 0}
+              onClick={() => move(p.slug, projects[i - 1]?.slug)}
             >
-              ⠿
+              ↑
             </button>
-            <span class="project-moves">
-              <button
-                type="button"
-                aria-label={`Move ${p.name} up`}
-                disabled={i === 0}
-                onClick={() => move(p.slug, projects[i - 1]?.slug)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                aria-label={`Move ${p.name} down`}
-                disabled={i === projects.length - 1}
-                onClick={() => move(p.slug, projects[i + 2]?.slug)}
-              >
-                ↓
-              </button>
-            </span>
-            <a
-              class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
-              href={`#/p/${p.slug}`}
-              title={i < 9 ? `${p.repo}\nPress ${i + 1} to open.` : p.repo}
+            <button
+              type="button"
+              aria-label={`Move ${p.name} down`}
+              disabled={i === projects.length - 1}
+              onClick={() => move(p.slug, projects[i + 2]?.slug)}
             >
-              <span class={`dot ${projectDot(p)}`} />
-              <span class="name">{p.name}</span>
-              {i < 9 && <kbd>{i + 1}</kbd>}
-            </a>
-            <a
-              class="nav-new"
-              href={`#/p/${p.slug}/new`}
-              title={i < 9 ? `New chat in ${p.name} (⌥${i + 1})` : `New chat in ${p.name}`}
-              aria-label={`New chat in ${p.name}`}
-            >
-              +
-            </a>
-          </div>
-          {state?.chats
-            .filter((c) => c.project === p.slug)
-            .map((c) => (
-              <div key={c.id} class="nav-chat-row">
-                <a
-                  class={`nav nav-chat ${shown.includes(c.id) ? "on" : ""}`}
-                  href={`#/c/${c.id}`}
-                  title={`${c.title}\n${c.reason ?? statusText(c)}. Shift-click to open beside.`}
-                  onClick={splitClick(c.id)}
-                >
-                  <span class={`dot ${chatDot(c)}`} />
-                  <span class="name">{chatName(c)}</span>
-                  <NavMerge chat={c} />
-                </a>
-                <button
-                  type="button"
-                  class="nav-close"
-                  title="Close chat"
-                  aria-label="Close chat"
-                  onClick={() => closeChat(c.id).catch(fail)}
-                >
-                  ×
-                </button>
-                {c.commits?.length ? (
-                  <div class="nav-commits">
-                    {c.commits.map((m, i) => (
-                      <CommitLine key={m.sha} commit={m} landed={i < (c.landed ?? 0)} />
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ))}
-        </Fragment>
+              ↓
+            </button>
+          </span>
+          <a
+            class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
+            href={`#/p/${p.slug}`}
+            title={i < 9 ? `${p.repo}\nPress ${i + 1} to open.` : p.repo}
+          >
+            <span class={`dot ${projectDot(p)}`} />
+            <span class="name">{p.name}</span>
+            {p.working > 0 && <span class="nav-running">{p.working} running</span>}
+            {i < 9 && <kbd>{i + 1}</kbd>}
+          </a>
+          <a
+            class="nav-new"
+            href={`#/p/${p.slug}/new`}
+            title={i < 9 ? `New chat in ${p.name} (⌥${i + 1})` : `New chat in ${p.name}`}
+            aria-label={`New chat in ${p.name}`}
+          >
+            +
+          </a>
+        </div>
       ))}
       <span class="spacer" />
       {state && <SlotKey slots={state.roster} />}
