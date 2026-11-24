@@ -60,7 +60,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <kbd>/</kbd>
       </a>
       <div class="nav-project-row">
-        <a class={`nav ${route.view === "chats" ? "on" : ""}`} href="#/chats">
+        <a class={`nav ${route.view === "chats" ? "on" : ""}`} href={newChat}>
           Chats
         </a>
         <a class="nav-new" href={newChat} title="New chat" aria-label="New chat">
