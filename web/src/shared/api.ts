@@ -2,8 +2,9 @@ export interface Slot {
   name: string;
   agent: string;
   model: string;
-  // icon is one of slotIcons, different for each slot.
+  // icon is one of slotIcons and color one of slotColors, each different for each slot.
   icon?: string;
+  color?: string;
 }
 // AgentInfo is one agent exo can run. Models and error only come with /api/models.
 export interface AgentInfo {

@@ -50,7 +50,7 @@ const { outputFiles } = await build({
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
-      export { wearIcon, unusedIcon } from "./src/settings/settings";
+      export { wear, unused } from "./src/settings/settings";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -69,7 +69,7 @@ const { outputFiles } = await build({
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
-  stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wearIcon, unusedIcon } = await import(
+  stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -471,7 +471,7 @@ test("composer offers Auto", () => {
   const tree = Composer({ draft: "test", placeholder: "Reply", roster: [], slot: "auto", onSend: async () => {} });
   const picker = nodes(tree, n => n.type === SlotPicker)[0];
   const choice = nodes(SlotPicker(picker.props), n => n.type === IconChoice)[0];
-  assert.deepEqual(choice.props.options[0], { value: "auto", icon: "auto", label: "Auto" });
+  assert.deepEqual(choice.props.options[0], { value: "auto", icon: "auto", color: undefined, label: "Auto" });
   assert.equal(choice.props.value, "auto");
 });
 
@@ -968,18 +968,22 @@ test("activity buckets preserve partial UTC weeks, quiet days and usage categori
 
 test("slot icons swap on reuse, fill the first unused one and step with wrapping", () => {
   const roster = [
-    { name: "a", agent: "claude", model: "haiku", icon: "circle" },
-    { name: "b", agent: "claude", model: "opus", icon: "slash" },
+    { name: "a", agent: "claude", model: "haiku", icon: "circle", color: "teal" },
+    { name: "b", agent: "claude", model: "opus", icon: "slash", color: "violet" },
   ];
-  assert.deepEqual(wearIcon(roster, 0, "slash").map((s) => s.icon), ["slash", "circle"]);
-  assert.deepEqual(wearIcon(roster, 1, "square").map((s) => s.icon), ["circle", "square"]);
-  assert.equal(unusedIcon(roster), "triangle");
+  assert.deepEqual(wear(roster, 0, "icon", "slash").map((s) => s.icon), ["slash", "circle"]);
+  assert.deepEqual(wear(roster, 1, "icon", "square").map((s) => s.icon), ["circle", "square"]);
+  assert.deepEqual(wear(roster, 1, "color", "teal").map((s) => s.color), ["violet", "teal"]);
+  assert.deepEqual(wear(roster, 1, "color", "pink").map((s) => s.color), ["teal", "pink"]);
+  assert.equal(unused(roster, "icon"), "triangle");
+  assert.equal(unused(roster, "color"), "gold");
   assert.equal(stepSlot(["auto", "a", "b"], "b", 1), "auto");
   assert.equal(stepSlot(["auto", "a", "b"], "auto", -1), "b");
   assert.equal(stepSlot(["auto", "a", "b"], "gone", 1), "auto");
   setRosterIcons(roster);
   assert.equal(SlotMark({ name: "b" }).props.icon, "slash");
   assert.equal(SlotMark({ name: "b" }).props.label, "b");
+  assert.equal(SlotMark({ name: "b" }).props.color, "violet");
   const named = SlotMark({ name: "b", named: true });
   assert.equal(named.props.children[0].props.icon, "slash");
   assert.equal(named.props.children[1], "b");

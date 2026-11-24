@@ -12,7 +12,15 @@ import type {
 import { api } from "../shared/api";
 import { SettingInput } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
-import { IconChoice, slotIcons } from "../shared/slots";
+import {
+  filledIcons,
+  IconChoice,
+  outlineIcons,
+  SlotIcon,
+  slotColors,
+  slotIcons,
+  strokeIcons,
+} from "../shared/slots";
 import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry } from "./flows";
@@ -20,14 +28,66 @@ import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
 
-// wearIcon gives slot i an icon; a slot already wearing it takes i's old one.
-export function wearIcon(roster: Slot[], i: number, icon: string): Slot[] {
-  const old = roster[i]?.icon;
-  return roster.map((s, j) => (j === i ? { ...s, icon } : s.icon === icon ? { ...s, icon: old } : s));
+// wear gives slot i an icon or color; a slot already wearing it takes i's old one.
+export function wear(roster: Slot[], i: number, key: "icon" | "color", value: string): Slot[] {
+  const old = roster[i]?.[key];
+  return roster.map((s, j) =>
+    j === i ? { ...s, [key]: value } : s[key] === value ? { ...s, [key]: old } : s,
+  );
 }
 
-export function unusedIcon(roster: Slot[]): string | undefined {
-  return slotIcons.find((icon) => !roster.some((s) => s.icon === icon));
+export function unused(roster: Slot[], key: "icon" | "color"): string | undefined {
+  return (key === "icon" ? slotIcons : slotColors).find((v) => !roster.some((s) => s[key] === v));
+}
+
+// SlotLook is a slot's icon as a button that opens its shape and color choices.
+// Filled shapes sit above their outline twins.
+function SlotLook({
+  slot,
+  i,
+  onChange,
+}: {
+  slot: Slot;
+  i: number;
+  onChange: (key: "icon" | "color", value: string) => void;
+}) {
+  const icon = slot.icon ?? "circle";
+  const label = `Icon for ${slot.name || "this slot"}`;
+  return (
+    <details
+      class="slot-look"
+      onFocusOut={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false;
+      }}
+    >
+      <summary class="btn sm" title={label} aria-label={label}>
+        <SlotIcon icon={icon} color={slot.color} label={label} />
+      </summary>
+      <div class="slot-look-pop" tabIndex={-1}>
+        <IconChoice
+          class="shapes"
+          name={`slot-icon-${i}`}
+          label="Shape"
+          options={[...filledIcons, ...outlineIcons, ...strokeIcons].map((v) => ({
+            value: v,
+            icon: v,
+            color: slot.color,
+            label: v.replace("-", " "),
+          }))}
+          value={icon}
+          onChange={(v) => onChange("icon", v)}
+        />
+        <IconChoice
+          class="colors"
+          name={`slot-color-${i}`}
+          label="Color"
+          options={slotColors.map((c) => ({ value: c, icon, color: c, label: c }))}
+          value={slot.color ?? ""}
+          onChange={(v) => onChange("color", v)}
+        />
+      </div>
+    </details>
+  );
 }
 
 function RoleSlots({
@@ -174,13 +234,7 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
       ))}
       {roster.map((s, i) => (
         <div class="slot" key={i}>
-          <IconChoice
-            name={`slot-icon-${i}`}
-            label={`Icon for ${s.name || "this slot"}`}
-            options={slotIcons.map((icon) => ({ value: icon, icon, label: icon }))}
-            value={s.icon ?? ""}
-            onChange={(icon) => update(wearIcon(roster, i, icon), roles)}
-          />
+          <SlotLook slot={s} i={i} onChange={(key, v) => update(wear(roster, i, key, v), roles)} />
           <input
             class="field"
             aria-label="Slot name"
@@ -248,7 +302,16 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
           disabled={roster.length >= 5}
           onClick={() =>
             update(
-              [...roster, { name: "", agent: info.agents[0]?.id ?? "", model: "", icon: unusedIcon(roster) }],
+              [
+                ...roster,
+                {
+                  name: "",
+                  agent: info.agents[0]?.id ?? "",
+                  model: "",
+                  icon: unused(roster, "icon"),
+                  color: unused(roster, "color"),
+                },
+              ],
               roles,
             )
           }

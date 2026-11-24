@@ -35,33 +35,49 @@ type Slot struct {
 	Name  string `json:"name"`
 	Agent string `json:"agent"`
 	Model string `json:"model"`
-	// Icon tells slots apart at a glance; each slot has a different one.
-	Icon string `json:"icon,omitempty"`
+	// Icon and Color tell slots apart at a glance; no two slots share either.
+	Icon  string `json:"icon,omitempty"`
+	Color string `json:"color,omitempty"`
 }
 
-// slotIcons are the shapes a slot can wear, one per possible slot.
-var slotIcons = []string{"circle", "triangle", "square", "x", "slash"}
+// slotIcons are the shapes a slot can wear. Each filled shape has an outline
+// twin, so related models can share a shape and differ by fill.
+var slotIcons = []string{
+	"circle", "triangle", "square", "x", "slash", "diamond", "hexagon", "star", "plus",
+	"circle-outline", "triangle-outline", "square-outline", "diamond-outline", "hexagon-outline", "star-outline",
+}
 
-// retiredIcons maps icons rosters may have saved before the set changed.
-var retiredIcons = map[string]string{"diamond": "x", "star": "slash"}
+// slotColors name the palette's --lang-1 to --lang-8 tokens, in that order.
+var slotColors = []string{"teal", "violet", "gold", "green", "orange", "pink", "brown", "slate"}
 
-// fillIcons swaps retired icons for their replacements and gives slots without
-// an icon the first one no other slot uses, so saved rosters need no migration.
+// iconColors are the colors shapes wore before colors could be chosen.
+var iconColors = map[string]string{
+	"circle": "teal", "triangle": "gold", "square": "violet", "x": "orange", "slash": "green",
+	"diamond": "orange", "star": "green",
+}
+
+// fillIcons gives slots without an icon or color the first one no other slot
+// uses, so saved rosters need no migration. A missing color prefers the one
+// the slot's shape used to wear.
 func fillIcons(roster []Slot) {
+	unused := func(options []string, worn func(Slot) string) string {
+		for _, o := range options {
+			if !slices.ContainsFunc(roster, func(s Slot) bool { return worn(s) == o }) {
+				return o
+			}
+		}
+		return ""
+	}
+	icon := func(s Slot) string { return s.Icon }
+	color := func(s Slot) string { return s.Color }
 	for i := range roster {
-		if icon, ok := retiredIcons[roster[i].Icon]; ok {
-			roster[i].Icon = icon
+		if roster[i].Icon == "" {
+			roster[i].Icon = unused(slotIcons, icon)
 		}
 	}
 	for i := range roster {
-		if roster[i].Icon != "" {
-			continue
-		}
-		for _, icon := range slotIcons {
-			if !slices.ContainsFunc(roster, func(s Slot) bool { return s.Icon == icon }) {
-				roster[i].Icon = icon
-				break
-			}
+		if roster[i].Color == "" {
+			roster[i].Color = unused(append([]string{iconColors[roster[i].Icon]}, slotColors...), color)
 		}
 	}
 }
@@ -208,9 +224,9 @@ func defaultConfig() Config {
 	return Config{
 		Listen: "127.0.0.1:7777",
 		Roster: []Slot{
-			{Name: "fast", Agent: "claude", Model: "haiku", Icon: "circle"},
-			{Name: "strong", Agent: "claude", Model: "sonnet", Icon: "triangle"},
-			{Name: "best", Agent: "claude", Model: "opus", Icon: "square"},
+			{Name: "fast", Agent: "claude", Model: "haiku", Icon: "circle", Color: "teal"},
+			{Name: "strong", Agent: "claude", Model: "sonnet", Icon: "triangle", Color: "gold"},
+			{Name: "best", Agent: "claude", Model: "opus", Icon: "square", Color: "violet"},
 		},
 		ScanDirs:            []string{filepath.Join(home, "projects")},
 		ClaudeMode:          "acceptEdits",
@@ -269,10 +285,16 @@ func validateRoster(roster []Slot) error {
 		if !slices.Contains(slotIcons, s.Icon) {
 			return fmt.Errorf("slot %q needs one of the icons %s", s.Name, strings.Join(slotIcons, ", "))
 		}
-		if worn[s.Icon] {
+		if !slices.Contains(slotColors, s.Color) {
+			return fmt.Errorf("slot %q needs one of the colors %s", s.Name, strings.Join(slotColors, ", "))
+		}
+		if worn["icon "+s.Icon] {
 			return fmt.Errorf("two slots use the %s icon", s.Icon)
 		}
-		worn[s.Icon] = true
+		if worn["color "+s.Color] {
+			return fmt.Errorf("two slots use the color %s", s.Color)
+		}
+		worn["icon "+s.Icon], worn["color "+s.Color] = true, true
 		name := strings.ToLower(strings.TrimSpace(s.Name))
 		if name == "auto" {
 			return fmt.Errorf("Auto is reserved for automatic agent selection")

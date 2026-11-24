@@ -48,6 +48,50 @@
   align-items: center;
   margin-bottom: 10px;
 }
+/* The popover opens below the icon button and stays above later rows. */
+.slot-look {
+  position: relative;
+  > summary {
+    list-style: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+  > summary::-webkit-details-marker {
+    display: none;
+  }
+  .slot-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+.slot-look-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 18%, transparent);
+  /* Focusable only so clicks inside keep it open. */
+  &:focus {
+    outline: none;
+  }
+  .icon-choice.shapes {
+    display: grid;
+    grid-template-columns: repeat(6, 26px);
+  }
+  .icon-choice.colors {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+}
 .slot-note {
   grid-column: 1 / -1;
   color: var(--muted);
@@ -61,7 +105,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .slot > input[list],
-  .icon-choice,
   .slot-actions {
     grid-column: 1 / -1;
   }

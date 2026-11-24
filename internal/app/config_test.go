@@ -41,11 +41,18 @@ func TestValidateRoster(t *testing.T) {
 }
 
 func TestFillIconsKeepsChosenOnes(t *testing.T) {
-	roster := []Slot{{Name: "a"}, {Name: "b", Icon: "circle"}, {Name: "c", Icon: "star"}, {Name: "d"}, {Name: "e", Icon: "diamond"}}
+	roster := []Slot{{Name: "a"}, {Name: "b", Icon: "circle"}, {Name: "c", Icon: "star", Color: "teal"}, {Name: "d", Icon: "x"}}
 	fillIcons(roster)
-	got := []string{roster[0].Icon, roster[1].Icon, roster[2].Icon, roster[3].Icon, roster[4].Icon}
-	if !slices.Equal(got, []string{"triangle", "circle", "slash", "square", "x"}) {
-		t.Errorf("icons = %v", got)
+	var icons, colors []string
+	for _, s := range roster {
+		icons, colors = append(icons, s.Icon), append(colors, s.Color)
+	}
+	if !slices.Equal(icons, []string{"triangle", "circle", "star", "x"}) {
+		t.Errorf("icons = %v", icons)
+	}
+	// b's circle used to be teal, which c already wears.
+	if !slices.Equal(colors, []string{"gold", "violet", "teal", "orange"}) {
+		t.Errorf("colors = %v", colors)
 	}
 }
 

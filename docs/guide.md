@@ -112,12 +112,14 @@ merges.
 
 **Roster.** 2 to 5 slots, edited under **Settings → Models → Agents** and saved as you change them. Each slot
 names an agent and a model, the first slot is the default, and open chats keep the model they started
-with. Each slot also wears one of five icons (circle, triangle, square, X, slash), different
-per slot; picking one another slot wears swaps them. A key at the foot of the sidebar always pairs
-each icon with its slot name. A new chat's composer shows the slots as these icons, with Auto as a
-half-filled ring; chat tiles and Overview work rows show the icon alone, and a chat's side panel
-shows the icon with the slot name. Slots saved without an icon get the first free one, and the
-retired diamond and star become X and slash. The agent decides the login:
+with. Each slot also wears an icon: a shape and a color, picked by clicking the slot's icon. The
+shapes are circle, triangle, square, diamond, hexagon and star, each filled or outlined so related
+models can share a shape, plus X, slash and plus; the colors are the palette's eight language colors.
+No two slots share a shape or a color, and picking one another slot wears swaps them. A key at the
+foot of the sidebar always pairs each icon with its slot name. A new chat's composer shows the slots
+as these icons, with Auto as a half-filled ring; chat tiles and Overview work rows show the icon
+alone, and a chat's side panel shows the icon with the slot name. Slots saved without an icon or
+color get the first free one, preferring the color their shape used to have. The agent decides the login:
 
 | agent | login |
 |---|---|

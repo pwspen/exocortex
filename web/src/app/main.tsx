@@ -271,7 +271,7 @@ function SlotKey({ slots }: { slots: Slot[] }) {
     <a class="nav slot-key" href="#/settings/models" title="Models by icon. Click to edit the roster.">
       {slots.map((s) => (
         <span key={s.name} class="slot-mark">
-          <SlotIcon icon={s.icon ?? "circle"} label={s.name} />
+          <SlotIcon icon={s.icon ?? "circle"} color={s.color} label={s.name} />
           {s.name}
         </span>
       ))}
