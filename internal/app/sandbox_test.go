@@ -345,3 +345,50 @@ func TestChecksWaitForTheRebasedHead(t *testing.T) {
 		t.Fatal("checks run anyway once the wait is over")
 	}
 }
+
+func TestContainerGitFolderIsWritableButNotWhatRuns(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	repo := t.TempDir()
+	gitInit(t, repo)
+	write(t, repo, "f.txt", "x\n")
+	commitAll(t, repo, "init")
+	wt := filepath.Join(t.TempDir(), "chat")
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", "-b", "chat", wt).CombinedOutput(); err != nil {
+		t.Fatalf("%s", out)
+	}
+	o := newOCI("podman")
+	o.exoBin = t.TempDir()
+	args, err := o.createArgs(Chat{ID: "c", Worktree: wt}, Project{Repo: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	common, err := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mounts := map[string]string{}
+	for i, a := range args {
+		if i > 0 && args[i-1] == "-v" {
+			src, mode, _ := strings.Cut(a, ":")
+			_, mode, _ = strings.Cut(mode, ":")
+			mounts[src] = mode
+		}
+	}
+	admin := filepath.Join(common, "worktrees", "chat")
+	want := map[string]string{common: "", admin: ""}
+	for _, p := range []string{"config", "config.worktree", "hooks", "info", "modules", "worktrees"} {
+		want[filepath.Join(common, p)] = "ro"
+	}
+	for _, p := range []string{"commondir", "gitdir", "config.worktree"} {
+		want[filepath.Join(admin, p)] = "ro"
+	}
+	for p, mode := range want {
+		got, ok := mounts[p]
+		if !ok || got != mode {
+			t.Errorf("%s mounted %q (present %v), want %q", p, got, ok, mode)
+		}
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("mount target missing: %v", err)
+		}
+	}
+}

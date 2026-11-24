@@ -6,10 +6,9 @@ package app
 // commands run in with `exec`. It mounts:
 //
 //   - the worktree, read-write, except its .git file, which says where git is;
-//   - the repo's git folder read-only, with objects, refs and logs writable for
-//     commits and the chat's own worktree folder writable but for the two
-//     files that point git elsewhere. So an agent can't plant a hook or a
-//     config that runs a command when exo runs git out here;
+//   - the repo's git folder writable, so git can take packed-refs.lock to
+//     delete refs and rerere can record, but for what makes git run commands
+//     or look elsewhere when exo runs git out here (see gitMounts);
 //   - a folder holding a Linux build of exo, for Claude Code's hooks and exo's
 //     checks, which a rebuild of exo can update under running containers;
 //   - a private EXO_HOME holding only this repo's projects, the README cache,
@@ -298,11 +297,9 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	admin := filepath.Join(common, "worktrees", filepath.Base(c.Worktree))
-	for _, d := range []string{"hooks", "logs", "refs"} {
-		if err := os.MkdirAll(filepath.Join(common, d), 0o755); err != nil {
-			return nil, err
-		}
+	git, err := gitMounts(common, filepath.Join(common, "worktrees", filepath.Base(c.Worktree)))
+	if err != nil {
+		return nil, err
 	}
 	home := filepath.Join(sandboxDir(), c.ID)
 	if err := o.prepareHome(home, p); err != nil {
@@ -322,9 +319,6 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	}
 	args := []string{"run", "-d", "--name", containerName(c.ID), "--label", "exo.chat=" + c.ID, "--hostname", "exo-sandbox",
 		"-v", rw(c.Worktree), "-v", ro(filepath.Join(c.Worktree, ".git")),
-		"-v", ro(common),
-		"-v", rw(filepath.Join(common, "objects")), "-v", rw(filepath.Join(common, "refs")), "-v", rw(filepath.Join(common, "logs")),
-		"-v", rw(admin), "-v", ro(filepath.Join(admin, "commondir")), "-v", ro(filepath.Join(admin, "gitdir")),
 		"-v", exo + ":/opt/exo/bin:ro",
 		"-v", ro(preview),
 		"-v", home + ":" + containerHome,
@@ -332,15 +326,66 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		"-v", cacheVolume + ":/cache",
 		"--tmpfs", "/tmp:rw,mode=1777",
 	}
-	if _, err := os.Stat(filepath.Join(common, "packed-refs")); err == nil {
-		args = append(args, "-v", rw(filepath.Join(common, "packed-refs")))
-	}
+	args = append(args, git...)
 	// Rootless Podman on Linux runs containers in your own user namespace, so
 	// files the agent writes stay yours. In a VM, the VM's share maps them.
 	if runtime.GOOS == "linux" {
 		args = append(args, "--userns=keep-id")
 	}
 	return append(args, image()), nil
+}
+
+// gitMounts mounts the repo's common git folder writable, since deleting any
+// ref rewrites packed-refs through packed-refs.lock beside it, and then puts
+// read-only mounts, which Podman applies after their parents, over what can
+// make exo's git out here run a command or read another folder's:
+//
+//   - config and config.worktree, for hooksPath, fsmonitor, filters, aliases
+//     and includes;
+//   - hooks and info, whose attributes pick filter and diff drivers;
+//   - modules, the submodules' git folders with their own config and hooks;
+//   - worktrees, so a chat can't edit another chat's git folder, with this
+//     chat's folder writable again but for commondir and gitdir, which point
+//     git elsewhere, and its config.worktree.
+//
+// Everything else is left writable as data git doesn't execute: objects,
+// refs, logs, packed-refs, rr-cache, the main checkout's HEAD, index and
+// merge state, and FETCH_HEAD and shallow. Refs were already writable, so an
+// agent could always move branches. Missing paths are created first, since a
+// mount needs a target and an agent mustn't be able to create one under the
+// writable folder. File mounts hold the inode, so a container keeps the config
+// it started with; containers made before this layout keep theirs until the
+// chat closes.
+func gitMounts(common, admin string) ([]string, error) {
+	for _, d := range []string{"hooks", "info", "modules", "worktrees"} {
+		if err := os.MkdirAll(filepath.Join(common, d), 0o755); err != nil {
+			return nil, err
+		}
+	}
+	for _, dir := range []string{common, admin} {
+		f, err := os.OpenFile(filepath.Join(dir, "config.worktree"), os.O_CREATE|os.O_RDONLY, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		f.Close()
+	}
+	mount := func(dir string, ro bool, names ...string) []string {
+		var args []string
+		for _, name := range names {
+			p := filepath.Join(dir, name)
+			if ro {
+				p += ":" + p + ":ro"
+			} else {
+				p += ":" + p
+			}
+			args = append(args, "-v", p)
+		}
+		return args
+	}
+	args := mount(common, false, "")
+	args = append(args, mount(common, true, "config", "config.worktree", "hooks", "info", "modules", "worktrees")...)
+	args = append(args, mount(admin, false, "")...)
+	return append(args, mount(admin, true, "commondir", "gitdir", "config.worktree")...), nil
 }
 
 // containerHome is EXO_HOME inside a container, from sandbox/Containerfile.

@@ -415,10 +415,12 @@ so keep to a private network.
 
 **Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code, Codex and pi chats run. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
-chat gets `exo-<chat id>`, which sees its worktree, the repo's git objects and refs, and nothing else.
-The repo's git config, hooks and the files that point git elsewhere are mounted read-only, so an agent
-can't plant something that runs when exo runs git out here, and exo's own git names each chat's git
-folder outright. Commits made inside are by the repo's `user.name` and `user.email` on this
+chat gets `exo-<chat id>`, which sees its worktree, the repo's git folder, and nothing else.
+The git folder is writable, so agents can delete refs and finish rebases, but its config, hooks,
+`info`, submodule folders, other chats' git folders and the files that point git elsewhere are
+mounted read-only, so an agent can't plant something that runs when exo runs git out here, and exo's
+own git names each chat's git folder outright. A container keeps the git config it started with, and
+one created before this layout keeps the old read-only folder until its chat closes. Commits made inside are by the repo's `user.name` and `user.email` on this
 machine, or `exo <exo@localhost>` without them. Claude Code, the pre-commit hook, exo's checks, and worktree setup
 all run inside, through a Linux build of exo that `make` puts beside `exo`. From inside, exo is only
 reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
