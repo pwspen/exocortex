@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
-      export { projectSeats, stepSeat, queuedWork, endedInProject, closable } from "./src/projects/overview";
+      export { projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, closable, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -212,6 +212,8 @@ test("a running tile offers Close only once its idle chat merged everything", ()
   assert.equal(closable({ ...merged, role: "guide" }), false);
   assert.equal(closable({ ...merged, proposal: { options: [] } }), false);
   assert.equal(closable({ ...merged, asks: [{}] }), false);
+  assert.equal(tileNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
+  assert.equal(tileNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
 });
 
 test("project Overview scopes fixed seats and queued work", () => {

@@ -75,6 +75,10 @@ export function closable(chat: Chat) {
   );
 }
 
+// tileNote is the one line a tile adds under its name: why the chat needs the
+// person, and nothing while it just works, so the name can take two lines.
+export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? "") : "");
+
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
@@ -119,9 +123,7 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
           <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
         </span>
         <span class="name">{chatName(chat)}</span>
-        {!done && (
-          <span class="act">{chat.reason && chat.rank >= 0 ? chat.reason : (chat.activity ?? "")}</span>
-        )}
+        {!done && tileNote(chat) && <span class="act">{tileNote(chat)}</span>}
       </button>
       {done && (
         <button type="button" class="close-bar" disabled={closing} onClick={() => void close()}>

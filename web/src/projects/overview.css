@@ -153,7 +153,6 @@
     margin-left: auto;
     color: var(--faint);
   }
-  .tile .name,
   .tile .act {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -161,6 +160,17 @@
   }
   .tile .name {
     font-weight: 600;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  /* Two lines for the name when nothing needs saying under it. */
+  .tile .name:last-child {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .tile .act {
     color: var(--muted);

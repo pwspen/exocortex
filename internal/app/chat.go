@@ -302,7 +302,7 @@ func (a *App) slot(name string) (Slot, error) {
 // Lengths in characters of what exo shows of a chat.
 const (
 	titleRunes    = 72   // a chat's title, from its first line
-	shortRunes    = 48   // the generated sidebar name
+	shortRunes    = 28   // the generated name, one line on an overview tile
 	activityRunes = 140  // the line saying what the agent is doing
 	nameInput     = 2000 // how much of the first message naming a chat reads
 )
@@ -455,8 +455,8 @@ func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn
 	if r := []rune(text); len(r) > nameInput {
 		text = string(r[:nameInput])
 	}
-	out, t, err := a.Write(ctx, provider, "You name coding tasks.", "Name this coding task in 3 to 5 words, sentence case, no punctuation at the end. "+
-		"Reply with the name only.\n\nTask:\n"+text)
+	out, t, err := a.Write(ctx, provider, "You name coding tasks.", "Label what the person asked for in 2 to 4 words, at most 28 characters, sentence case, no punctuation at the end. "+
+		"Reply with the label only.\n\nTask:\n"+text)
 	if err != nil {
 		return "", t, fmt.Errorf("name chat: %w", err)
 	}
