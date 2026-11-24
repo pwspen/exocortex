@@ -332,3 +332,31 @@ func TestWorkRetainsOriginalGoalWhenChatApprovesDifferentScope(t *testing.T) {
 		t.Fatal("merging y falsely completed x")
 	}
 }
+
+func TestWorkSlotPinKeepsApprovalAndPicksHarness(t *testing.T) {
+	a := taskTestApp(t)
+	a.cfg.Roster = []Slot{{Name: "test", Agent: "fake"}, {Name: "other", Agent: "codex"}}
+	a.cfg.ModelRoles.Worker = []string{"test"}
+	w, err := a.proposeWork("c", "Return to x", "Implement x after y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = decideWork(t, a, w, "approve")
+	if _, err := a.editTask(taskEdit{Action: "slot", ID: w.ID, Updated: w.Updated, Slot: "missing"}); err == nil {
+		t.Fatal("pinned an unknown slot")
+	}
+	pinned, err := a.editTask(taskEdit{Action: "slot", ID: w.ID, Updated: w.Updated, Slot: "other"})
+	if err != nil || pinned.Slot != "other" || !pinned.approvedScope() || pinned.State != "queued" {
+		t.Fatal(pinned, err)
+	}
+	if s, here := a.workSlotLocked(pinned, "fake"); here || s.Name != "other" {
+		t.Fatal("pinned work offered to another harness")
+	}
+	if s, here := a.workSlotLocked(pinned, "codex"); !here || s.Name != "other" {
+		t.Fatal(s)
+	}
+	a.cfg.Roster = a.cfg.Roster[:1]
+	if s, here := a.workSlotLocked(pinned, "fake"); !here || s.Name != "test" {
+		t.Fatal("a removed pin should fall back to the Worker role", s)
+	}
+}

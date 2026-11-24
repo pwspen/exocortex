@@ -13,6 +13,12 @@ type workLaunch struct {
 	images []Image
 }
 
+func (a *App) pinnedSlot(w WorkItem) (Slot, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return namedSlot(a.cfg.Roster, w.Slot)
+}
+
 // Claim the reservation under tasks. Chat creation runs after releasing it
 // because project sync can also update the queue.
 func (a *App) claimWork(e taskEdit) (WorkItem, *workLaunch, error) {
@@ -42,6 +48,8 @@ func (a *App) claimWork(e taskEdit) (WorkItem, *workLaunch, error) {
 	var auto bool
 	if e.dispatchSlot != nil {
 		s = *e.dispatchSlot
+	} else if pinned, ok := a.pinnedSlot(w); ok {
+		s = pinned
 	} else {
 		s, auto, err = a.roleSlot(roleWorker)
 	}

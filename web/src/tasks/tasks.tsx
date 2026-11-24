@@ -5,6 +5,7 @@ import type { WorkItem } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, reconnectListeners, workListeners } from "../shared/events";
 import { ago } from "../shared/format";
+import { rosterSlots, SlotIcon, stepSlot } from "../shared/slots";
 
 export type Lane = NonNullable<WorkItem["lane"]>;
 
@@ -95,6 +96,52 @@ export function useWork() {
   return { items, error, reload };
 }
 
+// pinnable is work that hasn't started, so its model can still change.
+export function pinnable(w: WorkItem) {
+  return (w.state === "pending" || w.state === "queued") && !w.chat;
+}
+
+// nextPin cycles Default (empty) and then each roster slot.
+export function nextPin(names: string[], current: string) {
+  return stepSlot(["", ...names], names.includes(current) ? current : "", 1);
+}
+
+// WorkSlot is the model work starts on, as an icon only: Overview has no room
+// for model names on every row.
+function WorkSlot({
+  item,
+  disabled,
+  onPick,
+}: {
+  item: WorkItem;
+  disabled: boolean;
+  onPick: (slot: string) => void;
+}) {
+  const slots = rosterSlots();
+  const slot = slots.find((s) => s.name === item.slot);
+  const label = slot ? `Starts on ${slot.name} · ${slot.model}` : "Starts on the Worker role's model";
+  const icon = <SlotIcon icon={slot?.icon ?? "default"} label={label} />;
+  if (!pinnable(item)) return slot ? <span class="work-slot">{icon}</span> : null;
+  return (
+    <button
+      type="button"
+      class="work-slot"
+      disabled={disabled}
+      title={`${label}. Click for the next model.`}
+      onClick={() =>
+        onPick(
+          nextPin(
+            slots.map((s) => s.name),
+            item.slot ?? "",
+          ),
+        )
+      }
+    >
+      {icon}
+    </button>
+  );
+}
+
 // WorkRow is one line: title, what it needs, where it came from, and its
 // actions. The title expands the abstract; Edit opens the form in place.
 export function WorkRow({
@@ -112,7 +159,7 @@ export function WorkRow({
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState(item.title);
   const [abstract, setAbstract] = useState(item.abstract);
-  const change = async (action: string) => {
+  const change = async (action: string, slot?: string) => {
     setSaving(true);
     try {
       const next = await post<WorkItem>("/api/tasks", {
@@ -121,6 +168,7 @@ export function WorkRow({
         updated: item.updated,
         title,
         abstract,
+        slot,
       });
       setEditing(false);
       await reload();
@@ -151,7 +199,10 @@ export function WorkRow({
   return (
     <div class={`line-item work ${lane}`}>
       <div class="line">
-        <span class={`state ${chip.tone}`}>{chip.label}</span>
+        <span class="lead">
+          <WorkSlot item={item} disabled={saving} onPick={(slot) => void change("slot", slot)} />
+          <span class={`state ${chip.tone}`}>{chip.label}</span>
+        </span>
         <button
           type="button"
           class="t"

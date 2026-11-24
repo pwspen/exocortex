@@ -4,6 +4,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -50,6 +51,9 @@ type WorkItem struct {
 	ImagesChat      string     `json:"images_chat,omitempty"`
 	Note            string     `json:"note,omitempty"`
 	Origin          string     `json:"origin,omitempty"`
+	// Slot pins the roster slot the work starts on; empty uses the Worker role.
+	// It isn't part of the approved scope, so changing it keeps approval.
+	Slot string `json:"slot,omitempty"`
 	// Display-only fields are derived from chats, never persisted.
 	Lane     string `json:"lane,omitempty"`
 	Status   string `json:"status,omitempty"`
@@ -283,6 +287,7 @@ type taskEdit struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	Abstract     string `json:"abstract"`
+	Slot         string `json:"slot"`
 	// Updated rejects stale approvals and edits from another pane.
 	Updated int64 `json:"updated"`
 }
@@ -343,6 +348,17 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 			w.ApprovalHistory = append(w.ApprovalHistory, old)
 		}
 		w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
+	case "slot":
+		if w.State != "pending" && w.State != "queued" {
+			return w, errors.New("only unstarted work can change its model")
+		}
+		a.mu.RLock()
+		_, ok := namedSlot(a.cfg.Roster, e.Slot)
+		a.mu.RUnlock()
+		if e.Slot != "" && !ok {
+			return w, fmt.Errorf("no roster slot named %q", e.Slot)
+		}
+		w.Slot = e.Slot
 	case "done":
 		// The person says another chat already covered it; nothing runs.
 		w.State = "done"

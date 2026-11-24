@@ -45,7 +45,7 @@ const { outputFiles } = await build({
       export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { fieldDraft, draftValues } from "./src/settings/fields";
-      export { taskActions, workStatus, WorkRow } from "./src/tasks/tasks";
+      export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
       export { projectSeats, stepSeat, queuedWork, endedInProject } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, fieldDraft, draftValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wearIcon, unusedIcon } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -955,4 +955,26 @@ test("slot icons swap on reuse, fill the first unused one and step with wrapping
   setRosterIcons(roster);
   assert.equal(SlotMark({ name: "b" }).props.icon, "star");
   assert.equal(SlotMark({ name: "renamed" }).props.children, "renamed");
+});
+
+test("unstarted work cycles its model through Default and each slot by icon alone", () => {
+  assert.equal(nextPin(["a", "b"], ""), "a");
+  assert.equal(nextPin(["a", "b"], "b"), "");
+  assert.equal(nextPin(["a", "b"], "removed"), "a");
+  assert.equal(pinnable({ state: "queued" }), true);
+  assert.equal(pinnable({ state: "active", chat: "x" }), false);
+  setRosterIcons([{ name: "a", agent: "claude", model: "opus", icon: "star" }]);
+  const slotOf = (item) => {
+    snapshot([]);
+    const row = WorkRow({ item: { id: "w", title: "Go", project: "p", updated: 1, ...item }, reload: async () => {} });
+    const lead = nodes(row, (n) => n.props?.class === "lead")[0];
+    const el = lead.props.children[0];
+    return el.type(el.props);
+  };
+  const ready = slotOf({ state: "queued", lane: "ready", slot: "a" });
+  assert.equal(ready.type, "button");
+  assert.equal(ready.props.children.props.icon, "star");
+  assert.equal(slotOf({ state: "queued", lane: "ready" }).props.children.props.icon, "default");
+  assert.equal(slotOf({ state: "active", lane: "starting", chat: "c" }), null);
+  assert.equal(slotOf({ state: "active", lane: "starting", chat: "c", slot: "a" }).type, "span");
 });

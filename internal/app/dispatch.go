@@ -44,6 +44,20 @@ func (a *App) workerSlotsLocked() []Slot {
 	return slots
 }
 
+// workSlotLocked is the slot work runs on from this harness: its pinned slot,
+// or else the first Worker slot here. A pin to a removed slot is no pin.
+func (a *App) workSlotLocked(w WorkItem, name string) (Slot, bool) {
+	if s, ok := namedSlot(a.cfg.Roster, w.Slot); ok {
+		return s, s.Agent == name
+	}
+	for _, s := range a.workerSlotsLocked() {
+		if s.Agent == name {
+			return s, true
+		}
+	}
+	return Slot{}, false
+}
+
 func canResume(c Chat, w WorkItem) bool {
 	paused := c.Scheduled && c.QuotaPause != "" && c.Status == StatusInterrupted
 	worker := c.Role == roleWorker && c.Task && c.approved() && c.Proposal == nil && len(c.Calls) == 0
@@ -70,7 +84,8 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 		return d, job
 	}
 	var ready WorkItem
-	queued := 0
+	var slot Slot
+	queued, elsewhere := 0, false
 	for _, w := range items {
 		if w.Project != p.Slug {
 			continue
@@ -90,26 +105,27 @@ func (a *App) nextDispatch(p Project, name string, items []WorkItem, now time.Ti
 		if w.State == "pending" {
 			continue
 		}
-		if w.Chat == "" && w.approvedScope() && (ready.ID == "" || w.Created < ready.Created) {
-			ready = w
+		if w.Chat != "" || !w.approvedScope() {
+			continue
+		}
+		s, here := a.workSlotLocked(w, name)
+		elsewhere = elsewhere || !here
+		if here && (ready.ID == "" || w.Created < ready.Created) {
+			ready, slot = w, s
 		}
 	}
-	if ready.ID != "" {
-		for _, s := range a.workerSlotsLocked() {
-			if s.Agent == name {
-				job.slot = s
-				job.work = ready
-				d.Reason = "Approved work is ready"
-				return d, job
-			}
-		}
-		d.Reason = "Worker role has no slot on this harness"
-	}
-	if ready.ID == "" {
-		d.Reason = "Waiting for approved Ready work"
-	}
-	if queued > 0 && ready.ID == "" {
+	switch {
+	case ready.ID != "":
+		job.slot = slot
+		job.work = ready
+		d.Reason = "Approved work is ready"
+		return d, job
+	case elsewhere:
+		d.Reason = "Ready work uses another harness"
+	case queued > 0:
 		d.Reason = "Waiting for scope approval"
+	default:
+		d.Reason = "Waiting for approved Ready work"
 	}
 	missing := p.queueTarget() - queued
 	if missing <= 0 {

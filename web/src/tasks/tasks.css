@@ -1,6 +1,29 @@
 /* Work rows share .line-item and .state from base.css; these add the
    expanded abstract and edit form. */
 .line-item.work {
+  /* The model icon sits before the lane chip, in the chip's column. */
+  .line > .lead {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .work-slot {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+  }
+  button.work-slot {
+    cursor: pointer;
+  }
+  button.work-slot:hover {
+    background: var(--raised);
+  }
   .more {
     max-width: 75ch;
     overflow-wrap: anywhere;

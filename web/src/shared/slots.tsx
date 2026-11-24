@@ -10,6 +10,18 @@ const shapes: Record<string, JSX.Element> = {
   square: <rect x="2.3" y="2.3" width="11.4" height="11.4" rx="1.2" />,
   diamond: <path d="M8 1 15 8 8 15 1 8z" />,
   star: <path d="m8 1 2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 11.8l-4.3 2.3.9-4.8L1.1 6l4.8-.6z" />,
+  // default follows the Worker role: a dashed ring.
+  default: (
+    <circle
+      cx="8"
+      cy="8"
+      r="5.6"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-dasharray="2.6 2"
+    />
+  ),
   // auto lets exo pick by quota: a half-filled ring.
   auto: (
     <>
@@ -33,6 +45,9 @@ export function SlotIcon({ icon, label }: { icon: string; label: string }) {
 let roster: Slot[] = [];
 export function setRosterIcons(next: Slot[]) {
   roster = next;
+}
+export function rosterSlots(): Slot[] {
+  return roster;
 }
 
 // SlotMark shows a slot's icon, or its name once no roster slot has that name.

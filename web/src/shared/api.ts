@@ -129,6 +129,8 @@ export interface WorkItem {
   updated: number;
   note?: string;
   approval?: { id: string; scope: string; at: number };
+  // slot pins the roster slot the work starts on; unset uses the Worker role.
+  slot?: string;
 }
 export interface Chat {
   approval?: { id: string; source: string; scope: string; at: number; completed?: number; revoked?: number };

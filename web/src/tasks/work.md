@@ -44,6 +44,9 @@ Queued box. In-flight work isn't listed, since its execution chat's tile already
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
 Dismiss sit in its ⋯ menu, and Edit opens the form in place.
+Each row starts with the model it will start on, as an icon only (see the roster icons in the
+[guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, or a roster slot's
+icon when pinned. On Decide, Ready and Stale rows, clicking it cycles Default and then each slot.
 Source chats show their own unstarted and starting items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.
 
@@ -53,7 +56,9 @@ Do now approves the displayed plan and note and starts in the current chat. Save
 approves without parking that conversation; if quota prevents Do now, it also saves approved work
 for a later start. Start creates one fresh chat from the current base, with the exact approval and
 source link. The execution chat receives the abstract, attached context and approved images.
-It uses the Worker role's model slots from Settings → Models → Agents.
+It uses its pinned slot, or else the Worker role's model slots from Settings → Models → Agents.
+Pinning a slot keeps approval, since the model isn't part of the scope. A pin to a removed slot
+falls back to the Worker role.
 An interrupted start retains its reserved chat identity; retries reuse its branch and worktree and
 never create another execution. Closed chats are not marked done; merging the execution scope is.
 If a chat approves a different scope, the original work stalls for review rather than completing.
@@ -70,7 +75,8 @@ daily allowance covers every project chat and project-owned subscription call, i
 request reviews. Overview shows the estimate alongside measured Guide, Worker and other project tokens. Counters use UTC days.
 
 The dispatcher checks every 15 seconds. It resumes quota-paused work before starting another
-Ready item in the same project. Worker starts honor the configured role slots. The project queue target defaults to one.
+Ready item in the same project. Worker starts honor the configured role slots; pinned work only starts on its slot's harness,
+so it waits for that harness's share while other harnesses take unpinned work. The project queue target defaults to one.
 Ready and Decide count toward it. Starting a task opens a slot. An established guide proposes
 the shortfall in batches of up to three. Zero turns off replenishment. After a dismissal or an
 empty batch the guide waits for a human guide message or the next UTC day. Recent approved and
