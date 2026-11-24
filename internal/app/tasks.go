@@ -293,8 +293,25 @@ type taskEdit struct {
 	Title        string `json:"title"`
 	Abstract     string `json:"abstract"`
 	Slot         string `json:"slot"`
+	// Note is the person's context typed with Approve or Start.
+	Note string `json:"note"`
 	// Updated rejects stale approvals and edits from another pane.
 	Updated int64 `json:"updated"`
+}
+
+// addNote appends the person's note to the abstract, so it joins the approved
+// scope and reaches the execution chat with it.
+func (a *App) addNote(w *WorkItem, note string) (bool, error) {
+	note = strings.TrimSpace(a.chatRedactor(w.SourceChat).Clean(note))
+	if note == "" {
+		return false, nil
+	}
+	abstract := w.Abstract + "\n\nNote from the person when approving:\n" + note
+	if len(abstract) > 30000 {
+		return false, errors.New("the note makes the abstract too long")
+	}
+	w.Abstract = abstract
+	return true, nil
 }
 
 // workForEdit reads the current version with tasks held.
@@ -330,7 +347,7 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 	}
 	// Only a stalled execution may be closed here; open ones continue in their chat.
 	if view := w; w.Chat != "" {
-		if a.classify(&view, nowMs()); view.Lane != LaneStalled || (e.Action != "dismiss" && e.Action != "done") {
+		if a.classify(&view, nowMs()); view.Lane != LaneStalled || e.Action != "dismiss" {
 			return w, errors.New("work already has an execution chat; continue it there")
 		}
 	}
@@ -338,6 +355,9 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 	case "approve":
 		if w.State != "pending" {
 			return w, errors.New("only pending work needs approval")
+		}
+		if _, err := a.addNote(&w, e.Note); err != nil {
+			return w, err
 		}
 		w.Approval, w.State = approval("queue", w.Abstract), "queued"
 		w.Approval.Images = append([]string(nil), w.Images...)
@@ -356,9 +376,6 @@ func (a *App) editTask(e taskEdit) (WorkItem, error) {
 			w.ApprovalHistory = append(w.ApprovalHistory, old)
 		}
 		w.Title, w.Abstract, w.State, w.Approval = title, abstract, "pending", nil
-	case "done":
-		// The person says another chat already covered it; nothing runs.
-		w.State = "done"
 	case "dismiss":
 		w.State = "dismissed"
 		if w.Approval != nil {

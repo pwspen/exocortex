@@ -18,8 +18,8 @@ export function laneOf(w: WorkItem): Lane {
 export function taskActions(w: WorkItem) {
   const lane = laneOf(w);
   if (lane === "closed" || lane === "starting" || lane === "in_flight") return [];
-  if (lane === "stalled") return [...(w.can_retry ? ["retry-start"] : []), "done", "dismiss"];
-  return [w.state === "pending" ? "approve" : "start", "edit", "done", "dismiss"];
+  if (lane === "stalled") return [...(w.can_retry ? ["retry-start"] : []), "dismiss"];
+  return [w.state === "pending" ? "approve" : "start", "edit", "dismiss"];
 }
 export function workOrigin(w: WorkItem) {
   return ({ human: "you", chat: "agent", sync: "GitHub sync", guide: "guide" } as Record<string, string>)[
@@ -48,10 +48,11 @@ const actionLabels: Record<string, string> = {
   start: "Start",
   "retry-start": "Retry",
   edit: "Edit",
-  done: "Already done",
   dismiss: "Dismiss",
 };
 const primaryActions = ["approve", "start", "retry-start"];
+// Only a fresh Approve or Start carries a note; Retry reuses its approval.
+const notable = (action: string) => action === "approve" || action === "start";
 
 // workChip names the lane in words. Ready is outlined rather than blue so it
 // can't be mistaken for running work.
@@ -154,7 +155,8 @@ function WorkSlot({
 }
 
 // WorkRow is one line: title, what it needs, where it came from, and its
-// actions. The title expands the abstract; Edit opens the form in place.
+// actions. The title expands the abstract and a note for Approve or Start;
+// Edit opens the form in place.
 export function WorkRow({
   item,
   reload,
@@ -170,6 +172,7 @@ export function WorkRow({
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState(item.title);
   const [abstract, setAbstract] = useState(item.abstract);
+  const [note, setNote] = useState("");
   const change = async (action: string, slot?: string) => {
     setSaving(true);
     try {
@@ -180,8 +183,10 @@ export function WorkRow({
         title,
         abstract,
         slot,
+        note: notable(action) ? note : "",
       });
       setEditing(false);
+      if (notable(action)) setNote("");
       await reload();
       if ((action === "start" || action === "retry-start") && next.chat) {
         if (onStarted) onStarted(next.chat);
@@ -205,6 +210,8 @@ export function WorkRow({
   const actions = taskActions(item);
   const primary = actions.find((a) => primaryActions.includes(a));
   const others = actions.filter((a) => a !== primary);
+  const noteFor = primary && notable(primary) ? actionLabels[primary] : "";
+  const primaryLabel = primary && (noteFor && note.trim() ? `${noteFor} with note` : actionLabels[primary]);
   // Stalled work nobody can retry still needs a way in: its chat.
   const openChat = !primary && lane === "stalled" ? item.chat || item.source_chat : "";
   return (
@@ -245,7 +252,7 @@ export function WorkRow({
         <span class="acts">
           {primary && (
             <button type="button" class="btn sm primary" disabled={saving} onClick={() => act(primary)}>
-              {actionLabels[primary]}
+              {primaryLabel}
             </button>
           )}
           {openChat && (
@@ -253,33 +260,11 @@ export function WorkRow({
               Open chat
             </a>
           )}
-          {others.length > 0 && (
-            <details
-              class="menu"
-              onFocusOut={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false;
-              }}
-            >
-              <summary class="btn sm" title="More actions" aria-label="More actions">
-                ⋯
-              </summary>
-              <div class="menu-list">
-                {others.map((a) => (
-                  <button
-                    type="button"
-                    key={a}
-                    disabled={saving}
-                    onClick={(e) => {
-                      e.currentTarget.closest("details")?.removeAttribute("open");
-                      act(a);
-                    }}
-                  >
-                    {actionLabels[a]}
-                  </button>
-                ))}
-              </div>
-            </details>
-          )}
+          {others.map((a) => (
+            <button type="button" key={a} class="btn sm" disabled={saving} onClick={() => act(a)}>
+              {actionLabels[a]}
+            </button>
+          ))}
         </span>
       </div>
       {editing ? (
@@ -316,6 +301,22 @@ export function WorkRow({
       ) : (
         open && (
           <div class="more">
+            {noteFor && (
+              <textarea
+                class="work-note"
+                value={note}
+                maxLength={4000}
+                placeholder={`Note to send with ${noteFor}: more context, a changed plan, or "check whether this is already done first"`}
+                aria-label={`Note to send with ${noteFor}`}
+                onInput={(e) => setNote(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (primary && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !saving) {
+                    e.preventDefault();
+                    void change(primary);
+                  }
+                }}
+              />
+            )}
             <Markdown text={item.abstract} chatId={item.source_chat} />
             {item.images_chat && item.images?.length ? (
               <div class="work-images">

@@ -138,10 +138,35 @@ func TestWorkReservationBlocksOtherDecisionsDuringLaunch(t *testing.T) {
 	if got := readWork(t, a); got.Lane != LaneStarting || got.CanRetry || got.Chat != reserved.Chat {
 		t.Fatalf("reservation looks interrupted while launch is in progress: %+v", got)
 	}
-	for _, action := range []string{"retry-start", "dismiss", "done"} {
+	for _, action := range []string{"retry-start", "dismiss"} {
 		if _, err := a.editTask(taskEdit{ID: reserved.ID, Updated: reserved.Updated, Action: action}); err == nil {
 			t.Fatalf("%s changed work during launch", action)
 		}
+	}
+}
+
+func TestApproveAndStartNotesJoinTheApprovedAbstract(t *testing.T) {
+	a := taskTestApp(t)
+	w, err := a.proposeWork("c", "x", "Implement x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err = a.editTask(taskEdit{Action: "approve", ID: w.ID, Updated: w.Updated, Note: " Check whether x already exists. "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Implement x\n\nNote from the person when approving:\nCheck whether x already exists."
+	if w.Abstract != want || !w.approvedScope() {
+		t.Fatalf("approval note not in the approved scope: %+v", w)
+	}
+	first := w.Approval.ID
+	reserved, launch, err := a.claimWork(taskEdit{Action: "start", ID: w.ID, Updated: w.Updated, Note: "Use the new API."})
+	if err != nil || launch == nil {
+		t.Fatalf("could not claim work: %v", err)
+	}
+	got := readWork(t, a)
+	if !strings.HasSuffix(got.Abstract, "\nUse the new API.") || reserved.Abstract != got.Abstract || !got.approvedScope() || got.Approval.ID == first || len(got.ApprovalHistory) != 1 {
+		t.Fatalf("start note did not re-approve the abstract it extends: %+v", got)
 	}
 }
 
@@ -290,11 +315,11 @@ func TestWorkLanesFollowStateAndChats(t *testing.T) {
 	if got := readWork(t, a); got.Lane != LaneStalled || got.Status != "closed" {
 		t.Fatalf("closed execution not stalled: %+v", got)
 	}
-	if got := decideWork(t, a, w, "done"); got.State != "done" {
+	if got := decideWork(t, a, w, "dismiss"); got.State != "dismissed" {
 		t.Fatalf("stalled work not closable: %+v", got)
 	}
 	if got := readWork(t, a); got.Lane != LaneClosed {
-		t.Fatalf("done work still shown: %+v", got)
+		t.Fatalf("dismissed work still shown: %+v", got)
 	}
 }
 

@@ -40,6 +40,18 @@ func (a *App) claimWork(e taskEdit) (WorkItem, *workLaunch, error) {
 	if (w.State != "queued" && !(retry && w.State == "active")) || !w.approvedScope() {
 		return w, nil, errors.New("approve this exact abstract before starting")
 	}
+	// A note typed with Start is the person's own words, so it re-approves the
+	// abstract it extends in the same step.
+	if !retry {
+		if noted, err := a.addNote(&w, e.Note); err != nil {
+			return w, nil, err
+		} else if noted {
+			prior := *w.Approval
+			w.ApprovalHistory = append(w.ApprovalHistory, prior)
+			w.Approval = approval(prior.Source, w.Abstract)
+			w.Approval.Images = append([]string(nil), prior.Images...)
+		}
+	}
 	p, ok := a.project(w.Project)
 	if !ok || p.Archived {
 		return w, nil, errors.New("choose an active project before starting")

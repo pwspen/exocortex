@@ -17,24 +17,24 @@ same states; no origin can approve or start work.
 ## States and lanes
 
 Stored states: `pending` → (Approve) `queued` → (Start) `active` → (execution chat merges) `done`.
-Edit returns `pending` or `queued` to `pending` and revokes approval. Dismiss and Already done close
-unstarted or stalled work. Do now saves work as `active` in the approving chat.
+Edit returns `pending` or `queued` to `pending` and revokes approval. Dismiss closes unstarted or
+stalled work, whether it's unwanted or another chat already covered it; `done` is left to merges. Do now saves work as `active` in the approving chat.
 
 The server derives one lane per item on every read, so chats closing or merging move work without
 writes:
 
-| lane      | when                                                                         | actions                                               |
-| --------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Decide    | `pending`                                                                    | Approve, Edit, Already done, Dismiss                  |
-| Ready     | `queued`                                                                     | Start, Edit, Already done, Dismiss                    |
-| Starting  | `active`, launch in progress                                                 | none                                                  |
-| In flight | `active`, execution chat open                                                | continue in that chat                                 |
-| Stalled   | `active`, execution chat closed unmerged, missing, or moved to another scope | Retry preparation (if missing), Already done, Dismiss |
-| Stale     | unstarted, source chat ended, untouched for 14 days                          | as Decide or Ready                                    |
-| Closed    | `done` or `dismissed`                                                        | none                                                  |
+| lane      | when                                                                         | actions                                 |
+| --------- | ---------------------------------------------------------------------------- | --------------------------------------- |
+| Decide    | `pending`                                                                    | Approve, Edit, Dismiss                  |
+| Ready     | `queued`                                                                     | Start, Edit, Dismiss                    |
+| Starting  | `active`, launch in progress                                                 | none                                    |
+| In flight | `active`, execution chat open                                                | continue in that chat                   |
+| Stalled   | `active`, execution chat closed unmerged, missing, or moved to another scope | Retry preparation (if missing), Dismiss |
+| Stale     | unstarted, source chat ended, untouched for 14 days                          | as Decide or Ready                      |
+| Closed    | `done` or `dismissed`                                                        | none                                    |
 
 Stale is not a stored state: the item keeps its approval and leaves the lane if it is edited or its
-source chat reopens. Already done records that another chat covered the work; nothing runs.
+source chat reopens.
 
 ## Views
 
@@ -42,8 +42,12 @@ Each project’s Overview lists its work as one-line rows beside chats (see
 [navigation](../app/navigation.md)): Decide, Starting, Stalled, Ready and Stale rows, in that order, in the
 Queued box. In-flight work isn't listed, since its execution chat's tile already is; Closed work
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
-row's filled button, or Open chat for stalled work that can't be retried; Edit, Already done and
-Dismiss sit in its ⋯ menu, and Edit opens the form in place.
+row's filled button, or Open chat for stalled work that can't be retried; Edit and Dismiss are
+plain buttons beside it, never in a menu, and Edit opens the form in place.
+An expanded Decide or Ready row has a note box above the abstract. Typed text turns the button into Approve or Start
+with note (⌘/Ctrl+Enter sends it) and is appended to the abstract under "Note from the person when
+approving", so it joins the approved scope the execution chat receives. A note with Start
+re-approves the extended abstract in the same step.
 Each row starts with the model it will start or runs on, as an icon only (see the roster icons in the
 [guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, a roster slot's
 icon when pinned, or the execution chat's slot once started. On Decide, Ready and Stale rows,

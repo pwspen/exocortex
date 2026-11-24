@@ -108,6 +108,8 @@ const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks 
   [chat, msgs, tab, diff, busy, picks, held];
 const projectChecksState = ({ saving = false, open = false } = {}) => [saving, open];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
+const workRowState = ({ open = false, editing = false, saving = false, title = "", abstract = "", note = "" } = {}) =>
+  [open, editing, saving, title, abstract, note];
 
 test("Markdown renders inline and display TeX without consuming prices or code", () => {
   for (const source of ["The energy is $E=mc^2$.", String.raw`The energy is \(E=mc^2\).`, "$$x^2$$", String.raw`\[x^2\]`]) {
@@ -166,14 +168,14 @@ test("Markdown tables scroll, citation fallbacks expose references, and image pa
 });
 
 test("work actions keep approval explicit and never redispatch a linked chat", () => {
-  assert.deepEqual(taskActions({ state: "pending" }), ["approve", "edit", "done", "dismiss"]);
-  assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "done", "dismiss"]);
-  assert.deepEqual(taskActions({ state: "queued", lane: "stale" }), ["start", "edit", "done", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "pending" }), ["approve", "edit", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "queued" }), ["start", "edit", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "queued", lane: "stale" }), ["start", "edit", "dismiss"]);
   assert.deepEqual(taskActions({ state: "active", chat: "c" }), []);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "starting" }), []);
   assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "in_flight" }), []);
-  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled" }), ["done", "dismiss"]);
-  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "done", "dismiss"]);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled" }), ["dismiss"]);
+  assert.deepEqual(taskActions({ state: "active", chat: "c", lane: "stalled", can_retry: true }), ["retry-start", "dismiss"]);
   assert.deepEqual(taskActions({ state: "dismissed" }), []);
   assert.equal(workStatus({state:"pending"}),"approve?");
   snapshot([]);
@@ -181,12 +183,19 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   // Stalled work that can't be retried opens its chat as the one primary action.
   assert.deepEqual(nodes(row,n=>n.type==="a").map(n=>n.props.href),["#/c/source","#/c/execution","#/c/execution"]);
   assert.deepEqual(nodes(row,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Open chat"]);
-  assert.deepEqual(nodes(row,n=>n.type==="button"&&n.props.onClick&&n.props.class!=="t").map(n=>n.props.children),["Already done","Dismiss"]);
+  assert.deepEqual(nodes(row,n=>n.type==="button"&&n.props.onClick&&n.props.class!=="t").map(n=>n.props.children),["Dismiss"]);
   assert.deepEqual(nodes(row,n=>n.props?.class==="state bad").map(n=>n.props.children),["Stalled"]);
   snapshot([]);
   const ready = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Start"]);
-  assert.deepEqual(nodes(ready,n=>n.type==="details").length,1);
+  // Every action is its own button; nothing hides in a menu.
+  assert.deepEqual(nodes(ready,n=>n.type==="details"),[]);
+  assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm").map(n=>n.props.children),["Edit","Dismiss"]);
+  // An expanded row with a typed note says it sends the note.
+  snapshot(workRowState({ open: true, title: "Go", note: "Check it first" }));
+  const noted = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",abstract:"",updated:Date.now()},reload:async()=>{}});
+  assert.deepEqual(nodes(noted,n=>n.props?.class==="btn sm primary").map(n=>n.props.children),["Start with note"]);
+  assert.equal(nodes(noted,n=>n.props?.class==="work-note").length,1);
   snapshot([]);
   const starting = WorkRow({item:{id:"r",title:"Go",project:"p",state:"active",lane:"starting",chat:"reserved",updated:Date.now()},reload:async()=>{}});
   assert.deepEqual(nodes(starting,n=>n.props?.class==="state working").map(n=>n.props.children),["Starting"]);

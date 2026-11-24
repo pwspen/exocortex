@@ -4,7 +4,7 @@
 
 Agents use `queue` when a prerequisite displaces the original goal or you explicitly defer work.
 Each request has a title and a self-contained abstract, linked to its source chat. It appears there
-and on the project's Overview for **Approve**, **Edit**, **Already done** or **Dismiss**. The tool saves the request immediately
+and on the project's Overview for **Approve** (optionally with a note), **Edit** or **Dismiss**. The tool saves the request immediately
 and lets the agent continue within its existing approved scope; a request never authorizes work.
 
 Plans use the same scope approval. **Do now** approves and starts in the current chat;
