@@ -250,6 +250,15 @@ month against a limit you set on the **Usage** page, or as `budget` in `config.j
 pi and any Claude Code or Codex API login. It's a gauge and doesn't stop anything. Hovering the meter shows token totals. A chat that stops on a limit shows
 as **Out of quota** in the attention queue.
 
+**Continuing on another agent.** With **Continue on another agent when out of quota** on in the Chats
+settings (`continue_on_quota`, off by default), a chat that stops on a limit moves to the roster agent
+with the most short-term quota left, keeping its worktree and branch, and carries on. It costs more
+than a resume: the new agent starts a fresh session with the conversation pasted in, so it writes a new
+prompt cache and uses much more context. It doesn't get the old session's tool output and may re-read
+files. The chat notice names both models. A chat moves once per message you send, and stays **Out of
+quota** when no other agent has quota. pi reports no quota, so a chat on pi never moves away from it.
+Each assistant message and usage row keeps the model that produced it.
+
 **Failed checks.** When checks fail after a turn, exo sends the failures back to the agent, up to
 `auto_fix_rounds` times (2 by default; 0 turns it off). A message from you resets the count. If it
 still fails, it goes to the attention queue. Chat worktrees install dependencies first, and a failed

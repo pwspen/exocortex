@@ -877,6 +877,18 @@ func (a *App) SetAutoMergeDefault(on bool) error {
 	return nil
 }
 
+// SetContinueOnQuota saves whether chats move to another agent when theirs
+// runs out of quota.
+func (a *App) SetContinueOnQuota(on bool) error {
+	if err := saveContinueOnQuota(on); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.cfg.ContinueOnQuota = on
+	a.mu.Unlock()
+	return nil
+}
+
 // AddOptions choose how a repo joins. An empty Base means its default branch.
 type AddOptions struct {
 	Base string `json:"base"`

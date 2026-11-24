@@ -356,7 +356,7 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 			}
 			err = p.call("thread/start", params, &r)
 			notice := "Native thread unavailable. Restored saved conversation text; tool state, reasoning and images may be missing."
-			text = transcriptPreamble(msgs) + text + "\n[Recovery: " + notice + "]"
+			text = TranscriptPreamble(msgs) + text + "\n[Recovery: " + notice + "]"
 			cx.host.Event(c.ID, Event{Kind: "recovery", Notice: notice})
 			c.Totals = nil
 			c.Session = ""

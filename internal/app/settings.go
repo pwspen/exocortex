@@ -115,22 +115,31 @@ var sections = map[string]section{
 		Section: fields.Section{
 			Help: "A chat closes this long after you read the agent's reply without answering. Its branch stays, " +
 				"with any uncommitted work committed to it. 0 keeps chats open until you close them. Auto-merge is " +
-				"what new chats start with: each turn that ends with new commits merges them, and the chat stays open.",
+				"what new chats start with: each turn that ends with new commits merges them, and the chat stays open. " +
+				"Continue on another agent moves a chat whose agent runs out of quota to another roster agent that has some, " +
+				"once per message you send. Warning: the new agent starts a fresh session with the conversation pasted in, " +
+				"so it writes a new prompt cache and uses much more context and money than resuming. It loses the old " +
+				"session's tool output and may re-read files. pi reports no quota, so chats on pi never move.",
 			Fields: []fields.Field{
 				{Key: "chat_lifetime_minutes", Label: "Lifetime in minutes", Kind: fields.Number},
 				{Key: "auto_merge", Label: "Auto-merge", Kind: fields.Bool},
+				{Key: "continue_on_quota", Label: "Continue on another agent when out of quota", Kind: fields.Bool},
 			},
 		},
 		get: func(a *App) any {
 			a.mu.RLock()
 			defer a.mu.RUnlock()
-			return map[string]any{"chat_lifetime_minutes": a.cfg.ChatLifetimeMinutes, "auto_merge": !a.cfg.ManualMerge}
+			return map[string]any{"chat_lifetime_minutes": a.cfg.ChatLifetimeMinutes, "auto_merge": !a.cfg.ManualMerge,
+				"continue_on_quota": a.cfg.ContinueOnQuota}
 		},
 		set: func(a *App, v map[string]any) error {
 			if err := a.SetLifetime(v["chat_lifetime_minutes"].(int)); err != nil {
 				return err
 			}
-			return a.SetAutoMergeDefault(v["auto_merge"].(bool))
+			if err := a.SetAutoMergeDefault(v["auto_merge"].(bool)); err != nil {
+				return err
+			}
+			return a.SetContinueOnQuota(v["continue_on_quota"].(bool))
 		},
 	},
 }

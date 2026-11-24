@@ -60,6 +60,9 @@ type Config struct {
 	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
 	// ManualMerge turns auto-merge off for new chats. See Chat.ManualMerge.
 	ManualMerge bool `json:"manual_merge,omitempty"`
+	// ContinueOnQuota moves a chat whose agent ran out of quota to another
+	// roster agent that has some. See quotaFallback.
+	ContinueOnQuota bool `json:"continue_on_quota,omitempty"`
 	// Agents are each agent's own settings, by agent and its Kind's field keys.
 	Agents map[string]map[string]any `json:"agents,omitempty"`
 	Budget Budget                    `json:"budget"`
@@ -302,6 +305,10 @@ func saveLifetime(minutes int) error {
 
 func saveManualMerge(manual bool) error {
 	return updateConfig(func(c *Config) { c.ManualMerge = manual })
+}
+
+func saveContinueOnQuota(on bool) error {
+	return updateConfig(func(c *Config) { c.ContinueOnQuota = on })
 }
 
 func saveSearch(s SearchConfig) error {

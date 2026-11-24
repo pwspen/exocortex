@@ -468,9 +468,9 @@ func intersectEfforts(a, b []string) []string {
 	return out
 }
 
-// transcriptPreamble is the janky fallback when a backend no longer has a
+// TranscriptPreamble is the janky fallback when a backend no longer has a
 // session: a new one starts with the log pasted in.
-func transcriptPreamble(msgs []Msg) string {
+func TranscriptPreamble(msgs []Msg) string {
 	var b strings.Builder
 	b.WriteString("This continues an earlier conversation whose session is gone. Its log follows.\n\n")
 	if len(msgs) > preambleMsgs {

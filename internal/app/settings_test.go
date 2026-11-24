@@ -30,17 +30,20 @@ func TestSettingsSections(t *testing.T) {
 	if a.SaveSettings("search", map[string]any{"agent_results": 5.0, "max_results": 3.0}) == nil {
 		t.Fatal("agents got more than the maximum")
 	}
-	if view, _ := a.Settings("chats"); view.Values["auto_merge"] != true {
-		t.Fatalf("auto-merge should default on: %+v", view.Values)
+	if view, _ := a.Settings("chats"); view.Values["auto_merge"] != true || view.Values["continue_on_quota"] != false {
+		t.Fatalf("auto-merge should default on and quota fallback off: %+v", view.Values)
 	}
-	if a.SaveSettings("chats", map[string]any{"chat_lifetime_minutes": 1.5, "auto_merge": true}) == nil {
+	if a.SaveSettings("chats", map[string]any{"chat_lifetime_minutes": 1.5, "auto_merge": true, "continue_on_quota": false}) == nil {
 		t.Fatal("accepted a fraction of a minute")
 	}
-	if err := a.SaveSettings("chats", map[string]any{"chat_lifetime_minutes": 0.0, "auto_merge": false}); err != nil || a.cfg.ChatLifetimeMinutes != 0 {
+	if err := a.SaveSettings("chats", map[string]any{"chat_lifetime_minutes": 0.0, "auto_merge": false, "continue_on_quota": true}); err != nil || a.cfg.ChatLifetimeMinutes != 0 {
 		t.Fatalf("0 turns closing off: %v", err)
 	}
 	if again, _ := loadConfig(); !a.cfg.ManualMerge || !again.ManualMerge {
 		t.Fatal("turning auto-merge off was not applied and saved")
+	}
+	if again, _ := loadConfig(); !a.cfg.ContinueOnQuota || !again.ContinueOnQuota {
+		t.Fatal("turning quota fallback on was not applied and saved")
 	}
 	if _, err := a.Settings("nope"); err == nil {
 		t.Fatal("found an unknown section")

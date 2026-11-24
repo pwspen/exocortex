@@ -37,11 +37,14 @@ type Option struct {
 type Reply struct {
 	origin        string
 	authorization *Approval
-	Action        string        `json:"action,omitempty"`
-	Text          string        `json:"text"`
-	Images        []Image       `json:"images"`
-	Context       []ContextItem `json:"context"`
-	Picks         []int         `json:"picks"`
+	// replay pastes the conversation in ahead of the message, for an agent
+	// with none of the chat's session. See quotaFallback.
+	replay  bool
+	Action  string        `json:"action,omitempty"`
+	Text    string        `json:"text"`
+	Images  []Image       `json:"images"`
+	Context []ContextItem `json:"context"`
+	Picks   []int         `json:"picks"`
 	// Codeword is set when the send codeword sent the message.
 	Codeword bool `json:"codeword,omitempty"`
 }
@@ -118,6 +121,8 @@ type Chat struct {
 	Totals map[string]Turn `json:"totals,omitempty"`
 	// Limited means the agent stopped on a subscription limit.
 	Limited bool `json:"limited,omitempty"`
+	// QuotaFallback means the chat moved agents since the person last wrote.
+	QuotaFallback bool `json:"quota_fallback,omitempty"`
 	// Context is the prompt size after the last turn and ContextAt when that
 	// turn ended. The prompt cache expires an hour later, so a reply after that
 	// pays to write the whole history again.
@@ -583,7 +588,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		live.set(StatusIdle)
 	}
 	if !auto {
-		live.AutoFixes, live.MergeRetry = 0, false
+		live.AutoFixes, live.MergeRetry, live.QuotaFallback = 0, false, false
 	}
 	snap := *live
 	a.mu.Unlock()
@@ -609,7 +614,11 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if (snap.Session != "" || len(prior) > 0) && snap.PolicyFingerprint != fingerprint {
 		attached = turn.CheckPolicy + attached
 	}
-	session, err := a.runners[c.Agent].Send(turn, prior, attached+r.Text, r.Images)
+	msgs := prior
+	if r.replay {
+		attached, msgs = agent.TranscriptPreamble(prior)+attached, nil
+	}
+	session, err := a.runners[c.Agent].Send(turn, msgs, attached+r.Text, r.Images)
 
 	timing.phase("agent-start")
 	if err != nil {
@@ -797,6 +806,9 @@ func (a *App) afterTurn(id string) {
 	}
 	a.persist(id, "turn")
 	start, ideated := a.turnStart.LoadAndDelete(id)
+	if a.quotaFallback(id) {
+		return
+	}
 	if c.Worktree == "" || !c.open() {
 		return
 	}
