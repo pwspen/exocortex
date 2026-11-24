@@ -161,7 +161,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           </span>
           <a
             class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
-            href={`#/p/${p.slug}`}
+            href={`#/p/${p.slug}/new`}
             title={i < 9 ? `${p.repo}\nPress ${i + 1} to open.` : p.repo}
           >
             <span class={`dot ${projectDot(p)}`} />
@@ -420,7 +420,7 @@ function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
       const p = state && !e.shiftKey ? activeProjects(state)[Number(e.key) - 1] : undefined;
-      if (p) location.hash = `#/p/${p.slug}`;
+      if (p) location.hash = `#/p/${p.slug}/new`;
       if (e.key === "/") {
         // Search the project on screen, or every project.
         e.preventDefault();

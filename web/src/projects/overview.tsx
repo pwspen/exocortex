@@ -163,20 +163,16 @@ export function ProjectOverview({
   startChat: StartChat;
 }) {
   const slug = project.slug;
-  const targetKey = `exo.overview.target.${slug}`;
   const [permission, setPermission] = useState(notifyPermission);
   const [hidden, setHidden] = useState(hiddenSections);
   const body = useRef<HTMLDivElement>(null);
   const [picks, setPicks] = useState<number[]>([]);
-  const [selected, setSelected] = useState(() => localStorage.getItem(targetKey) ?? undefined);
-  const [focus, setFocus] = useState<unknown>();
+  // Every visit opens on a new chat with the cursor in the composer; picks last only for the visit.
+  const [selected, setSelected] = useState<string>();
+  const [focus, setFocus] = useState<unknown>(() => ({}));
   const [openingGuide, setOpeningGuide] = useState(false);
   const { items, error, reload } = useWork();
-  const pick = (id?: string) => {
-    setSelected(id);
-    if (id) localStorage.setItem(targetKey, id);
-    else localStorage.removeItem(targetKey);
-  };
+  const pick = (id?: string) => setSelected(id);
   useLayoutEffect(() => {
     if (!fresh) return;
     pick();

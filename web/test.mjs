@@ -46,7 +46,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, WorkRow, nextPin, pinnable } from "./src/tasks/tasks";
-      export { projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, WorkRow, nextPin, pinnable, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -239,6 +239,23 @@ test("project Overview scopes fixed seats and queued work", () => {
   );
   assert.deepEqual(q.map((w) => w.id), ["d", "start", "st", "r", "old"]);
   assert.equal(lastReply([{ role: "assistant", text: "one" }, { role: "assistant", text: " " }, { role: "user", text: "hi" }])?.text, "one");
+});
+
+test("project Overview opens on a new chat with the composer focused", () => {
+  localStorage.setItem("exo.overview.target.a", "a1");
+  const a1 = { id: "a1", project: "a", seat: 1, rank: -1, status: "idle" };
+  snapshot([]);
+  const tree = ProjectOverview({
+    state: { chats: [a1], roster: [] },
+    project: { slug: "a", name: "A" },
+    chats: [],
+    startChat: () => {},
+  });
+  const bar = nodes(tree, n => n.props && "startChat" in n.props && "focus" in n.props)[0];
+  assert.equal(bar.props.chat, undefined);
+  assert.ok(bar.props.focus);
+  assert.deepEqual(nodes(tree, n => n.props && "onPick" in n.props).map(n => n.props.selected), [false]);
+  localStorage.removeItem("exo.overview.target.a");
 });
 
 test("project Overview keeps recent closures and imported conversations", () => {
