@@ -28,11 +28,12 @@ import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
 
-// wear gives slot i an icon or color; a slot already wearing it takes i's old one.
+// wear gives slot i an icon or color. Icons are unique, so a slot already
+// wearing that icon takes i's old one; colors may be shared.
 export function wear(roster: Slot[], i: number, key: "icon" | "color", value: string): Slot[] {
   const old = roster[i]?.[key];
   return roster.map((s, j) =>
-    j === i ? { ...s, [key]: value } : s[key] === value ? { ...s, [key]: old } : s,
+    j === i ? { ...s, [key]: value } : key === "icon" && s.icon === value ? { ...s, icon: old } : s,
   );
 }
 

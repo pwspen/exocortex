@@ -969,14 +969,14 @@ test("activity buckets preserve partial UTC weeks, quiet days and usage categori
   assert.equal(months.buckets[2].count, 4);
 });
 
-test("slot icons swap on reuse, fill the first unused one and step with wrapping", () => {
+test("slot shapes swap on reuse, colors can repeat, fill the first unused one and step with wrapping", () => {
   const roster = [
     { name: "a", agent: "claude", model: "haiku", icon: "circle", color: "teal" },
     { name: "b", agent: "claude", model: "opus", icon: "slash", color: "violet" },
   ];
   assert.deepEqual(wear(roster, 0, "icon", "slash").map((s) => s.icon), ["slash", "circle"]);
   assert.deepEqual(wear(roster, 1, "icon", "square").map((s) => s.icon), ["circle", "square"]);
-  assert.deepEqual(wear(roster, 1, "color", "teal").map((s) => s.color), ["violet", "teal"]);
+  assert.deepEqual(wear(roster, 1, "color", "teal").map((s) => s.color), ["teal", "teal"]);
   assert.deepEqual(wear(roster, 1, "color", "pink").map((s) => s.color), ["teal", "pink"]);
   assert.equal(unused(roster, "icon"), "triangle");
   assert.equal(unused(roster, "color"), "gold");

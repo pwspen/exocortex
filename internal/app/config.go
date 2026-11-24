@@ -35,7 +35,8 @@ type Slot struct {
 	Name  string `json:"name"`
 	Agent string `json:"agent"`
 	Model string `json:"model"`
-	// Icon and Color tell slots apart at a glance; no two slots share either.
+	// Icon and Color tell slots apart at a glance; no two slots share an icon,
+	// but related slots may share a color.
 	Icon  string `json:"icon,omitempty"`
 	Color string `json:"color,omitempty"`
 }
@@ -288,13 +289,10 @@ func validateRoster(roster []Slot) error {
 		if !slices.Contains(slotColors, s.Color) {
 			return fmt.Errorf("slot %q needs one of the colors %s", s.Name, strings.Join(slotColors, ", "))
 		}
-		if worn["icon "+s.Icon] {
+		if worn[s.Icon] {
 			return fmt.Errorf("two slots use the %s icon", s.Icon)
 		}
-		if worn["color "+s.Color] {
-			return fmt.Errorf("two slots use the color %s", s.Color)
-		}
-		worn["icon "+s.Icon], worn["color "+s.Color] = true, true
+		worn[s.Icon] = true
 		name := strings.ToLower(strings.TrimSpace(s.Name))
 		if name == "auto" {
 			return fmt.Errorf("Auto is reserved for automatic agent selection")

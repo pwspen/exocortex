@@ -19,6 +19,10 @@ func TestValidateRoster(t *testing.T) {
 	if err := validateRoster(other); err != nil {
 		t.Fatal(err)
 	}
+	shared := []Slot{{Name: "a", Agent: "claude", Model: "haiku", Icon: "x", Color: "teal"}, {Name: "b", Agent: "claude", Model: "opus", Icon: "plus", Color: "teal"}}
+	if err := validateRoster(shared); err != nil {
+		t.Errorf("shared color: %v", err)
+	}
 	bad := map[string][]Slot{
 		"one slot":       good[:1],
 		"duplicate name": {{Name: "Fast", Agent: "claude", Model: "haiku"}, {Name: "fast", Agent: "claude", Model: "opus"}},
