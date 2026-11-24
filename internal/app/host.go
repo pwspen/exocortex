@@ -37,7 +37,7 @@ const (
 
 // agentChat is what an adapter gets to know of a chat.
 func (a *App) agentChat(c Chat) agent.Chat {
-	out := agent.Chat{ID: c.ID, Model: c.Model, Effort: c.Effort, Session: c.Session, Worktree: c.Worktree,
+	out := agent.Chat{SubscriptionOnly: c.Scheduled, ID: c.ID, Model: c.Model, Effort: c.Effort, Session: c.Session, Worktree: c.Worktree,
 		Dir: c.Worktree, Fork: c.Fork, Totals: c.Totals}
 	if p, ok := a.project(c.Project); ok {
 		out.Dir = filepath.Join(c.Worktree, p.Path)

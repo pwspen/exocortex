@@ -1,6 +1,6 @@
 package app
 
-// Work is proposed by agents and approved by people. Execution is always manual.
+// Work is proposed by agents and approved by people. Dispatch consumes the same exact approval as a manual start.
 import (
 	"encoding/json"
 	"errors"
@@ -53,6 +53,10 @@ type WorkItem struct {
 	Lane     string `json:"lane,omitempty"`
 	Status   string `json:"status,omitempty"`
 	CanRetry bool   `json:"can_retry,omitempty"`
+}
+
+func (w WorkItem) approvedScope() bool {
+	return w.Approval != nil && w.Approval.Scope == w.Abstract && w.Approval.Revoked == 0 && w.Approval.Completed == 0
 }
 
 // workOrigin fills in the origin of items saved before it was recorded.
@@ -206,6 +210,18 @@ func (a *App) proposeWork(chat, title, abstract string) (WorkItem, error) {
 	origin := OriginChat
 	if c.Role == roleGuide {
 		origin = OriginGuide
+		if c.Scheduled {
+			count := 0
+			for _, w := range items {
+				if w.SourceChat == c.ID && w.Created >= c.GuideBatchAt {
+					count++
+				}
+			}
+			if count >= 3 {
+				return WorkItem{}, errors.New("the guide batch is full; wait for the person to review it")
+			}
+		}
+
 	}
 	w := WorkItem{ID: newID(), Project: c.Project, Title: title, Abstract: abstract, SourceChat: chat, State: "pending", Origin: origin, Created: nowMs(), Updated: nowMs()}
 	if err := a.saveWork(w); err != nil {
@@ -237,10 +253,11 @@ func (a *App) approvePlan(c Chat, abstract, planTitle string, images []string, l
 
 // taskEdit deliberately has no approval fields. Only human HTTP actions reach here.
 type taskEdit struct {
-	Action   string `json:"action"`
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Abstract string `json:"abstract"`
+	dispatchSlot *Slot
+	Action       string `json:"action"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Abstract     string `json:"abstract"`
 	// Updated rejects stale approvals and edits from another pane.
 	Updated int64 `json:"updated"`
 }

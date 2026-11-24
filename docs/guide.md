@@ -10,13 +10,13 @@ and lets the agent continue within its existing approved scope; a request never 
 Plans use the same scope approval. **Do now** approves and starts in the current chat;
 **Save for later** approves an item without parking the conversation. **Start** on approved queued
 work opens a fresh chat with that approval. Editing the title or abstract requires fresh approval.
-If quota prevents Do now, the approved work is saved for a manual start when quota is available.
+If quota prevents Do now, the approved work is saved for a later start when quota is available.
 **Propose plans** requests concrete scope before any implementation is authorized.
 
 The project's Overview lists unstarted work under **Queued**, one line each: requests to approve first, then
 **Stalled** work (its execution chat closed without merging), approved work, and **Stale** work
-whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Execution,
-continuation and merging stay manual.
+whose source chat ended over two weeks ago. Done and dismissed work leaves the page. Set a daily harness share under **Automatic dispatch**
+to start approved Ready work automatically. Zero leaves starts manual.
 
 Items live in the private SQLite history database. Existing queued approvals and execution links
 are imported once; old follow-up suggestions become unapproved requests. Interrupted starts retain

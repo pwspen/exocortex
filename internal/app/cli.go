@@ -25,8 +25,10 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, quota: loadQuota(), checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
+	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
 		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json"))}
+	state := loadQuota()
+	a.quota, a.pacing = state.Quota, state.Pacing
 	a.loc = newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"), a.ensureSCC)
 	a.sandboxes = newSandboxes()
 	a.runners = agent.New(host{a})
@@ -127,6 +129,7 @@ func Main() {
 		go a.sweepSandboxes()
 		a.startRestarts()
 		a.startExpiry()
+		go a.dispatchLoop()
 		a.startSync()
 		a.startRunPod()
 		err = a.serve(l)

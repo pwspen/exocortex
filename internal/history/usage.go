@@ -159,3 +159,29 @@ func (s *Store) ProjectUsageDays(project string, start, end int64) ([]ProjectUsa
 	}
 	return days, rows.Err()
 }
+
+// RoleTokens returns measured subscription tokens using the same token
+// definition as the usage report. Roles are fixed when chats are created.
+func (s *Store) RoleTokens(project string, since int64) (map[string]map[string]int64, error) {
+	rows, err := s.db.Query(`SELECT u.agent,json_extract(c.data,'$.role'),sum(u.input+u.output+u.cache_write)
+ FROM usage_records u JOIN chats c ON c.id=u.chat
+ WHERE u.project=? AND u.time>=? AND u.billing='subscription' AND json_extract(c.data,'$.role') IN ('worker','guide')
+ GROUP BY 1,2`, project, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]int64{}
+	for rows.Next() {
+		var name, role string
+		var tokens int64
+		if err := rows.Scan(&name, &role, &tokens); err != nil {
+			return nil, err
+		}
+		if out[name] == nil {
+			out[name] = map[string]int64{}
+		}
+		out[name][role] = tokens
+	}
+	return out, rows.Err()
+}

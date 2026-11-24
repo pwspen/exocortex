@@ -17,6 +17,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"exocortex/agent"
 	"exocortex/internal/history"
@@ -255,7 +256,23 @@ func (a *App) decisionReview(ctx context.Context, c Chat, q Ask, _ agent.Reviews
 	threshold := a.cfg.Approval.Threshold
 	a.mu.RUnlock()
 	review := agent.ModelReview{Threshold: threshold, Outcome: "deferred"}
-	v, _, err := a.Choose(ctx, "", requestDecision(q, c.Project))
+	providerID := ""
+	if c.Scheduled {
+		p, err := a.provider(FlowDecide, "")
+		if err != nil {
+			review.Outcome, review.Reason = "unavailable", "Model review unavailable"
+			return review
+		}
+		providerID = p.ID
+		if p.Tier != TierLocal {
+			m := a.meter(time.Now())
+			if m.UnknownCost > 0 || m.Spent >= m.Limit {
+				review.Outcome, review.Reason = "unavailable", "API review budget unavailable"
+				return review
+			}
+		}
+	}
+	v, _, err := a.Choose(ctx, providerID, requestDecision(q, c.Project))
 	if err != nil {
 		log.Printf("review %s: %v", c.ID, err)
 		review.Outcome, review.Reason = "unavailable", "Model review unavailable"

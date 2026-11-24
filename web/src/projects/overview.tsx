@@ -10,6 +10,7 @@ import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
 import { ChatStrip, CommandBar } from "./command";
+import { ProjectDispatch } from "./dispatch";
 import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
@@ -311,6 +312,7 @@ export function ProjectOverview({
             )}
           </section>
         )}
+        {slug !== chatsProject && <ProjectDispatch key={slug} slug={slug} />}
         {slug !== chatsProject && !hidden.includes("recap") && (
           <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
         )}

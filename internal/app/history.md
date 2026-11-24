@@ -19,7 +19,7 @@ Open chats keep messages in memory for streaming and agent resume. Ended chats k
 reading and handoff query stored messages without retaining transcript caches.
 Successful close/merge cleanup releases messages; failed persistence keeps them for recovery.
 Metadata-only saves preserve message rows, usage and body search documents.
-Work items and their scope approvals live in `work_items`; app owns human approval and manual execution.
+Work items and their scope approvals live in `work_items`; app owns human approval, manual starts and opt-in dispatch.
 Settings and credentials retain their own storage.
 
 The history directory is owner-only. Images and raw resume files live under `history/assets/<chat>/`;

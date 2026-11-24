@@ -55,24 +55,28 @@ func (a *App) setQuota(id string, q Quota) {
 	if c := a.chats[id]; c != nil && c.Agent != "" {
 		name = c.Agent
 	}
+	a.saveQuotaLocked(name, id, q)
+	a.mu.Unlock()
+	a.publish(id)
+}
+
+func (a *App) saveQuotaLocked(name, id string, q Quota) {
 	if a.quota.ByAgent == nil {
 		a.quota.ByAgent = map[string]Quota{}
 	}
+	a.recordQuotaLocked(a.chats[id], name, q, time.Now())
 	if len(q.Windows) == 0 {
 		q.Windows = a.quota.ByAgent[name].Windows
 	}
 	a.quota.ByAgent[name] = q
-	if c := a.chats[id]; c != nil && q.Status == "rejected" {
+	if c := a.chats[id]; c != nil && (q.Status == "rejected" || q.Status == "subscription_required") {
 		c.Limited = true
 	}
 	// Snapshot under the lock so concurrent readings cannot race JSON encoding.
-	err := jsonfile.Write(quotaPath(), a.quota)
-	a.mu.Unlock()
+	err := jsonfile.Write(quotaPath(), quotaState{a.quota, a.pacing})
 	if err != nil {
 		log.Print(err)
 	}
-
-	a.publish(id)
 }
 
 // Meter supplies the sidebar usage bars.
@@ -279,8 +283,8 @@ func ranked(out []UsageRow, limit int) []UsageRow {
 	return out
 }
 
-func loadQuota() Quota {
-	var q Quota
+func loadQuota() quotaState {
+	var q quotaState
 	if err := jsonfile.Read(quotaPath(), &q); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Print(err)
 	}

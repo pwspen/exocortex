@@ -35,8 +35,10 @@ type Option struct {
 
 // Reply is a message from the person. Picks index the chat's Proposal.
 type Reply struct {
-	origin        string
-	authorization *Approval
+	dispatch        bool // an opt-in scheduler start or resume
+	expectedUpdated int64
+	origin          string
+	authorization   *Approval
 	// replay pastes the conversation in ahead of the message, for an agent
 	// with none of the chat's session. See quotaFallback.
 	replay  bool
@@ -66,6 +68,10 @@ const (
 )
 
 type Chat struct {
+	Scheduled       bool   `json:"scheduled,omitempty"`
+	QuotaPause      string `json:"quota_pause,omitempty"`
+	GuideBatchAt    int64  `json:"guide_batch_at,omitempty"`
+	graceSince      int64
 	Parent          string     `json:"parent,omitempty"`
 	Approval        *Approval  `json:"approval,omitempty"`
 	ApprovalHistory []Approval `json:"approval_history,omitempty"`
@@ -210,6 +216,7 @@ type App struct {
 	msgs        map[string][]Msg
 	// usagePending contains only unwritten turns, retained for persistence retries.
 	usagePending map[string][]Turn
+	pacing       quotaPacing
 	quota        Quota
 	runners      map[string]Runner
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
@@ -404,7 +411,7 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 			return Chat{}, errors.New("could not save execution identity before starting")
 		}
 	}
-	if strings.TrimSpace(r.Text) != "" {
+	if !r.dispatch && strings.TrimSpace(r.Text) != "" {
 		go a.nameChat(id, r.Text)
 	}
 
@@ -483,6 +490,28 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	}
 	if len(c.reviewingCalls) > 0 {
 		return c, errors.New("exo is still reviewing what the agent held; it reaches you in a moment")
+	}
+	if auto && c.QuotaPause != "" && !r.dispatch {
+		return c, errors.New(c.QuotaPause)
+	}
+	if r.dispatch {
+		if err := a.checkDispatchSend(c, r); err != nil {
+			// Preparation can outlast a reading. Keep the reservation eligible to
+			// resume, including its approved images, when capacity returns.
+			if r.expectedUpdated == 0 && r.authorization != nil && c.approved() && c.Approval.ID == r.authorization.ID && c.Status == StatusIdle && c.Session == "" {
+				a.mu.Lock()
+				live := a.chats[id]
+				live.Scheduled = true
+				live.QuotaPause = err.Error()
+				live.set(StatusInterrupted)
+				c = *live
+				a.mu.Unlock()
+				a.persist(id, "dispatch paused")
+				a.publish(id)
+				return c, nil
+			}
+			return c, err
+		}
 	}
 	if len(r.Picks) > 0 && c.Proposal == nil {
 		return c, errors.New("there are no options to pick from")
@@ -566,6 +595,12 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	prior := append([]Msg(nil), a.msgs[id]...)
 	a.msgs[id] = append(a.msgs[id], m)
 	live := a.chats[id]
+	if r.dispatch || !auto {
+		live.Scheduled, live.QuotaPause, live.graceSince = r.dispatch, "", 0
+	}
+	if r.dispatch && c.Role == roleGuide {
+		live.GuideBatchAt = nowMs()
+	}
 	if r.Action == "propose" {
 		live.Mode, live.Task = "", false
 		if live.approved() {
@@ -622,6 +657,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 
 	timing.phase("agent-start")
 	if err != nil {
+		if errors.Is(err, agent.ErrSubscriptionRequired) && snap.Scheduled {
+			a.setQuota(id, Quota{Status: "subscription_required"})
+		}
 		a.event(id, Event{Kind: "end", Err: err.Error()})
 		return snap, err
 	}
@@ -718,7 +756,7 @@ func (a *App) event(id string, e Event) {
 		c.held, c.reviewing, c.modelApprovals = nil, nil, nil
 		// Calls still under review join the cards when their review ends,
 		// unless the turn failed.
-		if e.Err != "" || e.Stopped {
+		if e.Err != "" || e.Stopped || c.Scheduled && (c.Limited || c.QuotaPause != "") {
 			abandoned = append(abandoned, c.reviewingCalls...)
 			c.reviewingCalls = nil
 		}
@@ -743,6 +781,11 @@ func (a *App) event(id string, e Event) {
 			c.Context, c.ContextAt = e.Context, nowMs()
 		}
 		switch {
+		case c.Scheduled && (c.QuotaPause != "" || c.Limited):
+			if c.QuotaPause == "" {
+				c.QuotaPause = "Provider quota rejected"
+			}
+			c.set(StatusInterrupted)
 		case e.Err != "":
 			c.Error = e.Err
 			c.set(StatusFailed)
@@ -809,7 +852,7 @@ func (a *App) afterTurn(id string) {
 	if a.quotaFallback(id) {
 		return
 	}
-	if c.Worktree == "" || !c.open() {
+	if c.Worktree == "" || !c.open() || c.QuotaPause != "" {
 		return
 	}
 	// An ideating turn has nothing to check or fix, since it can't edit.
@@ -1065,17 +1108,25 @@ func (a *App) Answer(id, call string, ans Answer) error {
 }
 
 func (a *App) Stop(id string) error {
+	lock := repoLock("chat:" + id)
+	lock.Lock()
+	defer lock.Unlock()
 	c, ok := a.chat(id)
 	if !ok {
 		return errors.New("no such chat")
 	}
-	// Stopping a fix means the person took over, so the merge waits for them.
+	// A person taking over also cancels a pending automatic resume.
 	a.mu.Lock()
-	if live := a.chats[id]; live != nil {
-		live.MergeRetry = false
-	}
+	live := a.chats[id]
+	live.MergeRetry = false
+	live.Scheduled, live.QuotaPause = false, ""
 	a.mu.Unlock()
-	return a.runners[c.Agent].Stop(a.agentChat(c))
+	err := a.runners[c.Agent].Stop(a.agentChat(c))
+	if c.Scheduled {
+		a.publish(id)
+		a.persist(id, "manual stop")
+	}
+	return err
 }
 
 func (a *App) MarkSeen(id string) {
@@ -1346,6 +1397,7 @@ func (a *App) Reopen(id string) (Chat, error) {
 	live := a.chats[id]
 	a.msgs[id] = msgs
 	live.Worktree = dir
+	live.QuotaPause, live.Scheduled = "", false
 	if live.Status == StatusMerged {
 		live.Commit, live.Commits, live.Landed = "", nil, 0
 	}
@@ -1525,6 +1577,8 @@ func attention(c *Chat) (int, string) {
 		return 0, "Waiting on your approval"
 	case c.Status == StatusIdle && c.Proposal != nil:
 		return 0, "Waiting on your pick"
+	case c.QuotaPause != "":
+		return 0, c.QuotaPause
 	case c.Status == StatusFailed && c.Limited:
 		return 1, "Out of quota"
 	case c.Status == StatusFailed:

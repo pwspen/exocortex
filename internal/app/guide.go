@@ -11,7 +11,7 @@ const guidePrompt = "You are the project guide. Discuss priorities with the pers
 	"and include the intended outcome, why it matters, and how to verify completion. Use the current project context " +
 	"to avoid duplicating queued or recently completed work. Use exo search and read_chat for earlier decisions " +
 	"and exo ask for clarification when needed. Work in conversation and leave code changes to workers. " +
-	"Every queued task needs explicit human approval and a separate start."
+	"Every queued task needs explicit human approval before a worker can start."
 
 func (a *App) openGuide(slug string) (Chat, error) {
 	lock := repoLock("guide:" + slug)

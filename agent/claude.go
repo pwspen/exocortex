@@ -287,6 +287,20 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	if err != nil {
 		return nil, err
 	}
+	if c.SubscriptionOnly {
+		auth, err := sb.Command(c.Dir, env, "claude", "auth", "status")
+		if err != nil {
+			return nil, err
+		}
+		var status struct {
+			AuthMethod string
+			LoggedIn   bool
+		}
+		data, err := auth.Output()
+		if err != nil || json.Unmarshal(data, &status) != nil || !status.LoggedIn || (status.AuthMethod != "claude.ai" && status.AuthMethod != "oauth_token") {
+			return nil, ErrSubscriptionRequired
+		}
+	}
 	allow, tools := cl.host.Allowed()
 	settings, err := chatSettings(self, c.Worktree, allow, tools, len(c.Browser) > 0)
 	if err != nil {
@@ -601,6 +615,15 @@ func (cl *Claude) Send(c Chat, msgs []Msg, text string, images []Image) (string,
 	p := cl.procs[c.ID]
 	cl.mu.Unlock()
 	session := c.Session
+	if p != nil && c.SubscriptionOnly {
+		p.mu.Lock()
+		subscription := p.billing == BillingSubscription
+		p.mu.Unlock()
+		if !subscription {
+			cl.Forget(c.ID)
+			return "", ErrSubscriptionRequired
+		}
+	}
 	if p != nil && p.effort != c.Effort {
 		// Wait for the old process to flush its transcript before restoring it.
 		cl.Forget(c.ID)

@@ -128,13 +128,14 @@ type RunPodConfig struct {
 
 // Project is a repo plus a path. Path is "." for a whole repo.
 type Project struct {
-	CheckPolicy CheckPolicy `json:"check_policy"`
-	Archived    bool        `json:"archived,omitempty"`
-	Slug        string      `json:"slug"`
-	Name        string      `json:"name"`
-	Repo        string      `json:"repo"`
-	Path        string      `json:"path"`
-	Base        string      `json:"base"`
+	DailyShare  map[string]int `json:"daily_share,omitempty"`
+	CheckPolicy CheckPolicy    `json:"check_policy"`
+	Archived    bool           `json:"archived,omitempty"`
+	Slug        string         `json:"slug"`
+	Name        string         `json:"name"`
+	Repo        string         `json:"repo"`
+	Path        string         `json:"path"`
+	Base        string         `json:"base"`
 	// AutoRestart restarts what each merge changed. Only exo's own repo offers it.
 	AutoRestart bool `json:"auto_restart,omitempty"`
 	// Sync pulls the base from GitHub and pushes merges. See sync.go.

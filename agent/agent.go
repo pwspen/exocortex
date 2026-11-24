@@ -7,6 +7,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,9 +22,11 @@ import (
 // Kinds are the agents exo can run, by the name a roster slot uses.
 var Kinds = map[string]Kind{
 	"codex": {
-		Notice: "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, AgentsFile: true},
+		QuotaDispatch: true,
+		Notice:        "Codex uses native sandbox approvals. The exo command allowlist is not enforced; in-sandbox commands may run without a card. In a container, the container is the only boundary.", Name: "Codex", ModelHint: "model/list", ModelHelp: "Models from your Codex login. Requires CLI 0.167+. Native sandbox approvals; exo command allowlist is not enforced.", New: func(h Host) Runner { return &Codex{host: h} }, CheckModel: func(string) error { return nil }, AgentsFile: true},
 	"claude": {
-		Name: "Claude Code", ModelHint: "haiku",
+		QuotaDispatch: true,
+		Name:          "Claude Code", ModelHint: "haiku",
 		ModelHelp: "Aliases follow the newest version. Any model ID Claude Code takes works too.",
 		Fields: []fields.Field{{Key: "subagent_model", Label: "Subagent model", Kind: fields.Text, Placeholder: "Default",
 			Suggest: claudeModels, CheckText: ValidModel,
@@ -48,6 +51,7 @@ var Kinds = map[string]Kind{
 
 // Kind is what the core knows about an agent without naming it.
 type Kind struct {
+	QuotaDispatch bool
 	// Name is what the settings page and the usage meter call the agent.
 	Name string
 	// Notice is an adapter limitation shown for every chat.
@@ -76,6 +80,9 @@ func New(h Host) map[string]Runner {
 	return out
 }
 
+// ErrSubscriptionRequired stops unattended dispatch before a billed turn starts.
+var ErrSubscriptionRequired = errors.New("automatic dispatch requires a subscription login")
+
 // Runner is one adapter.
 type Runner interface {
 	// Text runs an isolated one-off request, without project context or tools.
@@ -96,10 +103,11 @@ type Runner interface {
 
 // Chat is what an adapter knows of a chat.
 type Chat struct {
-	ID      string
-	Model   string
-	Effort  string
-	Session string
+	SubscriptionOnly bool
+	ID               string
+	Model            string
+	Effort           string
+	Session          string
 	// CheckPolicy is the effective guidance for this send and any fresh briefing.
 	CheckPolicy string
 	// Worktree is the chat's, and Dir the project's folder inside it, where the

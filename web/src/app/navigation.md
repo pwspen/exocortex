@@ -33,7 +33,7 @@ focuses the composer and **1–9** pick proposal options. **Escape** leaves the 
 **Guide** in Overview selects the project's guide in the command bar, reopening its conversation
 if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
 titles and can file independent tasks for approval. Guide turns stay in Think. Approved tasks
-start in separate worker chats when the person clicks Start.
+start in separate worker chats through Start or opt-in [automatic dispatch](../tasks/work.md#automatic-dispatch).
 
 **Recap** shows changes since the last review, including merges in chats that are still open
 and attempted work that closed, paused or needs help. Expand a row for the approved scope

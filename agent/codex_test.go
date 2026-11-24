@@ -72,6 +72,8 @@ func TestCodexProcess(t *testing.T) {
 				writeCodexLogin(os.Getenv("CODEX_HOME"), os.Getenv("EXO_FAKE_NEW_TOKEN"))
 			}
 			result = map[string]any{"account": map[string]string{"type": "chatgpt"}}
+		case "account/rateLimits/read":
+			result = map[string]any{"rateLimits": map[string]any{"primary": map[string]int{"usedPercent": 20, "windowDurationMins": 300, "resetsAt": 100000}}}
 		case "model/list":
 			if file := os.Getenv("EXO_FAKE_CATALOG_CALLS"); file != "" {
 				f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -410,5 +412,13 @@ func TestCodexCatalogSharesDiscoveryAndExpires(t *testing.T) {
 	data, err = os.ReadFile(calls)
 	if err != nil || string(data) != "discovery\ndiscovery\n" {
 		t.Fatalf("want a fresh discovery after expiry, got %q: %v", data, err)
+	}
+}
+
+func TestCodexRefreshReadsAccountWithoutATurn(t *testing.T) {
+	runner := fakeCodex(t)
+	q, err := runner.ReadQuota()
+	if err != nil || len(q.Windows) != 1 || q.Windows[0].Used != .2 || q.Windows[0].Name != "300m" || len(runner.host.(*fakeHost).turns()) != 0 {
+		t.Fatal(q, err)
 	}
 }

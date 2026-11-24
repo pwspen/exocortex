@@ -496,6 +496,21 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, out, nil)
 	})
+	mux.HandleFunc("GET /api/projects/{slug}/dispatch", func(w http.ResponseWriter, r *http.Request) {
+		rows, err := a.dispatchReport(r.PathValue("slug"))
+		reply(w, rows, err)
+	})
+	mux.HandleFunc("PUT /api/projects/{slug}/dispatch", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Harness string
+			Share   int
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.setDailyShare(r.PathValue("slug"), b.Harness, b.Share))
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/guide", func(w http.ResponseWriter, r *http.Request) {
 		c, err := a.openGuide(r.PathValue("slug"))
 		reply(w, c, err)

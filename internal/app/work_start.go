@@ -31,14 +31,20 @@ func (a *App) claimWork(e taskEdit) (WorkItem, *workLaunch, error) {
 			return w, nil, nil
 		}
 	}
-	if (w.State != "queued" && !(retry && w.State == "active")) || w.Approval == nil || w.Approval.Scope != w.Abstract || w.Approval.Revoked != 0 || w.Approval.Completed != 0 {
+	if (w.State != "queued" && !(retry && w.State == "active")) || !w.approvedScope() {
 		return w, nil, errors.New("approve this exact abstract before starting")
 	}
 	p, ok := a.project(w.Project)
 	if !ok || p.Archived {
 		return w, nil, errors.New("choose an active project before starting")
 	}
-	s, auto, err := a.roleSlot(roleWorker)
+	var s Slot
+	var auto bool
+	if e.dispatchSlot != nil {
+		s = *e.dispatchSlot
+	} else {
+		s, auto, err = a.roleSlot(roleWorker)
+	}
 	if err != nil {
 		return w, nil, err
 	}
@@ -67,7 +73,7 @@ func (a *App) startWork(e taskEdit) (WorkItem, error) {
 		return w, err
 	}
 	prompt := "Implement the human-approved abstract below. Keep its scope; propose additional work separately. Commit completed work.\n\n" + w.Abstract
-	_, err = a.newChat(w.Project, launch.slot, "", Reply{Text: prompt, Images: launch.images, origin: w.SourceChat, authorization: w.Approval},
+	_, err = a.newChat(w.Project, launch.slot, "", Reply{dispatch: e.dispatchSlot != nil, Text: prompt, Images: launch.images, origin: w.SourceChat, authorization: w.Approval},
 		chatStart{role: roleWorker, auto: launch.auto, taskID: w.ID, chatID: w.Chat})
 
 	a.tasks.Lock()

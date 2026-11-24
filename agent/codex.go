@@ -310,6 +310,10 @@ func (cx *Codex) Send(c Chat, msgs []Msg, text string, images []Image) (string, 
 		cx.procs[c.ID] = p
 	}
 	cx.mu.Unlock()
+	if c.SubscriptionOnly && p.billing != BillingSubscription {
+		cx.Forget(c.ID)
+		return "", ErrSubscriptionRequired
+	}
 	p.sendMu.Lock()
 	defer p.sendMu.Unlock()
 	p.mu.Lock()
@@ -492,6 +496,28 @@ func (cx *Codex) catalog() ([]codexModel, error) {
 	cx.modelsUntil = time.Now().Add(5 * time.Minute)
 	return cx.models, nil
 }
+
+// ReadQuota refreshes an idle account without starting a model turn.
+func (cx *Codex) ReadQuota() (Quota, error) {
+	p, err := cx.launch(Chat{Dir: os.TempDir()})
+	if err != nil {
+		return Quota{}, err
+	}
+	defer p.close()
+	if p.billing != BillingSubscription {
+		return Quota{}, ErrSubscriptionRequired
+	}
+	var raw json.RawMessage
+	if err = p.call("account/rateLimits/read", map[string]any{}, &raw); err != nil {
+		return Quota{}, err
+	}
+	q := codexQuota(raw)
+	if len(q.Windows) == 0 {
+		return Quota{}, errors.New("Codex returned no quota windows")
+	}
+	return q, nil
+}
+
 func (cx *Codex) Models() ([]string, error) {
 	ms, err := cx.catalog()
 	out := []string{}
@@ -819,6 +845,10 @@ func (p *codexProc) rateLimits(raw json.RawMessage) {
 	if p.id == "" {
 		return
 	}
+	p.owner.host.SetQuota(p.id, codexQuota(raw))
+}
+
+func codexQuota(raw json.RawMessage) Quota {
 	var r struct {
 		RateLimits struct {
 			Primary, Secondary *struct {
@@ -839,7 +869,7 @@ func (p *codexProc) rateLimits(raw json.RawMessage) {
 			q.Windows = append(q.Windows, QuotaWindow{Name: fmt.Sprintf("%dm", w.Minutes), Used: w.Used / 100, Resets: w.Reset * 1000})
 		}
 	}
-	p.owner.host.SetQuota(p.id, q)
+	return q
 }
 
 // Public standard-tier text prices, checked 2026-11-07. Exact IDs only:

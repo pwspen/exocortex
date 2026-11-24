@@ -51,11 +51,36 @@ Work events refresh these views without invalidating project data; reconnect rel
 
 Do now approves the displayed plan and note and starts in the current chat. Save for later
 approves without parking that conversation; if quota prevents Do now, it also saves approved work
-for a manual start. Start creates one fresh chat from the current base, with the exact approval and
+for a later start. Start creates one fresh chat from the current base, with the exact approval and
 source link. The execution chat receives the abstract, attached context and approved images.
 It uses the Worker role's model slots from Settings → Models → Agents.
 An interrupted start retains its reserved chat identity; retries reuse its branch and worktree and
 never create another execution. Closed chats are not marked done; merging the execution scope is.
 If a chat approves a different scope, the original work stalls for review rather than completing.
 
-Work is stored in the private history SQLite database. Starting work always requires a manual action.
+Work is stored in the private history SQLite database. Projects can also start approved Ready work through **Automatic dispatch** on Overview.
+
+## Automatic dispatch
+
+A positive daily share opts the project into background work on that subscription harness.
+Shares across projects sum to at most 100% per harness. Exo reserves 10% of each active
+quota window for interactive work and divides remaining weekly capacity across days to reset.
+Unused capacity carries forward in the remaining weekly balance. Each project's share of that
+daily allowance covers both roles. Overview shows estimated weekly percentage points used today
+and measured Guide and Worker subscription tokens. Counters use UTC days.
+
+The dispatcher checks every 15 seconds. It resumes quota-paused work before starting another
+Ready item in the same project. Worker starts honor the configured role slots. Guides with existing
+priorities can propose up to three items once a day when Ready and Decide are empty. Workers take
+precedence across projects on the same harness. Every proposal goes through the usual approval.
+
+Starts stop at 95% of the daily target. A running job can finish within two minutes of reaching
+the gate or until observed usage reaches 105% of target. Rejection interrupts the job. A worker
+keeps its session, worktree, images and approval for the next eligible dispatch. A human stop or
+an unrelated agent failure leaves continuation to the person.
+
+Quota snapshots cover the whole account, including outside activity. Exo estimates a project's use
+from weekly movement reported by its role chats within the same reset window. It waits for current
+weekly and short-window readings, including after a reset. Codex can refresh while idle. Claude
+needs a reading from a chat when its last snapshot is older than 30 minutes. API logins cannot run
+subscription jobs. Paid review calls use the separate rolling API budget.
