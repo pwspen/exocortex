@@ -51,7 +51,8 @@
 /* The popover opens below the icon button and stays above later rows. */
 .slot-look {
   position: relative;
-  > summary {
+  /* .btn keeps the selector above .btn.sm so its padding stays 0. */
+  > summary.btn {
     list-style: none;
     display: grid;
     place-items: center;
