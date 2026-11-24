@@ -49,7 +49,7 @@ const { outputFiles } = await build({
       export { projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { lastReply } from "./src/projects/command";
-      export { stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
+      export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
@@ -69,7 +69,7 @@ const { outputFiles } = await build({
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, WorkRow, nextPin, pinnable, projectSeats, stepSeat, queuedWork, endedInProject, closable, tileNote, projectRecap, lastReply, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
-  stepSlot, SlotMark, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
+  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -1014,6 +1014,18 @@ test("slot shapes swap on reuse, colors can repeat, fill the first unused one an
   assert.equal(named.props.children[0].props.icon, "slash");
   assert.equal(named.props.children[1], "b");
   assert.equal(SlotMark({ name: "renamed" }).props.children, "renamed");
+  const running = RunningSlots({
+    chats: [
+      { id: "1", slot: "a", status: "working" },
+      { id: "2", slot: "b", status: "idle" },
+      { id: "3", slot: "gone", status: "working" },
+    ],
+  });
+  assert.equal(running.props.children[0], "running:");
+  const icons = running.props.children[1].map((c) => c.type(c.props).props);
+  assert.deepEqual(icons.map((p) => p.icon), ["circle", "default"]);
+  assert.equal(icons[1].label, "Runs on gone, no longer in the roster");
+  assert.equal(RunningSlots({ chats: [{ id: "2", slot: "b", status: "idle" }] }), null);
 });
 
 test("work cycles its model by icon alone; started work skips Default and waits out a turn", () => {

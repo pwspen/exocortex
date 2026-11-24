@@ -2,8 +2,8 @@
 
 The bare URL opens the first active project in sidebar order, then falls back to Chats or Projects.
 Sidebar handles, move buttons and arrow keys reorder projects and their number shortcuts.
-Each project row shows how many of its chats are working, such as "2 running", and nothing
-when none are. Its chats and queue are opened from the project's Overview.
+While any of a project's chats are working, its row shows a line under the name: "running:" and
+one model icon per working chat. The line is gone when none are working. Its chats and queue are opened from the project's Overview.
 Archived projects are left out of the sidebar and shortcuts. Usage gauges live at the foot of the
 sidebar, with **Projects** above Settings.
 

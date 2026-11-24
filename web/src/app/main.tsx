@@ -32,7 +32,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
-import { SlotIcon, setRosterIcons } from "../shared/slots";
+import { RunningSlots, SlotIcon, setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
 import { ThemeButton } from "./theme";
@@ -164,8 +164,8 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           >
             <span class={`dot ${projectDot(p)}`} />
             <span class="name">{p.name}</span>
-            {p.working > 0 && <span class="nav-running">{p.working} running</span>}
             {i < 9 && <kbd>{i + 1}</kbd>}
+            <RunningSlots chats={state?.chats.filter((c) => c.project === p.slug) ?? []} />
           </a>
           <a
             class="nav-new"

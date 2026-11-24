@@ -8,7 +8,7 @@ import { chatChip, chatName, mergeState } from "../shared/chat";
 import { fail } from "../shared/events";
 import { ago, elapsed } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
-import { rosterSlots, SlotIcon } from "../shared/slots";
+import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
 import { ChatStrip, CommandBar } from "./command";
 import { ProjectRecap } from "./recap";
@@ -82,7 +82,6 @@ export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? ""
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
-  const slot = rosterSlots().find((s) => s.name === chat.slot);
   const [closing, setClosing] = useState(false);
   const close = async () => {
     setClosing(true);
@@ -110,13 +109,7 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
         }}
       >
         <span class="top">
-          <SlotIcon
-            icon={slot?.icon ?? "default"}
-            color={slot?.color}
-            label={
-              slot ? `Runs on ${slot.name}` : `Runs on ${chat.slot || "a model"}, no longer in the roster`
-            }
-          />
+          <ChatSlotIcon name={chat.slot} />
           <span class="seat">{chat.seat ?? "·"}</span>
           <span class={`state sm ${chip.tone}`}>{chip.label}</span>
           {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}

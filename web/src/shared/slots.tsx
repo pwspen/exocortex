@@ -118,6 +118,34 @@ export function SlotMark({ name, named }: { name: string; named?: boolean }) {
   );
 }
 
+// ChatSlotIcon shows the slot a chat runs on, or a plain mark once the roster
+// no longer has that slot.
+export function ChatSlotIcon({ name }: { name: string }) {
+  const slot = roster.find((s) => s.name === name);
+  return (
+    <SlotIcon
+      icon={slot?.icon ?? "default"}
+      color={slot?.color}
+      label={slot ? `Runs on ${slot.name}` : `Runs on ${name || "a model"}, no longer in the roster`}
+    />
+  );
+}
+
+// RunningSlots marks each working chat with its slot's icon, and shows nothing
+// while none is working.
+export function RunningSlots({ chats }: { chats: { id: string; slot: string; status: string }[] }) {
+  const running = chats.filter((c) => c.status === "working");
+  if (running.length === 0) return null;
+  return (
+    <span class="nav-running">
+      running:
+      {running.map((c) => (
+        <ChatSlotIcon key={c.id} name={c.slot} />
+      ))}
+    </span>
+  );
+}
+
 // stepSlot moves through names from current, wrapping at either end.
 export function stepSlot(names: string[], current: string, delta: number): string {
   if (names.length === 0) return current;
