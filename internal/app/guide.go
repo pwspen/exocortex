@@ -9,13 +9,6 @@ import (
 	"time"
 )
 
-const guidePrompt = "You are the project guide. Discuss priorities with the person, read project context as needed, " +
-	"and propose a small batch of independent, commit-sized tasks with the exo queue tool. Each abstract must stand alone " +
-	"and include the intended outcome, why it matters, and how to verify completion. Use the current project context " +
-	"to avoid duplicating queued or recently completed work. Use exo search and read_chat for earlier decisions " +
-	"and exo ask for clarification when needed. Work in conversation and leave code changes to workers. " +
-	"Every queued task needs explicit human approval before a worker can start."
-
 func (w WorkItem) fromGuideBatch(c Chat) bool {
 	if w.SourceChat != c.ID || c.GuideBatchAt == 0 {
 		return false

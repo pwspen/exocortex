@@ -7,6 +7,7 @@ bool) and its bounds. The server sends a `Section` to the settings page, which d
 Rules:
 
 - `number` accepts whole numbers; `decimal` accepts finite fractional numbers with the same bounds.
+- `multiline` is text drawn as a box of several lines, checked like `text`, for prompts and notes.
 
 - A settings section made only of such fields is descriptors, not a new component. Register it in
   `internal/app/settings.go`. An agent declares its own in its `agent.Kind`.

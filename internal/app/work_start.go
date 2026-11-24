@@ -92,7 +92,8 @@ func (a *App) startWork(e taskEdit) (WorkItem, error) {
 	if launch == nil {
 		return w, err
 	}
-	prompt := "Implement the human-approved abstract below. Keep its scope; propose additional work separately. Commit completed work.\n\n" + w.Abstract
+	p, _ := a.project(w.Project)
+	prompt := a.rolePrompt(p, promptWorkerStart) + "\n\n" + w.Abstract
 	_, err = a.newChat(w.Project, launch.slot, "", Reply{dispatch: e.dispatchSlot != nil, Text: prompt, Images: launch.images, origin: w.SourceChat, authorization: w.Approval},
 		chatStart{role: roleWorker, auto: launch.auto, taskID: w.ID, chatID: w.Chat})
 

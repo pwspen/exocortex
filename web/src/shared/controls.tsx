@@ -132,3 +132,44 @@ export function SettingInput({
     />
   );
 }
+
+// SettingTextarea is a several-line text setting. It saves when it loses focus
+// or on Ctrl or Cmd with Enter, since Enter alone starts a new line.
+export function SettingTextarea({
+  id,
+  value,
+  placeholder,
+  save,
+}: {
+  id?: string;
+  value: string;
+  placeholder?: string;
+  save: (value: string) => Promise<unknown>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const committed = useRef(value);
+  useEffect(() => {
+    committed.current = value;
+    setDraft(value);
+  }, [value]);
+  const commit = async (next: string) => {
+    if (next === committed.current) return;
+    committed.current = next;
+    if (!(await saveSetting(() => save(next)))) committed.current = value;
+  };
+  return (
+    <textarea
+      id={id}
+      class="field text multiline"
+      rows={6}
+      placeholder={placeholder}
+      value={draft}
+      onInput={(e) => setDraft(e.currentTarget.value)}
+      onChange={(e) => void commit(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void commit(e.currentTarget.value);
+        if (e.key === "Escape") setDraft(value);
+      }}
+    />
+  );
+}

@@ -97,8 +97,10 @@ type Config struct {
 	PublicHost string     `json:"public_host,omitempty"`
 	Roster     []Slot     `json:"roster"`
 	ModelRoles ModelRoles `json:"model_roles,omitzero"`
-	ScanDirs   []string   `json:"scan_dirs"`
-	ClaudeMode string     `json:"claude_permission_mode"`
+	// Prompts replace the role prompts' defaults, by key. See prompts.go.
+	Prompts    map[string]string `json:"prompts,omitempty"`
+	ScanDirs   []string          `json:"scan_dirs"`
+	ClaudeMode string            `json:"claude_permission_mode"`
 	// IdleMinutes releases idle agent processes and their containers without closing chats.
 	IdleMinutes int `json:"idle_minutes"`
 	// AutoFixRounds is how many times exo sends failed checks back to an agent
@@ -194,6 +196,8 @@ type Project struct {
 	// Toolchains is the adopted catalog. Choices are local to the project.
 	Toolchains      []Toolchain     `json:"toolchains,omitzero"`
 	LanguageChoices map[string]bool `json:"language_choices,omitempty"`
+	// Prompts override the global role prompts for this project. See prompts.go.
+	Prompts map[string]string `json:"prompts,omitempty"`
 }
 
 func (p Project) queueTarget() int {

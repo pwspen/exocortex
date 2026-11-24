@@ -283,12 +283,13 @@ func (a *App) launchDispatch(j dispatchJob) error {
 		return err
 	}
 	r := Reply{dispatch: true, expectedUpdated: j.chat.Updated}
+	p, _ := a.project(j.chat.Project)
 	if j.chat.Role == roleGuide {
 		r.batch = j.batch
-		r.Text = fmt.Sprintf("Using our agreed project priorities, propose up to %d tasks for human approval. If priorities are unclear, ask me.", j.batch)
+		r.Text = refillMessage(a.rolePrompt(p, promptGuideRefill), j.batch)
 	} else {
 		r.authorization = j.work.Approval
-		r.Text = "Resume the existing approved task from its current worktree."
+		r.Text = a.rolePrompt(p, promptWorkerResume)
 		if j.chat.Session == "" {
 			images, err := a.approvalImages(Chat{ID: j.work.ImagesChat, Approval: j.work.Approval})
 			if err != nil {

@@ -140,6 +140,12 @@ exhausted quota. Guide selects the model when a project's guide is first created
 the model when approved work starts from the queue. See [project Overview](../web/src/app/navigation.md)
 for the guide and progress recap.
 
+**Prompts**, under the roles, edits what the guide and workers are told: the guide's system prompt,
+the message that asks it to refill the queue, and the messages that start and resume approved work.
+Each field shows its default as a placeholder and an empty field uses it. A project's Settings page
+overrides them for that project. The approved abstract, check policy and folder guidance are added
+by exo and aren't part of these texts. See [role prompts](../internal/app/prompts.md).
+
 **Claude Code crashes.** A failed agent process reports its exit status and the final 64 KiB of
 stderr in the chat error, including any Bun crash banner, runtime version and stack trace it emits.
 Earlier diagnostics are marked as omitted when the limit is exceeded. exo drains stderr before

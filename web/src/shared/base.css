@@ -291,6 +291,14 @@ select.field {
   input.text {
     width: 320px;
   }
+  textarea.multiline {
+    width: min(560px, 100%);
+    min-height: 120px;
+    resize: vertical;
+  }
+  .row:has(> textarea.multiline) {
+    align-items: flex-start;
+  }
   .fields-field .sub {
     margin: 2px 0 6px;
   }

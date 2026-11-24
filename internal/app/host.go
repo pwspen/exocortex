@@ -99,7 +99,7 @@ func (h host) Prompt(chat agent.Chat, session string, resume bool) (string, erro
 	writeSeen(session, seen)
 	guide := agentGuide(chat.CheckPolicy)
 	if c.Role == roleGuide {
-		guide = guidePrompt + "\n\n" + folderGuidance + "\n\n" + chat.CheckPolicy
+		guide = h.a.rolePrompt(p, promptGuideSystem) + "\n\n" + folderGuidance + "\n\n" + chat.CheckPolicy
 	}
 	prompt := guide + "\n\n" + stack
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {

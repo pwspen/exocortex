@@ -18,6 +18,16 @@ func TestDecimal(t *testing.T) {
 	}
 }
 
+func TestMultiline(t *testing.T) {
+	f := Field{Kind: Multiline, Label: "M"}
+	if got, err := f.check(" one\ntwo \n"); err != nil || got != "one\ntwo" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if _, err := f.check(3.0); err == nil {
+		t.Fatal("accepted a number")
+	}
+}
+
 func TestCheck(t *testing.T) {
 	s := Section{Fields: []Field{
 		{Key: "n", Label: "N", Kind: Number, Min: 1, Max: 5},

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Field, SettingsView } from "../shared/api";
 import { api } from "../shared/api";
-import { FieldRow, SettingInput, Switch, saveSetting } from "../shared/controls";
+import { FieldRow, SettingInput, SettingTextarea, Switch, saveSetting } from "../shared/controls";
 import { fail } from "../shared/events";
 
 function fieldValue(f: Field, raw: string | boolean): unknown {
@@ -22,17 +22,19 @@ export function sectionValues(
 }
 
 // FieldsSection draws a settings section from the server's descriptors and
-// saves each field through /api/settings/<id> as it's committed. onSaved runs
-// after each save, for a panel that shows what depends on it.
-export function FieldsSection({ id, onSaved }: { id: string; onSaved?: () => void }) {
+// saves each field through /api/settings/<id>, or path when given, as it's
+// committed. onSaved runs after each save, for a panel that shows what depends
+// on it.
+export function FieldsSection({ id, path, onSaved }: { id: string; path?: string; onSaved?: () => void }) {
+  const url = path ?? `/api/settings/${id}`;
   const [view, setView] = useState<SettingsView | null>(null);
-  const load = useCallback(async () => setView(await api<SettingsView>(`/api/settings/${id}`)), [id]);
+  const load = useCallback(async () => setView(await api<SettingsView>(url)), [url]);
   useEffect(() => {
     load().catch(fail);
   }, [load]);
   if (!view) return <p class="sub">Loading settings</p>;
   const save = async (key: string, raw: string | boolean) => {
-    await api(`/api/settings/${id}`, "PUT", sectionValues(view.fields, view.values, key, raw));
+    await api(url, "PUT", sectionValues(view.fields, view.values, key, raw));
     await load();
     onSaved?.();
   };
@@ -72,6 +74,11 @@ function FieldInput({
 }) {
   const number = f.kind === "number" || f.kind === "decimal";
   const list = `${id}-suggest`;
+  if (f.kind === "multiline") {
+    return (
+      <SettingTextarea id={id} placeholder={f.placeholder} value={value} save={(raw) => save(f.key, raw)} />
+    );
+  }
   return (
     <>
       <SettingInput

@@ -50,6 +50,7 @@ export interface Project {
   // auto_close closes a chat once its turn's auto-merge lands everything.
   auto_close?: boolean;
   sync?: boolean;
+  prompts?: Record<string, string>;
 }
 export interface SyncState {
   synced?: number;
@@ -305,7 +306,7 @@ export interface Field {
   key: string;
   label: string;
   help?: string;
-  kind: "number" | "decimal" | "text" | "bool";
+  kind: "number" | "decimal" | "text" | "multiline" | "bool";
   min: number;
   max?: number;
   placeholder?: string;

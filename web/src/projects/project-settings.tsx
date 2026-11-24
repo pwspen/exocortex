@@ -1,6 +1,7 @@
 import { type Dispatch, type StateUpdater, useState } from "preact/hooks";
 import type { StartChat } from "../chat/start";
 import { newChatItems } from "../chat/tray";
+import { FieldsSection } from "../settings/fields";
 import type { AppState, CheckPolicy, CheckResult, ProjectDetail, SyncState } from "../shared/api";
 import { post } from "../shared/api";
 import { Switch, saveSetting } from "../shared/controls";
@@ -156,6 +157,8 @@ export function ProjectSettings({
         }}
       />
       <ProjectToolchains project={d.project} />
+      <h2>Prompts</h2>
+      <FieldsSection id={`${slug}-prompts`} path={`/api/projects/${slug}/prompts`} />
       {!d.project.archived && (
         <ProjectDispatch
           slug={slug}

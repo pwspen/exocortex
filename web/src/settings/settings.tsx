@@ -336,6 +336,8 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
         order={roles.worker ?? []}
         onChange={(worker) => update(roster, { ...roles, worker })}
       />
+      <h2>Prompts</h2>
+      <FieldsSection id="prompts" />
       {info.agents.map((a) => (
         <Fragment key={a.id}>
           <h2>{a.name}</h2>

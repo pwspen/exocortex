@@ -12,11 +12,13 @@ import (
 )
 
 // The kinds of field. Number is whole; Decimal also accepts finite fractions.
+// Multiline is text drawn as a box with several lines.
 const (
-	Number  = "number"
-	Decimal = "decimal"
-	Text    = "text"
-	Bool    = "bool"
+	Number    = "number"
+	Decimal   = "decimal"
+	Text      = "text"
+	Multiline = "multiline"
+	Bool      = "bool"
 )
 
 type Field struct {
@@ -86,7 +88,7 @@ func (f Field) check(v any) (any, error) {
 			return n, nil
 		}
 		return int(n), nil
-	case Text:
+	case Text, Multiline:
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("%s needs text", f.Label)

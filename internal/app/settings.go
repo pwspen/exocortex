@@ -24,6 +24,15 @@ type section struct {
 }
 
 var sections = map[string]section{
+	"prompts": {
+		Section: promptsSection,
+		get: func(a *App) any {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			return clonePrompts(a.cfg.Prompts)
+		},
+		set: (*App).setPrompts,
+	},
 	"limits": {
 		Section: fields.Section{
 			Help: "How long exo's own work may take before it gives up, and how much it keeps or shows. A check step " +
