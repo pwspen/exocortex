@@ -21,8 +21,9 @@ Ideating chats omit `mode` from JSON. Chat controls request 1–3 concrete plans
 Effort changes apply between turns and must not interrupt a running agent. New chats start at the last browser-local effort position, mapped to the nearest level with each model’s levels evenly spaced from 0 to 1. Without a saved position, use the adapter default or the middle supported level. Initialization submits that actual level before sending is enabled. Existing chats retain their explicit effort; unset chats initialize between turns with the same preference; successful slider changes update the remembered position. Models without effort controls remain unavailable.
 There is no send button: Enter sends, and so does the send codeword typed, pasted or dictated into
 the draft, which is removed before sending. Only edits trigger it, never a restored draft. During
-text composition, the browser handles Enter and the composer checks for the codeword after the
-text commits. A codeword send tells the agent the message may be dictated, so it reads past typos
+text composition, the browser handles Enter, and the codeword sends as soon as it appears, even
+before dictation commits. The composer then moves focus out and back to end dictation, and drops
+input until the composition ends and a moment passes, so the committed text can't refill the box. A codeword send tells the agent the message may be dictated, so it reads past typos
 and sound-alike words, and the message is labelled "via codeword". Sending clears the textarea and saved draft immediately. A failed send puts the draft
 back unless a new draft was started. One send is in flight at a time, so a quick second Enter sends
 nothing. The shared project and chat composer grows with typed, pasted or restored text,

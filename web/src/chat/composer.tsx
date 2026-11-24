@@ -143,14 +143,18 @@ export function Composer(props: {
   const sending = useRef(false);
   // There's no send button: Enter sends, and so does the codeword. The draft clears at once rather than when the server answers, and comes
   // back if the send fails.
+  const accepts = (action?: string) =>
+    !sending.current &&
+    canSend({
+      text: draftText.current,
+      images,
+      status: props.status,
+      picked: action ? 1 : (props.picked ?? 0),
+      saving: busy || effortBusy,
+    });
   const send = async (action?: string, codeword?: boolean) => {
     const draft = { text: draftText.current, images, status: props.status, picked: props.picked ?? 0 };
-    if (
-      composition.current ||
-      sending.current ||
-      !canSend({ ...draft, picked: action ? 1 : draft.picked, saving: busy || effortBusy })
-    )
-      return;
+    if (composition.current || !accepts(action)) return;
     sending.current = true;
     setBusy(true);
     const context = props.tray ? items : [];
@@ -194,6 +198,36 @@ export function Composer(props: {
   };
   const latestEdit = useRef(edited);
   latestEdit.current = edited;
+  // discard is set after the codeword sends mid-composition. Dictation would
+  // otherwise commit its text into the cleared box, so input is dropped until
+  // the composition ends and a moment passes, or a few seconds at most.
+  const discard = useRef<object | null>(null);
+  const endDiscard = (token: object, ms: number) =>
+    setTimeout(() => {
+      if (discard.current === token) discard.current = null;
+    }, ms);
+  const drop = (input: HTMLTextAreaElement) => {
+    input.value = "";
+    updateText("");
+  };
+  // composing checks text still being composed, so dictating the codeword
+  // sends at once instead of when dictation commits.
+  const composing = (input: HTMLTextAreaElement) => {
+    const value = input.value;
+    const rest = value === composition.current?.initial ? null : withoutCodeword(value, codeword());
+    updateText(rest ?? value);
+    if (rest === null) return;
+    // Rewriting the box would disturb the composition, so a draft that can't send keeps the codeword for now.
+    if (!accepts()) return updateText(value);
+    const token = {};
+    discard.current = token;
+    endDiscard(token, 5000);
+    composition.current = null;
+    void send(undefined, true);
+    // Moving focus away ends dictation; what it commits on the way out is dropped.
+    input.blur();
+    input.focus();
+  };
   return (
     <section
       aria-label="Message"
@@ -237,6 +271,12 @@ export function Composer(props: {
         }}
         onCompositionEnd={(e) => {
           const input = e.currentTarget;
+          if (discard.current) {
+            composition.current = null;
+            drop(input);
+            endDiscard(discard.current, 250);
+            return;
+          }
           // The final input can arrive on either side of compositionend.
           // Let it handle the edit if it follows, otherwise read the committed value.
           const ending = { initial: composition.current?.initial, ended: true };
@@ -246,12 +286,9 @@ export function Composer(props: {
           }, 0);
         }}
         onInput={(e) => {
-          const value = e.currentTarget.value;
-          if (e.isComposing || composition.current?.ended === false) {
-            updateText(value);
-            return;
-          }
-          edited(value);
+          if (discard.current) return drop(e.currentTarget);
+          if (e.isComposing || composition.current?.ended === false) return composing(e.currentTarget);
+          edited(e.currentTarget.value);
         }}
         onPaste={(e) => void addFiles(e.clipboardData?.files ?? [])}
         onKeyDown={(e) => {

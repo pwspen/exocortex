@@ -604,41 +604,70 @@ test("typing the codeword sends the draft without it, through the usual checks",
   storage.delete("exo.draft.codeword");
 });
 
-test("the send codeword waits for committed text and sends once", async () => {
-  for (const [inputAfterEnd, finalText, expected] of [
-    [false, "Final. Computer, send message.", ["Final."]],
-    [true, "Final. Computer, send message.", ["Final."]],
-    [true, "Final without the codeword.", []],
+// dictationBox renders a composer whose box records blur and focus calls.
+function dictationBox(sent) {
+  snapshot(composerState());
+  const tree = Composer({ draft: "dictation", placeholder: "Reply",
+    onSend: async text => { sent.push(text); } });
+  const box = nodes(tree, n => n.type === "textarea")[0];
+  const textarea = { value: "", calls: [], blur() { this.calls.push("blur"); }, focus() { this.calls.push("focus"); } };
+  box.ref.current = textarea;
+  return { box, textarea, event: { currentTarget: textarea } };
+}
+
+test("the send codeword sends mid-composition and drops what dictation commits after", async () => {
+  for (const [inputAfterEnd, finalText] of [
+    [false, "Interim. Computer, send message. Interim."],
+    [true, "Interim. Computer, send message. Interim."],
+    [true, "Final without the codeword."],
   ]) {
     const sent = [];
-    snapshot(composerState());
-    const tree = Composer({ draft: "dictation", placeholder: "Reply",
-      onSend: async text => { sent.push(text); } });
-    const box = nodes(tree, n => n.type === "textarea")[0];
-    const textarea = { value: "" };
-    box.ref.current = textarea;
-    const event = { currentTarget: textarea };
-
+    const { box, textarea, event } = dictationBox(sent);
     box.props.onCompositionStart(event);
     textarea.value = "Interim. Computer, send message.";
     box.props.onInput({ ...event, isComposing: true });
-    box.props.onKeyDown(keyEvent({ key: "Enter", isComposing: true, preventDefault: assert.fail }));
-    assert.deepEqual(sent, []);
+    assert.deepEqual(sent, ["Interim."]);
+    assert.equal(textarea.value, "");
+    assert.deepEqual(textarea.calls, ["blur", "focus"]);
 
     if (!inputAfterEnd) {
       textarea.value = finalText;
-      box.props.onInput({ ...event, isComposing: false });
-      assert.deepEqual(sent, []);
+      box.props.onInput({ ...event, isComposing: true });
     }
     box.props.onCompositionEnd(event);
     if (inputAfterEnd) {
       textarea.value = finalText;
       box.props.onInput({ ...event, isComposing: false });
-      assert.equal(textarea.value, expected.length ? "" : finalText);
     }
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.deepEqual(sent, expected);
-    assert.equal(textarea.value, expected.length ? "" : finalText);
+    assert.deepEqual(sent, ["Interim."]);
+    assert.equal(textarea.value, "");
+
+    // Typing after the grace period is kept.
+    await new Promise(resolve => setTimeout(resolve, 300));
+    textarea.value = "next";
+    box.props.onInput({ ...event, isComposing: false });
+    assert.equal(textarea.value, "next");
+  }
+  storage.delete("exo.draft.dictation");
+});
+
+test("the send codeword still sends from committed text, and Enter is left to composition", async () => {
+  for (const inputAfterEnd of [false, true]) {
+    const sent = [];
+    const { box, textarea, event } = dictationBox(sent);
+    box.props.onCompositionStart(event);
+    textarea.value = "Interim";
+    box.props.onInput({ ...event, isComposing: true });
+    box.props.onKeyDown(keyEvent({ key: "Enter", isComposing: true, preventDefault: assert.fail }));
+    assert.deepEqual(sent, []);
+    textarea.value = "Final. Computer, send message.";
+    if (!inputAfterEnd) box.props.onInput({ ...event, isComposing: false });
+    box.props.onCompositionEnd(event);
+    if (inputAfterEnd) box.props.onInput({ ...event, isComposing: false });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(sent, ["Final."]);
+    assert.equal(textarea.value, "");
   }
 });
 
