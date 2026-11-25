@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
 import type { StartChat } from "../chat/start";
-import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
+import type { AppState, Chat, Commit, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { editFills } from "../shared/components";
@@ -125,8 +125,13 @@ function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; lab
   );
 }
 
-// BlockRanges are the powers of ten a tile's token and working-second blocks span.
-type BlockRanges = { tokens: [number, number]; time: [number, number] };
+// BlockRanges are the powers of ten a tile's token, working-second and line blocks span.
+type BlockRanges = { tokens: [number, number]; time: [number, number]; lines: [number, number] };
+
+// commitLines sums what the chat's commits added and deleted.
+export function commitLines(commits: Commit[] = []) {
+  return commits.reduce((t, c) => ({ adds: t.adds + c.adds, dels: t.dels + c.dels }), { adds: 0, dels: 0 });
+}
 
 function Tile({
   chat,
@@ -142,6 +147,9 @@ function Tile({
   const chip = chatChip(chat);
   const merge = mergeState(chat);
   const active = activeMs(chat, Date.now());
+  const commits = chat.commits?.length ?? 0;
+  const lines = commitLines(chat.commits);
+  const linesLabel = `+${lines.adds} −${lines.dels} in ${commits} commit${commits === 1 ? "" : "s"}`;
   const [acting, setActing] = useState(false);
   const act = async (run: () => Promise<unknown>) => {
     setActing(true);
@@ -196,6 +204,15 @@ function Tile({
           groups={blockGroups(active / 1000, ...ranges.time)}
           label={`${clock(active)} working`}
         />
+      )}
+      {/* The line rows keep their space before the first commit, so nothing moves when it lands. */}
+      {commits > 0 ? (
+        <>
+          <Blocks kind="add-blocks" groups={blockGroups(lines.adds, ...ranges.lines)} label={linesLabel} />
+          <Blocks kind="del-blocks" groups={blockGroups(lines.dels, ...ranges.lines)} label={linesLabel} />
+        </>
+      ) : (
+        <span class="line-space" />
       )}
       {done && (
         <button
@@ -284,7 +301,11 @@ export function ProjectOverview({
     setFocus(fresh);
   }, [fresh]);
   const seats = projectSeats(state.chats, slug);
-  const ranges: BlockRanges = { tokens: state.token_blocks ?? [3, 9], time: state.time_blocks ?? [1, 4] };
+  const ranges: BlockRanges = {
+    tokens: state.token_blocks ?? [3, 9],
+    time: state.time_blocks ?? [1, 4],
+    lines: state.line_blocks ?? [0, 4],
+  };
   const open = state.chats.filter((c) => c.project === slug);
   const guide = open.find((c) => c.role === "guide");
   const workers = open.filter((c) => c !== guide);

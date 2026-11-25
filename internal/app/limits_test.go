@@ -30,6 +30,15 @@ func TestLimits(t *testing.T) {
 			t.Errorf("accepted token blocks %v", bad)
 		}
 	}
+	l.TokenBlocksFrom, l.TokenBlocksTo = 3, 9
+	l.LineBlocksFrom = -1
+	if a.SetLimits(l) == nil {
+		t.Error("accepted line blocks from below 1 line")
+	}
+	l.LineBlocksFrom = 0
+	if err := a.SetLimits(l); err != nil {
+		t.Errorf("line blocks from 1 line: %v", err)
+	}
 }
 
 func TestRunPodDiskLimits(t *testing.T) {
