@@ -23,7 +23,7 @@ import {
 } from "../shared/slots";
 import { CodewordSettings } from "./codeword";
 import { FieldsSection } from "./fields";
-import { DecideTry, FlowPage, TextTry } from "./flows";
+import { DecideTry, FlowPage, TextTry, VoiceTry } from "./flows";
 import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import "./settings.css";
@@ -626,12 +626,23 @@ function SmallTaskSettings() {
   );
 }
 
+function VoiceSettings() {
+  return (
+    <FlowPage
+      id="voice"
+      Try={VoiceTry}
+      intro="Voice navigation reads what you said to a Siri Shortcut when the fixed vocabulary doesn't match: which chat you meant, whether it was a message, a switch or a new chat, or a question about what's open. A cheap roster model does. Exact commands like stop, allow and numbers never reach it."
+    />
+  );
+}
+
 // Sections are grouped: Models holds each of exo's model flows, agents first.
 const firstSection = { id: "models", group: "Models", label: "Agents", View: ModelsSettings };
 const settingsSections = [
   firstSection,
   { id: "decisions", group: "Models", label: "Decisions", View: DecisionSettings },
   { id: "tasks", group: "Models", label: "Small tasks", View: SmallTaskSettings },
+  { id: "voice", group: "Models", label: "Voice navigation", View: VoiceSettings },
   {
     id: "chats",
     group: "Rules",

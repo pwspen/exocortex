@@ -31,6 +31,9 @@ import (
 const (
 	FlowDecide = "decide"
 	FlowText   = "text"
+	// FlowVoice reads what a spoken utterance means when the fixed vocabulary
+	// doesn't. See voice_route.go.
+	FlowVoice = "voice"
 
 	TierLocal = "local"
 	TierCloud = "cloud"
@@ -68,7 +71,11 @@ var flows = []flow{
 		{ID: localDecisionProfile, Name: "Local", Tier: TierLocal, Protocol: "jev", URL: "http://127.0.0.1:8009", Model: "kev-latest", Secret: "decision-local"},
 	}},
 	{ID: FlowText, Title: "Small tasks", Providers: []Provider{}},
+	{ID: FlowVoice, Title: "Voice navigation", Providers: []Provider{}},
 }
+
+// rosterFlows are the flows any roster model can run.
+func rosterFlow(id string) bool { return id == FlowText || id == FlowDecide || id == FlowVoice }
 
 // FlowConfig is what settings change: the provider in use, and the URL or model
 // of any provider.
@@ -102,7 +109,7 @@ func (a *App) providers(f flow) []Provider {
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
 	out := slices.Clone(f.Providers)
-	if f.ID == FlowText || f.ID == FlowDecide {
+	if rosterFlow(f.ID) {
 		var models []Provider
 		for _, slot := range roster {
 			models = append(models, Provider{ID: rosterPrefix + slot.Name, Name: slot.Name, Protocol: "agent", Agent: slot.Agent, Model: slot.Model})
@@ -493,7 +500,7 @@ type FlowRun struct {
 
 // runFlow runs one call of a flow on the provider in use, or the one named by
 // ?provider=. Decisions take a Decision; small tasks take {"text"} and name it
-// as a chat.
+// as a chat; voice takes {"text"} and reads it as an utterance, without acting.
 func (a *App) runFlow(w http.ResponseWriter, r *http.Request) {
 	provider, start := r.URL.Query().Get("provider"), time.Now()
 	var out FlowRun
@@ -514,6 +521,16 @@ func (a *App) runFlow(w http.ResponseWriter, r *http.Request) {
 		}
 		if err = readBody(r, &b); err == nil {
 			out.Output, t, err = a.taskName(r.Context(), provider, b.Text)
+		}
+	case FlowVoice:
+		var b struct {
+			Text string `json:"text"`
+		}
+		if err = readBody(r, &b); err == nil {
+			var routed routedIntent
+			if routed, t, err = a.routeUtterance(r.Context(), provider, "try", b.Text); err == nil {
+				out.Output = routed.describe()
+			}
 		}
 	default:
 		err = fmt.Errorf("unknown flow %q", r.PathValue("flow"))

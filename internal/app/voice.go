@@ -150,6 +150,7 @@ const (
 	voiceStarted  = "started"
 	voiceSwitched = "switched"
 	voiceBrief    = "brief"
+	voiceList     = "list"
 	voicePrompt   = "prompt"
 	voiceError    = "error"
 	voiceReplyK   = "reply"

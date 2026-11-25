@@ -350,7 +350,7 @@ func saveModels(roster []Slot, roles *ModelRoles) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range []string{FlowText, FlowDecide} {
+	for _, id := range []string{FlowText, FlowDecide, FlowVoice} {
 		ref := c.Flows[id].Use
 		if name, ok := strings.CutPrefix(ref, rosterPrefix); ok {
 			if !slices.ContainsFunc(roster, func(s Slot) bool { return s.Name == name }) {

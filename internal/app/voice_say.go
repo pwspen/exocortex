@@ -153,6 +153,9 @@ func (a *App) voiceSay(client, text string) voiceReply {
 	case intentNew:
 		p, first, ok := a.splitProject(in.Rest)
 		if !ok {
+			if r, ok := a.voiceRouted(client, text); ok {
+				return r
+			}
 			return voiceReply{Kind: voiceError, Text: "Which project? " + a.projectNames()}
 		}
 		if first == "" {
@@ -163,6 +166,9 @@ func (a *App) voiceSay(client, text string) voiceReply {
 	case intentSwitch:
 		c, ok := a.findChat(in.Rest)
 		if !ok {
+			if r, ok := a.voiceRouted(client, text); ok {
+				return r
+			}
 			return voiceReply{Kind: voiceError, Text: "No open chat matches " + strings.TrimSpace(in.Rest) + "."}
 		}
 		a.setCurrent(client, c.ID)
@@ -188,6 +194,17 @@ func (a *App) voiceSay(client, text string) voiceReply {
 			return a.voiceStart(client, p, in.Rest)
 		}
 	}
+	// Words the vocabulary doesn't know go to the voice flow's model, which
+	// may read a chat name or a command out of them. See voice_route.go.
+	if r, ok := a.voiceRouted(client, in.Rest); ok {
+		return r
+	}
+	return a.voiceSend(client, in.Rest)
+}
+
+// voiceSend replies to the current chat. A working chat is refused with
+// advice, never queued: a long turn would make a queue hard to follow by ear.
+func (a *App) voiceSend(client, text string) voiceReply {
 	c, ok := a.currentChat(client)
 	if !ok {
 		return voiceErr(errNoChat)
@@ -196,7 +213,7 @@ func (a *App) voiceSay(client, text string) voiceReply {
 	if c.Status == StatusWorking || c.Status == StatusBlocked {
 		return voiceReply{Kind: voiceError, Text: name + " is still working. Say stop to interrupt it, then say that again.", Chat: id, Name: name, Project: project}
 	}
-	if _, err := a.Send(id, Reply{Text: in.Rest, Voice: true}); err != nil {
+	if _, err := a.Send(id, Reply{Text: text, Voice: true}); err != nil {
 		return voiceErr(err)
 	}
 	a.setCurrent(client, id)

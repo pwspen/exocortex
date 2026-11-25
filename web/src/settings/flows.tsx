@@ -483,3 +483,37 @@ export function TextTry({ flow }: { flow: FlowInfo }) {
     </TryIt>
   );
 }
+
+// VoiceTry reads one utterance the way the voice route would, without acting on it.
+export function VoiceTry({ flow }: { flow: FlowInfo }) {
+  const [text, setText] = useState("");
+  return (
+    <TryIt flow={flow}>
+      {(run) => (
+        <>
+          <textarea
+            class="field try-input"
+            rows={2}
+            placeholder="Something you'd say, like: tell the sidebar chat to also update the docs"
+            value={text}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+          <div class="row">
+            <button
+              type="button"
+              class="btn primary"
+              disabled={!text.trim()}
+              onClick={() =>
+                run((provider) =>
+                  post<FlowRun>(`/api/flows/voice/run?provider=${encodeURIComponent(provider)}`, { text }),
+                )
+              }
+            >
+              Read it
+            </button>
+          </div>
+        </>
+      )}
+    </TryIt>
+  );
+}

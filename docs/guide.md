@@ -457,7 +457,11 @@ three** for a proposal's numbered options; **new chat on exocortex, fix the side
 or **new chat on exocortex** alone and give the first message next; **switch to sidebar icons** or
 **switch to exocortex two** (project and seat) to change chats; **what's up** for a brief of what
 needs you and what is running; **where am I** for the current chat; **next** for what a second
-shortcut would read. Anything else is a reply to the current chat, which is the chat you last spoke
+shortcut would read. Words that match none of these, or name a chat or project exo can't find, go to
+the **Voice navigation** flow under **Settings → Models**: a cheap roster model sees the open chats and
+reads the intent, so "tell the quota chat to also update the docs", "jump to the icons one" or "which
+chats are open" work, and dictation's mangling of names is forgiven. Exact commands never reach it, and
+without a model or when it fails the words are a plain reply. Anything else is a reply to the current chat, which is the chat you last spoke
 to or heard from. A reply to a chat that is still working is refused with that advice, never queued:
 say stop first if you want it now. Messages sent this way carry a note that the reply will be read
 aloud, so the agent leads with plain sentences, and they are labelled "by voice". Replies are read
@@ -506,8 +510,8 @@ of which agent runs the chat. Select your Luna roster entry there to name chats 
 The first message remains the title until naming succeeds; naming tries at most twice.
 Existing names stay intact.
 
-**Model flows.** Small tasks and model-based decisions select entries from the same roster used
-for chats, under **Settings → Models**. Without an explicit selection they follow the first roster
+**Model flows.** Small tasks, voice navigation and model-based decisions select entries from the same
+roster used for chats, under **Settings → Models**. Without an explicit selection they follow the first roster
 entry. Editing that entry changes future flow calls too; reassign a flow before removing or renaming
 its selected entry. Models, including local models, are configured once in the roster and use their
 agent's existing sign-in. Short text calls run on this machine outside repositories, without creating

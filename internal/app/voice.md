@@ -28,6 +28,18 @@ name, title or "<project> <seat>"; "what's up" or status gives the brief; "where
 current chat; "next" is one `next` with no wait. Anything else is a reply to the current chat. A reply
 to a working chat is refused with advice to stop it first, never queued.
 
+## Model routing
+
+Words the vocabulary doesn't know, and a new or switch whose name matches nothing, go to the Voice
+navigation flow (`FlowVoice`, Settings → Models), a roster model like any small task. It gets the
+projects and the open chats numbered with seat, project, status and title, and the utterance, and
+answers one JSON intent: say, stop, allow, deny, pick, new, switch, brief, next, or answer, with a
+chat number, project slug, picks and text. exo makes a named chat current and runs the intent through
+the same handlers as a vocabulary match; answer speaks the model's text, for "which chats are open".
+Exact commands never reach the model. Without a provider, or when the call fails or returns something
+unreadable, the words go to the current chat as a reply, so the shortcut keeps working. The flow's
+Try it reads an utterance without acting on it.
+
 ## Cursor
 
 Each client, "phone" by default, has a cursor in `voice.json`: the current chat, a project waiting
