@@ -161,9 +161,10 @@ type Chat struct {
 	Origin string `json:"origin,omitempty"`
 	// Fork makes the next run a copy of the agent session.
 	Fork bool `json:"fork,omitempty"`
-	// Mode is empty while ideating. Task means implement mode came from a picked
-	// proposal and ends with the turn that commits it. Stray means an ideating
-	// turn changed files anyway. See mode.go.
+	// Mode is empty while ideating. Task means a picked proposal or queued work
+	// is in progress; it ends with the turn that commits it, and the chat stays
+	// implementing. Stray means an ideating turn left uncommitted changes. See
+	// mode.go.
 	Mode  string `json:"mode,omitempty"`
 	Task  bool   `json:"task,omitempty"`
 	Stray bool   `json:"stray,omitempty"`
@@ -875,8 +876,9 @@ func (a *App) afterTurn(id string) {
 	if c.Worktree == "" || !c.open() || c.QuotaPause != "" {
 		return
 	}
-	// An ideating turn has nothing to check or fix, since it can't edit.
-	if ideated {
+	// An ideating turn has nothing to check or fix unless it committed anyway,
+	// in which case its commits land like an implementing turn's.
+	if ideated && !ideaCommitted(c.Worktree, start.(string)) {
 		a.checkIdea(id, c.Worktree, start.(string))
 		return
 	}
@@ -986,7 +988,7 @@ func (a *App) autoFix(id string, result CheckResult) {
 
 // mergeFix hands a failed merge to the agent, under auto-fix's limit, and
 // marks the chat to merge again when the fix is done. An ideating chat
-// implements just this fix, then goes back to ideating.
+// switches to implementing for the fix.
 func (a *App) mergeFix(id, text string) {
 	a.mu.Lock()
 	live := a.chats[id]
@@ -1480,9 +1482,7 @@ func (a *App) landed(id, commit string) {
 		c.Commits[i].LandedAt = now
 	}
 	c.Commit, c.Landed, c.Error, c.Updated = commit, len(c.Commits), "", now
-	if c.Task {
-		c.Mode, c.Task = "", false
-	}
+	c.Task = false
 	if c.approved() {
 		done := *c.Approval
 		done.Completed = now

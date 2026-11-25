@@ -185,6 +185,53 @@ func TestAutoMergeAfterCommittedTurn(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "chat\n" {
 		t.Fatalf("main has %q", b)
 	}
+	// A picked task's chat stays implementing once merged, so the next
+	// committed turn lands too.
+	c := a.chats["c"]
+	a.mu.Lock()
+	c.Mode, c.Task = ModeImplement, true
+	a.mu.Unlock()
+	write(t, c.Worktree, "g.txt", "more\n")
+	commitAll(t, c.Worktree, "second change")
+	a.afterTurn("c")
+	got, _ := a.chat("c")
+	if got.Landed != 2 || len(got.Commits) != 2 || got.ideating() || got.Task {
+		t.Fatalf("the second committed turn should land and keep the chat implementing: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "g.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIdeatingTurnThatCommittedLands(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, repo := mergeSetup(t)
+	mergeToolchain(t, a, nil)
+	// mergeSetup's commit happened before this ideating turn began.
+	a.turnStart.Store("c", worktreeState(c.Worktree))
+	a.afterTurn("c")
+	if got, _ := a.chat("c"); got.Commit != "" || got.Stray {
+		t.Fatalf("an ideating turn that changed nothing should neither merge nor flag: %+v", got)
+	}
+	start := worktreeState(c.Worktree)
+	write(t, c.Worktree, "g.txt", "more\n")
+	commitAll(t, c.Worktree, "committed while ideating")
+	a.turnStart.Store("c", start)
+	a.afterTurn("c")
+	got, _ := a.chat("c")
+	if got.Stray || got.Landed != 2 || len(got.Commits) != 2 || !got.ideating() {
+		t.Fatalf("an ideating turn that committed should land without flagging: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "g.txt")); err != nil {
+		t.Fatal(err)
+	}
+	start = worktreeState(c.Worktree)
+	write(t, c.Worktree, "h.txt", "left over\n")
+	a.turnStart.Store("c", start)
+	a.afterTurn("c")
+	if got, _ := a.chat("c"); !got.Stray || got.Landed != 2 {
+		t.Fatalf("uncommitted ideating changes should flag stray edits, not merge: %+v", got)
+	}
 }
 
 func TestAutoCloseOnlyAfterEverythingMerged(t *testing.T) {

@@ -99,8 +99,8 @@ func TestPickedPlanStartsTask(t *testing.T) {
 	c.Status = StatusIdle
 	a.mu.Unlock()
 	a.finishTask("c", t.TempDir())
-	if !c.ideating() || c.Task {
-		t.Fatal("a completed clean task should return to ideating")
+	if c.ideating() || c.Task {
+		t.Fatal("a completed clean task should end the task and keep the chat implementing")
 	}
 
 }

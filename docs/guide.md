@@ -344,7 +344,7 @@ assessment. Stages never deny, and a threshold of 0 turns the stage off. Request
 under its own rules never reach exo, and Codex requests it can only decline skip review.
 
 **Ideating and implementing.** Every chat starts out ideating: agents read and discuss before edits.
-Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build for that task, then completion returns to Think.
+Think and Build are workflow guidance; both use the same permissions, sandbox and approval policy. Approving a proposed plan enters Build; the chat stays there after the task lands until you ask for plans again.
 **Propose plans** asks for 1–3 approaches, from a focused fix to a structural improvement.
 Choose a concrete plan and approve its abstract with Do now or Save for later. The exact scope
 is retained on the work item and passed to its execution chat.
@@ -354,11 +354,13 @@ New chats default to **Auto**, choosing the roster agent with the most reported 
 All agents offer choices through exo's own MCP tools, served at `/mcp`: `propose` for plans and `ask`
 for clarifying questions, with 1–5 options each. Their own question and plan-approval tools are turned
 off. The options show above the reply box. Pick one or more, add a note if you like, and send from the
-box as usual, with images and tray items too. Picking a plan switches to implement, but only for that
-task and without asking for plans again: once a turn ends with its work committed, the chat goes back
-to ideating. While implementing, a turn can't end with uncommitted work.
+box as usual, with images and tray items too. Picking a plan switches to implement without asking for
+plans again. The task ends with the turn that commits it, but the chat stays implementing, since a
+merge keeps it open and follow-ups should land the same way; Propose plans takes it back to ideating.
+While implementing, a turn can't end with uncommitted work.
 A Claude Code `Stop` hook sends the agent back to commit once, and after that exo sends a follow-up
-message, sharing the auto-fix limit. If an ideating turn changes files anyway, through a shell command,
+message, sharing the auto-fix limit. If an ideating turn commits anyway, through a shell command, the
+commits get the same checks and auto-merge as an implementing turn's. If it leaves changes uncommitted,
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and keeps the chat open.
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in

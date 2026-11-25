@@ -979,7 +979,8 @@ test("workflow actions require a selection to approve", () => {
  assert.deepEqual(workflowActions({}, []).map(a => a.value), ["propose"]);
  assert.ok(workflowActions({proposal: {plan: true}}, []).every(a => a.disabled));
  assert.ok(workflowActions({proposal: {plan: true}}, [0]).every(a => !a.disabled));
- assert.deepEqual(workflowActions({mode: "implement"}, []), []);
+ assert.deepEqual(workflowActions({mode: "implement"}, []).map(a => a.value), ["propose"]);
+ assert.deepEqual(workflowActions({mode: "implement", proposal: {plan: false}}, []), []);
 });
 
 

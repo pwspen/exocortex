@@ -23,7 +23,8 @@ export function workflowActions(chat: Chat, picks: number[]) {
       { label: "Do now", value: "now", disabled: !picks.length },
       { label: "Save for later", value: "later", disabled: !picks.length },
     ];
-  return chat.mode || chat.proposal ? [] : [{ label: "Propose plans", value: "propose" }];
+  // Propose plans is also the way back to ideating once a chat implements.
+  return chat.proposal ? [] : [{ label: "Propose plans", value: "propose" }];
 }
 
 const safetyPercent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 });

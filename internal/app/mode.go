@@ -44,7 +44,9 @@ func commitDescriptionWarnings(dir, base string) []string {
 
 func (c *Chat) ideating() bool { return c.Mode != ModeImplement }
 
-// finishTask goes back to ideating once a picked task's turn ends committed.
+// finishTask completes a picked task once its turn ends committed. The chat
+// stays implementing, since merging keeps it open for follow-ups that should
+// land the same way; Propose plans takes it back to ideating.
 func (a *App) finishTask(id, worktree string) {
 	if dirty(worktree) {
 		return
@@ -53,7 +55,7 @@ func (a *App) finishTask(id, worktree string) {
 	c := a.chats[id]
 	done := c != nil && c.Task && c.Status == StatusIdle
 	if done {
-		c.Mode, c.Task = "", false
+		c.Task = false
 		if c.approved() {
 			done := *c.Approval
 			done.Completed = nowMs()
@@ -67,9 +69,18 @@ func (a *App) finishTask(id, worktree string) {
 	}
 }
 
-// checkIdea flags an ideating turn that changed files anyway, through a shell
-// command the read-only mode didn't catch. Nothing is reverted: the person
-// decides whether to keep it.
+// ideaCommitted reports whether an ideating turn that began at state start
+// moved HEAD and left the tree clean. Such a turn committed like an
+// implementing one, so its commits get the same checks and auto-merge.
+func ideaCommitted(worktree, start string) bool {
+	head, err := gitLine(worktree, "rev-parse", "HEAD")
+	startHead, _, _ := strings.Cut(start, " ")
+	return err == nil && head != startHead && !dirty(worktree)
+}
+
+// checkIdea flags an ideating turn that changed files without committing them,
+// through a shell command the read-only mode didn't catch. Nothing is
+// reverted: the person decides whether to keep it.
 func (a *App) checkIdea(id, worktree, start string) {
 	if worktreeState(worktree) == start {
 		return
