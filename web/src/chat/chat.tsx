@@ -4,7 +4,7 @@ import { api, closeChat, post, shelveChat, unlanded } from "../shared/api";
 import { mergeState, statusText } from "../shared/chat";
 import { Checks, CommitLine } from "../shared/components";
 import { fail, showToast } from "../shared/events";
-import { compact, money, tokenSplit } from "../shared/format";
+import { clock, compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
 import { rosterSlots, SlotIcon, SlotMark } from "../shared/slots";
 import { WorkReminders } from "../tasks/tasks";
@@ -242,15 +242,6 @@ function useWaterfall(tools: Tool[] | undefined) {
       </span>
     );
   };
-}
-
-// clock is a run time in whole seconds: 42s, 3m 07s, 1h 02m.
-function clock(ms: number): string {
-  const s = Math.max(Math.floor(ms / 1000), 0);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
-  return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
 }
 
 // runState is what the run bar shows: what the agent is doing, whether it's

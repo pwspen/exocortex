@@ -8,7 +8,7 @@ import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { editFills } from "../shared/components";
 import { fail } from "../shared/events";
-import { ago, compact, elapsed, tokenSplit } from "../shared/format";
+import { ago, clock, compact, tokenSplit } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
@@ -94,9 +94,38 @@ export function tokenGroups(tokens: number): number[][] {
   return [fills.slice(0, 3), fills.slice(3)];
 }
 
+// activeMs is the chat's working time, counting the turn still running.
+export function activeMs(chat: Chat, now: number): number {
+  const running = chat.status === "working" && chat.since ? Math.max(0, now - chat.since) : 0;
+  return (chat.active_ms ?? 0) + running;
+}
+
+// timeGroups fills one block per power of ten from 10s to 10,000s, the width of
+// one token group so blocks line up with the token row above.
+export function timeGroups(ms: number): number[][] {
+  return [editFills(ms / 1e4, 3), []];
+}
+
+function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; label: string }) {
+  return (
+    <span class={`blocks ${kind}`} role="img" aria-label={label} title={label}>
+      {groups.map((group, i) => (
+        <span key={i} class="block-group">
+          {group.map((fill, j) => (
+            <span key={j} class="block">
+              <i style={{ width: `${fill * 100}%` }} />
+            </span>
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
+  const active = activeMs(chat, Date.now());
   const [acting, setActing] = useState(false);
   const act = async (run: () => Promise<unknown>) => {
     setActing(true);
@@ -129,7 +158,6 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
           <span class="seat">{chat.seat ?? "·"}</span>
           <span class={`state sm ${chip.tone}`}>{chip.label}</span>
           {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
-          <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
           {chat.tokens ? (
             <span class="tokens" title={tokenSplit(chat.counts)}>
               {compact(chat.tokens)}
@@ -140,18 +168,15 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
         {!done && !merging && tileNote(chat) && <span class="act">{tileNote(chat)}</span>}
       </button>
       {chat.tokens ? (
-        <span class="token-bar" aria-hidden="true">
-          {tokenGroups(chat.tokens).map((group, i) => (
-            <span key={i} class="token-group">
-              {group.map((fill, j) => (
-                <span key={j} class="token-block">
-                  <i style={{ width: `${fill * 100}%` }} />
-                </span>
-              ))}
-            </span>
-          ))}
-        </span>
+        <Blocks
+          kind="token-blocks"
+          groups={tokenGroups(chat.tokens)}
+          label={`${compact(chat.tokens)} tokens`}
+        />
       ) : null}
+      {active > 0 && (
+        <Blocks kind="time-blocks" groups={timeGroups(active)} label={`${clock(active)} working`} />
+      )}
       {done && (
         <button
           type="button"

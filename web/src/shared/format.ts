@@ -8,12 +8,13 @@ export function ago(ms: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-export function elapsed(ms: number): string {
-  const s = (Date.now() - ms) / 1000;
-  if (s < 60) return "under a minute";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+// clock is a run time in whole seconds: 42s, 3m 07s, 1h 02m.
+export function clock(ms: number): string {
+  const s = Math.max(Math.floor(ms / 1000), 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
+  return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
 }
 
 // untilShort is a duration rounded to the nearest whole m, h or d, never mixed:

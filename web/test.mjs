@@ -47,7 +47,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
-      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, activeMs, timeGroups } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, activeMs, timeGroups, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -399,6 +399,19 @@ test("tokenGroups fills a block per power of ten from 1K, three to a group", () 
   assert.deepEqual(tokenGroups(100_000), [[1, 1, 0], [0, 0, 0]]);
   assert.deepEqual(tokenGroups(10_000_000), [[1, 1, 1], [1, 0, 0]]);
   assert.deepEqual(tokenGroups(5e9), [[1, 1, 1], [1, 1, 1]]);
+});
+
+test("timeGroups fills a block per power of ten from 10s, under the first token group", () => {
+  assert.deepEqual(timeGroups(0), [[0, 0, 0], []]);
+  assert.deepEqual(timeGroups(5_000), [[0.15, 0, 0], []]);
+  assert.deepEqual(timeGroups(100_000), [[1, 0, 0], []]);
+  assert.deepEqual(timeGroups(20_000_000), [[1, 1, 1], []]);
+});
+
+test("activeMs adds the running turn to the time already worked", () => {
+  assert.equal(activeMs({ status: "idle", active_ms: 60_000, since: 1_000 }, 90_000), 60_000);
+  assert.equal(activeMs({ status: "working", active_ms: 60_000, since: 30_000 }, 90_000), 120_000);
+  assert.equal(activeMs({ status: "working", since: 100_000 }, 90_000), 0);
 });
 
 test("scrolled-up chats hold what's on screen until the person returns to the bottom", () => {

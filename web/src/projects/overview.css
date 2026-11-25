@@ -82,7 +82,7 @@
     --tone: var(--line);
     flex: none;
     width: min(13rem, 100%);
-    height: 5rem;
+    height: 5.5rem;
     display: flex;
     flex-direction: column;
     font: inherit;
@@ -168,39 +168,40 @@
     font-variant-numeric: tabular-nums;
     min-width: 1.2em;
   }
-  .tile .since {
-    margin-left: auto;
-    color: var(--faint);
-  }
   .tile .tokens {
+    margin-left: auto;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  /* Token use above any action bar: a block per power of ten from 1K to 1B,
-     with a wider gap at 1M where the comma goes. */
-  .tile .token-bar {
+  /* Rows of blocks above any action bar, one block per power of ten. Tokens
+     run 1K to 1B with a wider gap at 1M where the comma goes; working time
+     runs 10s to 10,000s under the first token group. */
+  .tile .blocks {
     flex: none;
     display: flex;
     gap: 6px;
     height: 4px;
-    padding: 0 8px 4px;
+    padding: 0 8px 3px;
     box-sizing: content-box;
   }
-  .tile .token-group {
+  .tile .block-group {
     flex: 1;
     display: flex;
     gap: 2px;
   }
-  .tile .token-block {
+  .tile .block {
     flex: 1;
     border-radius: 2px;
     overflow: hidden;
     background: var(--line);
   }
-  .tile .token-block i {
+  .tile .block i {
     display: block;
     height: 100%;
     background: var(--accent);
+  }
+  .tile .time-blocks .block i {
+    background: var(--lang-2);
   }
   .tile .act {
     overflow: hidden;
