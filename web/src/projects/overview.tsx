@@ -6,8 +6,9 @@ import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
+import { editFills } from "../shared/components";
 import { fail } from "../shared/events";
-import { ago, compact, elapsed, tokenScale, tokenSplit } from "../shared/format";
+import { ago, compact, elapsed, tokenSplit } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
@@ -86,6 +87,13 @@ export function mergeable(chat: Chat) {
 // person, and nothing while it just works, so the name can take two lines.
 export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? "") : "");
 
+// tokenGroups fills one block per power of ten from 1K to 1B, split where a
+// comma would go: 1K–1M, then 1M–1B. 50K fills the first block and 0.7 of the next.
+export function tokenGroups(tokens: number): number[][] {
+  const fills = editFills(tokens / 1e3, 6);
+  return [fills.slice(0, 3), fills.slice(3)];
+}
+
 function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
@@ -133,7 +141,15 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
       </button>
       {chat.tokens ? (
         <span class="token-bar" aria-hidden="true">
-          <span style={{ width: `${tokenScale(chat.tokens) * 100}%` }} />
+          {tokenGroups(chat.tokens).map((group, i) => (
+            <span key={i} class="token-group">
+              {group.map((fill, j) => (
+                <span key={j} class="token-block">
+                  <i style={{ width: `${fill * 100}%` }} />
+                </span>
+              ))}
+            </span>
+          ))}
         </span>
       ) : null}
       {done && (

@@ -82,7 +82,7 @@
     --tone: var(--line);
     flex: none;
     width: min(13rem, 100%);
-    height: 4.5rem;
+    height: 5rem;
     display: flex;
     flex-direction: column;
     font: inherit;
@@ -176,13 +176,28 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  /* Token use on a log scale, 10K empty to 10M full, above any action bar. */
+  /* Token use above any action bar: a block per power of ten from 1K to 1B,
+     with a wider gap at 1M where the comma goes. */
   .tile .token-bar {
     flex: none;
-    height: 3px;
-    background: color-mix(in srgb, var(--faint) 25%, transparent);
+    display: flex;
+    gap: 6px;
+    height: 4px;
+    padding: 0 8px 4px;
+    box-sizing: content-box;
   }
-  .tile .token-bar > span {
+  .tile .token-group {
+    flex: 1;
+    display: flex;
+    gap: 2px;
+  }
+  .tile .token-block {
+    flex: 1;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--line);
+  }
+  .tile .token-block i {
     display: block;
     height: 100%;
     background: var(--accent);

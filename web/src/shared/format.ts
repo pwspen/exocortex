@@ -45,13 +45,6 @@ export function compact(n: number): string {
   return String(n);
 }
 
-// tokenScale places a token count on a log scale from 0 at 10K to 1 at 10M,
-// so each tenfold step moves a third of the way.
-export function tokenScale(n: number): number {
-  if (n <= 1e4) return 0;
-  return Math.min(1, Math.log10(n / 1e4) / 3);
-}
-
 // tokenSplit reads out the four token kinds, or "" when there are none.
 // agentTokens is a line per agent that used tokens in the meter's period.
 export function agentTokens(meter: Meter, agents: AgentInfo[]): string[] {
