@@ -14,9 +14,6 @@
   }
   .project-grip {
     cursor: grab;
-  }
-  .project-grip,
-  .project-moves button {
     background: none;
     border: 0;
     color: var(--muted);
@@ -24,13 +21,9 @@
   }
   .project-moves {
     display: flex;
-    flex-direction: column;
+    gap: 4px;
   }
-  .project-moves button {
-    font-size: 10px;
-    line-height: 12px;
-  }
-  .project-moves button:disabled {
-    opacity: 0.25;
+  .project-moves .btn {
+    padding: 2px 8px;
   }
 }

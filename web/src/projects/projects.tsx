@@ -75,6 +75,8 @@ function ProjectRow({
           <span class="project-moves">
             <button
               type="button"
+              class="btn sm"
+              title="Move up"
               aria-label={`Move ${project.name} up`}
               disabled={reorder.index === 0}
               onClick={() => reorder.onMove(true)}
@@ -83,6 +85,8 @@ function ProjectRow({
             </button>
             <button
               type="button"
+              class="btn sm"
+              title="Move down"
               aria-label={`Move ${project.name} down`}
               disabled={reorder.index === reorder.count - 1}
               onClick={() => reorder.onMove(false)}
