@@ -21,7 +21,7 @@ Disabling the length check preserves the limit for re-enabling it.
 Existing `exempt` paths and `allow_deps` exceptions in `exo.json` still apply.
 
 Commit size limits the lines one commit adds, and separately deletes, to 10 to the power set in
-**Settings → Limits** (1–6, default 4, so 10,000). It ignores binary files, lockfiles and
+**Settings → Limits** (1–6, default 3, so 1,000). It ignores binary files, lockfiles and
 `exempt` paths. The commit hook checks the staged change. After turns and before merges exo checks
 every commit since the base on this machine, since it only reads git, so commits that skipped the
 hook still fail. Container homes get the limits beside their projects and are refreshed on save.

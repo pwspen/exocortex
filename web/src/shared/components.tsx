@@ -37,7 +37,7 @@ export function CommitLine({
 }
 
 // commitBlocks mirrors the commit size limit setting: one block per power of ten.
-let commitBlocks = 4;
+let commitBlocks = 3;
 export function setCommitBlocks(blocks: number) {
   if (blocks > 0) commitBlocks = blocks;
 }

@@ -149,7 +149,7 @@ type Limits struct {
 	// HostRunMinutes is the longest an approved host_run command may take.
 	HostRunMinutes int `json:"host_run_minutes"`
 	// CommitMagnitude is how many powers of ten one commit may add or delete:
-	// 4 allows 10,000 lines a side. Commit size bars draw one block per power.
+	// 3 allows 1,000 lines a side. Commit size bars draw one block per power.
 	CommitMagnitude int `json:"commit_magnitude"`
 }
 
@@ -247,7 +247,7 @@ func defaultConfig() Config {
 		Budget:              Budget{20, "day"},
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
-			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 4},
+			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 3},
 		Approval:      ApprovalConfig{Threshold: 0.95},
 		SecondOpinion: SecondOpinionConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",

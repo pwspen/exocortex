@@ -37,8 +37,8 @@ var sections = map[string]section{
 		Section: fields.Section{
 			Help: "How long exo's own work may take before it gives up, and how much it keeps or shows. A check step " +
 				"that runs out fails the checks. Proposals and approval requests from turns that never ended are " +
-				"dropped after their hours. The largest commit is in powers of ten: 4 " +
-				"allows 10,000 added and 10,000 deleted lines, and commit bars draw one block per power.",
+				"dropped after their hours. The largest commit is in powers of ten: 3 " +
+				"allows 1,000 added and 1,000 deleted lines, and commit bars draw one block per power.",
 			Fields: []fields.Field{
 				{Key: "check_step_minutes", Label: "One check step, minutes", Kind: fields.Number, Min: 1},
 				{Key: "clone_minutes", Label: "Cloning a GitHub repo, minutes", Kind: fields.Number, Min: 1},
