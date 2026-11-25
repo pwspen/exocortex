@@ -39,13 +39,6 @@ import "./main.css";
 import { ThemeButton } from "./theme";
 
 function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
-  const [dragging, setDragging] = useState("");
-  const [target, setTarget] = useState("");
-  const move = (slug: string, before = "") => {
-    setDragging("");
-    setTarget("");
-    post("/api/projects/reorder", { slug, before }).catch(fail);
-  };
   const projects = state ? activeProjects(state) : [];
   const shown = shownChats(route);
   const newChat = "#/chats/new";
@@ -92,74 +85,7 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         ))}
       <div class="section">Projects</div>
       {projects.map((p, i) => (
-        // biome-ignore lint/a11y/useSemanticElements: project navigation groups contain drag targets and separate keyboard move controls.
-        <div
-          key={p.slug}
-          role="group"
-          aria-label={p.name}
-          class={`nav-project-row ${target === p.slug ? "insert-before" : target === "end" && i === projects.length - 1 ? "insert-after" : ""}`}
-          onDragOver={(e) => {
-            if (dragging) {
-              e.preventDefault();
-              setTarget(
-                e.clientY >
-                  e.currentTarget.getBoundingClientRect().top +
-                    e.currentTarget.getBoundingClientRect().height / 2
-                  ? (projects[i + 1]?.slug ?? "end")
-                  : p.slug,
-              );
-            }
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (dragging && target) move(dragging, target === "end" ? "" : target);
-          }}
-        >
-          <button
-            type="button"
-            class="project-grip"
-            draggable
-            title={`Drag to reorder ${p.name}`}
-            aria-label={`Reorder ${p.name}; use arrow keys to move`}
-            onDragStart={(e) => {
-              setDragging(p.slug);
-              e.dataTransfer?.setData("text/plain", p.slug);
-            }}
-            onDragEnd={() => {
-              setDragging("");
-              setTarget("");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowUp" && i > 0) {
-                e.preventDefault();
-                move(p.slug, projects[i - 1]?.slug);
-              }
-              if (e.key === "ArrowDown" && i < projects.length - 1) {
-                e.preventDefault();
-                move(p.slug, projects[i + 2]?.slug);
-              }
-            }}
-          >
-            ⠿
-          </button>
-          <span class="project-moves">
-            <button
-              type="button"
-              aria-label={`Move ${p.name} up`}
-              disabled={i === 0}
-              onClick={() => move(p.slug, projects[i - 1]?.slug)}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              aria-label={`Move ${p.name} down`}
-              disabled={i === projects.length - 1}
-              onClick={() => move(p.slug, projects[i + 2]?.slug)}
-            >
-              ↓
-            </button>
-          </span>
+        <div key={p.slug} class="nav-project-row">
           <a
             class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
             href={`#/p/${p.slug}/new`}
