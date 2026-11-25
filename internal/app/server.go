@@ -167,6 +167,29 @@ func (a *App) routes() http.Handler {
 	// A phone's way in; see remote.go.
 	mux.HandleFunc("GET /api/remote", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.remoteView(), nil) })
 	mux.HandleFunc("GET /api/remote/signin.png", a.signInQR)
+	mux.HandleFunc("GET /api/remote/voice.png", a.voiceQR)
+	mux.HandleFunc("POST /api/remote/voice/reset", func(w http.ResponseWriter, _ *http.Request) {
+		a.ResetVoiceToken()
+		reply(w, a.remoteView(), nil)
+	})
+	// Screenless use through a Siri Shortcut; see voice.go. These answer 200
+	// with a spoken text even when something went wrong.
+	mux.HandleFunc("POST /api/voice/say", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Text   string `json:"text"`
+			Client string `json:"client"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, voiceErr(err), nil)
+			return
+		}
+		reply(w, a.voiceSay(voiceClientName(r, b.Client), b.Text), nil)
+	})
+	mux.HandleFunc("GET /api/voice/next", func(w http.ResponseWriter, r *http.Request) {
+		secs, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+		reply(w, a.voiceNext(r.Context(), voiceClientName(r, ""), time.Duration(secs)*time.Second), nil)
+	})
+	mux.HandleFunc("GET /api/voice/brief", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.voiceBrief(), nil) })
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("/mcp", a.serveMCP)
@@ -799,7 +822,8 @@ func (a *App) guard(app http.Handler) http.Handler {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && !signedIn(r) {
+		// The voice token opens only the voice routes; see voice.go.
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && !signedIn(r) && !a.voiceSignedIn(r) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"signed out","signed_out":true}` + "\n"))

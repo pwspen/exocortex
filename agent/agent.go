@@ -277,6 +277,8 @@ type Msg struct {
 	Picked []string `json:"picked,omitempty"`
 	// Codeword marks a message the send codeword sent, so maybe dictated.
 	Codeword bool `json:"codeword,omitempty"`
+	// Voice marks a message spoken through exo's voice route, whose reply is read aloud.
+	Voice bool `json:"voice,omitempty"`
 }
 
 // ContextItem is one attachment. Kind is "map", a symbol map of the project's

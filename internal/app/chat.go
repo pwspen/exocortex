@@ -47,6 +47,9 @@ type Reply struct {
 	Picks           []int         `json:"picks"`
 	// Codeword is set when the send codeword sent the message.
 	Codeword bool `json:"codeword,omitempty"`
+	// Voice is set when the message was spoken through the voice route, so
+	// the reply will be read aloud. See voice.go.
+	Voice bool `json:"voice,omitempty"`
 }
 
 // codewordNote tells the agent a message may have been dictated.
@@ -256,6 +259,8 @@ type App struct {
 
 	localDecisions managedDecisions
 	flowConfigMu   sync.Mutex
+	// voice is each voice client's cursor. See voice.go.
+	voice voiceStore
 }
 
 // worktreeSetup tracks dependency installs, so checks don't run halfway through.
@@ -556,7 +561,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 		r.Text = "Propose 1–3 concrete plans now. Order them from a focused short-term change to progressively broader structural improvements; later options should subsume earlier ones where useful. Explain edit cost and tradeoffs, and identify your recommendation. Call exo propose and end the turn.\n\n" + r.Text
 	}
 	p, _ := a.project(c.Project)
-	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Codeword: r.Codeword}
+	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Codeword: r.Codeword, Voice: r.Voice}
 	attached := ""
 	if len(r.Context) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
@@ -573,6 +578,9 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	attached += unansweredCalls(c.Calls)
 	if r.Codeword {
 		attached += codewordNote
+	}
+	if r.Voice {
+		attached += voiceNote
 	}
 	if len(r.Picks) > 0 {
 		attached += pickedText(*c.Proposal, r.Picks)

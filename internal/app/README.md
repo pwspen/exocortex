@@ -16,3 +16,4 @@ Read [history storage](history.md) before changing persistence, migration, searc
 Read [commands on this machine](host_run.md) before changing host_run or how held calls run and are logged.
 Read [request review](review.md) before changing what reaches the person or adding a review stage.
 Read [role prompts](prompts.md) before changing what the guide or workers are told.
+Read [voice](voice.md) before changing the voice routes, their vocabulary or what is read aloud.

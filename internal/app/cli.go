@@ -151,7 +151,7 @@ func Main() {
 		}
 	case "open":
 		if slices.Contains(args, "--remote") {
-			err = openRemote(a.cfg.PublicHost)
+			err = a.openRemote(a.cfg.PublicHost)
 		} else {
 			err = openCommand(a.cfg.Listen)
 		}

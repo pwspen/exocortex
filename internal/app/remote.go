@@ -95,9 +95,27 @@ func forwardedHTTPS(r *http.Request) bool {
 func remoteLink(host, tok string) string { return "https://" + host + "/?token=" + tok }
 
 // remoteView is what the settings page shows: the hostname, never the link,
-// which holds the token.
+// which holds the token. The voice token is shown: it is scoped to the voice
+// routes and a shortcut needs it pasted in. See voice.go.
 func (a *App) remoteView() map[string]any {
-	return map[string]any{"host": a.publicHost()}
+	return map[string]any{"host": a.publicHost(), "voice_token": a.voiceToken()}
+}
+
+// voiceQR draws the voice token as a PNG, for a phone's camera to copy.
+func (a *App) voiceQR(w http.ResponseWriter, _ *http.Request) {
+	tok := a.voiceToken()
+	if tok == "" {
+		http.Error(w, "exo has no token yet", http.StatusInternalServerError)
+		return
+	}
+	png, err := qrcode.Encode(tok, qrcode.Medium, 320)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(png)
 }
 
 // signInQR draws the phone's sign-in link as a PNG. It is behind the API's
@@ -125,7 +143,7 @@ func (a *App) signInQR(w http.ResponseWriter, _ *http.Request) {
 
 // openRemote prints the phone's sign-in link and a QR code of it for the
 // terminal, since the phone's camera is the way to get it there.
-func openRemote(host string) error {
+func (a *App) openRemote(host string) error {
 	if host == "" {
 		return errors.New("set a public host under Settings, Rules, Remote access first, or public_host in config.json")
 	}
@@ -141,5 +159,7 @@ func openRemote(host string) error {
 	fmt.Println(link)
 	fmt.Println("Scan this with the phone, on the same tailnet:")
 	fmt.Print(q.ToSmallString(false))
+	fmt.Println("Voice token for a Siri Shortcut (see Settings, Rules, Remote access):")
+	fmt.Println(a.voiceToken())
 	return nil
 }
