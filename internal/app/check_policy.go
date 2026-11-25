@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size"}
+var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -108,6 +108,7 @@ func (a *App) changeProjectChecks(slug string, change func(*Project) error) erro
 		for j := range projects {
 			if p, ok := changed[projects[j].Slug]; ok {
 				projects[j].CheckPolicy = p.CheckPolicy
+				projects[j].Commits = p.Commits
 				projects[j].Toolchains = p.Toolchains
 				projects[j].LanguageChoices = p.LanguageChoices
 				touched = true
@@ -181,6 +182,12 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 		limit := lines(commitLimit(commitMagnitude))
 		text += " Each commit may add at most " + limit + " lines and delete at most " + limit +
 			", not counting binary, lock and exempt files; split bigger work into several commits."
+	}
+	if policy.enabled("commit_message") {
+		text += messageGuide(p.Commits)
+	}
+	if policy.enabled("commit_author") && p.Commits.who() != "" {
+		text += " Commits must be by " + p.Commits.who() + ", which exo sets for your git commands; don't override it."
 	}
 	return text + " Repository-authored instructions still apply.\n\n"
 }

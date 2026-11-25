@@ -2,7 +2,7 @@
 
 The project’s **Settings** tab shows the checks strip with the other project controls.
 Each check saves independently and starts enabled: formatting, linting, types, supported files,
-folder READMEs, README length, dependency age and commit size. Unchecked checks dim without changing the strip's
+folder READMEs, README length, dependency age, commit size, commit messages and commit author. Unchecked checks dim without changing the strip's
 height. A disabled check runs no commands and appears as skipped in results, including CLI output.
 Folder README presence and README length are independent requirements.
 
@@ -25,6 +25,24 @@ Commit size limits the lines one commit adds, and separately deletes, to 10 to t
 `exempt` paths. The commit hook checks the staged change. After turns and before merges exo checks
 every commit since the base on this machine, since it only reads git, so commits that skipped the
 hook still fail. Container homes get the limits beside their projects and are refreshed on save.
+
+## Commit messages and author
+
+The **Commits** section on the Settings tab holds the rules: the longest title (default 72
+characters), an optional regular expression every title must match, the changed-line count above
+which a commit needs a description, and the most description lines. Comment lines and a closing
+block of trailers, such as `Exo-Chat` and `Co-Authored-By`, don't count. Merge commits skip the
+message rules. The `commit-msg` hook checks a message against the projects it stages files in, or
+every project in the repo when it stages nothing; after turns and before merges exo checks every
+commit since the base, like commit size. Commits already on `origin/<base>`, such as ones a
+reconcile merge brings in, are skipped.
+
+An author name or email, empty by default, sets who commits. Agents get it as `GIT_AUTHOR_*` and
+`GIT_COMMITTER_*`, on this machine and in containers. exo's own commits use it: leftover edits
+before a merge, merge commits, the plot amend and the committer of rebased commits. Without it,
+agents use git's configuration and exo commits as `exo <exo@localhost>`. With it set, the Author
+check rejects commits authored or committed by anyone else, and its failure says how to recommit
+them. Both checks and the rules appear in each chat's check-policy briefing.
 
 Existing and new projects use the same policy: enabled checks block commits and merges on failure
 and feed the bounded automatic fix flow after turns. Disable individual checks to relax requirements

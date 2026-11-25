@@ -208,12 +208,16 @@ func prepareRepo(repo string) error {
 	if err := installCommitRefHook(repo); err != nil {
 		return err
 	}
-	return installHook(repo)
+	if err := installHook(repo, "pre-commit", `check --hook`); err != nil {
+		return err
+	}
+	return installHook(repo, "commit-msg", `check --message "$1"`)
 }
 
-// installHook never replaces someone else's hook, only an older one of its own.
-func installHook(repo string) error {
-	path, err := repoHookPath(repo, "pre-commit")
+// installHook runs exo with args as the named hook. It never replaces someone
+// else's hook, only an older one of its own.
+func installHook(repo, name, args string) error {
+	path, err := repoHookPath(repo, name)
 	if err != nil {
 		return err
 	}
@@ -224,7 +228,7 @@ func installHook(repo string) error {
 	if err != nil {
 		return err
 	}
-	script := fmt.Sprintf("#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nEXO_HOME=%q exec %q check --hook\n", exoHome(), self)
+	script := fmt.Sprintf("#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nEXO_HOME=%q exec %q %s\n", exoHome(), self, args)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -264,16 +268,16 @@ func dirty(dir string) bool {
 	return err == nil && strings.TrimSpace(s) != ""
 }
 
-// snapshot commits whatever the agent left uncommitted. It skips the hook
-// because the merge runs the same checks right after.
-func snapshot(dir, msg string) error {
+// snapshot commits whatever the agent left uncommitted, as the project's
+// identity. It skips the hook because the merge runs the same checks right after.
+func snapshot(dir, msg string, r CommitRules) error {
 	if !dirty(dir) {
 		return nil
 	}
 	if _, err := git(dir, "add", "-A"); err != nil {
 		return err
 	}
-	_, err := git(dir, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-q", "--no-verify", "-m", msg)
+	_, err := git(dir, append(r.exoConfig(), "commit", "-q", "--no-verify", "-m", msg)...)
 	return err
 }
 
@@ -300,13 +304,15 @@ func unmerged(dir string) []string {
 // from an earlier fix continue on their own. Any other conflict goes back to
 // the agent, except on a branch that merged the base by hand: rebasing replays
 // each commit alone and loses what that merge resolved, so it merges instead.
-func land(base, dir string) (string, error) {
+// Rebased commits keep their authors and get the project's committer.
+func land(base, dir string, r CommitRules) (string, error) {
 	if _, err := git(dir, "merge-base", "--is-ancestor", base, "HEAD"); err == nil {
 		return gitLine(dir, "rev-parse", "HEAD")
 	}
-	_, err := git(dir, "-c", "rerere.autoUpdate=true", "rebase", base)
+	committer := r.env("COMMITTER")
+	_, err := gitEnv(dir, committer, "-c", "rerere.autoUpdate=true", "rebase", base)
 	for i := 0; err != nil && i < 100 && len(unmerged(dir)) == 0 && rebasing(dir); i++ {
-		_, err = gitEnv(dir, []string{"GIT_EDITOR=true"}, "-c", "rerere.autoUpdate=true", "-c", "core.hooksPath=/dev/null", "rebase", "--continue")
+		_, err = gitEnv(dir, append(committer, "GIT_EDITOR=true"), "-c", "rerere.autoUpdate=true", "-c", "core.hooksPath=/dev/null", "rebase", "--continue")
 	}
 	if err == nil {
 		return gitLine(dir, "rev-parse", "HEAD")
@@ -314,7 +320,7 @@ func land(base, dir string) (string, error) {
 	files := unmerged(dir)
 	_, _ = git(dir, "rebase", "--abort")
 	if merges, _ := gitLine(dir, "rev-list", "--merges", "-n", "1", base+"..HEAD"); merges != "" {
-		merge := []string{"-c", "user.name=exo", "-c", "user.email=exo@localhost", "merge", "-q", "--no-edit", "--no-verify", base}
+		merge := append(r.exoConfig(), "merge", "-q", "--no-edit", "--no-verify", base)
 		if _, merr := git(dir, merge...); merr == nil {
 			return gitLine(dir, "rev-parse", "HEAD")
 		}

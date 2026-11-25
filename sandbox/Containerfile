@@ -41,7 +41,8 @@ RUN mkdir -p /opt/exo/playwright && cd /opt/exo/playwright \
 RUN mkdir -p /opt/exo/hooks /opt/exo/bin && ln -s /opt/exo/bin/exo /opt/exo/exo \
   && printf '#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --hook\n' > /opt/exo/hooks/pre-commit \
   && printf '#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message "$1"\n' > /opt/exo/hooks/prepare-commit-msg \
-  && chmod +x /opt/exo/hooks/pre-commit /opt/exo/hooks/prepare-commit-msg
+  && printf '#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --message "$1"\n' > /opt/exo/hooks/commit-msg \
+  && chmod +x /opt/exo/hooks/pre-commit /opt/exo/hooks/prepare-commit-msg /opt/exo/hooks/commit-msg
 
 ENV PATH=/usr/local/go/bin:/usr/local/cargo/bin:/root/go/bin:$PATH \
   EXO_HOME=/exo-home \

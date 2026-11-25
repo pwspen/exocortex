@@ -415,7 +415,7 @@ func (a *App) plotOnMerge(p Project, worktree, sha string) string {
 		var files []string
 		if files, err = writePlot(p, dir, h.points); err == nil && len(files) > 0 {
 			if _, err = git(dir, append([]string{"add", "--"}, files...)...); err == nil {
-				_, err = git(worktree, "-c", "user.name=exo", "-c", "user.email=exo@localhost", "commit", "-q", "--amend", "--no-edit", "--no-verify")
+				_, err = git(worktree, append(p.Commits.exoConfig(), "commit", "-q", "--amend", "--no-edit", "--no-verify")...)
 			}
 		}
 	}

@@ -167,6 +167,10 @@ func Main() {
 			fmt.Print(setupWorktree(args[0]))
 		}
 	case "check":
+		if i := slices.Index(args, "--message"); i >= 0 && i+1 < len(args) {
+			err = a.messageCommand(args[i+1], index)
+			break
+		}
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"), index)
 	case "plot":
 		err = a.plotCommand()

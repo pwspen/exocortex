@@ -47,7 +47,7 @@ func TestLandKeepsResolvedMerge(t *testing.T) {
 	}
 	commitAll(t, repo, "main other")
 
-	sha, err := land("main", wt)
+	sha, err := land("main", wt, CommitRules{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestLandKeepsResolvedMerge(t *testing.T) {
 	commitAll(t, repo, "main later")
 	write(wt, "chat later\n")
 	commitAll(t, wt, "chat later")
-	if _, err := land("main", wt); err == nil {
+	if _, err := land("main", wt, CommitRules{}); err == nil {
 		t.Fatal("an unresolved conflict should fail")
 	}
 	if dirty(wt) {
@@ -106,7 +106,7 @@ func TestLandRebasesConflicts(t *testing.T) {
 	commitAll(t, wt, "chat conflict")
 	before, _ := gitLine(wt, "rev-parse", "HEAD")
 
-	_, err := land("main", wt)
+	_, err := land("main", wt, CommitRules{})
 	var conflict *conflictError
 	if !errors.As(err, &conflict) || !errors.Is(err, errConflict) || !slices.Equal(conflict.files, []string{"f.txt"}) {
 		t.Fatalf("got %v, want a conflict in f.txt", err)
@@ -131,7 +131,7 @@ func TestLandRebasesConflicts(t *testing.T) {
 	run(wt, "reset", "-q", "--hard", before)
 	write(repo, "g.txt", "other\n")
 	commitAll(t, repo, "main other")
-	sha, err := land("main", wt)
+	sha, err := land("main", wt, CommitRules{})
 	if err != nil {
 		t.Fatal(err)
 	}

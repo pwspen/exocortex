@@ -899,6 +899,7 @@ func (a *App) afterTurn(id string) {
 		setupErr := a.waitSetup(id)
 		result := a.chatChecks(c, p, dir, true)
 		a.addCommitSize(&result, p, c.Worktree)
+		a.addCommitRules(&result, p, c.Worktree)
 		if setupErr != "" {
 			result.OK = false
 			result.Steps = append(result.Steps, CheckStep{Step: "setup", Output: setupErr})
@@ -1310,7 +1311,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return failFix(errors.New("autoformat failed, so nothing was merged"),
 			checkFailures("Merging this chat failed during autoformat. exo merges again when your turn ends.", formatted))
 	}
-	if err := snapshot(c.Worktree, a.redactor(p, c.Worktree).Clean(c.Title)); err != nil {
+	if err := snapshot(c.Worktree, clip(a.redactor(p, c.Worktree).Clean(c.Title), p.Commits.titleMax()), p.Commits); err != nil {
 		return fail(err)
 	}
 	timing.phase("snapshot")
@@ -1328,7 +1329,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		if err != nil {
 			return fail(err)
 		}
-		sha, err := land(from, c.Worktree)
+		sha, err := land(from, c.Worktree, p.Commits)
 		timing.phase("rebase")
 		if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
 			return failFix(err, conflictFix(p.Base, conflict.files))
@@ -1338,6 +1339,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		}
 		result := a.chatChecks(c, p, dir, false)
 		a.addCommitSize(&result, p, c.Worktree)
+		a.addCommitRules(&result, p, c.Worktree)
 		timing.phase("validate")
 		a.mu.Lock()
 		a.chats[id].Checks = &result
@@ -1399,7 +1401,7 @@ func (a *App) closeWhen(id string, accept func(Chat) bool) error {
 	}
 	p, _ := a.project(c.Project)
 	_ = a.runners[c.Agent].Stop(a.agentChat(c))
-	if err := snapshot(c.Worktree, "exo: closed with uncommitted work"); err != nil {
+	if err := snapshot(c.Worktree, "exo: closed with uncommitted work", p.Commits); err != nil {
 		return err
 	}
 	a.noteCommits(id, c.Worktree, p.Base)

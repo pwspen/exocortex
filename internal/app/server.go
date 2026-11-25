@@ -413,6 +413,18 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetProjectPrompts(r.PathValue("slug"), values))
 	})
+	mux.HandleFunc("GET /api/projects/{slug}/commit-rules", func(w http.ResponseWriter, r *http.Request) {
+		view, err := a.ProjectCommitRules(r.PathValue("slug"))
+		reply(w, view, err)
+	})
+	mux.HandleFunc("PUT /api/projects/{slug}/commit-rules", func(w http.ResponseWriter, r *http.Request) {
+		var values map[string]any
+		if err := readBody(r, &values); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetCommitRules(r.PathValue("slug"), values))
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/check-policy", func(w http.ResponseWriter, r *http.Request) {
 		var policy CheckPolicy
 		if err := readBody(r, &policy); err != nil {

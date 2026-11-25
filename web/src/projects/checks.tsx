@@ -13,6 +13,8 @@ const checkOptions = [
   ["readme_length", "README length", "Enforce the README line limit."],
   ["dependencies", "Deps", "Require dependencies to be at least a week old."],
   ["commit_size", "Commit size", "Limit the lines one commit adds or deletes, set under Settings → Limits."],
+  ["commit_message", "Messages", "Hold commit titles and descriptions to the rules under Commits."],
+  ["commit_author", "Author", "Reject commits by anyone but the author set under Commits."],
 ] as const;
 
 export function toggleCheck(policy: CheckPolicy, name: string, enabled: boolean): CheckPolicy {

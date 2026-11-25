@@ -278,10 +278,12 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 	return err
 }
 
-// Reused containers predate image updates. Refresh this exo-owned hook along
-// with the binary so existing chats gain commit references without recreation.
+// Reused containers predate image updates. Refresh these exo-owned hooks along
+// with the binary so existing chats gain commit references and message checks
+// without recreation.
 func (o *ociSandbox) refreshCommitHook(name string) error {
-	const script = "cat > /opt/exo/hooks/prepare-commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/prepare-commit-msg"
+	const script = "cat > /opt/exo/hooks/prepare-commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/prepare-commit-msg\n" +
+		"cat > /opt/exo/hooks/commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/commit-msg"
 	_, err := o.run("exec", name, "sh", "-c", script)
 	return err
 }

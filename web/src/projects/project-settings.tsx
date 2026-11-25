@@ -156,6 +156,8 @@ export function ProjectSettings({
           );
         }}
       />
+      <h2>Commits</h2>
+      <FieldsSection id={`${slug}-commits`} path={`/api/projects/${slug}/commit-rules`} />
       <ProjectToolchains project={d.project} />
       <h2>Prompts</h2>
       <FieldsSection id={`${slug}-prompts`} path={`/api/projects/${slug}/prompts`} />

@@ -51,7 +51,7 @@ func TestCommitReferenceSurvivesRebaseAndResolves(t *testing.T) {
 		t.Fatal(e)
 	}
 	commitAll(t, p.Repo, "advance base")
-	sha, e := land("main", dir)
+	sha, e := land("main", dir, CommitRules{})
 	if e != nil {
 		t.Fatal(e)
 	}

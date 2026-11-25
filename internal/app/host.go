@@ -144,7 +144,12 @@ type boundSandbox struct {
 
 func (b boundSandbox) Start() error { return b.sb.Start(b.c, b.p) }
 
+// Command runs agents as the project's commit identity, when it has one. Later
+// entries win, so this overrides the container's default identity.
 func (b boundSandbox) Command(dir string, env []string, args ...string) (*exec.Cmd, error) {
+	if b.c.Worktree != "" {
+		env = append(b.p.Commits.env("AUTHOR", "COMMITTER"), env...)
+	}
 	return b.sb.Command(b.c, dir, env, args...)
 }
 
