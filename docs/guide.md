@@ -425,6 +425,35 @@ to turn remote access off. Other proxies work the same way as long as they forwa
 and set `X-Forwarded-Proto: https`; a public tunnel would expose a page that approves shell commands,
 so keep to a private network.
 
+**By voice, with no screen.** With the phone reachable, a Siri Shortcut runs exo from earbuds with the
+phone locked: Siri listens, exo acts, Siri speaks the answer. exo has no speech code; the shortcut's
+Ask for Input and Speak Text actions do the listening and talking on the phone. Under **Settings →
+Rules → Remote access** a *voice token* appears as text and QR. It opens only the three voice routes,
+so the shortcut never holds the sign-in token, and *Reset token* invalidates every copy. Build two
+shortcuts:
+
+- **exo**: *Ask for Input* (Text, "What should exo do?") → *Get Contents of URL*, `POST`
+  `https://<host>/api/voice/say`, header `Authorization: Bearer <voice token>`, request body JSON with
+  `text` = Provided Input → *Get Dictionary Value* `text` → *Speak Text*.
+- **exo next**: *Get Contents of URL*, `GET` `https://<host>/api/voice/next?wait=25`, same header →
+  *Get Dictionary Value* `text` → *Speak Text*. Put it in a *Repeat 4* for a longer wait, or follow it
+  with the first shortcut's steps to answer in one go.
+
+Say "Hey Siri, exo" and then: **stop** or **interrupt** to stop the current chat and nothing else;
+**allow**, **yes**, **deny** or **no** for the approval it is waiting on; **two** or **pick one and
+three** for a proposal's numbered options; **new chat on exocortex, fix the sidebar** to start a chat,
+or **new chat on exocortex** alone and give the first message next; **switch to sidebar icons** or
+**switch to exocortex two** (project and seat) to change chats; **what's up** for a brief of what
+needs you and what is running; **where am I** for the current chat; **next** for what a second
+shortcut would read. Anything else is a reply to the current chat, which is the chat you last spoke
+to or heard from. A reply to a chat that is still working is refused with that advice, never queued:
+say stop first if you want it now. Messages sent this way carry a note that the reply will be read
+aloud, so the agent leads with plain sentences, and they are labelled "by voice". Replies are read
+with code and links removed and cut at a sentence end once they run long; the rest is on screen.
+Every answer carries a `kind` (sent, stopped, answered, picked, started, switched, brief, prompt,
+reply, ask, pick, failed, checks, working, quiet, error) so a shortcut can play a sound for some and
+speak others. macOS Shortcuts has the same actions, and `say` speaks from a terminal.
+
 **Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code, Codex and pi chats run. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git folder, and nothing else.

@@ -24,7 +24,7 @@ the draft, which is removed before sending. Only edits trigger it, never a resto
 text composition, the browser handles Enter, and the codeword sends as soon as it appears, even
 before dictation commits. The composer then moves focus out and back to end dictation, and drops
 input until the composition ends and a moment passes, so the committed text can't refill the box. A codeword send tells the agent the message may be dictated, so it reads past typos
-and sound-alike words, and the message is labelled "via codeword". Sending clears the textarea and saved draft immediately. A failed send puts the draft
+and sound-alike words, and the message is labelled "via codeword". A message spoken through the voice route is labelled "by voice" (see internal/app/voice.md). Sending clears the textarea and saved draft immediately. A failed send puts the draft
 back unless a new draft was started. One send is in flight at a time, so a quick second Enter sends
 nothing. The shared project and chat composer grows with typed, pasted or restored text,
 including wrapped lines, up to half the viewport height. Longer drafts scroll inside the field;

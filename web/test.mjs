@@ -477,6 +477,7 @@ test("a message the codeword sent says so", () => {
   const now = new Date(2026, 10, 7, 20, 0).getTime();
   assert.doesNotMatch(userWho(m, now), /codeword/);
   assert.match(userWho({ ...m, codeword: true }, now), /· via codeword$/);
+  assert.match(userWho({ ...m, voice: true }, now), /· by voice$/);
 });
 
 test("chat actions stay in the side column in both conversation and Changes views", () => {

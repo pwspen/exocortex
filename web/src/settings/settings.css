@@ -146,3 +146,12 @@
   background: #fff;
   image-rendering: pixelated;
 }
+.remote-signin .remote-token code {
+  word-break: break-all;
+  user-select: all;
+}
+.remote-signin .row {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 8px;
+}

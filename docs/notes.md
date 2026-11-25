@@ -12,14 +12,18 @@ recreated from a pushed `exo/chat/*` branch as well as the restored transcript.
 
 ## Voice from a phone
 
-The next steps toward using exo with earbuds, in order: a voice-shaped API (`brief` of the attention
-queue in spoken form, `say` taking one utterance and routing approve, deny, pick, reply or new chat,
-a per-device cursor, and a scoped token so a Siri Shortcut never holds the master one); then a
-push-to-talk page using the Media Session API so an earbud press records; then Web Push for the
-queue, which AirPods can read aloud. A web page can't keep the microphone open in the background on
-iOS, so always-listening is out; Siri Shortcuts give wake word, dictation and speech without exo
-carrying a speech runtime. Server-side speech (Whisper in, `say` out) would reverse the Dictation
-decision below and needs its own design.
+The voice-shaped API exists: `say`, `next` and `brief` under `/api/voice/`, a per-client cursor and a
+scoped token, driven from a Siri Shortcut (see `internal/app/voice.md`). Untested on a real phone as
+of November 2026: how long Shortcuts lets Get Contents of URL wait, and how many loop iterations Siri
+tolerates before dropping the session; `next` caps its wait at 30 seconds for that reason. Next steps:
+Web Push to the installed web app so AirPods announce replies without polling (whether iOS announces
+a web app's pushes is untested); a push-to-talk page using the Media Session API so an earbud press
+records; a browser interrupt phrase and audio cues beside the send codeword. A web page can't keep
+the microphone open in the background on iOS, so always-listening is out; Siri Shortcuts give wake
+word, dictation and speech without exo carrying a speech runtime. Server-side speech (Whisper in,
+`say` out) would reverse the Dictation decision below and needs its own design. The browser composer
+still does its own codeword stripping and picks; routing it through `say` too would make keyboard,
+laptop dictation and phone identical, and matters once exo runs on another machine.
 
 ## New projects
 

@@ -229,6 +229,8 @@ export interface Msg {
   picked?: string[];
   // Set when the send codeword sent it, so the agent read it as maybe dictated.
   codeword?: boolean;
+  // Set when it was spoken through the voice route, so the reply is read aloud.
+  voice?: boolean;
 }
 // OpenChat is an open chat in the sidebar and overview. Rank is its attention
 // rank: 0 needs an answer, 1 broke, 2 checks failed, 3 finished unseen, -1 none.
@@ -330,6 +332,8 @@ export interface SettingsView {
 // sign-in link itself only leaves the server as the QR image.
 export interface RemoteView {
   host: string;
+  // voice_token opens only the voice routes, for a Siri Shortcut to hold.
+  voice_token: string;
 }
 export interface SandboxInfo {
   id: string;

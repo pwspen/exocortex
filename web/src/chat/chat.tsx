@@ -355,15 +355,21 @@ export function sentAt(time: number, now: number): string {
   return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm}`;
 }
 
-// userWho labels a message from the person, noting when the codeword sent it.
+// userWho labels a message from the person, noting when the codeword sent it
+// or it was spoken.
 export function userWho(m: Msg, now: number): string {
-  return `You · ${sentAt(m.time, now)}${m.codeword ? " · via codeword" : ""}`;
+  return `You · ${sentAt(m.time, now)}${m.codeword ? " · via codeword" : ""}${m.voice ? " · by voice" : ""}`;
 }
 
 function UserMessage({ m, images }: { m: Msg; images: string[] }) {
+  const title = m.voice
+    ? "Spoken; the agent was told its reply will be read aloud"
+    : m.codeword
+      ? "The agent was told it may be dictated"
+      : undefined;
   return (
     <div class="msg user" data-time={m.time}>
-      <div class="who" title={m.codeword ? "The agent was told it may be dictated" : undefined}>
+      <div class="who" title={title}>
         {userWho(m, Date.now())}
       </div>
       <div class="bubble">
