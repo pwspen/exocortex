@@ -172,6 +172,21 @@
     margin-left: auto;
     color: var(--faint);
   }
+  .tile .tokens {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Token use on a log scale, 10K empty to 10M full, above any action bar. */
+  .tile .token-bar {
+    flex: none;
+    height: 3px;
+    background: color-mix(in srgb, var(--faint) 25%, transparent);
+  }
+  .tile .token-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
   .tile .act {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -7,7 +7,7 @@ import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api"
 import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { fail } from "../shared/events";
-import { ago, elapsed } from "../shared/format";
+import { ago, compact, elapsed, tokenScale, tokenSplit } from "../shared/format";
 import { chatsProject, splitClick } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
@@ -122,10 +122,20 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
           <span class={`state sm ${chip.tone}`}>{chip.label}</span>
           {merge && <span class={`state sm ${merge.tone}`}>{merge.label}</span>}
           <span class="since">{chat.since ? elapsed(chat.since) : ""}</span>
+          {chat.tokens ? (
+            <span class="tokens" title={tokenSplit(chat.counts)}>
+              {compact(chat.tokens)}
+            </span>
+          ) : null}
         </span>
         <span class="name">{chatName(chat)}</span>
         {!done && !merging && tileNote(chat) && <span class="act">{tileNote(chat)}</span>}
       </button>
+      {chat.tokens ? (
+        <span class="token-bar" aria-hidden="true">
+          <span style={{ width: `${tokenScale(chat.tokens) * 100}%` }} />
+        </span>
+      ) : null}
       {done && (
         <button
           type="button"

@@ -44,7 +44,7 @@ const { outputFiles } = await build({
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
       export { EditBars, editFills, Checks, CommitLine } from "./src/shared/components";
       export { mergeState } from "./src/shared/chat";
-      export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
+      export { runpodBar, untilShort, quotaName, agentTokens, tokenScale } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
       export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote } from "./src/projects/overview";
@@ -67,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, tokenScale, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -386,6 +386,15 @@ test("untilShort rounds to one whole m, h or d", () => {
   assert.equal(untilShort(2 * h + 31 * m), "3h");
   assert.equal(untilShort(23.6 * h), "1d");
   assert.equal(untilShort(6.4 * d), "6d");
+});
+
+test("tokenScale moves a third per tenfold from 10K to 10M", () => {
+  assert.equal(tokenScale(0), 0);
+  assert.equal(tokenScale(5_000), 0);
+  assert.ok(Math.abs(tokenScale(100_000) - 1 / 3) < 1e-9);
+  assert.ok(Math.abs(tokenScale(1_000_000) - 2 / 3) < 1e-9);
+  assert.equal(tokenScale(10_000_000), 1);
+  assert.equal(tokenScale(50_000_000), 1);
 });
 
 test("scrolled-up chats hold what's on screen until the person returns to the bottom", () => {
