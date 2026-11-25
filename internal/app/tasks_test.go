@@ -26,7 +26,9 @@ func enableWorkTestSync(t *testing.T, a *App) {
 	t.Helper()
 	bare := t.TempDir()
 	gitRun(t, bare, "init", "-q", "--bare", "-b", "main")
-	gitRun(t, a.projects[0].Repo, "remote", "add", "origin", bare)
+	gitRun(t, a.projects[0].Repo, "remote", "add", "origin", "https://github.com/me/x")
+	gitRun(t, a.projects[0].Repo, "config", "url."+bare+".insteadOf", "https://github.com/me/x")
+	fakeGh(t, "", `{"isPrivate":true,"owner":{"login":"me"}}`)
 	a.projects[0].Sync = true
 }
 

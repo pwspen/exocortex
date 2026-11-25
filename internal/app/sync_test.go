@@ -18,8 +18,8 @@ func gitRun(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// syncFixture is a repo whose origin is a local bare repo, and a second clone
-// standing in for another machine.
+// syncFixture is a repo whose origin is GitHub's me/x, rewritten to a local
+// bare repo, and a second clone standing in for another machine.
 func syncFixture(t *testing.T) (repo, other string) {
 	t.Helper()
 	bare := t.TempDir()
@@ -28,8 +28,9 @@ func syncFixture(t *testing.T) (repo, other string) {
 	gitInit(t, repo)
 	write(t, repo, "f.txt", "one\n")
 	commitAll(t, repo, "one")
-	gitRun(t, repo, "remote", "add", "origin", bare)
-	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Ahead != 0 || st.Synced == 0 {
+	gitRun(t, repo, "remote", "add", "origin", "https://github.com/me/x")
+	gitRun(t, repo, "config", "url."+bare+".insteadOf", "https://github.com/me/x")
+	if st := syncBase(context.Background(), repo, "main", true); st.Error != "" || st.Ahead != 0 || st.Synced == 0 {
 		t.Fatalf("first push: %+v", st)
 	}
 	other = t.TempDir()
@@ -44,7 +45,7 @@ func TestSyncBasePullsPushesAndStopsAtDivergence(t *testing.T) {
 	write(t, other, "g.txt", "elsewhere\n")
 	commitAll(t, other, "elsewhere")
 	gitRun(t, other, "push", "-q", "origin", "main")
-	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Behind != 0 {
+	if st := syncBase(context.Background(), repo, "main", true); st.Error != "" || st.Behind != 0 {
 		t.Fatalf("pull: %+v", st)
 	}
 	if got, want := gitRun(t, repo, "rev-parse", "main"), gitRun(t, other, "rev-parse", "main"); got != want {
@@ -56,7 +57,7 @@ func TestSyncBasePullsPushesAndStopsAtDivergence(t *testing.T) {
 
 	write(t, repo, "h.txt", "here\n")
 	commitAll(t, repo, "here")
-	if st := syncBase(context.Background(), repo, "main"); st.Error != "" || st.Ahead != 0 {
+	if st := syncBase(context.Background(), repo, "main", true); st.Error != "" || st.Ahead != 0 {
 		t.Fatalf("push: %+v", st)
 	}
 	gitRun(t, other, "pull", "-q", "--ff-only")
@@ -67,7 +68,7 @@ func TestSyncBasePullsPushesAndStopsAtDivergence(t *testing.T) {
 	commitAll(t, other, "remote")
 	gitRun(t, other, "push", "-q", "origin", "main")
 	before := gitRun(t, repo, "rev-parse", "main")
-	st := syncBase(context.Background(), repo, "main")
+	st := syncBase(context.Background(), repo, "main", true)
 	if !st.diverged() || st.Error == "" || st.Synced != 0 {
 		t.Fatalf("diverged: %+v", st)
 	}
@@ -79,6 +80,7 @@ func TestSyncBasePullsPushesAndStopsAtDivergence(t *testing.T) {
 func TestDivergenceQueuesOneReconcileRequest(t *testing.T) {
 	a := taskTestApp(t)
 	repo, other := syncFixture(t)
+	fakeGh(t, "", `{"isPrivate":true,"owner":{"login":"me"}}`)
 	p := Project{Slug: "p", Repo: repo, Base: "main", Sync: true}
 	a.projects = []Project{p}
 	write(t, repo, "f.txt", "local\n")
@@ -86,8 +88,8 @@ func TestDivergenceQueuesOneReconcileRequest(t *testing.T) {
 	write(t, other, "f.txt", "remote\n")
 	commitAll(t, other, "remote")
 	gitRun(t, other, "push", "-q", "origin", "main")
-	a.syncProject(p, syncTimeout)
-	a.syncProject(p, syncTimeout)
+	a.syncProject(p, syncTimeout, false)
+	a.syncProject(p, syncTimeout, false)
 	items, err := a.workItems()
 	if err != nil || len(items) != 1 || items[0].State != "pending" || !strings.Contains(items[0].Abstract, "git merge origin/main") {
 		t.Fatalf("reconcile request: %v %+v", err, items)
@@ -99,7 +101,7 @@ func TestDivergenceQueuesOneReconcileRequest(t *testing.T) {
 	// Resolved by hand: the base contains GitHub's, so it pushes and the
 	// unstarted request goes away.
 	gitRun(t, repo, "merge", "-q", "-X", "ours", "--no-edit", "origin/main")
-	a.syncProject(p, syncTimeout)
+	a.syncProject(p, syncTimeout, false)
 	if st := a.syncState(p); st == nil || st.Error != "" || st.Ahead != 0 {
 		t.Fatalf("after resolving: %+v", st)
 	}
@@ -131,14 +133,14 @@ esac
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func TestOwnPrivateRepo(t *testing.T) {
+func TestOwnRepo(t *testing.T) {
 	repo := t.TempDir()
 	gitInit(t, repo)
-	if err := ownPrivateRepo(repo); err == nil {
+	if _, err := ownRepo(repo); err == nil {
 		t.Fatal("accepted a repo without origin")
 	}
 	gitRun(t, repo, "remote", "add", "origin", "/somewhere/else")
-	if err := ownPrivateRepo(repo); err == nil || !strings.Contains(err.Error(), "isn't a GitHub repo") {
+	if _, err := ownRepo(repo); err == nil || !strings.Contains(err.Error(), "isn't a GitHub repo") {
 		t.Fatalf("non-GitHub origin: %v", err)
 	}
 	gitRun(t, repo, "remote", "set-url", "origin", "git@github.com:me/x.git")
@@ -152,9 +154,15 @@ func TestOwnPrivateRepo(t *testing.T) {
 	}
 	for view, want := range cases {
 		fakeGh(t, "", view)
-		err := ownPrivateRepo(repo)
-		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: got %v, want %q", view, err, want)
+		public, err := ownRepo(repo)
+		if want == "public" {
+			if err != nil || !public {
+				t.Errorf("%s: got %v %v, want public", view, public, err)
+			}
+			continue
+		}
+		if public || (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: got %v %v, want %q", view, public, err, want)
 		}
 	}
 }
@@ -190,5 +198,55 @@ func TestCreateProjectOnGithub(t *testing.T) {
 	}
 	if got, want := gitRun(t, bare, "rev-parse", "main"), gitRun(t, p.Repo, "rev-parse", "main"); got != want {
 		t.Fatalf("GitHub has %s, local %s", got, want)
+	}
+}
+
+func TestPublicSyncPushesOnlyOnPush(t *testing.T) {
+	a := taskTestApp(t)
+	repo, other := syncFixture(t)
+	fakeGh(t, "", `{"isPrivate":false,"owner":{"login":"me"}}`)
+	p := Project{Slug: "p", Repo: repo, Base: "main", Sync: true}
+	a.projects = []Project{p}
+	if err := a.SetSync("p", true); err == nil || !strings.Contains(err.Error(), "author email") {
+		t.Fatalf("public sync without an author email: %v", err)
+	}
+	if _, err := a.Push("p"); err == nil || !strings.Contains(err.Error(), "author email") {
+		t.Fatalf("push without an author email: %v", err)
+	}
+	p.Commits.AuthorEmail = "t@t"
+	a.projects = []Project{p}
+	remote := func() string { gitRun(t, other, "fetch", "-q"); return gitRun(t, other, "rev-parse", "origin/main") }
+
+	// Pulls still happen on their own; pushes wait.
+	write(t, other, "g.txt", "elsewhere\n")
+	commitAll(t, other, "elsewhere")
+	gitRun(t, other, "push", "-q", "origin", "main")
+	write(t, repo, "h.txt", "here\n")
+	gitRun(t, repo, "add", "h.txt")
+	gitRun(t, repo, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main")
+	before := remote()
+	gitRun(t, repo, "commit", "-qm", "here")
+	if st := a.syncProject(p, syncTimeout, false); !st.Public || st.Ahead != 1 || st.Error != "" || remote() != before {
+		t.Fatalf("public repo pushed on its own: %+v", st)
+	}
+	if st, err := a.Push("p"); err != nil || st.Ahead != 0 || remote() != gitRun(t, repo, "rev-parse", "main") {
+		t.Fatalf("push: %+v %v", st, err)
+	}
+
+	// A commit by another email would publish it, so nothing goes.
+	write(t, repo, "i.txt", "mine\n")
+	gitRun(t, repo, "add", "i.txt")
+	gitRun(t, repo, "-c", "user.email=me@home.example", "commit", "-qm", "personal")
+	before = remote()
+	if _, err := a.Push("p"); err == nil || !strings.Contains(err.Error(), "me@home.example") || remote() != before {
+		t.Fatalf("pushed a foreign commit: %v", err)
+	}
+
+	// Made private on GitHub: the next round pushes on its own again.
+	gitRun(t, repo, "commit", "-q", "--amend", "--no-edit", "--reset-author")
+	fakeGh(t, "", `{"isPrivate":true,"owner":{"login":"me"}}`)
+	a.visible.Delete(repo)
+	if st := a.syncProject(p, syncTimeout, false); st.Public || st.Ahead != 0 || remote() != gitRun(t, repo, "rev-parse", "main") {
+		t.Fatalf("private repo didn't push: %+v", st)
 	}
 }

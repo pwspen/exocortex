@@ -35,7 +35,7 @@ const { outputFiles } = await build({
       export { activityBuckets } from "./src/projects/activity-plot";
       export { presetRange } from "./src/projects/history-range";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
-      export { syncLabel } from "./src/projects/project-settings";
+      export { syncLabel, canPush } from "./src/projects/project-settings";
       export { packCode } from "./src/projects/code-map";
       export { activeProjects, archivedProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
@@ -67,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, activeMs, timeGroups, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -854,6 +854,11 @@ test("sync label: divergence first, then what's left to move, then when it last 
   assert.equal(syncLabel({ ahead: 0, behind: 3 }), "3 to pull");
   assert.equal(syncLabel({ ahead: 0, behind: 0, synced: Date.now() }), "synced just now");
   assert.equal(syncLabel({ ahead: 0, behind: 0, error: "offline" }), "not synced yet");
+  assert.equal(syncLabel({ ahead: 2, behind: 0, public: true }), "2 not on GitHub yet");
+  assert.ok(canPush({ ahead: 2, behind: 0, public: true }));
+  assert.ok(!canPush({ ahead: 2, behind: 0 }), "private repos push on their own");
+  assert.ok(!canPush({ ahead: 2, behind: 1, public: true }), "a diverged base reconciles first");
+  assert.ok(!canPush(undefined));
 });
 
 test("the run bar names running tools first, then what the model is producing", () => {

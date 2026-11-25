@@ -29,7 +29,8 @@ laptop dictation and phone identical, and matters once exo runs on another machi
 
 New projects can also become private GitHub repos. Starting from a template is left out until
 there's a need. exo only pushes a project's base branch, and only with sync on, which is limited to
-private repos owned by the signed-in `gh` account. Diverged bases are never merged automatically.
+repos owned by the signed-in `gh` account; public ones push only from the Push button. Diverged bases
+are never merged automatically.
 
 ## Log sharing
 

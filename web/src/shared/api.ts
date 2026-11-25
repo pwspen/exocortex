@@ -60,6 +60,8 @@ export interface SyncState {
   ahead: number;
   behind: number;
   error?: string;
+  // Public repos push only through the Push button.
+  public?: boolean;
 }
 export interface CheckPolicy {
   disabled?: string[];

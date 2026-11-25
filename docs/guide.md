@@ -42,9 +42,14 @@ repo** (or pass `--github`) and `gh` creates `<you>/<name>`, pushes the first co
 The tick is remembered in that browser.
 
 **GitHub sync.** The **Sync** switch on a project page keeps its base branch in step with `origin`. It
-only turns on when `gh` reports origin as a private repo owned by the signed-in account; it applies to
+only turns on when `gh` reports origin as a repo owned by the signed-in account; it applies to
 every project in that repo. Every five minutes, before a new chat starts and before a merge, exo
 fetches and fast-forwards the base. After a merge it pushes. A failed push retries on the next round.
+Public repos never push on their own: the subtitle says how many commits aren't on GitHub yet and
+**Push** sends them. Public sync needs an author email under **Commits**, and Push refuses while any
+commit it would send is by another email, so it can't publish yours. exo asks GitHub for the
+visibility every round, so a repo made public later stops pushing on its own; when it can't tell,
+it treats the repo as public.
 If the base and GitHub have both moved, sync pauses and the project's Overview gets a **Reconcile** item: start
 it and a chat merges `origin/<base>` in, and sync resumes once that chat merges. The project subtitle
 shows what's left to push or pull, or when it last matched; errors show above it.

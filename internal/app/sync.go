@@ -1,8 +1,9 @@
 package app
 
-// GitHub sync for personal private repos. The base fast-forwards from origin
-// and what merges is pushed; when the two have diverged, sync waits for a
-// person to resolve it. See docs/guide.md.
+// GitHub sync for your own repos. The base fast-forwards from origin and what
+// merges is pushed, except to public repos, which push only when a person
+// presses Push; when the two have diverged, sync waits for a person to
+// resolve it. See docs/guide.md.
 
 import (
 	"context"
@@ -31,6 +32,8 @@ type SyncState struct {
 	Ahead  int    `json:"ahead"`
 	Behind int    `json:"behind"`
 	Error  string `json:"error,omitempty"`
+	// Public repos push only through Push. Unknown visibility counts as public.
+	Public bool `json:"public,omitempty"`
 }
 
 func (s SyncState) diverged() bool { return s.Ahead > 0 && s.Behind > 0 }
@@ -55,21 +58,21 @@ func githubLogin() (string, error) {
 	return login, nil
 }
 
-// ownPrivateRepo checks that origin is a private GitHub repo owned by the
-// signed-in gh account, the only kind exo syncs for now.
-func ownPrivateRepo(repo string) error {
+// ownRepo checks that origin is a GitHub repo owned by the signed-in gh
+// account, the only kind exo syncs, and says whether it's public.
+func ownRepo(repo string) (public bool, err error) {
 	// The configured URL, not get-url's, which applies insteadOf rewrites.
 	url, err := gitLine(repo, "config", "--get", "remote.origin.url")
 	if err != nil {
-		return errors.New("this repo has no origin remote")
+		return false, errors.New("this repo has no origin remote")
 	}
 	m := githubURLRe.FindStringSubmatch(url)
 	if m == nil || !githubNameRe.MatchString(m[1]) {
-		return errors.New("origin isn't a GitHub repo")
+		return false, errors.New("origin isn't a GitHub repo")
 	}
 	login, err := githubLogin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	out, err := gh("repo", "view", m[1], "--json", "isPrivate,owner")
 	var info struct {
@@ -79,15 +82,33 @@ func ownPrivateRepo(repo string) error {
 		} `json:"owner"`
 	}
 	if err != nil || json.Unmarshal([]byte(out), &info) != nil {
-		return fmt.Errorf("couldn't look up %s on GitHub", m[1])
+		return false, fmt.Errorf("couldn't look up %s on GitHub", m[1])
 	}
 	if !strings.EqualFold(info.Owner.Login, login) {
-		return fmt.Errorf("%s belongs to %s, not %s; sync is only for your own repos", m[1], info.Owner.Login, login)
+		return false, fmt.Errorf("%s belongs to %s, not %s; sync is only for your own repos", m[1], info.Owner.Login, login)
 	}
-	if !info.IsPrivate {
-		return fmt.Errorf("%s is public; sync is only for private repos", m[1])
+	return !info.IsPrivate, nil
+}
+
+type repoVisibility struct {
+	public bool
+	at     time.Time
+}
+
+// publicRepo says whether origin is public, asking GitHub at most once a sync
+// round, so a repo made public later stops pushing on its own. When GitHub
+// can't say, it counts as public.
+func (a *App) publicRepo(repo string) (bool, error) {
+	if v, ok := a.visible.Load(repo); ok && time.Since(v.(repoVisibility).at) < syncEvery {
+		return v.(repoVisibility).public, nil
 	}
-	return nil
+	public, err := ownRepo(repo)
+	if err != nil {
+		a.visible.Delete(repo)
+		return true, err
+	}
+	a.visible.Store(repo, repoVisibility{public, time.Now()})
+	return public, nil
 }
 
 // gitRemote runs a git command that talks to origin. It never prompts, so a
@@ -103,8 +124,9 @@ func gitRemote(ctx context.Context, repo string, args ...string) error {
 }
 
 // syncBase fetches origin's base, fast-forwards the local one when it's only
-// behind and pushes when it's only ahead. Diverged branches are left alone.
-func syncBase(ctx context.Context, repo, base string) SyncState {
+// behind and, if push, pushes when it's only ahead. Diverged branches are
+// left alone.
+func syncBase(ctx context.Context, repo, base string, push bool) SyncState {
 	tracking := "refs/remotes/origin/" + base
 	missing := false
 	if err := gitRemote(ctx, repo, "fetch", "-q", "origin", "+refs/heads/"+base+":"+tracking); err != nil {
@@ -148,7 +170,7 @@ func syncBase(ctx context.Context, repo, base string) SyncState {
 	l.Unlock()
 	// Push outside the lock: a merge meanwhile only moves the base further
 	// ahead, and syncs again after it lands.
-	if st.Ahead > 0 && st.Behind == 0 {
+	if push && st.Ahead > 0 && st.Behind == 0 {
 		if err := gitRemote(ctx, repo, "push", "-q", "origin", local+":refs/heads/"+base); err != nil {
 			st.Error = err.Error()
 		} else {
@@ -165,14 +187,20 @@ func syncBase(ctx context.Context, repo, base string) SyncState {
 	return st
 }
 
-// syncProject syncs one project's base and records the outcome.
-func (a *App) syncProject(p Project, timeout time.Duration) {
+// syncProject syncs one project's base and records the outcome. A public
+// repo pushes only when asked to by pushPublic.
+func (a *App) syncProject(p Project, timeout time.Duration, pushPublic bool) SyncState {
 	l := repoLock("sync:" + p.Repo)
 	l.Lock()
 	defer l.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	st := syncBase(ctx, p.Repo, p.Base)
+	public, err := a.publicRepo(p.Repo)
+	st := syncBase(ctx, p.Repo, p.Base, err == nil && (!public || pushPublic))
+	st.Public = public
+	if err != nil && st.Error == "" {
+		st.Error, st.Synced = err.Error(), 0
+	}
 	if st.Error != "" {
 		st.Error = a.redactor(p, "").Clean(st.Error)
 	}
@@ -183,10 +211,12 @@ func (a *App) syncProject(p Project, timeout time.Duration) {
 	} else if st.Error == "" {
 		a.dropReconcile(p)
 	}
-	prev.Synced, st.Synced = 0, 0
-	if old == nil || prev != st {
+	now := st
+	prev.Synced, now.Synced = 0, 0
+	if old == nil || prev != now {
 		a.hub.send([]byte(`{"projects":true}`))
 	}
+	return st
 }
 
 func (a *App) syncState(p Project) *SyncState {
@@ -215,7 +245,7 @@ func (a *App) syncAll() {
 	for _, p := range ps {
 		if p.Sync && !p.Archived && !seen[syncKey(p)] {
 			seen[syncKey(p)] = true
-			a.syncProject(p, syncTimeout)
+			a.syncProject(p, syncTimeout, false)
 		}
 	}
 }
@@ -231,17 +261,73 @@ func (a *App) SetSync(slug string, on bool) error {
 		return errors.New("no such project")
 	}
 	if on {
-		if err := ownPrivateRepo(p.Repo); err != nil {
+		a.visible.Delete(p.Repo)
+		public, err := a.publicRepo(p.Repo)
+		if err != nil {
 			return err
+		}
+		if public && p.Commits.AuthorEmail == "" {
+			return errors.New("this repo is public: set an author email under Commits first, so commits don't publish your own")
 		}
 	}
 	if err := a.markSync(p.Repo, on); err != nil {
 		return err
 	}
 	if on {
-		go a.syncProject(p, syncTimeout)
+		go a.syncProject(p, syncTimeout, false)
 	}
 	return nil
+}
+
+// Push sends a public repo's merged commits to GitHub, which sync leaves to a
+// person. Every commit it sends must be by the project's author email.
+func (a *App) Push(slug string) (SyncState, error) {
+	p, ok := a.project(slug)
+	if !ok || slug == chatsProject {
+		return SyncState{}, errors.New("no such project")
+	}
+	if !p.Sync {
+		return SyncState{}, errors.New("turn on sync first")
+	}
+	if p.Commits.AuthorEmail == "" {
+		return SyncState{}, errors.New("set an author email under Commits first, so commits don't publish your own")
+	}
+	if _, err := a.publicRepo(p.Repo); err != nil {
+		return SyncState{}, err
+	}
+	if err := foreignCommits(p); err != nil {
+		return SyncState{}, err
+	}
+	st := a.syncProject(p, syncTimeout, true)
+	if st.Error != "" {
+		return st, errors.New(st.Error)
+	}
+	return st, nil
+}
+
+// foreignCommits refuses commits on the base that GitHub doesn't have yet and
+// that someone other than the project's author email wrote or committed.
+func foreignCommits(p Project) error {
+	revs := []string{p.Base}
+	if _, err := gitLine(p.Repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+p.Base); err == nil {
+		revs = append(revs, "^refs/remotes/origin/"+p.Base)
+	}
+	out, err := git(p.Repo, append([]string{"log", "--format=%h %ae %ce %s"}, revs...)...)
+	if err != nil {
+		return err
+	}
+	var bad []string
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+		f := strings.SplitN(line, " ", 4)
+		if len(f) == 4 && (!strings.EqualFold(f[1], p.Commits.AuthorEmail) || !strings.EqualFold(f[2], p.Commits.AuthorEmail)) {
+			bad = append(bad, fmt.Sprintf("%s %q by %s, committed by %s", f[0], f[3], f[1], f[2]))
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return fmt.Errorf("nothing was pushed: %d commit(s) aren't by %s, and pushing would publish their emails: %s. "+
+		"Rewrite them, or change the author email under Commits", len(bad), p.Commits.AuthorEmail, strings.Join(bad[:min(len(bad), 5)], "; "))
 }
 
 func (a *App) markSync(repo string, on bool) error {

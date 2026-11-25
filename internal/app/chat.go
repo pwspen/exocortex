@@ -250,6 +250,7 @@ type App struct {
 	runpod    runpodState
 	restart   restartState
 	syncs     sync.Map // syncKey -> SyncState; see sync.go
+	visible   sync.Map // repo -> repoVisibility; see sync.go
 	historyMu sync.Mutex
 	history   *history.Store
 	boot      int64
@@ -365,7 +366,7 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 	}
 	timing.id = id
 	if p.Sync {
-		a.syncProject(p, syncStartTimeout)
+		a.syncProject(p, syncStartTimeout, false)
 		timing.phase("sync")
 	}
 	var branch, dir string
@@ -1295,7 +1296,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	timing.phase("snapshot")
 	// Land on GitHub's latest, so the push afterwards is a fast-forward.
 	if p.Sync {
-		a.syncProject(p, syncTimeout)
+		a.syncProject(p, syncTimeout, false)
 		timing.phase("sync")
 	}
 	// Checks run on a pinned base outside the repo lock. If another chat lands
@@ -1349,7 +1350,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		timing.phase("publish-and-persist")
 		a.restartOnMerge(p, from, sha)
 		if p.Sync {
-			go a.syncProject(p, syncTimeout)
+			go a.syncProject(p, syncTimeout, false)
 		}
 		c, _ = a.chat(id)
 		return c, nil

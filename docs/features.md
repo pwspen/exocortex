@@ -2,7 +2,7 @@
 
 
 - Start new repos, or import local or GitHub ones with a report of current check failures first.
-  New repos can be private GitHub repos, and Sync keeps a private repo of yours pulled and pushed.
+  New repos can be private GitHub repos, and Sync keeps a repo of yours pulled and pushed; public repos push when you press Push.
 - Chats use worktrees and checked merges: Close lands a chat's commits, Shelve keeps them on its branch, and a project can merge every clean turn instead. Chats shelve once read and idle. Auto picks by quota.
   Approval records retain the authorized scope on each chat. Proposal approval enters Build, and the chat stays there once the task lands; Propose plans returns to Think. Reopening merged chats uses the current base; closed chats retain their branch.
 - Archive projects to hide them from navigation while retaining all state; the sidebar's Projects page lists active and archived projects with Archive, Reactivate and Remove, beside the add form. Queued work and chat expiry pause while archived.

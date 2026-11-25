@@ -389,6 +389,10 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetSync(r.PathValue("slug"), b.On))
 	})
+	mux.HandleFunc("POST /api/projects/{slug}/push", func(w http.ResponseWriter, r *http.Request) {
+		st, err := a.Push(r.PathValue("slug"))
+		reply(w, st, err)
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Base        string `json:"base"`

@@ -14,9 +14,15 @@ import { ProjectToolchains } from "./toolchains";
 export function syncLabel(s: SyncState | undefined): string {
   if (!s) return "syncing with GitHub";
   if (s.ahead > 0 && s.behind > 0) return "diverged from GitHub";
-  if (s.ahead > 0) return `${s.ahead} to push`;
+  if (s.ahead > 0) return s.public ? `${s.ahead} not on GitHub yet` : `${s.ahead} to push`;
   if (s.behind > 0) return `${s.behind} to pull`;
   return s.synced ? `synced ${ago(s.synced)}` : "not synced yet";
+}
+
+// canPush is a public repo with merged commits GitHub doesn't have, which
+// sync leaves for the person to send.
+export function canPush(s: SyncState | undefined): s is SyncState {
+  return !!s?.public && s.ahead > 0 && s.behind === 0;
 }
 
 export function ProjectSettings({
@@ -32,6 +38,7 @@ export function ProjectSettings({
 }) {
   const slug = d.project.slug;
   const [running, setRunning] = useState(false);
+  const [pushing, setPushing] = useState(false);
   const check = async () => {
     setRunning(true);
     try {
@@ -61,6 +68,17 @@ export function ProjectSettings({
   const toggleSync = async (on: boolean) => {
     await post(`/api/projects/${slug}/sync`, { on });
     setD((current) => current && { ...current, project: { ...current.project, sync: on } });
+  };
+  const push = async () => {
+    setPushing(true);
+    try {
+      const sync = await post<SyncState>(`/api/projects/${slug}/push`);
+      setD((current) => current && { ...current, sync });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setPushing(false);
+    }
   };
   const fixThese = () => {
     const failures = (d.checks?.steps ?? [])
@@ -98,11 +116,18 @@ export function ProjectSettings({
         {d.project.path === "." ? d.project.repo : `${d.project.repo}/${d.project.path}`} · {d.project.base}
         {d.project.sync && ` · ${syncLabel(d.sync)}`}
       </p>
+      {d.project.sync && canPush(d.sync) && (
+        <div class="row">
+          <button type="button" class="btn" disabled={pushing} onClick={() => void push()}>
+            {pushing ? "Pushing" : `Push ${d.sync.ahead} to GitHub`}
+          </button>
+        </div>
+      )}
       <div class="fields">
         <Switch
           on={!!d.project.sync}
           label="Sync with GitHub"
-          title="Pull the base branch from GitHub and push what merges. Only for private repos you own."
+          title="Pull the base branch from GitHub and push what merges. Only for repos you own; public ones push when you press Push."
           toggle={(on) => saveSetting(() => toggleSync(on))}
         />
         <Switch
