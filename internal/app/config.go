@@ -153,12 +153,8 @@ type Limits struct {
 	// token blocks span: 3 to 9 is 1K to 1B, one block per power.
 	TokenBlocksFrom int `json:"token_blocks_from"`
 	TokenBlocksTo   int `json:"token_blocks_to"`
-	// TimeBlocksFrom and TimeBlocksTo span its working time in seconds the same
-	// way: 1 to 4 is 10s to 10,000s.
-	TimeBlocksFrom int `json:"time_blocks_from"`
-	TimeBlocksTo   int `json:"time_blocks_to"`
-	// LineBlocksFrom and LineBlocksTo span the lines its commits added, and
-	// separately deleted: 0 to 4 is 1 to 10,000 lines. From alone may be 0.
+	// LineBlocksFrom and LineBlocksTo span the lines its commits changed, added
+	// and deleted together: 0 to 4 is 1 to 10,000 lines. From alone may be 0.
 	LineBlocksFrom int `json:"line_blocks_from"`
 	LineBlocksTo   int `json:"line_blocks_to"`
 }
@@ -261,7 +257,7 @@ func defaultConfig() Config {
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
 			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 3,
-			TokenBlocksFrom: 3, TokenBlocksTo: 9, TimeBlocksFrom: 1, TimeBlocksTo: 4, LineBlocksTo: 4},
+			TokenBlocksFrom: 3, TokenBlocksTo: 9, LineBlocksTo: 4},
 		Approval:      ApprovalConfig{Threshold: 0.95},
 		SecondOpinion: SecondOpinionConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
@@ -431,8 +427,6 @@ func (a *App) limits() Limits {
 		CommitMagnitude:  cmp.Or(l.CommitMagnitude, d.CommitMagnitude),
 		TokenBlocksFrom:  cmp.Or(l.TokenBlocksFrom, d.TokenBlocksFrom),
 		TokenBlocksTo:    cmp.Or(l.TokenBlocksTo, d.TokenBlocksTo),
-		TimeBlocksFrom:   cmp.Or(l.TimeBlocksFrom, d.TimeBlocksFrom),
-		TimeBlocksTo:     cmp.Or(l.TimeBlocksTo, d.TimeBlocksTo),
 		LineBlocksFrom:   l.LineBlocksFrom,
 		LineBlocksTo:     cmp.Or(l.LineBlocksTo, d.LineBlocksTo),
 	}
@@ -451,7 +445,7 @@ func (a *App) SetLimits(l Limits) error {
 
 func saveLimits(l Limits) error {
 	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes, l.CommitMagnitude,
-		l.TokenBlocksFrom, l.TokenBlocksTo, l.TimeBlocksFrom, l.TimeBlocksTo, l.LineBlocksTo} {
+		l.TokenBlocksFrom, l.TokenBlocksTo, l.LineBlocksTo} {
 		if v < 1 {
 			return errors.New("every limit needs to be at least 1")
 		}
@@ -460,9 +454,6 @@ func saveLimits(l Limits) error {
 		return fmt.Errorf("the commit size limit can be at most %d powers of ten", maxCommitMagnitude)
 	}
 	if err := checkBlocks("token", l.TokenBlocksFrom, l.TokenBlocksTo); err != nil {
-		return err
-	}
-	if err := checkBlocks("working time", l.TimeBlocksFrom, l.TimeBlocksTo); err != nil {
 		return err
 	}
 	if l.LineBlocksFrom < 0 {

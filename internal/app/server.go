@@ -95,8 +95,8 @@ func (a *App) state() map[string]any {
 	l := a.limits()
 	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
 		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus(), "commit_magnitude": l.CommitMagnitude,
-		"token_blocks": [2]int{l.TokenBlocksFrom, l.TokenBlocksTo}, "time_blocks": [2]int{l.TimeBlocksFrom, l.TimeBlocksTo},
-		"line_blocks": [2]int{l.LineBlocksFrom, l.LineBlocksTo}}
+		"token_blocks": [2]int{l.TokenBlocksFrom, l.TokenBlocksTo},
+		"line_blocks":  [2]int{l.LineBlocksFrom, l.LineBlocksTo}}
 }
 
 func (a *App) chatsFor(slug string) []Chat {

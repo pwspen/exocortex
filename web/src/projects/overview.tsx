@@ -109,14 +109,33 @@ export function activeMs(chat: Chat, now: number): number {
   return (chat.active_ms ?? 0) + running;
 }
 
-function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; label: string }) {
+// lineGroups fills blocks for every line the commits changed, then colors the
+// filled length by share: the added part first, the deleted part after it.
+// Each block is [added, deleted], fractions of the block.
+export function lineGroups(adds: number, dels: number, from: number, to: number): number[][][] {
+  const groups = blockGroups(adds + dels, from, to);
+  const filled = groups.flat().reduce((a, b) => a + b, 0);
+  let added = adds + dels > 0 ? (filled * adds) / (adds + dels) : 0;
+  return groups.map((group) =>
+    group.map((fill) => {
+      const a = Math.min(fill, Math.max(added, 0));
+      added -= fill;
+      return [a, fill - a];
+    }),
+  );
+}
+
+// Blocks draws a row of block groups; each block lists the widths of its colored parts.
+function Blocks({ kind, groups, label }: { kind: string; groups: number[][][]; label: string }) {
   return (
     <span class={`blocks ${kind}`} role="img" aria-label={label} title={label}>
       {groups.map((group, i) => (
         <span key={i} class="block-group" style={{ flexGrow: group.length }}>
-          {group.map((fill, j) => (
+          {group.map((parts, j) => (
             <span key={j} class="block">
-              <i style={{ width: `${fill * 100}%` }} />
+              {parts.map((part, k) => (
+                <i key={k} style={{ width: `${part * 100}%` }} />
+              ))}
             </span>
           ))}
         </span>
@@ -125,8 +144,8 @@ function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; lab
   );
 }
 
-// BlockRanges are the powers of ten a tile's token, working-second and line blocks span.
-type BlockRanges = { tokens: [number, number]; time: [number, number]; lines: [number, number] };
+// BlockRanges are the powers of ten a tile's token and changed line blocks span.
+type BlockRanges = { tokens: [number, number]; lines: [number, number] };
 
 // commitLines sums what the chat's commits added and deleted.
 export function commitLines(commits: Commit[] = []) {
@@ -150,6 +169,12 @@ function Tile({
   const commits = chat.commits?.length ?? 0;
   const lines = commitLines(chat.commits);
   const linesLabel = `+${lines.adds} −${lines.dels} in ${commits} commit${commits === 1 ? "" : "s"}`;
+  const tokensLabel = [
+    chat.tokens ? `${compact(chat.tokens)} tokens` : "",
+    active > 0 ? `${clock(active)} working` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const [acting, setActing] = useState(false);
   const act = async (run: () => Promise<unknown>) => {
     setActing(true);
@@ -194,23 +219,17 @@ function Tile({
       {chat.tokens ? (
         <Blocks
           kind="token-blocks"
-          groups={blockGroups(chat.tokens, ...ranges.tokens)}
-          label={`${compact(chat.tokens)} tokens`}
+          groups={blockGroups(chat.tokens, ...ranges.tokens).map((g) => g.map((fill) => [fill]))}
+          label={tokensLabel}
         />
       ) : null}
-      {active > 0 && (
-        <Blocks
-          kind="time-blocks"
-          groups={blockGroups(active / 1000, ...ranges.time)}
-          label={`${clock(active)} working`}
-        />
-      )}
-      {/* The line rows keep their space before the first commit, so nothing moves when it lands. */}
+      {/* The line row keeps its space before the first commit, so nothing moves when it lands. */}
       {commits > 0 ? (
-        <>
-          <Blocks kind="add-blocks" groups={blockGroups(lines.adds, ...ranges.lines)} label={linesLabel} />
-          <Blocks kind="del-blocks" groups={blockGroups(lines.dels, ...ranges.lines)} label={linesLabel} />
-        </>
+        <Blocks
+          kind="line-blocks"
+          groups={lineGroups(lines.adds, lines.dels, ...ranges.lines)}
+          label={linesLabel}
+        />
       ) : (
         <span class="line-space" />
       )}
@@ -303,7 +322,6 @@ export function ProjectOverview({
   const seats = projectSeats(state.chats, slug);
   const ranges: BlockRanges = {
     tokens: state.token_blocks ?? [3, 9],
-    time: state.time_blocks ?? [1, 4],
     lines: state.line_blocks ?? [0, 4],
   };
   const open = state.chats.filter((c) => c.project === slug);

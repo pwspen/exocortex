@@ -30,11 +30,11 @@ scroll inside fixed-height boxes. See [work behavior](../tasks/work.md).
 Running shows one horizontal strip of tiles. A chat sits at its server-assigned seat until it
 closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
 fixed size and show the chat's model as its slot icon, the chat state, merge state, token count, name and
-latest activity or attention reason. Under that, rows of blocks fill one per power of ten, like
-commit edit bars: tokens from 1K to 1B, working time from 10s to 10,000s, then lines the
-chat's commits added and deleted from 1 to 10,000, by default; ranges are set in Limits. Each row
-spans the tile, with a wider gap wherever a comma goes. The line rows' space stays empty until the
-first commit, so the tile doesn't move when it lands. Once an idle chat has merged every commit and nothing waits
+latest activity or attention reason. Under that, two rows of blocks fill one per power of ten,
+like commit edit bars: tokens from 1K to 1B (hover adds working time), then lines the chat's
+commits changed from 1 to 10,000, green for the share added and red for the share deleted. Ranges
+are set in Limits. Each row spans the tile, with a wider gap wherever a comma goes. The line row's
+space stays empty until the first commit, so the tile doesn't move when it lands. Once an idle chat has merged every commit and nothing waits
 on the person, the activity line becomes a full-width **Close** bar. With commits waiting and
 nothing else for the person, it becomes a **Merge & close** bar instead; other tiles have neither.
 

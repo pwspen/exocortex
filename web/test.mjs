@@ -47,7 +47,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
-      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, activeMs, commitLines } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -408,8 +408,16 @@ test("blockGroups fills a block per power of ten, grouped where commas go", () =
 test("commitLines sums a chat's added and deleted lines", () => {
   assert.deepEqual(commitLines(undefined), { adds: 0, dels: 0 });
   assert.deepEqual(commitLines([{ adds: 400, dels: 7 }, { adds: 12, dels: 30 }]), { adds: 412, dels: 37 });
-  // From 1 line, the rows break at 1,000.
+  // From 1 line, the row breaks at 1,000.
   assert.deepEqual(blockGroups(1_000, 0, 4), [[1, 1, 1], [0]]);
+});
+
+test("lineGroups colors the changed lines' filled length by the share added", () => {
+  // 100 lines fill two blocks: 75 added color the first and half the second.
+  assert.deepEqual(lineGroups(75, 25, 0, 4), [[[1, 0], [0.5, 0.5], [0, 0]], [[0, 0]]]);
+  assert.deepEqual(lineGroups(1_000, 0, 0, 4), [[[1, 0], [1, 0], [1, 0]], [[0, 0]]]);
+  assert.deepEqual(lineGroups(0, 10, 0, 4), [[[0, 1], [0, 0], [0, 0]], [[0, 0]]]);
+  assert.deepEqual(lineGroups(0, 0, 0, 4), [[[0, 0], [0, 0], [0, 0]], [[0, 0]]]);
 });
 
 test("activeMs adds the running turn to the time already worked", () => {

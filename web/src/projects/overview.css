@@ -82,7 +82,7 @@
     --tone: var(--line);
     flex: none;
     width: min(13rem, 100%);
-    height: 6.25rem;
+    height: 5.5rem;
     display: flex;
     flex-direction: column;
     font: inherit;
@@ -191,28 +191,27 @@
   }
   .tile .block {
     flex: 1;
+    display: flex;
     border-radius: 2px;
     overflow: hidden;
     background: var(--line);
   }
   .tile .block i {
-    display: block;
+    flex: none;
     height: 100%;
     background: var(--accent);
   }
-  .tile .time-blocks .block i {
-    background: var(--lang-2);
-  }
-  .tile .add-blocks .block i {
+  /* Changed lines: added in green, then deleted in red, along one row. */
+  .tile .line-blocks .block i {
     background: var(--good);
   }
-  .tile .del-blocks .block i {
+  .tile .line-blocks .block i + i {
     background: var(--bad);
   }
-  /* Two block rows tall, held for the line rows until the first commit. */
+  /* One block row tall, held for the line row until the first commit. */
   .tile .line-space {
     flex: none;
-    height: 14px;
+    height: 7px;
   }
   .tile .act {
     overflow: hidden;

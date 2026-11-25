@@ -414,9 +414,8 @@ export interface AppState {
   restart: RestartStatus;
   // commit_magnitude is the commit size limit in powers of ten, one bar block each.
   commit_magnitude: number;
-  // Powers of ten that running tiles' token, working-second and commit line blocks span, from and to.
+  // Powers of ten that running tiles' token and changed line blocks span, from and to.
   token_blocks?: [number, number];
-  time_blocks?: [number, number];
   line_blocks?: [number, number];
 }
 export interface RestartInfo {
