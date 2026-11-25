@@ -56,9 +56,11 @@ requirements for an existing repo. **Fix these** starts a chat with the current 
 **Projects.** A project is a repo plus a path. Add a whole repo or a folder inside one.
 Chats only start inside a project.
 
-**Chats.** Keep chats short, one per commit or small change. Each turn re-sends the whole history,
-and once the prompt cache expires a reply pays to write all of it again. Unrelated context also makes
-the agent worse. That's why starting, closing, reopening and auto-closing are all one step. The **+**
+**Chats.** Keep each chat to one line of work. A series of related commits in one chat is cheaper
+than a fresh chat per commit, since later turns reuse the cached context instead of re-reading the
+same files. Each turn re-sends the whole history, though, and once the prompt cache expires a reply
+pays to write all of it again, and unrelated context makes the agent worse, so start a new chat for
+unrelated work. That's why starting, closing, reopening and auto-closing are all one step. The **+**
 next to each project in the sidebar, or **⌥1–9** from anywhere (even mid-draft), opens that
 project's new-chat box with the cursor in it.
 

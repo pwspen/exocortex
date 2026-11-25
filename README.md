@@ -1,7 +1,8 @@
 # exo
 A local website for running coding agents across your repos, with one queue for what needs you.
-Keep chats short, one per commit: long unrelated context and cache writes make agents worse and
-costlier, so starting (**+** per project, or **⌥1–9**), closing and reopening chats are all one step.
+Keep each chat to one line of work: a series of related commits reuses its cached context, while
+unrelated context makes agents worse and costlier, so starting (**+** per project, or **⌥1–9**),
+closing and reopening chats are all one step.
 ```bash
 make                  # builds the UI and the Go binary
 ./exo add ~/projects/my-repo
@@ -18,7 +19,8 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 
 ## Working here
 
-Keep chats short, one commit per chat. Checks run after turns; dependencies must be a week old.
+Do related commits in a series in one chat; start a new chat for unrelated work.
+Checks run after turns; dependencies must be a week old.
 Keep folder READMEs to durable purpose, boundaries and rules. Update them when those change.
 Feature behavior belongs in the relevant topic document; read only topics needed for the task.
 Use the generated file map to locate code instead of maintaining file inventories here.
