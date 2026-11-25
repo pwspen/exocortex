@@ -65,3 +65,14 @@ func TestRedactLiterals(t *testing.T) {
 		t.Errorf("short value should stay: %q", out)
 	}
 }
+
+func TestFindNamesStrongSignalsOnly(t *testing.T) {
+	r := New(map[string]string{"service": "literal-service-secret"})
+	got := r.Find("token ghp_abcdefghijklmnopqrstuvwxyz0123456789 and AKIAIOSFODNN7EXAMPLE and literal-service-secret")
+	if strings.Join(got, ", ") != "a secret value from this machine, a GitHub token, an AWS key" {
+		t.Errorf("found %q", got)
+	}
+	if got := r.Find(`DATABASE_PASSWORD=hunter22hunter; {"api_key": "abc123def456"}`); len(got) != 0 {
+		t.Errorf("name-based guesses block: %q", got)
+	}
+}

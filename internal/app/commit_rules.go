@@ -290,15 +290,11 @@ func branchCommitRules(dir, base string, policy CheckPolicy, r CommitRules, exem
 		return nil
 	}
 	fail := func(err error) []CheckStep { return []CheckStep{{Step: "commit_message", Output: err.Error()}} }
-	mb, err := gitLine(dir, "merge-base", base, "HEAD")
+	mb, revs, err := branchRange(dir, base)
 	if err != nil {
 		return fail(err)
 	}
-	args := []string{"log", "--no-renames", "--numstat", "--format=%x00%h%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%p%x1f%B%x1e", mb + "..HEAD"}
-	if _, err := gitLine(dir, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+base); err == nil {
-		args = append(args, "^refs/remotes/origin/"+base)
-	}
-	out, err := git(dir, args...)
+	out, err := git(dir, append([]string{"log", "--no-renames", "--numstat", "--format=%x00%h%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%p%x1f%B%x1e"}, revs...)...)
 	if err != nil {
 		return fail(err)
 	}
@@ -348,13 +344,19 @@ func branchCommitRules(dir, base string, policy CheckPolicy, r CommitRules, exem
 	return steps
 }
 
-// addCommitRules checks a chat's commits here, like addCommitSize.
+// addCommitRules checks a chat's commits here, like addCommitSize: their
+// messages, author and secrets.
 func (a *App) addCommitRules(res *CheckResult, p Project, worktree string) {
 	if current, ok := a.project(p.Slug); ok {
 		p = current
 	}
 	dir := filepath.Join(worktree, p.Path)
-	for _, step := range branchCommitRules(dir, p.Base, p.CheckPolicy, p.Commits, loadRepoConfig(dir).Exempt) {
+	exemptions := loadRepoConfig(dir).Exempt
+	steps := branchCommitRules(dir, p.Base, p.CheckPolicy, p.Commits, exemptions)
+	if p.CheckPolicy.enabled("secrets") {
+		steps = append(steps, branchSecrets(dir, p.Base, projectPrefix(p), exemptions))
+	}
+	for _, step := range steps {
 		res.Steps = append(res.Steps, step)
 		res.OK = res.OK && step.OK
 	}

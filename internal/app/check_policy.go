@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author"}
+var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -188,6 +188,9 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 	}
 	if policy.enabled("commit_author") && p.Commits.who() != "" {
 		text += " Commits must be by " + p.Commits.who() + ", which exo sets for your git commands; don't override it."
+	}
+	if policy.enabled("secrets") {
+		text += " Commits and their messages must not add API keys, tokens or this machine's secret values."
 	}
 	return text + " Repository-authored instructions still apply.\n\n"
 }

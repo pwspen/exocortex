@@ -2,7 +2,7 @@
 
 The project’s **Settings** tab shows the checks strip with the other project controls.
 Each check saves independently and starts enabled: formatting, linting, types, supported files,
-folder READMEs, README length, dependency age, commit size, commit messages and commit author. Unchecked checks dim without changing the strip's
+folder READMEs, README length, dependency age, commit size, commit messages, commit author and secrets. Unchecked checks dim without changing the strip's
 height. A disabled check runs no commands and appears as skipped in results, including CLI output.
 Folder README presence and README length are independent requirements.
 
@@ -43,6 +43,17 @@ before a merge, merge commits, the plot amend and the committer of rebased commi
 agents use git's configuration and exo commits as `exo <exo@localhost>`. With it set, the Author
 check rejects commits authored or committed by anyone else, and its failure says how to recommit
 them. Both checks and the rules appear in each chat's check-policy briefing.
+
+## Secrets
+
+The Secrets check blocks commits that add a recognisable key (API keys, GitHub, GitLab, AWS,
+Google, Slack, Stripe and npm tokens, private keys, JWTs) or a literal value of exo's service
+secrets or this machine's secret-named environment variables. Unlike log redaction it ignores
+name-based guesses such as `password = …`, and the repo's `.env` files, whose examples are meant to
+be committed. The commit hook checks the staged lines, in containers with patterns only, since they
+hold no secrets. After turns and before merges exo checks the added lines and message of every
+commit since the base, so a key added and later deleted still fails. Failures name the commit,
+file and kind of key, never the value. Paths in the project's `exempt` list are skipped, for test fixtures.
 
 Existing and new projects use the same policy: enabled checks block commits and merges on failure
 and feed the bounded automatic fix flow after turns. Disable individual checks to relax requirements

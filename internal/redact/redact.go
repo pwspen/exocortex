@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -15,18 +16,22 @@ import (
 // Marker replaces any detected secret.
 const Marker = "[REDACTED]"
 
-var secretPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)`),
-	regexp.MustCompile(`\b(sk-ant|sk-proj|sk-or|sk-svcacct|sk)-[A-Za-z0-9_\-]{16,}`),
-	regexp.MustCompile(`\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}`),
-	regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`),
-	regexp.MustCompile(`\bglpat-[A-Za-z0-9_\-]{16,}`),
-	regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`),
-	regexp.MustCompile(`\bAIza[A-Za-z0-9_\-]{30,}`),
-	regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9\-]{10,}`),
-	regexp.MustCompile(`\b[sr]k_(live|test)_[A-Za-z0-9]{16,}`),
-	regexp.MustCompile(`\bnpm_[A-Za-z0-9]{30,}`),
-	regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}`),
+// secretPatterns are key formats, named for reports that must not show the key.
+var secretPatterns = []struct {
+	name string
+	re   *regexp.Regexp
+}{
+	{"a private key", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)`)},
+	{"an API key", regexp.MustCompile(`\b(sk-ant|sk-proj|sk-or|sk-svcacct|sk)-[A-Za-z0-9_\-]{16,}`)},
+	{"a GitHub token", regexp.MustCompile(`\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}`)},
+	{"a GitHub token", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`)},
+	{"a GitLab token", regexp.MustCompile(`\bglpat-[A-Za-z0-9_\-]{16,}`)},
+	{"an AWS key", regexp.MustCompile(`\b(AKIA|ASIA)[A-Z0-9]{16}\b`)},
+	{"a Google API key", regexp.MustCompile(`\bAIza[A-Za-z0-9_\-]{30,}`)},
+	{"a Slack token", regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9\-]{10,}`)},
+	{"a Stripe key", regexp.MustCompile(`\b[sr]k_(live|test)_[A-Za-z0-9]{16,}`)},
+	{"an npm token", regexp.MustCompile(`\bnpm_[A-Za-z0-9]{30,}`)},
+	{"a JWT", regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}`)},
 }
 
 var (
@@ -94,10 +99,29 @@ func (r *Redactor) Clean(s string) string {
 	for _, v := range r.literals {
 		s = strings.ReplaceAll(s, v, Marker)
 	}
-	for _, re := range secretPatterns {
-		s = re.ReplaceAllString(s, Marker)
+	for _, p := range secretPatterns {
+		s = p.re.ReplaceAllString(s, Marker)
 	}
 	s = assignRe.ReplaceAllString(s, "${1}"+Marker)
 	s = bearerRe.ReplaceAllString(s, "${1} "+Marker)
 	return urlRe.ReplaceAllString(s, "${1}"+Marker+"@")
+}
+
+// Find names the secrets in s without their values. It uses only the strong
+// signals, literal values and key formats, and leaves out the name-based
+// guesses Clean also redacts, which match ordinary code too often to block on.
+func (r *Redactor) Find(s string) []string {
+	var found []string
+	for _, v := range r.literals {
+		if strings.Contains(s, v) {
+			found = append(found, "a secret value from this machine")
+			break
+		}
+	}
+	for _, p := range secretPatterns {
+		if p.re.MatchString(s) && !slices.Contains(found, p.name) {
+			found = append(found, p.name)
+		}
+	}
+	return found
 }

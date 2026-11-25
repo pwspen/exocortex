@@ -15,6 +15,7 @@ const checkOptions = [
   ["commit_size", "Commit size", "Limit the lines one commit adds or deletes, set under Settings → Limits."],
   ["commit_message", "Messages", "Hold commit titles and descriptions to the rules under Commits."],
   ["commit_author", "Author", "Reject commits by anyone but the author set under Commits."],
+  ["secrets", "Secrets", "Block commits that add a recognisable key or one of this machine’s secret values."],
 ] as const;
 
 export function toggleCheck(policy: CheckPolicy, name: string, enabled: boolean): CheckPolicy {
