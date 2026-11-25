@@ -4,7 +4,7 @@ The bare URL opens the first active project in sidebar order, then falls back to
 While any of a project's chats are working, its row shows a line under the name: "running:" and
 one model icon per working chat. The line is gone when none are working. Its chats and queue are opened from the project's Overview.
 Archived projects are left out of the sidebar and shortcuts. Usage gauges live at the foot of the
-sidebar, with **Projects** above Settings.
+sidebar, above Settings. **Manage** beside the Projects heading opens the Projects page.
 
 **Projects** lists active projects, then archived ones, then the forms to create or import a
 project (`#/add` still opens it). It is the only place to archive, reactivate or remove a

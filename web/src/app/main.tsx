@@ -83,7 +83,16 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
             </button>
           </div>
         ))}
-      <div class="section">Projects</div>
+      <div class="section section-row">
+        <span>Projects</span>
+        <a
+          class={`section-link ${route.view === "projects" ? "on" : ""}`}
+          href="#/projects"
+          title="Add, order, archive or remove projects"
+        >
+          Manage
+        </a>
+      </div>
       {projects.map((p, i) => (
         <div key={p.slug} class="nav-project-row">
           <a
@@ -120,9 +129,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           <span class="name">Usage</span>
         </a>
       )}
-      <a class={`nav ${route.view === "projects" ? "on" : ""}`} href="#/projects">
-        <span class="name">Projects</span>
-      </a>
       <div class="nav-settings-row">
         <a class={`nav ${route.view === "settings" ? "on" : ""}`} href="#/settings">
           <span class="name">Settings</span>

@@ -248,6 +248,20 @@ aside {
   font-size: 12px;
   padding: 14px 10px 4px;
 }
+.section-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.section-link {
+  color: var(--faint);
+  text-decoration: none;
+}
+.section-link:hover,
+.section-link:focus-visible,
+.section-link.on {
+  color: var(--text);
+}
 main {
   min-width: 0;
   height: 100%;
@@ -327,14 +341,21 @@ main {
     --cols: 1;
   }
   aside .brand,
-  aside .section,
+  aside .section:not(.section-row),
+  aside .section-row > span,
   .nav-chat-row,
   .nav kbd {
     display: none;
   }
   .nav-project-row,
-  .nav-settings-row {
+  .nav-settings-row,
+  aside .section-row {
     flex: none;
+  }
+  aside .section-row {
+    align-self: center;
+    padding: 0 10px;
+    font-size: inherit;
   }
   .nav {
     width: auto;
