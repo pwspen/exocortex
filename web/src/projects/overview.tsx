@@ -87,11 +87,20 @@ export function mergeable(chat: Chat) {
 // person, and nothing while it just works, so the name can take two lines.
 export const tileNote = (chat: OpenChat) => (chat.rank >= 0 ? (chat.reason ?? "") : "");
 
-// tokenGroups fills one block per power of ten from 1K to 1B, split where a
-// comma would go: 1K–1M, then 1M–1B. 50K fills the first block and 0.7 of the next.
-export function tokenGroups(tokens: number): number[][] {
-  const fills = editFills(tokens / 1e3, 6);
-  return [fills.slice(0, 3), fills.slice(3)];
+// blockGroups fills one block per power of ten from 10^from to 10^to, split
+// where a comma would go: 3 to 9 gives 1K–1M, then 1M–1B. 50K fills the first
+// block and 0.7 of the next. A count under the first power still shows a sliver.
+export function blockGroups(value: number, from: number, to: number): number[][] {
+  const groups: number[][] = [];
+  let group: number[] = [];
+  editFills(value / 10 ** from, to - from).forEach((fill, i) => {
+    if (i === 0 || (from + i) % 3 === 0) {
+      group = [];
+      groups.push(group);
+    }
+    group.push(fill);
+  });
+  return groups;
 }
 
 // activeMs is the chat's working time, counting the turn still running.
@@ -100,17 +109,11 @@ export function activeMs(chat: Chat, now: number): number {
   return (chat.active_ms ?? 0) + running;
 }
 
-// timeGroups fills one block per power of ten from 10s to 10,000s, the width of
-// one token group so blocks line up with the token row above.
-export function timeGroups(ms: number): number[][] {
-  return [editFills(ms / 1e4, 3), []];
-}
-
 function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; label: string }) {
   return (
     <span class={`blocks ${kind}`} role="img" aria-label={label} title={label}>
       {groups.map((group, i) => (
-        <span key={i} class="block-group">
+        <span key={i} class="block-group" style={{ flexGrow: group.length }}>
           {group.map((fill, j) => (
             <span key={j} class="block">
               <i style={{ width: `${fill * 100}%` }} />
@@ -122,7 +125,20 @@ function Blocks({ kind, groups, label }: { kind: string; groups: number[][]; lab
   );
 }
 
-function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; onPick: () => void }) {
+// BlockRanges are the powers of ten a tile's token and working-second blocks span.
+type BlockRanges = { tokens: [number, number]; time: [number, number] };
+
+function Tile({
+  chat,
+  selected,
+  onPick,
+  ranges,
+}: {
+  chat: OpenChat;
+  selected: boolean;
+  onPick: () => void;
+  ranges: BlockRanges;
+}) {
   const chip = chatChip(chat);
   const merge = mergeState(chat);
   const active = activeMs(chat, Date.now());
@@ -170,12 +186,16 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
       {chat.tokens ? (
         <Blocks
           kind="token-blocks"
-          groups={tokenGroups(chat.tokens)}
+          groups={blockGroups(chat.tokens, ...ranges.tokens)}
           label={`${compact(chat.tokens)} tokens`}
         />
       ) : null}
       {active > 0 && (
-        <Blocks kind="time-blocks" groups={timeGroups(active)} label={`${clock(active)} working`} />
+        <Blocks
+          kind="time-blocks"
+          groups={blockGroups(active / 1000, ...ranges.time)}
+          label={`${clock(active)} working`}
+        />
       )}
       {done && (
         <button
@@ -264,6 +284,7 @@ export function ProjectOverview({
     setFocus(fresh);
   }, [fresh]);
   const seats = projectSeats(state.chats, slug);
+  const ranges: BlockRanges = { tokens: state.token_blocks ?? [3, 9], time: state.time_blocks ?? [1, 4] };
   const open = state.chats.filter((c) => c.project === slug);
   const guide = open.find((c) => c.role === "guide");
   const workers = open.filter((c) => c !== guide);
@@ -400,7 +421,12 @@ export function ProjectOverview({
               <div class="seats">
                 {slug !== chatsProject &&
                   (guide ? (
-                    <Tile chat={guide} selected={live?.id === guide.id} onPick={() => pick(guide.id)} />
+                    <Tile
+                      chat={guide}
+                      selected={live?.id === guide.id}
+                      onPick={() => pick(guide.id)}
+                      ranges={ranges}
+                    />
                   ) : (
                     <button
                       type="button"
@@ -416,7 +442,13 @@ export function ProjectOverview({
                 {slug !== chatsProject && <span class="guide-rule" aria-hidden="true" />}
                 {seats.map((c, i) =>
                   c ? (
-                    <Tile key={c.id} chat={c} selected={live?.id === c.id} onPick={() => pick(c.id)} />
+                    <Tile
+                      key={c.id}
+                      chat={c}
+                      selected={live?.id === c.id}
+                      onPick={() => pick(c.id)}
+                      ranges={ranges}
+                    />
                   ) : (
                     <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
                   ),

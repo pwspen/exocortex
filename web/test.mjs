@@ -47,7 +47,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
-      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, activeMs, timeGroups } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, activeMs } from "./src/projects/overview";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
@@ -68,7 +68,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, tokenGroups, activeMs, timeGroups, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, activeMs, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -393,19 +393,16 @@ test("untilShort rounds to one whole m, h or d", () => {
   assert.equal(untilShort(6.4 * d), "6d");
 });
 
-test("tokenGroups fills a block per power of ten from 1K, three to a group", () => {
-  assert.deepEqual(tokenGroups(0), [[0, 0, 0], [0, 0, 0]]);
-  assert.deepEqual(tokenGroups(500), [[0.15, 0, 0], [0, 0, 0]]);
-  assert.deepEqual(tokenGroups(100_000), [[1, 1, 0], [0, 0, 0]]);
-  assert.deepEqual(tokenGroups(10_000_000), [[1, 1, 1], [1, 0, 0]]);
-  assert.deepEqual(tokenGroups(5e9), [[1, 1, 1], [1, 1, 1]]);
-});
-
-test("timeGroups fills a block per power of ten from 10s, under the first token group", () => {
-  assert.deepEqual(timeGroups(0), [[0, 0, 0], []]);
-  assert.deepEqual(timeGroups(5_000), [[0.15, 0, 0], []]);
-  assert.deepEqual(timeGroups(100_000), [[1, 0, 0], []]);
-  assert.deepEqual(timeGroups(20_000_000), [[1, 1, 1], []]);
+test("blockGroups fills a block per power of ten, grouped where commas go", () => {
+  assert.deepEqual(blockGroups(0, 3, 9), [[0, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(blockGroups(500, 3, 9), [[0.15, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(blockGroups(100_000, 3, 9), [[1, 1, 0], [0, 0, 0]]);
+  assert.deepEqual(blockGroups(10_000_000, 3, 9), [[1, 1, 1], [1, 0, 0]]);
+  assert.deepEqual(blockGroups(5e9, 3, 9), [[1, 1, 1], [1, 1, 1]]);
+  // 10s to 10,000s breaks at 1,000s.
+  assert.deepEqual(blockGroups(100, 1, 4), [[1, 0], [0]]);
+  assert.deepEqual(blockGroups(20_000, 1, 4), [[1, 1], [1]]);
+  assert.deepEqual(blockGroups(1e7, 4, 8), [[1, 1], [1, 0]]);
 });
 
 test("activeMs adds the running turn to the time already worked", () => {

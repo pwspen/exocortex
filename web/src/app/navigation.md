@@ -31,8 +31,8 @@ Running shows one horizontal strip of tiles. A chat sits at its server-assigned 
 closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
 fixed size and show the chat's model as its slot icon, the chat state, merge state, token count, name and
 latest activity or attention reason. Under that, rows of blocks fill one per power of ten, like
-commit edit bars: tokens from 1K to 1B in two groups of three split at 1M, and working time from
-10s to 10,000s under the first group, in another color. Once an idle chat has merged every commit and nothing waits
+commit edit bars: tokens from 1K to 1B and working time from 10s to 10,000s by default, set in
+Limits. Each row spans the tile, with a wider gap wherever a comma goes. Once an idle chat has merged every commit and nothing waits
 on the person, the activity line becomes a full-width **Close** bar. With commits waiting and
 nothing else for the person, it becomes a **Merge & close** bar instead; other tiles have neither.
 

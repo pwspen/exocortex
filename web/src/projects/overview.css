@@ -173,9 +173,9 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  /* Rows of blocks above any action bar, one block per power of ten. Tokens
-     run 1K to 1B with a wider gap at 1M where the comma goes; working time
-     runs 10s to 10,000s under the first token group. */
+  /* Rows of blocks above any action bar, one block per power of ten over the
+     ranges in Limits, with a wider gap wherever a comma goes. Each row fills
+     the tile's width, groups growing with their block count. */
   .tile .blocks {
     flex: none;
     display: flex;

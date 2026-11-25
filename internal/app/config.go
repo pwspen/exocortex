@@ -149,6 +149,14 @@ type Limits struct {
 	// CommitMagnitude is how many powers of ten one commit may add or delete:
 	// 3 allows 1,000 lines a side. Commit size bars draw one block per power.
 	CommitMagnitude int `json:"commit_magnitude"`
+	// TokenBlocksFrom and TokenBlocksTo are the powers of ten a running tile's
+	// token blocks span: 3 to 9 is 1K to 1B, one block per power.
+	TokenBlocksFrom int `json:"token_blocks_from"`
+	TokenBlocksTo   int `json:"token_blocks_to"`
+	// TimeBlocksFrom and TimeBlocksTo span its working time in seconds the same
+	// way: 1 to 4 is 10s to 10,000s.
+	TimeBlocksFrom int `json:"time_blocks_from"`
+	TimeBlocksTo   int `json:"time_blocks_to"`
 }
 
 // SearchConfig is how many chats a search returns. See search.go.
@@ -248,7 +256,8 @@ func defaultConfig() Config {
 		Budget:              Budget{20, "day"},
 		Search:              SearchConfig{AgentResults: 5, MaxResults: 30},
 		Limits: Limits{CheckStepMinutes: 5, CloneMinutes: 10, PendingHours: 24,
-			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 3},
+			UsageTopChats: 10, HostRunMinutes: 10, CommitMagnitude: 3,
+			TokenBlocksFrom: 3, TokenBlocksTo: 9, TimeBlocksFrom: 1, TimeBlocksTo: 4},
 		Approval:      ApprovalConfig{Threshold: 0.95},
 		SecondOpinion: SecondOpinionConfig{Threshold: 0.95},
 		RunPod: RunPodConfig{MaxHours: 4, DailyCap: 20, Image: "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
@@ -416,6 +425,10 @@ func (a *App) limits() Limits {
 		UsageTopChats:    cmp.Or(l.UsageTopChats, d.UsageTopChats),
 		HostRunMinutes:   cmp.Or(l.HostRunMinutes, d.HostRunMinutes),
 		CommitMagnitude:  cmp.Or(l.CommitMagnitude, d.CommitMagnitude),
+		TokenBlocksFrom:  cmp.Or(l.TokenBlocksFrom, d.TokenBlocksFrom),
+		TokenBlocksTo:    cmp.Or(l.TokenBlocksTo, d.TokenBlocksTo),
+		TimeBlocksFrom:   cmp.Or(l.TimeBlocksFrom, d.TimeBlocksFrom),
+		TimeBlocksTo:     cmp.Or(l.TimeBlocksTo, d.TimeBlocksTo),
 	}
 }
 
@@ -431,7 +444,8 @@ func (a *App) SetLimits(l Limits) error {
 }
 
 func saveLimits(l Limits) error {
-	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes, l.CommitMagnitude} {
+	for _, v := range []int{l.CheckStepMinutes, l.CloneMinutes, l.PendingHours, l.UsageTopChats, l.HostRunMinutes, l.CommitMagnitude,
+		l.TokenBlocksFrom, l.TokenBlocksTo, l.TimeBlocksFrom, l.TimeBlocksTo} {
 		if v < 1 {
 			return errors.New("every limit needs to be at least 1")
 		}
@@ -439,10 +453,26 @@ func saveLimits(l Limits) error {
 	if l.CommitMagnitude > maxCommitMagnitude {
 		return fmt.Errorf("the commit size limit can be at most %d powers of ten", maxCommitMagnitude)
 	}
+	if err := checkBlocks("token", l.TokenBlocksFrom, l.TokenBlocksTo); err != nil {
+		return err
+	}
+	if err := checkBlocks("working time", l.TimeBlocksFrom, l.TimeBlocksTo); err != nil {
+		return err
+	}
 	if err := updateConfig(func(c *Config) { c.Limits = l }); err != nil {
 		return err
 	}
 	return refreshHomeLimits(l)
+}
+
+// maxBlocks caps a tile's block row at a dozen powers of ten, so blocks stay wide enough to read.
+const maxBlocks = 12
+
+func checkBlocks(name string, from, to int) error {
+	if to <= from || to-from > maxBlocks {
+		return fmt.Errorf("the %s blocks need to end 1 to %d powers of ten after they start", name, maxBlocks)
+	}
+	return nil
 }
 
 func loadProjects() ([]Project, error) {

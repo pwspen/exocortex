@@ -23,6 +23,13 @@ func TestLimits(t *testing.T) {
 	if a.SetLimits(l) == nil {
 		t.Error("accepted a limit of 0")
 	}
+	l.PendingHours = 1
+	for _, bad := range [][2]int{{4, 4}, {5, 2}, {1, 14}} {
+		l.TokenBlocksFrom, l.TokenBlocksTo = bad[0], bad[1]
+		if a.SetLimits(l) == nil {
+			t.Errorf("accepted token blocks %v", bad)
+		}
+	}
 }
 
 func TestRunPodDiskLimits(t *testing.T) {

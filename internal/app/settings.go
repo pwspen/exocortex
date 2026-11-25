@@ -38,7 +38,8 @@ var sections = map[string]section{
 			Help: "How long exo's own work may take before it gives up, and how much it keeps or shows. A check step " +
 				"that runs out fails the checks. Proposals and approval requests from turns that never ended are " +
 				"dropped after their hours. The largest commit is in powers of ten: 3 " +
-				"allows 1,000 added and 1,000 deleted lines, and commit bars draw one block per power.",
+				"allows 1,000 added and 1,000 deleted lines, and commit bars draw one block per power. Running " +
+				"tiles draw a block per power of ten of tokens and of seconds worked, between the powers set here.",
 			Fields: []fields.Field{
 				{Key: "check_step_minutes", Label: "One check step, minutes", Kind: fields.Number, Min: 1},
 				{Key: "clone_minutes", Label: "Cloning a GitHub repo, minutes", Kind: fields.Number, Min: 1},
@@ -46,6 +47,10 @@ var sections = map[string]section{
 				{Key: "usage_top_chats", Label: "Chats on the Usage page", Kind: fields.Number, Min: 1},
 				{Key: "host_run_minutes", Label: "One approved command on this machine, minutes", Kind: fields.Number, Min: 1},
 				{Key: "commit_magnitude", Label: "Largest commit, powers of ten", Kind: fields.Number, Min: 1, Max: maxCommitMagnitude},
+				{Key: "token_blocks_from", Label: "Tile token blocks from, power of ten", Kind: fields.Number, Min: 1},
+				{Key: "token_blocks_to", Label: "Tile token blocks to, power of ten", Kind: fields.Number, Min: 2},
+				{Key: "time_blocks_from", Label: "Tile working time blocks from, power of ten seconds", Kind: fields.Number, Min: 1},
+				{Key: "time_blocks_to", Label: "Tile working time blocks to, power of ten seconds", Kind: fields.Number, Min: 2},
 			},
 		},
 		get: func(a *App) any { return a.limits() },
