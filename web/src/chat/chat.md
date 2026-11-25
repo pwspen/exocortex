@@ -58,7 +58,9 @@ Merge counts the commits it would land when there are several, and turns into a 
 ✓ Merged once all have landed. Each commit in the side column and sidebar shows a green tick once
 it's on the base and an amber ring before; Overview tiles and sidebar lines sum that up per chat.
 Opening a commit from the project recap highlights it in the chat's commit list.
-The Auto-merge switch beside it is per chat; new chats take the default from Settings, Chats.
+Close reads **Merge & close**, with the count, whenever Merge is enabled, and is the primary button
+then; a **Shelve** button appears while the chat has commits it hasn't landed. Whether turns merge
+on their own is a project setting, not a chat one.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
 
 Standalone conversations live in Chats, a built-in managed scratch repository with reserved identity
@@ -74,7 +76,7 @@ conversation from both sides, kept live like the chat page. Each reply's tool ca
 line, such as "6 tools · 41s · 1 failed", which expands to the usual list. While a turn runs, one line
 under the messages says what the agent is doing. Errors, tool approvals, proposals and a one-line
 note when checks failed sit beside the messages in a wide pane, under them in a narrow one. Model,
-effort, cost, exports, Changes, Auto-merge, Reopen, commits and other notices stay on the chat page.
+effort, cost, exports, Changes, Shelve, Reopen, commits and other notices stay on the chat page.
 
 Previously imported chats remain read-only. Open them from the project’s Merged section or from search results.
 

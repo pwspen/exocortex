@@ -1,6 +1,6 @@
 import "./overview.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { canMerge, chatShortcut } from "../chat/chat";
+import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
 import type { StartChat } from "../chat/start";
 import type { AppState, Chat, OpenChat, Project, WorkItem } from "../shared/api";
@@ -76,10 +76,10 @@ export function closable(chat: Chat) {
   );
 }
 
-// mergeable is a chat with auto-merge off and commits waiting to land: the
-// one time its tile offers Merge.
+// mergeable is an idle chat with commits waiting to land and nothing else for
+// the person: the one time its tile offers Merge & close.
 export function mergeable(chat: Chat) {
-  return !!chat.manual_merge && canMerge(chat);
+  return canMerge(chat) && !chat.proposal && !chat.asks?.length;
 }
 
 // tileNote is the one line a tile adds under its name: why the chat needs the
@@ -151,9 +151,9 @@ function Tile({ chat, selected, onPick }: { chat: OpenChat; selected: boolean; o
           type="button"
           class="tile-bar merge-bar"
           disabled={acting}
-          onClick={() => void act(() => post(`/api/chats/${chat.id}/merge`))}
+          onClick={() => void act(() => closeChat(chat.id, true))}
         >
-          {acting ? "Merging" : merge && merge.pending > 1 ? `Merge ${merge.pending}` : "Merge"}
+          {acting ? "Merging" : closeLabel(chat, "")}
         </button>
       )}
     </div>
@@ -336,7 +336,7 @@ export function ProjectOverview({
               <kbd>⌥G</kbd> guide ·{" "}
             </>
           )}
-          <kbd>⌥W</kbd> close · <kbd>Enter</kbd> type
+          <kbd>⌥M</kbd> merge · <kbd>⌥W</kbd> merge &amp; close · <kbd>Enter</kbd> type
         </span>
         {permission === "default" && (
           <button

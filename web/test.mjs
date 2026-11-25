@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
@@ -67,7 +67,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, tokenScale, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, runpodBar, untilShort, tokenScale, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -210,7 +210,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
 });
 
-test("a running tile offers Close once its idle chat merged everything, and Merge when auto-merge is off", () => {
+test("a running tile offers Close once its idle chat merged everything, and Merge & close while commits wait", () => {
   const commits = [{ sha: "a" }, { sha: "b" }];
   const merged = { status: "idle", commits, landed: 2 };
   assert.equal(closable(merged), true);
@@ -221,10 +221,15 @@ test("a running tile offers Close once its idle chat merged everything, and Merg
   assert.equal(closable({ ...merged, proposal: { options: [] } }), false);
   assert.equal(closable({ ...merged, asks: [{}] }), false);
   const pending = { status: "idle", project: "exo", commits, landed: 1 };
-  assert.equal(mergeable({ ...pending, manual_merge: true }), true);
-  assert.equal(mergeable(pending), false);
-  assert.equal(mergeable({ ...pending, manual_merge: true, landed: 2 }), false);
-  assert.equal(mergeable({ ...pending, manual_merge: true, status: "working" }), false);
+  assert.equal(mergeable(pending), true);
+  assert.equal(mergeable({ ...pending, landed: 2 }), false);
+  assert.equal(mergeable({ ...pending, status: "working" }), false);
+  assert.equal(mergeable({ ...pending, proposal: { options: [] } }), false);
+  assert.equal(mergeable({ ...pending, asks: [{}] }), false);
+  assert.equal(closeLabel(pending, ""), "Merge & close");
+  assert.equal(closeLabel({ ...pending, landed: 0 }), "Merge 2 & close ⌥W");
+  assert.equal(closeLabel({ ...pending, landed: 2 }), "Close ⌥W");
+  assert.equal(closeLabel({ ...pending, role: "guide" }), "Close ⌥W");
   assert.equal(tileNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
   assert.equal(tileNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
 });
@@ -501,12 +506,7 @@ test("chat actions stay in the side column in both conversation and Changes view
     assert.equal(nodes(title, n => n.type === "button").length, 1);
     const labels = nodes(actions, n => n.type === "button").map(n =>
       [n.props.children].flat().filter(child => typeof child === "string").join(""));
-    assert.deepEqual(labels, [
-      tab === "chat" ? "Changes ⌥D" : "Chat ⌥D",
-      "Auto-merge",
-      "Merge ⌥M",
-      "Close ⌥W",
-    ]);
+    assert.deepEqual(labels, [tab === "chat" ? "Changes ⌥D" : "Chat ⌥D", "Merge ⌥M", "Close ⌥W"]);
     const footer = nodes(tree, n => n.props?.class === "chat-foot")[0];
     assert.equal(nodes(footer, n => n.type === Composer).length, tab === "chat" ? 1 : 0);
   }

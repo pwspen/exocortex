@@ -393,13 +393,14 @@ func (a *App) routes() http.Handler {
 		var b struct {
 			Base        string `json:"base"`
 			AutoRestart bool   `json:"auto_restart"`
+			MergeTurns  bool   `json:"merge_turns"`
 			AutoClose   bool   `json:"auto_close"`
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart, b.AutoClose))
+		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart, b.MergeTurns, b.AutoClose))
 	})
 	mux.HandleFunc("GET /api/projects/{slug}/prompts", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.ProjectPrompts(r.PathValue("slug"))
@@ -761,15 +762,6 @@ func (a *App) routes() http.Handler {
 		}
 		return nil, a.SetEffort(id, b.Effort)
 	})
-	act("auto-merge", func(id string, r *http.Request) (any, error) {
-		var b struct {
-			On bool `json:"on"`
-		}
-		if err := readBody(r, &b); err != nil {
-			return nil, err
-		}
-		return nil, a.SetAutoMerge(id, b.On)
-	})
 	act("slot", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Slot string `json:"slot"`
@@ -783,6 +775,7 @@ func (a *App) routes() http.Handler {
 	act("stop", func(id string, _ *http.Request) (any, error) { return nil, a.Stop(id) })
 	act("merge", func(id string, _ *http.Request) (any, error) { return a.Merge(id) })
 	act("close", func(id string, _ *http.Request) (any, error) { return nil, a.Close(id) })
+	act("shelve", func(id string, _ *http.Request) (any, error) { return nil, a.Shelve(id) })
 	act("seen", func(id string, _ *http.Request) (any, error) { a.MarkSeen(id); return nil, nil })
 
 	sub, err := fs.Sub(web.Files, "dist")
@@ -977,17 +970,6 @@ func (a *App) SetLifetime(minutes int) error {
 	return nil
 }
 
-// SetAutoMergeDefault saves whether new chats start with auto-merge on.
-func (a *App) SetAutoMergeDefault(on bool) error {
-	if err := saveManualMerge(!on); err != nil {
-		return err
-	}
-	a.mu.Lock()
-	a.cfg.ManualMerge = !on
-	a.mu.Unlock()
-	return nil
-}
-
 // SetContinueOnQuota saves whether chats move to another agent when theirs
 // runs out of quota.
 func (a *App) SetContinueOnQuota(on bool) error {
@@ -1073,8 +1055,9 @@ func (a *App) AddProject(path string, opt AddOptions) (Project, error) {
 	return p, a.loadHistory(true, true)
 }
 
-// UpdateProject changes a project's base branch, restart on merge or close once merged.
-func (a *App) UpdateProject(slug, base string, autoRestart, autoClose bool) error {
+// UpdateProject changes a project's base branch, restart on merge, merge every
+// turn or close once merged.
+func (a *App) UpdateProject(slug, base string, autoRestart, mergeTurns, autoClose bool) error {
 	if slug == chatsProject {
 		return errors.New("the Chats workspace is managed by exo")
 	}
@@ -1101,6 +1084,7 @@ func (a *App) UpdateProject(slug, base string, autoRestart, autoClose bool) erro
 	}
 	a.projects[i].Base = base
 	a.projects[i].AutoRestart = autoRestart && isExoRepo(a.projects[i])
+	a.projects[i].MergeTurns = mergeTurns
 	a.projects[i].AutoClose = autoClose
 	return saveProjects(a.projects)
 }

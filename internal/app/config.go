@@ -109,8 +109,6 @@ type Config struct {
 	// ChatLifetimeMinutes closes a chat this long after the person read its last
 	// reply without answering. 0 turns it off.
 	ChatLifetimeMinutes int `json:"chat_lifetime_minutes"`
-	// ManualMerge turns auto-merge off for new chats. See Chat.ManualMerge.
-	ManualMerge bool `json:"manual_merge,omitempty"`
 	// ContinueOnQuota moves a chat whose agent ran out of quota to another
 	// roster agent that has some. See quotaFallback.
 	ContinueOnQuota bool `json:"continue_on_quota,omitempty"`
@@ -191,7 +189,10 @@ type Project struct {
 	Base     string      `json:"base"`
 	// AutoRestart restarts what each merge changed. Only exo's own repo offers it.
 	AutoRestart bool `json:"auto_restart,omitempty"`
-	// AutoClose closes a chat once its turn's auto-merge lands everything. See closeMerged.
+	// MergeTurns lands every turn that ends clean with new commits, as if the
+	// person clicked Merge. Otherwise work lands when its chat closes. See autoMerge.
+	MergeTurns bool `json:"merge_turns,omitempty"`
+	// AutoClose closes a chat once a merged turn landed everything. See closeMerged.
 	AutoClose bool `json:"auto_close,omitempty"`
 	// Sync pulls the base from GitHub and pushes merges. See sync.go.
 	Sync bool `json:"sync,omitempty"`
@@ -385,10 +386,6 @@ func saveLifetime(minutes int) error {
 		return errors.New("the lifetime can't be negative")
 	}
 	return updateConfig(func(c *Config) { c.ChatLifetimeMinutes = minutes })
-}
-
-func saveManualMerge(manual bool) error {
-	return updateConfig(func(c *Config) { c.ManualMerge = manual })
 }
 
 func saveContinueOnQuota(on bool) error {

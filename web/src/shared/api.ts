@@ -47,7 +47,10 @@ export interface Project {
   working: number;
   top: number;
   auto_restart?: boolean;
-  // auto_close closes a chat once its turn's auto-merge lands everything.
+  // merge_turns lands every turn that ends clean with new commits; otherwise
+  // work lands when its chat closes. auto_close then closes a chat once a
+  // turn's merge lands everything.
+  merge_turns?: boolean;
   auto_close?: boolean;
   sync?: boolean;
   prompts?: Record<string, string>;
@@ -192,8 +195,6 @@ export interface Chat {
   // What the branch committed, oldest first; the first landed are on the base.
   commits?: Commit[];
   landed?: number;
-  // Auto-merge is off; otherwise a turn that ends with new commits merges them.
-  manual_merge?: boolean;
 }
 export interface Commit {
   chat?: string;
@@ -548,15 +549,51 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 
 export const post = <T = unknown>(path: string, body: unknown = {}) => api<T>(path, "POST", body);
 
-// closeChat closes a chat, asking first only when it has commits or edits to lose.
-// It returns false when the person backs out. Pods the chat rented are offered
-// a stop, and left running only if the person says so.
-export async function closeChat(id: string): Promise<boolean> {
+// unlanded counts the chat's commits that aren't on the base yet.
+export const unlanded = (c: Pick<Chat, "commits" | "landed">) =>
+  Math.max((c.commits?.length ?? 0) - (c.landed ?? 0), 0);
+
+// closeChat closes a chat, which lands its commits first. A control that says
+// so passes sure; otherwise it asks before landing anything. It returns false
+// when the person backs out. Pods the chat rented are offered a stop, and left
+// running only if the person says so.
+export async function closeChat(id: string, sure = false): Promise<boolean> {
+  if (!sure) {
+    const n = await api<{ chat: Chat }>(`/api/chats/${id}`).then(
+      (d) => unlanded(d.chat),
+      () => 0,
+    );
+    if (
+      n &&
+      !confirm(
+        `Merge ${n === 1 ? "this chat's commit" : `${n} commits`} and close it? Shelve keeps them on the branch.`,
+      )
+    )
+      return false;
+  }
+  await stopRentedPods(id);
+  await post(`/api/chats/${id}/close`);
+  return true;
+}
+
+// shelveChat closes a chat without merging, asking first when it has commits
+// or edits that stay behind on its branch. It returns false when the person backs out.
+export async function shelveChat(id: string): Promise<boolean> {
   const changed = await api<{ diff: string }>(`/api/chats/${id}/diff`).then(
     (d) => d.diff.trim() !== "",
     () => true,
   );
-  if (changed && !confirm("Close this chat? Its branch stays, but the worktree is removed.")) return false;
+  if (
+    changed &&
+    !confirm("Shelve this chat? Its work stays on its branch unmerged, and the worktree is removed.")
+  )
+    return false;
+  await stopRentedPods(id);
+  await post(`/api/chats/${id}/shelve`);
+  return true;
+}
+
+async function stopRentedPods(id: string) {
   const pods = await api<RunPodSettings>("/api/runpod").then(
     (s) => s.pods.filter((p) => p.chat === id),
     () => [],
@@ -566,8 +603,6 @@ export async function closeChat(id: string): Promise<boolean> {
     const ask = `This chat rented ${list} on RunPod. Terminate the rentals now? Cancel leaves them running until their deadlines.`;
     if (confirm(ask)) for (const p of pods) await post(`/api/runpod/pods/${p.id}/stop`);
   }
-  await post(`/api/chats/${id}/close`);
-  return true;
 }
 
 export function readImage(file: File): Promise<Attachment> {

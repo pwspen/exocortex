@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Chat, Commit, ModelReview, Msg, Phase, Proposal, Tool, ToolReview } from "../shared/api";
-import { api, closeChat, post } from "../shared/api";
+import { api, closeChat, post, shelveChat, unlanded } from "../shared/api";
 import { mergeState, statusText } from "../shared/chat";
 import { Checks, CommitLine } from "../shared/components";
 import { fail, showToast } from "../shared/events";
@@ -618,6 +618,14 @@ export function mergeLabel(pending?: number) {
   return pending && pending > 1 ? `Merge ${pending} ⌥M` : "Merge ⌥M";
 }
 
+// closeLabel names the Close button after what closing does: landing the
+// commits the chat hasn't merged yet, counted when there are several.
+export function closeLabel(chat: Chat, key = " ⌥W") {
+  if (!canMerge(chat)) return `Close${key}`;
+  const n = unlanded(chat);
+  return n > 1 ? `Merge ${n} & close${key}` : `Merge & close${key}`;
+}
+
 // at is a message's time to scroll to and mark, as search links to it.
 let focusedChatPane = "";
 export function chatShortcut(
@@ -688,7 +696,8 @@ export function ChatView({
   const act = async (name: string) => {
     setBusy(name);
     try {
-      if (name === "close") await closeChat(id);
+      if (name === "close") await closeChat(id, true);
+      else if (name === "shelve") await shelveChat(id);
       else await post(`/api/chats/${id}/${name}`);
       await load();
     } catch (e) {
@@ -811,35 +820,35 @@ export function ChatView({
             )}
             {open && (
               <>
-                {chat.project !== chatsProject && chat.role !== "guide" && (
-                  <button
-                    type="button"
-                    class={`switch${chat.manual_merge ? "" : " on"}`}
-                    role="switch"
-                    aria-checked={!chat.manual_merge}
-                    title="Merge as soon as a turn ends with new commits. The chat stays open."
-                    onClick={() =>
-                      void post(`/api/chats/${id}/auto-merge`, { on: !!chat.manual_merge })
-                        .then(load)
-                        .catch(fail)
-                    }
-                  >
-                    <span class="knob" />
-                    Auto-merge
-                  </button>
-                )}
                 {chat.role !== "guide" && (
                   <button
                     type="button"
-                    class={`btn ${merge?.pending === 0 ? "merged" : "primary"}`}
+                    class={`btn ${merge?.pending === 0 ? "merged" : ""}`}
                     disabled={!canMerge(chat) || !!busy}
+                    title="Land the commits now and keep working here"
                     onClick={() => act("merge")}
                   >
                     {busy === "merge" ? "Merging" : mergeLabel(merge?.pending)}
                   </button>
                 )}
-                <button type="button" class="btn" disabled={!!busy} onClick={() => act("close")}>
-                  Close ⌥W
+                {unlanded(chat) > 0 && (
+                  <button
+                    type="button"
+                    class="btn"
+                    disabled={!!busy}
+                    title="Close without merging. The commits stay on the chat's branch for Reopen."
+                    onClick={() => act("shelve")}
+                  >
+                    {busy === "shelve" ? "Shelving" : "Shelve"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class={`btn${canMerge(chat) ? " primary" : ""}`}
+                  disabled={!!busy}
+                  onClick={() => act("close")}
+                >
+                  {busy === "close" ? (canMerge(chat) ? "Merging" : "Closing") : closeLabel(chat)}
                 </button>
               </>
             )}

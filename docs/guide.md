@@ -86,15 +86,19 @@ fails, the base branch doesn't move. A conflict, or checks that fail after rebas
 as a one-off implementing task if the chat was ideating, and Merge runs again once that turn ends
 clean. Merge repair can restart failed or interrupted chats too. This shares the auto-fix limit.
 Stopping the agent or writing to it cancels the retry. Other
-failures, like local changes in the main checkout, are left for you. **Close** removes the worktree and keeps the branch,
-committing any uncommitted work to it first. It only asks to confirm when the chat changed something.
-**Auto-merge**, on by default under Settings, Chats and switchable per chat, merges for you as soon
-as a turn ends clean with new commits: no proposal or question pending, nothing uncommitted. It's
-the same Merge, failures and repair included. A merge, by hand or automatic, leaves the chat open
-on its worktree, now at the base, so later turns can commit and merge again. Merging completes the
-chat's approved work and its queued work item. A project's **Close chats once merged** switch, in
-its settings, closes the chat right after a turn's auto-merge lands everything, unless a proposal
-or question waits on you; Reopen it to follow up. Merging by hand never closes the chat.
+failures, like local changes in the main checkout, are left for you. **Merge** lands the chat's
+commits and leaves it open on its worktree, now at the base, so later turns can commit and merge
+again. **Close** lands them too, then ends the chat and removes its worktree and branch; it's the same
+Merge, failures and repair included, so a failed merge leaves the chat open with the error. A chat with
+no commits past the base just closes, keeping its branch with any uncommitted work committed to it.
+Closing a working chat with commits asks you to stop it or shelve it first. **Shelve** ends a chat
+without merging: the worktree goes, the branch and its commits stay, and Reopen brings them back. It
+asks to confirm when the chat changed something. Expired chats are shelved, never merged. Merging
+completes the chat's approved work and its queued work item.
+A project's **Merge every turn** switch, in its settings, merges for you as soon as a turn ends clean
+with new commits: no proposal or question pending, nothing uncommitted. With it, **Close chats once
+merged** closes the chat right after a turn's merge lands everything, unless a proposal or question
+waits on you; Reopen it to follow up. Merging by hand never closes the chat.
 Close's completion is published before background cleanup stops the agent and sandbox and removes
 the worktree. **Reopen** waits for that cleanup, puts the worktree back on its branch and resumes
 the same session.

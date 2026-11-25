@@ -110,10 +110,7 @@ type Chat struct {
 	AutoFixes int `json:"auto_fixes,omitempty"`
 	// MergeRetry means a merge failed and the agent is fixing it, so the merge
 	// runs again once its turn ends clean. See mergeFix.
-	MergeRetry bool `json:"merge_retry,omitempty"`
-	// ManualMerge turns auto-merge off: otherwise a turn that ends clean with
-	// new commits merges them, as if the person clicked Merge. See autoMerge.
-	ManualMerge bool    `json:"manual_merge,omitempty"`
+	MergeRetry  bool    `json:"merge_retry,omitempty"`
 	Commit      string  `json:"commit,omitempty"`
 	Cost        float64 `json:"cost"`
 	CostUnknown bool    `json:"cost_unknown,omitempty"`
@@ -399,7 +396,6 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 		c.Approval = r.authorization
 	}
 	a.mu.Lock()
-	c.ManualMerge = role == roleGuide || a.cfg.ManualMerge
 	a.seat(c)
 	a.chats[id] = c
 	a.mu.Unlock()
@@ -922,16 +918,16 @@ func (a *App) afterTurn(id string) {
 }
 
 // autoMerge merges after a turn that fixed a failed merge, or that committed
-// in an auto-merge chat, once that turn left nothing for the person: no
-// question, no uncommitted work.
+// in a project that merges every turn, once that turn left nothing for the
+// person: no question, no uncommitted work.
 func (a *App) autoMerge(id string, p Project) {
 	c, ok := a.chat(id)
-	if !ok || c.Role == roleGuide || !c.MergeRetry && (c.ManualMerge || c.Project == chatsProject || !changed(c.Worktree, p.Base)) || dirty(c.Worktree) {
+	if !ok || c.Role == roleGuide || !c.MergeRetry && (!p.MergeTurns || c.Project == chatsProject || !changed(c.Worktree, p.Base)) || dirty(c.Worktree) {
 		return
 	}
 	a.mu.Lock()
 	live := a.chats[id]
-	merge := live != nil && (live.MergeRetry || !live.ManualMerge) && live.Status == StatusIdle && live.Proposal == nil && len(live.Asks) == 0
+	merge := live != nil && (live.MergeRetry || p.MergeTurns) && live.Status == StatusIdle && live.Proposal == nil && len(live.Asks) == 0
 	if merge {
 		live.MergeRetry = false
 	}
@@ -957,26 +953,6 @@ func (a *App) closeMerged(id string) {
 	if err != nil {
 		log.Printf("auto-close %s: %v", id, err)
 	}
-}
-
-// SetAutoMerge turns a chat's auto-merge on or off. It applies from the next
-// turn's end.
-func (a *App) SetAutoMerge(id string, on bool) error {
-	a.mu.Lock()
-	live := a.chats[id]
-	if live == nil || !live.open() {
-		a.mu.Unlock()
-		return errors.New("auto-merge can only change in an open chat")
-	}
-	if live.Role == roleGuide {
-		a.mu.Unlock()
-		return errors.New("the project guide cannot merge")
-	}
-	live.ManualMerge = !on
-	a.mu.Unlock()
-	a.publish(id)
-	go a.persist(id, "settings")
-	return nil
 }
 
 // autoFix hands failed checks back to the agent, a limited number of times so
@@ -1043,9 +1019,11 @@ func checkFailures(header string, result CheckResult) string {
 }
 
 func changed(dir, base string) bool {
-	if dirty(dir) {
-		return true
-	}
+	return dirty(dir) || ahead(dir, base)
+}
+
+// ahead reports commits on the branch that the base doesn't have.
+func ahead(dir, base string) bool {
 	n, err := gitLine(dir, "rev-list", "--count", base+"..HEAD", "--")
 	return err == nil && n != "0"
 }
@@ -1203,12 +1181,12 @@ func (a *App) startExpiry() {
 	}()
 }
 
-// expireChats closes chats whose last reply the person read over a lifetime
-// ago without answering. Close keeps the branch, so nothing is lost, and the
-// chat can be reopened.
+// expireChats shelves chats whose last reply the person read over a lifetime
+// ago without answering. Shelving keeps the branch and lands nothing, so
+// nothing is lost or merged unseen, and the chat can be reopened.
 func (a *App) expireChats(now int64) {
 	for _, id := range a.staleChats(now) {
-		if err := a.Close(id); err != nil {
+		if err := a.Shelve(id); err != nil {
 			log.Printf("expire %s: %v", id, err)
 		}
 	}
@@ -1379,11 +1357,42 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 	return fail(errors.New("the base changed during merge checks three times; retry Merge"))
 }
 
-// Close ends a chat without merging. The branch stays, so the work is
-// recoverable and Reopen can bring it back; only the worktree goes.
-func (a *App) Close(id string) error { return a.closeWhen(id, nil) }
+// Close ends a chat and lands what it committed. The merge is the same one the
+// Merge button runs, so a failure leaves the chat open with the error and the
+// agent fixing it. A chat whose branch has no commits past the base is shelved
+// instead: uncommitted edits alone never land, and the branch stays.
+func (a *App) Close(id string) error {
+	c, ok := a.chat(id)
+	if !ok {
+		return errors.New("no such chat")
+	}
+	p, _ := a.project(c.Project)
+	if !c.open() || c.Role == roleGuide || c.Project == chatsProject || !ahead(c.Worktree, p.Base) {
+		return a.Shelve(id)
+	}
+	if c.Status == StatusWorking || c.Status == StatusBlocked {
+		return errors.New("stop the agent before closing, or shelve the chat to keep its branch unmerged")
+	}
+	if _, err := a.merge(id, false); err != nil {
+		return err
+	}
+	chatLock := repoLock("chat:" + id)
+	chatLock.Lock()
+	defer chatLock.Unlock()
+	c, ok = a.chat(id)
+	if !ok || !c.open() {
+		return errors.New("this chat has ended")
+	}
+	_ = a.runners[c.Agent].Stop(a.agentChat(c))
+	a.finish(id, StatusMerged, c.Commit)
+	return nil
+}
 
-// closeWhen is Close, skipped unless accept takes the chat as it is once the
+// Shelve ends a chat without merging. The branch stays, so the work is
+// recoverable and Reopen can bring it back; only the worktree goes.
+func (a *App) Shelve(id string) error { return a.closeWhen(id, nil) }
+
+// closeWhen is Shelve, skipped unless accept takes the chat as it is once the
 // chat's operations are serialized.
 func (a *App) closeWhen(id string, accept func(Chat) bool) error {
 	chatLock := repoLock("chat:" + id)

@@ -43,10 +43,16 @@ export function ProjectSettings({
       setRunning(false);
     }
   };
-  const settings = async (patch: { base?: string; auto_restart?: boolean; auto_close?: boolean }) => {
+  const settings = async (patch: {
+    base?: string;
+    auto_restart?: boolean;
+    merge_turns?: boolean;
+    auto_close?: boolean;
+  }) => {
     await post(`/api/projects/${slug}/settings`, {
       base: d.project.base,
       auto_restart: !!d.project.auto_restart,
+      merge_turns: !!d.project.merge_turns,
       auto_close: !!d.project.auto_close,
       ...patch,
     });
@@ -100,11 +106,19 @@ export function ProjectSettings({
           toggle={(on) => saveSetting(() => toggleSync(on))}
         />
         <Switch
-          on={!!d.project.auto_close}
-          label="Close chats once merged"
-          title="When a turn's auto-merge lands everything and nothing waits on you, close the chat. Reopen it to follow up."
-          toggle={(auto_close) => saveSetting(() => settings({ auto_close }))}
+          on={!!d.project.merge_turns}
+          label="Merge every turn"
+          title={`Land each turn that ends clean with new commits on ${d.project.base} right away. Off, a chat's work lands when you close it.`}
+          toggle={(merge_turns) => saveSetting(() => settings({ merge_turns }))}
         />
+        {d.project.merge_turns && (
+          <Switch
+            on={!!d.project.auto_close}
+            label="Close chats once merged"
+            title="When a turn's merge lands everything and nothing waits on you, close the chat. Reopen it to follow up."
+            toggle={(auto_close) => saveSetting(() => settings({ auto_close }))}
+          />
+        )}
         {d.restart && (
           <Switch
             on={!!d.project.auto_restart}

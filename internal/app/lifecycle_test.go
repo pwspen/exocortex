@@ -166,21 +166,18 @@ func TestMergeKeepsChatOpen(t *testing.T) {
 	}
 }
 
-func TestAutoMergeAfterCommittedTurn(t *testing.T) {
+func TestMergeTurnsLandsCommittedTurnsOnlyWhenOn(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, _, _, repo := mergeSetup(t)
 	mergeToolchain(t, a, nil)
-	a.chats["c"].ManualMerge = true
 	a.afterTurn("c")
 	if got, _ := a.chat("c"); got.Commit != "" {
-		t.Fatal("a manual-merge chat merged on its own")
+		t.Fatal("a project that merges on close merged after a turn")
 	}
-	if err := a.SetAutoMerge("c", true); err != nil {
-		t.Fatal(err)
-	}
+	a.projects[0].MergeTurns = true
 	a.afterTurn("c")
 	if got, _ := a.chat("c"); got.Commit == "" || got.Status != StatusIdle {
-		t.Fatalf("an auto-merge chat should merge after a committed turn: %+v", got)
+		t.Fatalf("a merge-every-turn project should merge after a committed turn: %+v", got)
 	}
 	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "chat\n" {
 		t.Fatalf("main has %q", b)
@@ -234,11 +231,59 @@ func TestIdeatingTurnThatCommittedLands(t *testing.T) {
 	}
 }
 
+func TestCloseLandsCommitsAndEndsMerged(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, repo := mergeSetup(t)
+	mergeToolchain(t, a, nil)
+	branch, dir := c.Branch, c.Worktree
+	c.Status = StatusWorking
+	if err := a.Close("c"); err == nil {
+		t.Fatal("closing a working chat with commits should ask to stop or shelve")
+	}
+	c.Status = StatusIdle
+	if err := a.Close("c"); err != nil {
+		t.Fatal(err)
+	}
+	a.waitCleanup("c")
+	got, _ := a.chat("c")
+	if got.Status != StatusMerged || got.Landed != 1 || len(got.Commits) != 1 {
+		t.Fatalf("close should land and end merged: %+v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "chat\n" {
+		t.Fatalf("main has %q", b)
+	}
+	if branchExists(repo, branch) {
+		t.Fatal("a merged chat's branch should go")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("close should remove the worktree")
+	}
+}
+
+func TestShelveKeepsCommitsOffTheBase(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a, c, _, repo := mergeSetup(t)
+	if err := a.Shelve("c"); err != nil {
+		t.Fatal(err)
+	}
+	a.waitCleanup("c")
+	got, _ := a.chat("c")
+	if got.Status != StatusClosed || got.Landed != 0 || len(got.Commits) != 1 {
+		t.Fatalf("shelve should end closed with its commit unlanded: %+v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, "f.txt")); string(b) != "base\n" {
+		t.Fatalf("main has %q", b)
+	}
+	if !branchExists(repo, c.Branch) {
+		t.Fatal("shelving should keep the branch")
+	}
+}
+
 func TestAutoCloseOnlyAfterEverythingMerged(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, _, _, _ := mergeSetup(t)
 	mergeToolchain(t, a, nil)
-	a.projects[0].AutoClose = true
+	a.projects[0].MergeTurns, a.projects[0].AutoClose = true, true
 	a.noteCommits("c", a.chats["c"].Worktree, "main")
 	a.closeMerged("c")
 	if got, _ := a.chat("c"); !got.open() {
@@ -263,7 +308,7 @@ func TestClosePublishesBeforeCleanupAndReopenWaits(t *testing.T) {
 		}
 		a.waitCleanup("c")
 	}()
-	if err := a.Close("c"); err != nil {
+	if err := a.Shelve("c"); err != nil {
 		t.Fatal(err)
 	}
 	<-run.entered

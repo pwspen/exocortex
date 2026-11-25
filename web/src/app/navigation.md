@@ -31,8 +31,8 @@ Running shows one horizontal strip of tiles. A chat sits at its server-assigned 
 closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
 fixed size and show the chat's model as its slot icon, the chat state, merge state, time, name and
 latest activity or attention reason. Once an idle chat has merged every commit and nothing waits
-on the person, the activity line becomes a full-width **Close** bar. With auto-merge off and
-commits waiting, it becomes a **Merge** bar instead; other tiles have neither.
+on the person, the activity line becomes a full-width **Close** bar. With commits waiting and
+nothing else for the person, it becomes a **Merge & close** bar instead; other tiles have neither.
 
 Clicking a tile picks it and double-clicking opens the chat. The picked chat opens in a pane under
 the tiles that fills the rest of the view; the lists below follow on scrolling. The pane is only the
