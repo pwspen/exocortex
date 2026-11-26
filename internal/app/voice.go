@@ -25,11 +25,6 @@ import (
 // voice token is accepted.
 const voicePrefix = "/api/voice/"
 
-// voiceNote tells the agent a message was spoken and its reply will be read aloud.
-const voiceNote = "<note>Spoken, and your reply will be read aloud. It may hold dictation errors, so go with the most " +
-	"likely meaning. Lead with two to four plain sentences that make sense when heard, with no code, paths, " +
-	"links or markup; details can follow after a blank line.</note>\n\n"
-
 // voiceClient is what exo remembers about one voice client: the chat its
 // words go to, a project waiting for a first message, and the last item it
 // heard from each chat, so nothing is read twice.

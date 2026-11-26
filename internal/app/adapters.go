@@ -54,12 +54,10 @@ func bearer(key string) string {
 	return "Bearer " + key
 }
 
-const decideSystem = "You make decisions about software work. Reply with JSON only."
-
 // decideByWriting turns a chat model into a decider: it asks for a probability
 // per numbered option and normalizes what comes back. Its probabilities are the
 // model's own estimate, not calibrated like a decision model's.
-func decideByWriting(w writer) decider {
+func decideByWriting(w writer, system string) decider {
 	return func(ctx context.Context, p Provider, key string, d Decision) (Verdict, Turn, error) {
 		var b strings.Builder
 		if d.Context != "" {
@@ -70,7 +68,7 @@ func decideByWriting(w writer) decider {
 			fmt.Fprintf(&b, "%d. %s\n", i+1, o)
 		}
 		b.WriteString("\nGive the probability that each option is the right answer, as a JSON object from each option's number to its probability, summing to 1, such as {\"1\": 0.9, \"2\": 0.1}.")
-		out, t, err := w(ctx, p, key, decideSystem, b.String())
+		out, t, err := w(ctx, p, key, system, b.String())
 		if err != nil {
 			return Verdict{}, t, err
 		}

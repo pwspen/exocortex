@@ -16,12 +16,6 @@ import (
 
 const ModeImplement = "implement"
 
-const commitNudge = "You're implementing, so commit your work before ending the turn. " +
-	"The commit runs exo's checks; fix anything they report rather than skipping them. " +
-	commitDescriptionGuidance
-
-const commitDescriptionGuidance = "Scale commit description detail roughly with log(added + deleted lines): small edits can use a subject alone; larger changes should explain behavior, reasoning and validation without filler."
-
 // Warnings are advisory: message length cannot establish explanation quality.
 func commitDescriptionWarnings(dir, base string) []string {
 	var warnings []string
@@ -105,8 +99,10 @@ func (a *App) nudgeCommit(id string) bool {
 		return false
 	}
 	live.AutoFixes++
+	slug := live.Project
 	a.mu.Unlock()
-	if _, err := a.send(id, Reply{Text: commitNudge}, true); err != nil {
+	p, _ := a.project(slug)
+	if _, err := a.send(id, Reply{Text: a.commitNudge(p)}, true); err != nil {
 		log.Printf("commit nudge %s: %v", id, err)
 		return false
 	}
@@ -164,6 +160,6 @@ func stopBlock(input []byte, worktree string) []byte {
 	if json.Unmarshal(input, &in) != nil || in.Active || in.Mode == "plan" || !dirty(worktree) {
 		return nil
 	}
-	out, _ := json.Marshal(map[string]string{"decision": "block", "reason": commitNudge})
+	out, _ := json.Marshal(map[string]string{"decision": "block", "reason": hookCommitNudge()})
 	return out
 }

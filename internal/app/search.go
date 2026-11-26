@@ -300,8 +300,6 @@ func (a *App) SetSearchConfig(s SearchConfig) error {
 
 var searchTool = map[string]any{
 	"name": toolSearch,
-	"description": "Search this project's past exo chats by keyword, to find earlier decisions, fixes and discussions. " +
-		"Returns chats with snippets and references for read_chat. Filters also work without keywords.",
 	"inputSchema": map[string]any{
 		"type":     "object",
 		"required": []string{"dir"},

@@ -52,10 +52,6 @@ type Reply struct {
 	Voice bool `json:"voice,omitempty"`
 }
 
-// codewordNote tells the agent a message may have been dictated.
-const codewordNote = "<note>Sent with the send codeword, so it may have been dictated: read past typos, " +
-	"words that sound alike, and words that seem out of place, and go with the most likely meaning.</note>\n\n"
-
 // Chat statuses. "idle" with Unseen set is the "finished, not looked at" state.
 const (
 	StatusWorking     = "working"
@@ -549,15 +545,15 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if r.Action == "propose" && len(r.Picks) > 0 {
 		return c, errors.New("choose either a proposal or a chat action")
 	}
+	p, _ := a.project(c.Project)
 	deferWork := r.Action == "later"
 	if !auto && (c.Proposal != nil && c.Proposal.Plan && len(r.Picks) > 0) {
 		_, _, blocked := shortQuota(a.quotaSnapshot().ByAgent[c.Agent], nowMs())
 		deferWork = deferWork || blocked
 	}
 	if r.Action == "propose" {
-		r.Text = "Propose 1–3 concrete plans now. Order them from a focused short-term change to progressively broader structural improvements; later options should subsume earlier ones where useful. Explain edit cost and tradeoffs, and identify your recommendation. Call exo propose and end the turn.\n\n" + r.Text
+		r.Text = a.rolePrompt(p, promptProposeRequest) + "\n\n" + r.Text
 	}
-	p, _ := a.project(c.Project)
 	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Codeword: r.Codeword, Voice: r.Voice}
 	attached := ""
 	if len(r.Context) > 0 {
@@ -574,10 +570,10 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	}
 	attached += unansweredCalls(c.Calls)
 	if r.Codeword {
-		attached += codewordNote
+		attached += a.rolePrompt(p, promptCodewordNote) + "\n\n"
 	}
 	if r.Voice {
-		attached += voiceNote
+		attached += a.rolePrompt(p, promptVoiceNote) + "\n\n"
 	}
 	if len(r.Picks) > 0 {
 		attached += pickedText(*c.Proposal, r.Picks)
@@ -1659,27 +1655,4 @@ func (a *App) chatAt(dir string) (Chat, Project, bool) {
 		}
 	}
 	return Chat{}, Project{}, false
-}
-
-const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
-
-const plotGuide = `To show the person a plot, write a JSON spec to a file ending in .plot.json in the worktree and embed it like an image, ![caption](path/name.plot.json); exo saves a copy in the chat and draws it with zoom, log/linear toggles and series you can hide. Spec: {"title":"…","kind":"line|points|bars","x":{"label":"…","log":false,"time":false,"values":[…]},"y":{"label":"…","log":false},"series":[{"name":"…","y":[…],"x":[…],"kind":"…"}]}. Series use their own x, else x.values, else indices; null y leaves a gap; time x is Unix seconds. Write it from any language; don't install a plotting library for this.`
-
-const folderGuidance = "When working in a folder, consult the applicable README and AGENTS.md guidance from the repository root down to that folder."
-
-// agentGuide is the short briefing every agent gets about how exo works.
-func agentGuide(checkPolicy string) string {
-	return "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files. " + checkPolicy +
-		"Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn. " +
-		commitDescriptionGuidance + " " +
-		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. " + folderGuidance + " " +
-		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
-		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
-		browserGuide + " " + plotGuide + " " +
-		"In a container, exo's host_run tool asks the person to run a script on their own machine, for what only it can do, such as macOS-only tools or the microphone. Each call waits for their approval, so use it rarely and put everything in one script.\n\n" +
-		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
-		"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +
-		"Keep the total writing about the same whatever the count: a single option gets about three paragraphs, five get a couple of sentences each. " +
-		"Use exo queue to propose self-contained future work when a prerequisite displaces the original goal or the person explicitly defers it. Queue requests require human approval; they never authorize a new scope. Unlike ask/propose, queue does not end the turn: continue only within your existing approved scope. " +
-		"End your turn right after ask or propose. The person's picks arrive as your next message, maybe with a note; where the note and an option disagree, follow the note."
 }

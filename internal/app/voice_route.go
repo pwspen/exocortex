@@ -57,10 +57,6 @@ func (r routedIntent) describe() string {
 	return b.String()
 }
 
-const voiceRouteSystem = "You route spoken commands for exo, a tool that runs coding agents in chats, one chat per task, inside projects. " +
-	"The person is speaking with no screen, so the words may hold dictation errors and sound-alike names. " +
-	"Answer with one JSON object and nothing else."
-
 const voiceRouteGuide = `Intents:
 - say: a message to a chat. "text" is the message exactly as spoken, minus words that only named the chat. "chat" names the chat if the person did; else leave it 0 for the current one.
 - stop: stop a chat's agent. Nothing else.
@@ -116,7 +112,7 @@ func (a *App) routeUtterance(ctx context.Context, provider, client, text string)
 	ctx, cancel := context.WithTimeout(ctx, voiceRouteTimeout)
 	defer cancel()
 	prompt := voiceRouteGuide + "\n\nState:\n" + state + "\nSpoken: " + strconv.Quote(strings.TrimSpace(text))
-	out, t, err := a.Write(ctx, provider, voiceRouteSystem, prompt)
+	out, t, err := a.Write(ctx, provider, a.rolePrompt(Project{}, promptVoiceRoute), prompt)
 	if err != nil {
 		return routedIntent{}, t, err
 	}

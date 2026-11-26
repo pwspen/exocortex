@@ -367,7 +367,7 @@ func (a *App) Choose(ctx context.Context, providerID string, d Decision) (Verdic
 	}
 	run := deciders[p.Protocol]
 	if p.Agent != "" {
-		run = decideByWriting(a.writeProvider)
+		run = decideByWriting(a.writeProvider, a.rolePrompt(Project{}, promptDecideSystem))
 	}
 	if run == nil {
 		return Verdict{}, Turn{}, fmt.Errorf("%s can't run in exo", p.Name)

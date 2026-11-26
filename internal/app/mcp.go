@@ -42,29 +42,51 @@ type Proposal struct {
 	Options  []Option `json:"options"`
 }
 
+// mcpTools are exo's own tools without their descriptions, which come from the
+// prompt registry when a chat lists them.
 var mcpTools = []map[string]any{
 	{
-		"name":        toolQueue,
-		"description": "Propose future work when a prerequisite displaces the original goal or the person clearly defers it. Give a title and a self-contained abstract: intended outcome, why, decisions and any blocker. Saves a pending human approval request linked to this chat immediately. This never approves work or starts a chat. Unlike ask/propose, continue your turn within its already approved scope.",
+		"name": toolQueue,
 		"inputSchema": map[string]any{"type": "object", "required": []string{"title", "abstract"}, "properties": map[string]any{
 			"title":    map[string]any{"type": "string", "maxLength": 300},
 			"abstract": map[string]any{"type": "string", "maxLength": 30000},
 		}},
 	},
 	{
-		"name": toolPropose,
-		"description": "Offer the person 1-3 plans, ordered from a focused fix to broader structural improvements, to implement and end your turn. Picking one or more switches the chat to implementing. " +
-			"Their pick, and any note, arrives as your next message.",
+		"name":        toolPropose,
 		"inputSchema": optionSchema("plans", "title"),
 		"annotations": map[string]any{"readOnlyHint": true},
 	},
 	{
-		"name": toolAsk,
-		"description": "Ask the person a clarifying question with 1-5 options and end your turn. It doesn't change the mode. " +
-			"Their pick, and any note, arrives as your next message.",
+		"name":        toolAsk,
 		"inputSchema": optionSchema("options", "label"),
 		"annotations": map[string]any{"readOnlyHint": true},
 	},
+}
+
+// toolPrompts names each tool's description in the prompt registry.
+var toolPrompts = map[string]string{toolQueue: promptToolQueue, toolPropose: promptToolPropose, toolAsk: promptToolAsk,
+	toolSearch: promptToolSearch, toolReadChat: promptToolReadChat}
+
+// describedTools lists exo's tools as a chat sees them: guides get queue
+// described as task filing and no propose.
+func (a *App) describedTools(chat string) []map[string]any {
+	c, isChat := a.chat(chat)
+	p, _ := a.project(c.Project)
+	guide := isChat && c.Role == roleGuide
+	tools := append(slices.Clone(mcpTools), searchTool, readChatTool)
+	if guide {
+		tools = slices.DeleteFunc(tools, func(tool map[string]any) bool { return tool["name"] == toolPropose })
+	}
+	for i, tool := range tools {
+		key := toolPrompts[tool["name"].(string)]
+		if guide && tool["name"] == toolQueue {
+			key = promptToolQueueGuide
+		}
+		tools[i] = maps.Clone(tool)
+		tools[i]["description"] = a.rolePrompt(p, key)
+	}
+	return tools
 }
 
 func optionSchema(list, name string) map[string]any {
@@ -240,8 +262,6 @@ func pickedText(p Proposal, picks []int) string {
 	return b.String()
 }
 
-const mcpDone = "Shown to the person. End your turn now without writing anything more; their choice, and any note, arrives as your next message."
-
 func (a *App) pendingKeep() time.Duration {
 	return time.Duration(a.limits().PendingHours) * time.Hour
 }
@@ -301,17 +321,7 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (result any, 
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		tools := slices.Clone(mcpTools)
-		if c, ok := a.chat(chat); ok && c.Role == roleGuide {
-			tools = slices.DeleteFunc(tools, func(tool map[string]any) bool { return tool["name"] == toolPropose })
-			for i, tool := range tools {
-				if tool["name"] == toolQueue {
-					tools[i] = maps.Clone(tool)
-					tools[i]["description"] = "File a commit-sized project task for human approval. Give a title and a self-contained abstract with the intended outcome, motivation and acceptance criteria."
-				}
-			}
-		}
-		return map[string]any{"tools": append(append(tools, searchTool, readChatTool), a.gatewayList(chat)...)}, nil
+		return map[string]any{"tools": append(a.describedTools(chat), a.gatewayList(chat)...)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -363,7 +373,9 @@ func (a *App) mcpCall(chat, method string, params json.RawMessage) (result any, 
 		if err != nil {
 			return toolResult("", err), nil
 		}
-		return toolResult(fmt.Sprintf("%s (exo proposal %s)", mcpDone, a.proposed.add(prop, a.pendingKeep())), nil), nil
+		c, _ := a.chat(chat)
+		project, _ := a.project(c.Project)
+		return toolResult(fmt.Sprintf("%s (exo proposal %s)", a.rolePrompt(project, promptToolDone), a.proposed.add(prop, a.pendingKeep())), nil), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + method}
 }

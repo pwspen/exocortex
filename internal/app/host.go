@@ -98,11 +98,7 @@ func (h host) Prompt(chat agent.Chat, session string, resume bool) (string, erro
 	}
 	stack, seen := readmeStack(c.Worktree, filepath.ToSlash(p.Path), nil)
 	writeSeen(session, seen)
-	guide := agentGuide(chat.CheckPolicy)
-	if c.Role == roleGuide {
-		guide = h.a.rolePrompt(p, promptGuideSystem) + "\n\n" + folderGuidance + "\n\n" + chat.CheckPolicy
-	}
-	prompt := guide + "\n\n" + stack
+	prompt := h.a.systemPrompt(c, p, chat.CheckPolicy, stack)
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err == nil {
 		_ = os.WriteFile(file, []byte(prompt), 0o600)
 	}

@@ -120,8 +120,7 @@ func (a *App) readHistory(in historyRequest) (historyPage, error) {
 const toolReadChat = "read_chat"
 
 var readChatTool = map[string]any{
-	"name":        toolReadChat,
-	"description": "Read a private exo conversation by search result ID/ref or source commit hash. Returns ordered messages and a next offset; use it to continue reading.",
+	"name": toolReadChat,
 	"inputSchema": map[string]any{
 		"type": "object", "required": []string{"dir"},
 		"properties": map[string]any{
