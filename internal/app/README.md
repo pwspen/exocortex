@@ -10,6 +10,7 @@ Tests isolate EXO_HOME and Git configuration and use fake services; never invoke
 Only explicit EXO_TEST_CLI subprocesses may dispatch CLI commands from the test executable.
 The embedded allowlist lives beside its consumer here.
 Read [preview guidance](../../docs/preview.md) for preview and image changes.
+Read [chat plots](plots.md) before changing the plot spec, its capture or how it is drawn.
 Read [live events](events.md) before changing what pages are sent or how they stay in sync.
 
 Read [history storage](history.md) before changing persistence, migration, search or commit references.

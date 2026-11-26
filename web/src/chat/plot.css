@@ -1,0 +1,68 @@
+.md-plot {
+  display: block;
+  margin: 0.5em 0 1em;
+}
+.md-plot .plot {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  line-height: 1.3;
+}
+.md-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 0.85em;
+}
+.md-plot .plot-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.md-plot figcaption button,
+.md-plot figcaption a {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.md-plot figcaption button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.md-plot .plot-canvas {
+  min-width: 0;
+  overflow: hidden;
+}
+.md-plot .u-legend {
+  color: var(--text);
+  font-size: 0.85em;
+}
+/* Undo the chat's Markdown table styles on uPlot's legend table. */
+.md .md-plot .u-legend {
+  width: auto;
+  min-width: 0;
+}
+.md .md-plot .u-legend th,
+.md .md-plot .u-legend td {
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  font-weight: normal;
+}
+.md-plot .u-select {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.md-plot .plot-missing {
+  color: var(--faint);
+  font-style: italic;
+}

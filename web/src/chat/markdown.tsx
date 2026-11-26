@@ -1,9 +1,12 @@
 import DOMPurify from "dompurify";
 import katex from "katex";
 import { Marked, Renderer, type TokenizerExtension, type Tokens } from "marked";
-import { useMemo } from "preact/hooks";
+import { render } from "preact";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import "katex/dist/katex.min.css";
+import "uplot/dist/uPlot.min.css";
 import "./markdown.css";
+import "./plot.css";
 
 const escapeHTML = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -107,7 +110,12 @@ export function markdownHTML(text: string, chatId = "") {
     extensions,
     renderer: {
       image({ href, text }) {
-        return `<img src="${escapeHTML(chatId ? imageSource(chatId, href) : href)}" alt="${escapeHTML(text)} (image unavailable if missing)">`;
+        const src = escapeHTML(chatId ? imageSource(chatId, href) : href);
+        // Plots render after sanitizing; see Markdown below.
+        if (/\.plot\.json$/i.test(href.split(/[?#]/)[0] ?? "")) {
+          return `<span class="md-plot" data-plot="${src}" data-caption="${escapeHTML(text)}"></span>`;
+        }
+        return `<img src="${src}" alt="${escapeHTML(text)} (image unavailable if missing)">`;
       },
       table(token) {
         const table = Renderer.prototype.table.call(this, token);
@@ -120,5 +128,16 @@ export function markdownHTML(text: string, chatId = "") {
 
 export function Markdown({ text, chatId = "" }: { text: string; chatId?: string }) {
   const html = useMemo(() => DOMPurify.sanitize(markdownHTML(text, chatId)), [text, chatId]);
-  return <div class="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const slots = [...(ref.current?.querySelectorAll<HTMLElement>("[data-plot]") ?? [])];
+    if (!slots.length) return;
+    let live = true;
+    import("./plot").then(({ mountPlot }) => live && slots.forEach(mountPlot));
+    return () => {
+      live = false;
+      for (const el of slots) render(null, el);
+    };
+  }, [html]);
+  return <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }

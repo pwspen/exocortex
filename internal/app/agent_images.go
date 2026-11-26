@@ -63,5 +63,8 @@ func captureImage(worktree, dir, source string) (string, error) {
 	if err != nil || len(data) > 20<<20 {
 		return "", fmt.Errorf("cannot read image")
 	}
+	if isPlotPath(path) {
+		return savePlot(dir, data)
+	}
 	return saveImage(dir, Image{Mime: http.DetectContentType(data), Data: base64.StdEncoding.EncodeToString(data)})
 }

@@ -30,6 +30,7 @@ const { outputFiles } = await build({
       export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
+      export { plotData } from "./src/chat/plot";
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent, atBottom, heldOnUpdate } from "./src/chat/sync";
       export { activityBuckets } from "./src/projects/activity-plot";
@@ -68,7 +69,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -166,6 +167,19 @@ test("Markdown tables scroll, citation fallbacks expose references, and image pa
   assert.equal(imageSource("chat", "/api/chats/chat/images/plot.png"), "/api/chats/chat/images/plot.png");
   assert.match(markdownHTML('![A "plot"](plot.png)', "chat"), /alt="A &quot;plot&quot;/);
   assert.match(markdownHTML("![plot](plot.png)", "chat"), /src="\/api\/chats\/chat\/local-image\?path=plot.png"/);
+});
+
+test("plot specs render as slots and align series onto one x", () => {
+  const slot = markdownHTML('![Loss <1>](/api/chats/chat/images/a.plot.json)', "chat");
+  assert.match(slot, /class="md-plot" data-plot="\/api\/chats\/chat\/images\/a.plot.json" data-caption="Loss &lt;1&gt;"/);
+  assert.doesNotMatch(slot, /<img/);
+  assert.match(markdownHTML("![p](out/a.plot.json)", "chat"), /data-plot="\/api\/chats\/chat\/local-image\?path=out%2Fa.plot.json"/);
+  const shared = { x: { values: [1, 2, 3] }, y: {}, series: [{ name: "a", y: [1, null, 3] }, { name: "b", y: [4, 5] }] };
+  assert.deepEqual(plotData(shared, false, false), [[1, 2, 3], [1, null, 3], [4, 5, null]]);
+  const own = { x: {}, y: {}, series: [{ name: "a", x: [2, 0], y: [20, 0] }, { name: "b", x: [1, 2], y: [-1, 2] }] };
+  assert.deepEqual(plotData(own, false, false), [[0, 1, 2], [0, null, 20], [null, -1, 2]]);
+  assert.deepEqual(plotData(own, true, true), [[1, 2], [null, 20], [null, 2]]);
+  assert.deepEqual(plotData({ x: {}, y: {}, series: [{ name: "a", y: [5, 6] }] }, false, false), [[0, 1], [5, 6]]);
 });
 
 test("work actions keep approval explicit and never redispatch a linked chat", () => {

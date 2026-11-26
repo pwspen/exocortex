@@ -1663,6 +1663,8 @@ func (a *App) chatAt(dir string) (Chat, Project, bool) {
 
 const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
 
+const plotGuide = `To show the person a plot, write a JSON spec to a file ending in .plot.json in the worktree and embed it like an image, ![caption](path/name.plot.json); exo saves a copy in the chat and draws it with zoom, log/linear toggles and series you can hide. Spec: {"title":"…","kind":"line|points|bars","x":{"label":"…","log":false,"time":false,"values":[…]},"y":{"label":"…","log":false},"series":[{"name":"…","y":[…],"x":[…],"kind":"…"}]}. Series use their own x, else x.values, else indices; null y leaves a gap; time x is Unix seconds. Write it from any language; don't install a plotting library for this.`
+
 const folderGuidance = "When working in a folder, consult the applicable README and AGENTS.md guidance from the repository root down to that folder."
 
 // agentGuide is the short briefing every agent gets about how exo works.
@@ -1673,7 +1675,7 @@ func agentGuide(checkPolicy string) string {
 		"Keep READMEs limited to durable purpose, boundaries and rules; edit them only when those change, not because code changed. Put feature behavior in separate topic documents linked from the nearest README, and read only the topics relevant to your task. Use the generated file map rather than handwritten inventories. Group files by cohesive responsibility, keep implementation, tests and topic docs close, and extract folders or packages when they have clear ownership and dependency boundaries; avoid catch-all files and unrelated features sharing one document. " + folderGuidance + " " +
 		"Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 		"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have. " +
-		browserGuide + " " +
+		browserGuide + " " + plotGuide + " " +
 		"In a container, exo's host_run tool asks the person to run a script on their own machine, for what only it can do, such as macOS-only tools or the microphone. Each call waits for their approval, so use it rarely and put everything in one script.\n\n" +
 		"To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
 		"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +
