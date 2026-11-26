@@ -266,13 +266,36 @@ test("project Overview opens on a new chat with the composer focused", () => {
     state: { chats: [a1], roster: [] },
     project: { slug: "a", name: "A" },
     chats: [],
-    startChat: () => {},
+    launches: { list: [], start: () => {}, dismiss: () => {}, restore: () => false },
   });
   const bar = nodes(tree, n => n.props && "startChat" in n.props && "focus" in n.props)[0];
   assert.equal(bar.props.chat, undefined);
   assert.ok(bar.props.focus);
   assert.deepEqual(nodes(tree, n => n.props && "onPick" in n.props).map(n => n.props.selected), [false]);
   localStorage.removeItem("exo.overview.target.a");
+});
+
+test("project Overview starts chats in the background and holds a tile for each", async () => {
+  const request = (project, text) => ({ project, slot: "auto", text, images: [], context: [] });
+  const started = [];
+  const launches = {
+    list: [
+      { key: "1", time: 1, request: request("a", "First") },
+      { key: "2", time: 2, request: request("a", "Second"), error: "no worktree" },
+      { key: "3", time: 3, request: request("b", "Elsewhere") },
+    ],
+    start: (r) => started.push(r),
+    dismiss: () => {},
+    restore: () => true,
+  };
+  snapshot([]);
+  const tree = ProjectOverview({ state: { chats: [], roster: [] }, project: { slug: "a", name: "A" }, chats: [], launches });
+  assert.deepEqual(nodes(tree, n => n.props?.launch).map(n => n.props.launch.key), ["1", "2"]);
+  const bar = nodes(tree, n => n.props && "startChat" in n.props && "focus" in n.props)[0];
+  globalThis.location = { hash: "#/p/a" };
+  await bar.props.startChat(request("a", "Third"));
+  assert.deepEqual(started.map(r => r.text), ["Third"]);
+  assert.equal(location.hash, "#/p/a");
 });
 
 test("project Overview keeps recent closures and imported conversations", () => {

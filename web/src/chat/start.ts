@@ -16,6 +16,15 @@ interface NewChatRequest {
 
 export type StartChat = (request: NewChatRequest) => Promise<void>;
 export type PendingChat = { request: NewChatRequest; time: number; error?: string };
+// A Launch starts in the background, leaving the person on the page they sent from.
+export type Launch = PendingChat & { key: string };
+export interface Launches {
+  list: Launch[];
+  start: (request: NewChatRequest) => void;
+  dismiss: (key: string) => void;
+  // restore puts a failed launch back in its project's composer, if that draft is empty.
+  restore: (key: string) => boolean;
+}
 
 export const newChatDraft = (project: string) =>
   project === chatsProject ? "standalone" : `project.${project}`;
@@ -27,6 +36,7 @@ export const newChatSource = (project: string) =>
 // A completed request needs only its chat ID if the user comes back later.
 export function useChatStart(id: string | undefined) {
   const [starts, setStarts] = useState(() => new Map<string, PendingChat | { chatId: string }>());
+  const [launched, setLaunched] = useState<Launch[]>([]);
   const next = useRef(0);
   const pending = id ? starts.get(id) : undefined;
   const hash = `#/starting/${id}`;
@@ -60,5 +70,29 @@ export function useChatStart(id: string | undefined) {
     });
     return true;
   };
-  return { start, pending, restore };
+
+  const drop = (key: string) => setLaunched((current) => current.filter((l) => l.key !== key));
+  const launches: Launches = {
+    list: launched,
+    start: (request) => {
+      const time = Date.now();
+      const key = `${time}-${++next.current}`;
+      setLaunched((current) => [...current, { key, request, time }]);
+      post<Chat>("/api/chats", request).then(
+        () => drop(key),
+        (e) => {
+          const error = e instanceof Error ? e.message : String(e);
+          setLaunched((current) => current.map((l) => (l.key === key ? { ...l, error } : l)));
+        },
+      );
+    },
+    dismiss: drop,
+    restore: (key) => {
+      const launch = launched.find((l) => l.key === key);
+      if (!launch || !restoreDraft(newChatDraft(launch.request.project), launch.request)) return false;
+      drop(key);
+      return true;
+    },
+  };
+  return { start, pending, restore, launches };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { StartChat } from "../chat/start";
+import type { Launches, StartChat } from "../chat/start";
 import type { AppState, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { chatsProject, type ProjectTab } from "../shared/navigation";
@@ -22,6 +22,7 @@ export function ProjectView({
   tick,
   focus,
   startChat,
+  launches,
 }: {
   slug: string;
   tab: ProjectTab;
@@ -29,6 +30,7 @@ export function ProjectView({
   tick: number;
   focus?: unknown;
   startChat: StartChat;
+  launches: Launches;
 }) {
   const [d, setD] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState("");
@@ -108,7 +110,7 @@ export function ProjectView({
                 project={project}
                 chats={d.chats}
                 fresh={focus}
-                startChat={startChat}
+                launches={launches}
               />
             ))}
           {tab === "history" && d.loc && (

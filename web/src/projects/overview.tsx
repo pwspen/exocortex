@@ -2,7 +2,7 @@ import "./overview.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
-import type { StartChat } from "../chat/start";
+import type { Launch, Launches } from "../chat/start";
 import type { AppState, Chat, Commit, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
@@ -257,6 +257,48 @@ function Tile({
   );
 }
 
+// StartingTile holds a seat for a chat sent from the Overview until the server has it.
+// A failed start stays, so its message can go back into the composer.
+function StartingTile({
+  launch,
+  onRestore,
+  onDismiss,
+}: {
+  launch: Launch;
+  onRestore: () => void;
+  onDismiss: () => void;
+}) {
+  const failed = launch.error !== undefined;
+  const { text, images } = launch.request;
+  const first = text.trim().split("\n")[0] || (images.length ? "Images only" : "");
+  return (
+    <div class={`tile starting tone-${failed ? "bad" : "working"}`}>
+      <div class="pick" title={text}>
+        <span class="top">
+          <ChatSlotIcon name={launch.request.slot} />
+          <span class={`state sm ${failed ? "bad" : "working"}`}>{failed ? "Failed" : "Starting…"}</span>
+          {failed && (
+            <button type="button" class="dismiss" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+              ×
+            </button>
+          )}
+        </span>
+        <span class="name">{first}</span>
+        {failed && (
+          <span class="act" title={launch.error}>
+            {launch.error}
+          </span>
+        )}
+      </div>
+      {failed && (
+        <button type="button" class="tile-bar restore-bar" onClick={onRestore}>
+          Restore to composer
+        </button>
+      )}
+    </div>
+  );
+}
+
 function EndedRow({ chat }: { chat: Chat }) {
   const merged = chat.status === "merged";
   const commits = chat.commits?.length ?? 0;
@@ -284,13 +326,13 @@ export function ProjectOverview({
   project,
   chats,
   fresh,
-  startChat,
+  launches,
 }: {
   state: AppState;
   project: Project;
   chats: Chat[];
   fresh?: unknown;
-  startChat: StartChat;
+  launches: Launches;
 }) {
   const slug = project.slug;
   const [permission, setPermission] = useState(notifyPermission);
@@ -304,6 +346,16 @@ export function ProjectOverview({
   // A selected task takes the composer in place of a chat; picking either clears the other.
   const [selectedTask, setSelectedTask] = useState<string>();
   const { items, error, reload } = useWork();
+  // A restored launch remounts the new-chat composer so it reads the draft back.
+  const [restored, setRestored] = useState(0);
+  const starting = launches.list.filter((l) => l.request.project === slug);
+  const restoreLaunch = (key: string) => {
+    if (!launches.restore(key))
+      return fail(new Error("Send or clear the composer's draft first, then restore."));
+    pick();
+    setRestored((n) => n + 1);
+    setFocus({});
+  };
   const pick = (id?: string) => {
     setSelected(id);
     setSelectedTask(undefined);
@@ -492,6 +544,14 @@ export function ProjectOverview({
                     <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
                   ),
                 )}
+                {starting.map((l) => (
+                  <StartingTile
+                    key={l.key}
+                    launch={l}
+                    onRestore={() => restoreLaunch(l.key)}
+                    onDismiss={() => launches.dismiss(l.key)}
+                  />
+                ))}
                 <button
                   type="button"
                   class={`tile add${live || task ? "" : " on"}`}
@@ -555,7 +615,9 @@ export function ProjectOverview({
         chat={live}
         task={task && { item: task, reload, onStarted: pickRunning }}
         focus={focus}
-        startChat={startChat}
+        revision={restored}
+        // Starting from the Overview stays here with the cursor in the box, so the next one can follow.
+        startChat={async (request) => launches.start(request)}
         picks={picks}
         setPicks={setPicks}
       />

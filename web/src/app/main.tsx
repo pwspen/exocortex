@@ -432,6 +432,7 @@ function App() {
             tick={tick}
             focus={composerFocus}
             startChat={launch.start}
+            launches={launch.launches}
           />
         )}
         {route.view === "search" && <SearchPage state={state} slug={route.slug} />}

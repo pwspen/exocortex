@@ -30,7 +30,12 @@ nothing. The shared project and chat composer grows with typed, pasted or restor
 including wrapped lines, up to half the viewport height. Longer drafts scroll inside the field;
 removing text or sending shrinks it again. Resizing the pane recalculates wrapping and height.
 
-Starting a chat from a project or Chats opens its first message immediately. Starting workspace
+Starting a chat from a project's or Chats' Overview stays there: the composer clears and keeps the
+cursor so the next chat can follow, and a Starting tile holds the chat's place in Running until the
+server has it. A failed start's tile keeps the error, with Restore to composer (when its draft is
+empty) and dismiss.
+
+Starting a chat from elsewhere opens its first message immediately. Starting workspace
 stays visible until the create request succeeds, then the chat takes over the same history entry.
 A failed start keeps the message, images and context visible and offers to restore them to the
 original composer when its draft is empty. Navigating away leaves startup running in that tab.

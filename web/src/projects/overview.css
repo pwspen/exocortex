@@ -236,6 +236,30 @@
     color: var(--muted);
     font-size: 12px;
   }
+  /* A chat sent from here, until the server has it; a failed one keeps its message. */
+  .tile.starting {
+    cursor: default;
+  }
+  .tile.starting .pick {
+    cursor: default;
+  }
+  .tile .restore-bar {
+    --bar: var(--bad);
+  }
+  .tile .dismiss {
+    margin-left: auto;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .tile .dismiss:hover {
+    color: var(--text);
+  }
   .tile.hole {
     background: none;
     border: 1px dashed var(--line);

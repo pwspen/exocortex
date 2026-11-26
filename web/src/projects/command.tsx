@@ -18,6 +18,7 @@ export function CommandBar({
   chat,
   task,
   focus,
+  revision,
   startChat,
   picks,
   setPicks,
@@ -28,6 +29,8 @@ export function CommandBar({
   // task takes the composer: what's typed is the note sent with its Approve or Start.
   task?: { item: WorkItem; reload: () => Promise<void>; onStarted: (chat: string) => void };
   focus?: unknown;
+  // revision remounts the new-chat composer after its saved draft changes underneath it.
+  revision?: number;
   startChat: StartChat;
   picks: number[];
   setPicks: (picks: number[]) => void;
@@ -96,7 +99,7 @@ export function CommandBar({
         />
       ) : (
         <Composer
-          key={newChatDraft(project.slug)}
+          key={`${newChatDraft(project.slug)}.${revision ?? 0}`}
           draft={newChatDraft(project.slug)}
           roster={roster}
           slot={current}
