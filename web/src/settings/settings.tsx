@@ -22,6 +22,7 @@ import {
   strokeIcons,
 } from "../shared/slots";
 import { CodewordSettings } from "./codeword";
+import { ContextSettings } from "./context";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry, VoiceTry } from "./flows";
 import { RemoteSettings } from "./remote";
@@ -336,8 +337,6 @@ function ModelsSettings({ onSaved }: { onSaved: () => void }) {
         order={roles.worker ?? []}
         onChange={(worker) => update(roster, { ...roles, worker })}
       />
-      <h2>Prompts</h2>
-      <FieldsSection id="prompts" />
       <h2>Guide tools</h2>
       <p class="sub">
         How a project guide's approval of queued work runs. Approved work starts like work you approve.
@@ -654,6 +653,7 @@ const settingsSections = [
       </>
     ),
   },
+  { id: "context", group: "Rules", label: "Context", View: ContextSettings },
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "toolchains", group: "Rules", label: "Languages & Toolchains", View: ToolchainSettings },

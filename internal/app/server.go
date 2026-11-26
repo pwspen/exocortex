@@ -657,6 +657,10 @@ func (a *App) routes() http.Handler {
 		v, err := a.ContextPreview(b.Project, b.Chat, b.Items)
 		reply(w, v, err)
 	})
+	mux.HandleFunc("GET /api/briefing", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.Briefing(r.URL.Query().Get("project"))
+		reply(w, v, err)
+	})
 	mux.HandleFunc("GET /api/context/files", func(w http.ResponseWriter, r *http.Request) {
 		top, _, err := a.contextDir(r.URL.Query().Get("project"), r.URL.Query().Get("chat"))
 		if err != nil {

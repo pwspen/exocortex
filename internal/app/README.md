@@ -16,5 +16,5 @@ Read [live events](events.md) before changing what pages are sent or how they st
 Read [history storage](history.md) before changing persistence, migration, search or commit references.
 Read [commands on this machine](host_run.md) before changing host_run or how held calls run and are logged.
 Read [request review](review.md) before changing what reaches the person or adding a review stage.
-Read [role prompts](prompts.md) before changing what the guide or workers are told.
+Read [prompts and context](prompts.md) before changing any text agents get from exo.
 Read [voice](voice.md) before changing the voice routes, their vocabulary or what is read aloud.

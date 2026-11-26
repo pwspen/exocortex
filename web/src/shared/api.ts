@@ -331,6 +331,33 @@ export interface SettingsView {
   fields: Field[];
   values: Record<string, unknown>;
 }
+// The Context settings page: every case an agent is briefed in, with the form
+// that saves the editable segments at the chosen level.
+export interface BriefingSegment {
+  key: string;
+  label: string;
+  help?: string;
+  where: "system" | "turn" | "hook" | "tool" | "model" | "outside";
+  lock?: string;
+  global?: boolean;
+  editable: boolean;
+  text: string;
+  placeholder?: string;
+  tokens: number;
+}
+export interface BriefingCase {
+  id: string;
+  label: string;
+  help: string;
+  segments: BriefingSegment[];
+}
+export interface BriefingView {
+  project?: string;
+  fields: Field[];
+  values: Record<string, unknown>;
+  cases: BriefingCase[];
+  projects: { slug: string; name: string }[];
+}
 // RemoteView is the public host a phone reaches exo at, empty when off. The
 // sign-in link itself only leaves the server as the QR image.
 export interface RemoteView {

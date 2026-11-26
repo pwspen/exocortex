@@ -37,6 +37,7 @@ const { outputFiles } = await build({
       export { presetRange } from "./src/projects/history-range";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel, canPush } from "./src/projects/project-settings";
+      export { briefingURL, promptsURL, caseTokens } from "./src/settings/context";
       export { packCode } from "./src/projects/code-map";
       export { activeProjects, archivedProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
@@ -70,7 +71,7 @@ const { outputFiles } = await build({
 });
 const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, restoreDraft, presetName, hex, builtinPresets,
-  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused } = await import(
+  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -403,6 +404,19 @@ test("the meter names each agent that used tokens, whatever agents there are", (
     { id: "codex", name: "Codex", hint: "", help: "" },
   ];
   assert.deepEqual(agentTokens(meter, agents), ["Codex: in 1.0K · out 20 · cache read 0 · cache write 0"]);
+});
+
+test("the Context page reads and saves at the chosen level and sums only exo's tokens", () => {
+  assert.equal(briefingURL(""), "/api/briefing");
+  assert.equal(briefingURL("my repo"), "/api/briefing?project=my%20repo");
+  assert.equal(promptsURL(""), "/api/settings/prompts");
+  assert.equal(promptsURL("p"), "/api/projects/p/prompts");
+  const c = { id: "worker_system", label: "", help: "", segments: [
+    { key: "harness", where: "outside", editable: false, text: "", tokens: 0 },
+    { key: "agent_history", where: "system", editable: true, text: "x".repeat(40), tokens: 10 },
+    { key: "check_policy", where: "system", editable: false, text: "y".repeat(8), tokens: 2 },
+  ] };
+  assert.equal(caseTokens(c), 12);
 });
 
 test("saving one settings field sends the saved section with its typed value", () => {
