@@ -62,7 +62,7 @@ func (a *App) EffortLevels(project, slot, chat string) (EffortCatalog, error) {
 		if !ok {
 			return EffortCatalog{}, errors.New("no such project")
 		}
-		return a.effortCatalog(c, filepath.Join(c.Worktree, p.Path))
+		return a.effortCatalog(c, effortDir(c, p))
 	}
 	p, ok := a.project(project)
 	if !ok {
@@ -75,6 +75,15 @@ func (a *App) EffortLevels(project, slot, chat string) (EffortCatalog, error) {
 	return a.effortCatalog(Chat{Agent: s.Agent, Model: s.Model}, p.Dir())
 }
 
+// effortDir is where to discover a chat's effort levels. Closing removes the
+// worktree, so an ended chat, which the next reply reopens, asks the project.
+func effortDir(c Chat, p Project) string {
+	if !c.open() {
+		return p.Dir()
+	}
+	return filepath.Join(c.Worktree, p.Path)
+}
+
 // SetEffort only records the next turn's setting. Never interrupt a live turn.
 func (a *App) SetEffort(id, effort string) error {
 	c, ok := a.chat(id)
@@ -85,14 +94,14 @@ func (a *App) SetEffort(id, effort string) error {
 	if !ok {
 		return errors.New("no such project")
 	}
-	if err := a.validateEffort(c, filepath.Join(c.Worktree, p.Path), effort); err != nil {
+	if err := a.validateEffort(c, effortDir(c, p), effort); err != nil {
 		return err
 	}
 	a.mu.Lock()
 	live := a.chats[id]
-	if !live.open() || live.Status == StatusWorking || live.Status == StatusBlocked {
+	if live.Status == StatusImported || live.Status == StatusWorking || live.Status == StatusBlocked {
 		a.mu.Unlock()
-		return errors.New("effort can only change between turns in an open chat")
+		return errors.New("effort can only change between turns")
 	}
 	live.Effort = effort
 	a.mu.Unlock()

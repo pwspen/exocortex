@@ -476,8 +476,14 @@ func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn
 	return line, t, nil
 }
 
-// Send is a message from the person.
+// Send is a message from the person. Replying to a closed or merged chat
+// reopens it first, so the conversation simply carries on.
 func (a *App) Send(id string, r Reply) (Chat, error) {
+	if c, ok := a.chat(id); ok && (c.Status == StatusClosed || c.Status == StatusMerged) {
+		if c, err := a.Reopen(id); err != nil {
+			return c, err
+		}
+	}
 	return a.send(id, r, false)
 }
 

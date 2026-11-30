@@ -66,6 +66,8 @@ Opening a commit from the project recap highlights it in the chat's commit list.
 Close reads **Merge & close**, with the count, whenever Merge is enabled, and is the primary button
 then; a **Shelve** button appears while the chat has commits it hasn't landed. Whether turns merge
 on their own is a project setting, not a chat one.
+Closed and merged chats keep the same layout and composer as open ones; sending a reply reopens them
+first, and Reopen does it without a message. Only imported chats are read-only.
 Picking a proposal focuses its reply box; Enter on an option submits, Space toggles.
 
 Standalone conversations live in Chats, a built-in managed scratch repository with reserved identity

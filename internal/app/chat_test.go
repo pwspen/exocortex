@@ -288,6 +288,34 @@ func TestReopenRestoresClosedChat(t *testing.T) {
 	}
 }
 
+func TestSendReopensClosedChat(t *testing.T) {
+	isolatedGitHooks(t)
+	a, c, run, _ := mergeSetup(t)
+	t.Setenv("EXO_HOME", t.TempDir())
+	if err := a.Close(c.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.waitCleanup(c.ID)
+	if _, err := a.send(c.ID, Reply{Text: "auto"}, true); err == nil {
+		t.Fatal("an automatic send shouldn't reopen a closed chat")
+	}
+	if _, err := a.Send(c.ID, Reply{Text: "Follow up"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-run.sent; !strings.Contains(got, "Follow up") {
+		t.Fatalf("reply lost: %s", got)
+	}
+	if got, _ := a.chat(c.ID); !got.open() {
+		t.Fatalf("send should reopen the chat: %s", got.Status)
+	}
+	a.mu.Lock()
+	a.chats[c.ID].Status = StatusImported
+	a.mu.Unlock()
+	if _, err := a.Send(c.ID, Reply{Text: "again"}); err == nil {
+		t.Fatal("imported chats stay read-only")
+	}
+}
+
 // mergeSetup is a project with a chat whose branch changed f.txt, and an App
 // whose agent records what it's sent.
 func mergeSetup(t *testing.T) (*App, *Chat, sendRunner, string) {

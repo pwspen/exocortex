@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { plotData } from "./src/chat/plot";
@@ -69,7 +69,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -245,6 +245,8 @@ test("a running tile offers Close once its idle chat merged everything, and Merg
   assert.equal(closeLabel({ ...pending, landed: 0 }), "Merge 2 & close ⌥W");
   assert.equal(closeLabel({ ...pending, landed: 2 }), "Close ⌥W");
   assert.equal(closeLabel({ ...pending, role: "guide" }), "Close ⌥W");
+  for (const status of ["idle", "closed", "merged"]) assert.equal(chatReplyable({ status }), true, status);
+  assert.equal(chatReplyable({ status: "imported" }), false);
   assert.equal(tileNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
   assert.equal(tileNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
 });

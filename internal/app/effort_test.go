@@ -38,12 +38,21 @@ func TestSetEffort(t *testing.T) {
 	if err := a.SetEffort("c", "max"); err == nil {
 		t.Fatal("accepted unsupported effort")
 	}
-	for _, status := range []string{StatusWorking, StatusBlocked, StatusClosed, StatusMerged, "imported"} {
+	for _, status := range []string{StatusWorking, StatusBlocked, "imported"} {
 		a.mu.Lock()
 		c.Status = status
 		a.mu.Unlock()
 		if err := a.SetEffort("c", "low"); err == nil {
 			t.Errorf("accepted effort change while %s", status)
+		}
+	}
+	// A reply reopens ended chats, so their next turn's effort can still be set.
+	for _, status := range []string{StatusClosed, StatusMerged} {
+		a.mu.Lock()
+		c.Status = status
+		a.mu.Unlock()
+		if err := a.SetEffort("c", "low"); err != nil {
+			t.Errorf("rejected effort change while %s: %v", status, err)
 		}
 	}
 	errApp := &App{projects: a.projects, chats: map[string]*Chat{"c": {ID: "c", Project: "p", Agent: "fake", Status: StatusIdle}},

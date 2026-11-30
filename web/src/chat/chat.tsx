@@ -617,6 +617,12 @@ export function closeLabel(chat: Chat, key = " ⌥W") {
   return n > 1 ? `Merge ${n} & close${key}` : `Merge & close${key}`;
 }
 
+// chatReplyable keeps the composer on closed and merged chats too: replying
+// reopens them. Only imported history is read-only.
+export function chatReplyable(chat: Chat) {
+  return chat.status !== "imported";
+}
+
 // at is a message's time to scroll to and mark, as search links to it.
 let focusedChatPane = "";
 export function chatShortcut(
@@ -682,6 +688,7 @@ export function ChatView({
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
   const open = !["merged", "closed", "imported"].includes(chat.status);
+  const replyable = chatReplyable(chat);
   const merge = mergeState(chat);
   const proposal = tab === "chat" && open && !live ? chat.proposal : undefined;
   const act = async (name: string) => {
@@ -908,7 +915,7 @@ export function ChatView({
                 </div>
               )}
               {open && live && <RunBar chat={chat} msgs={msgs} />}
-              {open && (
+              {replyable && (
                 <Composer
                   key={id}
                   draft={`chat.${id}`}
