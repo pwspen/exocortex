@@ -240,6 +240,34 @@ func hasCommits(repo string) bool {
 	return err == nil
 }
 
+// ensureRootCommit gives a repo with no commits an empty one on the branch it
+// would be on, since chats branch from a commit. It goes around the index and
+// hooks, so staged and untracked files stay as they were.
+func ensureRootCommit(repo string) error {
+	if hasCommits(repo) {
+		return nil
+	}
+	branch, err := gitLine(repo, "symbolic-ref", "--short", "HEAD")
+	if err != nil || branch == "" {
+		branch = "main"
+	}
+	tree, err := gitLine(repo, "mktree")
+	if err != nil {
+		return err
+	}
+	var args []string
+	if email, _ := gitLine(repo, "config", "user.email"); email == "" {
+		args = []string{"-c", "user.name=exo", "-c", "user.email=exo@localhost"}
+	}
+	sha, err := gitLine(repo, append(args, "commit-tree", tree, "-m", "Start "+filepath.Base(repo))...)
+	if err != nil {
+		return err
+	}
+	// The empty old value makes this fail rather than move a branch that exists.
+	_, err = git(repo, "update-ref", "refs/heads/"+branch, sha, "")
+	return err
+}
+
 func createWorktree(p Project, chatID, start string) (branch, dir string, err error) {
 	branch = "exo/chat/" + chatID
 	dir = filepath.Join(p.Repo, ".exo", "wt", chatID)

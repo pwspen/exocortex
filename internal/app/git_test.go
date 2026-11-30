@@ -190,3 +190,40 @@ func TestAdvanceFromRejectsStaleBase(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAddRepoWithoutCommits covers adding a freshly initialized repo: exo gives
+// it an empty first commit that leaves staged files staged, and chats can branch.
+func TestAddRepoWithoutCommits(t *testing.T) {
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-q", "-b", "trunk").CombinedOutput(); err != nil {
+		t.Fatalf("%s", out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "f.txt"), []byte("draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(repo, "add", "f.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := resolveRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if got := baseBranch(repo); got != "trunk" {
+		t.Fatalf("base is %q, want trunk", got)
+	}
+	if files, _ := gitLine(repo, "ls-tree", "-r", "--name-only", "trunk"); files != "" {
+		t.Fatalf("first commit has %q, want nothing", files)
+	}
+	if staged, _ := gitLine(repo, "diff", "--cached", "--name-only"); staged != "f.txt" {
+		t.Fatalf("staged %q, want f.txt", staged)
+	}
+	if _, _, err := createWorktree(Project{Repo: repo}, "c", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	// A second add leaves the history alone.
+	if _, _, err := resolveRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := gitLine(repo, "rev-list", "--count", "trunk"); n != "1" {
+		t.Fatalf("%s commits, want 1", n)
+	}
+}

@@ -1008,8 +1008,8 @@ func resolveRepo(path string) (repo, abs string, err error) {
 	if repo, err = repoRoot(path); err != nil {
 		return "", "", err
 	}
-	if !hasCommits(repo) {
-		return "", "", fmt.Errorf("%s has no commits yet; make one first", repo)
+	if err = ensureRootCommit(repo); err != nil {
+		return "", "", err
 	}
 	if abs, err = filepath.EvalSymlinks(path); err != nil {
 		return "", "", err
