@@ -67,7 +67,11 @@ func decideByWriting(w writer, system string) decider {
 		for i, o := range d.Options {
 			fmt.Fprintf(&b, "%d. %s\n", i+1, o)
 		}
-		b.WriteString("\nGive the probability that each option is the right answer, as a JSON object from each option's number to its probability, summing to 1, such as {\"1\": 0.9, \"2\": 0.1}.")
+		if d.Summary == "" {
+			b.WriteString("\nGive the probability that each option is the right answer, as a JSON object from each option's number to its probability, summing to 1, such as {\"1\": 0.9, \"2\": 0.1}.")
+		} else {
+			b.WriteString("\nAnswer with a JSON object. Under \"summary\", " + d.Summary + " Under each option's number, give the probability that it is the right answer, summing to 1, such as {\"summary\": \"...\", \"1\": 0.9, \"2\": 0.1}.")
+		}
 		out, t, err := w(ctx, p, key, system, b.String())
 		if err != nil {
 			return Verdict{}, t, err
@@ -77,21 +81,25 @@ func decideByWriting(w writer, system string) decider {
 	}
 }
 
-// parseVerdict reads the first JSON object in a reply as numbered probabilities.
+// parseVerdict reads the first JSON object in a reply as numbered
+// probabilities and an optional summary.
 func parseVerdict(out string, options []string) (Verdict, error) {
 	start, end := strings.Index(out, "{"), strings.LastIndex(out, "}")
 	if start < 0 || end < start {
 		return Verdict{}, fmt.Errorf("no JSON in the reply %q", tail(out, replyTail))
 	}
-	var raw map[string]float64
+	var raw map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(out[start:end+1]), &raw); err != nil {
 		return Verdict{}, fmt.Errorf("reply %q: %w", tail(out, replyTail), err)
 	}
+	var summary string
+	_ = json.Unmarshal(raw["summary"], &summary)
 	probs := map[string]float64{}
 	var sum float64
-	for k, p := range raw {
+	for k, v := range raw {
+		var p float64
 		i, err := strconv.Atoi(strings.TrimSpace(k))
-		if err != nil || i < 1 || i > len(options) || p < 0 {
+		if err != nil || i < 1 || i > len(options) || json.Unmarshal(v, &p) != nil || p < 0 {
 			continue
 		}
 		probs[options[i-1]] += p
@@ -100,7 +108,9 @@ func parseVerdict(out string, options []string) (Verdict, error) {
 	if sum == 0 {
 		return Verdict{}, fmt.Errorf("the reply %q gave no option a probability", tail(out, replyTail))
 	}
-	return verdictOf(probs, sum, options), nil
+	v := verdictOf(probs, sum, options)
+	v.Summary = strings.TrimSpace(summary)
+	return v, nil
 }
 
 // verdictOf normalizes probabilities to sum to 1 and picks the likeliest,

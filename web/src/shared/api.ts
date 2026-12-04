@@ -112,6 +112,7 @@ export interface ModelReview {
   threshold: number;
   outcome: "allow" | "deferred" | "unavailable";
   reason?: string;
+  summary?: string;
 }
 export interface ToolReview {
   model_reviews?: ModelReview[];

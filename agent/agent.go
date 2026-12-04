@@ -231,6 +231,8 @@ type ModelReview struct {
 	Threshold float64  `json:"threshold"`
 	Outcome   string   `json:"outcome"`
 	Reason    string   `json:"reason,omitempty"`
+	// Summary is the stage's sentence on what the request does and its risks.
+	Summary string `json:"summary,omitempty"`
 }
 
 // Reviews are the stages a request went through, in order. Only the last

@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 type Store struct{ db *sql.DB }
 
@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS tool_call_reviews (
  threshold REAL NOT NULL,
  outcome TEXT NOT NULL,
  reason TEXT NOT NULL,
+ summary TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(call_id,stage)
 );
 CREATE TABLE IF NOT EXISTS work_items (
@@ -244,6 +245,16 @@ CREATE VIEW metrics AS
 ` + fmt.Sprintf("PRAGMA user_version=%d;", schemaVersion))
 	if err != nil {
 		return err
+	}
+	// Schema 10 added the reviewer's summary of the request.
+	var summary bool
+	if err = tx.QueryRow(`SELECT count(*)>0 FROM pragma_table_info('tool_call_reviews') WHERE name='summary'`).Scan(&summary); err != nil {
+		return err
+	}
+	if !summary {
+		if _, err = tx.Exec(`ALTER TABLE tool_call_reviews ADD COLUMN summary TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
 	}
 	if oneReview {
 		if _, err = tx.Exec(`INSERT INTO tool_call_reviews(call_id,stage,position,safety,threshold,outcome,reason)

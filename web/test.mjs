@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, runState, sentAt, userWho, toolSummary } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, runState, sentAt, userWho, toolSummary, StageReview } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { plotData } from "./src/chat/plot";
@@ -71,7 +71,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -1048,6 +1048,15 @@ test("chat action shortcuts work while typing and reject repeats and extra modif
     for (const flag of ["repeat", "metaKey", "ctrlKey", "shiftKey", "isComposing"]) assert.equal(chatShortcut({...event, [flag]: true}), undefined);
     assert.equal(chatShortcut({...event, altKey: false}), undefined);
   }
+});
+
+test("a stage's summary gets its own line on the request card", () => {
+  const review = {stage: "second", threshold: 0.8, outcome: "deferred", safety: 0.5};
+  const lines = r => nodes(StageReview({review: r}), n => n.type === "p");
+  assert.equal(lines(review).length, 1);
+  const withSummary = lines({...review, summary: "Deletes the build folder."});
+  assert.equal(withSummary.length, 2);
+  assert.equal(withSummary[1].props.children, "Deletes the build folder.");
 });
 
 test("proposal click focuses reply and Enter submits without toggling", () => {

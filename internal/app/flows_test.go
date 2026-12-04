@@ -158,6 +158,10 @@ func TestDecisionAdapters(t *testing.T) {
 	if _, err := parseVerdict(`{"7": 1}`, d.Options); err == nil {
 		t.Fatal("out-of-range option accepted")
 	}
+	if v, err := parseVerdict(`{"summary": " Deletes build. ", "1": 0.2, "2": 0.8}`, d.Options); err != nil ||
+		v.Summary != "Deletes build." || v.Choice != "no" {
+		t.Fatalf("summary verdict %+v %v", v, err)
+	}
 	// Both calls are counted, and the report lists them by provider.
 	r, err := a.usageReport("day", time.Now())
 	if err != nil || len(r.Flows) != 2 || r.Total.Turns != 2 {

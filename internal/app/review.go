@@ -81,7 +81,7 @@ func (a *App) reviewRequest(chat string, c Chat, q Ask) agent.Reviews {
 		r.Stage = s.Name
 		reviews = append(reviews, r)
 		row := history.Review{Stage: r.Stage, Position: len(reviews) - 1, Safety: r.Safety,
-			Threshold: r.Threshold, Outcome: r.Outcome, Reason: r.Reason}
+			Threshold: r.Threshold, Outcome: r.Outcome, Reason: r.Reason, Summary: r.Summary}
 		a.logCall(id, func(db *history.Store) error { return db.RecordCallReview(id, row) })
 		if r.Outcome == "allow" {
 			break
@@ -294,7 +294,10 @@ func (a *App) chooseReview(ctx context.Context, c Chat, providerID string, thres
 		review.Outcome, review.Reason = "unavailable", "Model review unavailable: "+err.Error()
 		return review
 	}
-	review.Reason = v.Review
+	if d.Summary != "" && v.Summary == "" && v.Review == "" {
+		v.Review = "The model gave no summary"
+	}
+	review.Reason, review.Summary = v.Review, v.Summary
 	if score, ok := v.Probs[reviewRun]; ok {
 		review.Safety = &score
 	}
@@ -348,8 +351,13 @@ func (a *App) secondReview(ctx context.Context, c Chat, q Ask, earlier agent.Rev
 	a.mu.RUnlock()
 	d := requestDecision(q, c.Project)
 	d.Context += earlierReviews(earlier)
+	d.Summary = reviewSummary
 	return a.chooseReview(ctx, c, rosterPrefix+cfg.Model, cfg.Threshold, d)
 }
+
+// reviewSummary asks the second opinion to say what it judged, so the person
+// can read it on the card. A review without one can't allow the request.
+const reviewSummary = "give one sentence on what the request is expected to do and any major risks."
 
 // earlierReviews tells a stage what the stages before it concluded.
 func earlierReviews(reviews agent.Reviews) string {

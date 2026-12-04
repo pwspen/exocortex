@@ -22,7 +22,9 @@ pin what the card showed, as `approve` pins the work item's version for guide ap
 
 1. `decision`: the decision flow's provider, approving at `approval.threshold`. 0 turns it off.
 2. `second`: a roster model the person picks in Settings → Decisions, with its own threshold.
-   It sees the same request plus the earlier stages' scores and reasons. Saving the roster
+   It sees the same request plus the earlier stages' scores and reasons, and must give one sentence
+   on what the request is expected to do and any major risks. The card shows that summary, and a
+   review without one can't allow the request. Saving the roster
    refuses to remove the model while the stage is on, and a model that has gone fails as
    "unavailable".
 

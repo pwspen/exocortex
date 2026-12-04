@@ -70,7 +70,7 @@ PRAGMA user_version=7`); err != nil {
 	}
 	defer s.Close()
 	safety := 0.99
-	if err = s.RecordCallReview("x", Review{Stage: "frontier", Position: 1, Safety: &safety, Threshold: 0.95, Outcome: "allow"}); err != nil {
+	if err = s.RecordCallReview("x", Review{Stage: "frontier", Position: 1, Safety: &safety, Threshold: 0.95, Outcome: "allow", Summary: "Lists files."}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.LoadCall("x")
@@ -79,7 +79,34 @@ PRAGMA user_version=7`); err != nil {
 	}
 	first, second := c.Reviews[0], c.Reviews[1]
 	if first.Stage != "decision" || *first.Safety != 0.6 || first.Outcome != "deferred" ||
-		second.Stage != "frontier" || *second.Safety != 0.99 || second.Outcome != "allow" {
+		second.Stage != "frontier" || *second.Safety != 0.99 || second.Outcome != "allow" || second.Summary != "Lists files." {
 		t.Fatalf("got %+v", c.Reviews)
+	}
+}
+
+func TestCallReviewsGainSummary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.RecordCall(Call{ID: "x", Chat: "a", Tool: "Bash", Held: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// A schema 9 ledger had no summary column.
+	if _, err = s.db.Exec("ALTER TABLE tool_call_reviews DROP COLUMN summary; PRAGMA user_version=9"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err = s.RecordCallReview("x", Review{Stage: "second", Threshold: 0.9, Outcome: "deferred", Summary: "Deletes the build folder."}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.LoadCall("x")
+	if err != nil || len(c.Reviews) != 1 || c.Reviews[0].Summary != "Deletes the build folder." {
+		t.Fatalf("got %+v %v", c.Reviews, err)
 	}
 }

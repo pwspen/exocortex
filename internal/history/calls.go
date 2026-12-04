@@ -20,6 +20,8 @@ type Review struct {
 	Safety          *float64
 	Threshold       float64
 	Outcome, Reason string
+	// Summary is the reviewer's sentence on what the request does and risks.
+	Summary string
 }
 
 func (s *Store) RecordCall(c Call) error {
@@ -34,8 +36,8 @@ func (s *Store) RecordCall(c Call) error {
 
 // RecordCallReview saves one stage's assessment independently of authorization.
 func (s *Store) RecordCallReview(id string, r Review) error {
-	_, err := s.db.Exec(`INSERT INTO tool_call_reviews(call_id,stage,position,safety,threshold,outcome,reason)
- VALUES(?,?,?,?,?,?,?) ON CONFLICT(call_id,stage) DO NOTHING`, id, r.Stage, r.Position, r.Safety, r.Threshold, r.Outcome, r.Reason)
+	_, err := s.db.Exec(`INSERT INTO tool_call_reviews(call_id,stage,position,safety,threshold,outcome,reason,summary)
+ VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(call_id,stage) DO NOTHING`, id, r.Stage, r.Position, r.Safety, r.Threshold, r.Outcome, r.Reason, r.Summary)
 	return err
 }
 
@@ -73,7 +75,7 @@ func (s *Store) LoadCall(id string) (Call, error) {
 	if err != nil {
 		return c, err
 	}
-	rows, err := s.db.Query(`SELECT stage,position,safety,threshold,outcome,reason FROM tool_call_reviews
+	rows, err := s.db.Query(`SELECT stage,position,safety,threshold,outcome,reason,summary FROM tool_call_reviews
  WHERE call_id=? ORDER BY position`, id)
 	if err != nil {
 		return c, err
@@ -81,7 +83,7 @@ func (s *Store) LoadCall(id string) (Call, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var r Review
-		if err = rows.Scan(&r.Stage, &r.Position, &r.Safety, &r.Threshold, &r.Outcome, &r.Reason); err != nil {
+		if err = rows.Scan(&r.Stage, &r.Position, &r.Safety, &r.Threshold, &r.Outcome, &r.Reason, &r.Summary); err != nil {
 			return c, err
 		}
 		c.Reviews = append(c.Reviews, r)

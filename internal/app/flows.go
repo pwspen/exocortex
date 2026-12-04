@@ -318,14 +318,19 @@ type Decision struct {
 	Context  string   `json:"context"`
 	Question string   `json:"question"`
 	Options  []string `json:"options"`
+	// Summary, when set, asks for a summary as well and says what it should
+	// cover. Only chat models can give one.
+	Summary string `json:"summary,omitempty"`
 }
 
 // Verdict is the chosen option and how likely each option was.
 type Verdict struct {
-	Choice string             `json:"choice"`
-	Model  string             `json:"model,omitempty"`
-	Review string             `json:"review,omitempty"`
-	Probs  map[string]float64 `json:"probabilities"`
+	Choice string `json:"choice"`
+	Model  string `json:"model,omitempty"`
+	Review string `json:"review,omitempty"`
+	// Summary answers the decision's summary request.
+	Summary string             `json:"summary,omitempty"`
+	Probs   map[string]float64 `json:"probabilities"`
 }
 
 func (d Decision) check() error {

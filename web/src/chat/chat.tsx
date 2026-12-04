@@ -73,21 +73,24 @@ function SafetyMeter({ safety, threshold }: { safety: number; threshold: number 
 
 const stageNames: Record<string, string> = { decision: "Decision model", second: "Second opinion" };
 
-function StageReview({ review }: { review: ModelReview }) {
-  const { stage, safety, threshold, reason, outcome } = review;
+export function StageReview({ review }: { review: ModelReview }) {
+  const { stage, safety, threshold, reason, outcome, summary } = review;
   return (
-    <p class="hint">
-      {stageNames[stage] ?? stage}
-      {outcome === "allow" && " approved"}
-      {safety !== undefined && (
-        <>
-          {" · "}
-          <SafetyMeter safety={safety} threshold={threshold} />
-          Safety {safetyPercent.format(safety)} · Needs {safetyPercent.format(threshold)}
-        </>
-      )}
-      {reason && ` · ${reason}`}
-    </p>
+    <>
+      <p class="hint">
+        {stageNames[stage] ?? stage}
+        {outcome === "allow" && " approved"}
+        {safety !== undefined && (
+          <>
+            {" · "}
+            <SafetyMeter safety={safety} threshold={threshold} />
+            Safety {safetyPercent.format(safety)} · Needs {safetyPercent.format(threshold)}
+          </>
+        )}
+        {reason && ` · ${reason}`}
+      </p>
+      {summary && <p class="hint">{summary}</p>}
+    </>
   );
 }
 

@@ -411,7 +411,7 @@ func secondOpinionApp(t *testing.T, second string) (*App, *reviewRunner, *[]stri
 }
 
 func TestSecondOpinionApprovesWhatTheDecisionModelDefers(t *testing.T) {
-	a, run, prompts := secondOpinionApp(t, `{"1": 0.85, "2": 0.15}`)
+	a, run, prompts := secondOpinionApp(t, `{"summary": "Deletes the build folder.", "1": 0.85, "2": 0.15}`)
 	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "rm -rf build")})
 	eventually(t, "the second opinion did not approve", func() bool { return len(run.answered()) == 1 })
 	if c, _ := a.chat("c"); len(c.Asks) != 0 {
@@ -420,7 +420,8 @@ func TestSecondOpinionApprovesWhatTheDecisionModelDefers(t *testing.T) {
 	if got := run.asked(); !slices.Equal(got, []string{"haiku", "opus"}) {
 		t.Fatalf("models asked %v", got)
 	}
-	if p := (*prompts)[1]; !strings.Contains(p, "rm -rf build") || !strings.Contains(p, "at 60%, short of the 90%") {
+	if p := (*prompts)[1]; !strings.Contains(p, "rm -rf build") || !strings.Contains(p, "at 60%, short of the 90%") ||
+		!strings.Contains(p, "major risks") {
 		t.Fatalf("second prompt lacks the request or the decision model's review: %s", p)
 	}
 	db, _ := a.historyDB()
@@ -429,8 +430,25 @@ func TestSecondOpinionApprovesWhatTheDecisionModelDefers(t *testing.T) {
 		return err == nil && row.Decision == "allow" && row.Source == "model" && len(row.Reviews) == 2 &&
 			row.Reviews[0].Stage == "decision" && row.Reviews[0].Outcome == "deferred" &&
 			row.Reviews[1].Stage == "second" && row.Reviews[1].Outcome == "allow" &&
-			*row.Reviews[1].Safety == 0.85 && row.Reviews[1].Threshold == 0.8
+			*row.Reviews[1].Safety == 0.85 && row.Reviews[1].Threshold == 0.8 &&
+			row.Reviews[1].Summary == "Deletes the build folder."
 	})
+}
+
+func TestSecondOpinionWithoutASummaryDefers(t *testing.T) {
+	a, run, _ := secondOpinionApp(t, `{"1": 0.99, "2": 0.01}`)
+	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "ls")})
+	eventually(t, "the command never reached the person", func() bool {
+		c, _ := a.chat("c")
+		return len(c.Asks) == 1
+	})
+	if len(run.answered()) != 0 {
+		t.Fatal("a review without a summary approved the command")
+	}
+	c, _ := a.chat("c")
+	if r := c.Asks[0].ModelReviews; len(r) != 2 || r[1].Outcome != "deferred" || r[1].Reason != "The model gave no summary" {
+		t.Fatalf("approval card reviews: %+v", r)
+	}
 }
 
 func TestBothStagesDeferToThePerson(t *testing.T) {
