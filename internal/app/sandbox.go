@@ -61,6 +61,8 @@ type Sandbox interface {
 	Exo() (string, error)
 	// MCP is the URL of exo's MCP server as seen from inside.
 	MCP(listen string) string
+	// Reach checks that the chat's sandbox can call that URL, after Start.
+	Reach(c Chat, dir, url string) error
 	// ClaudeEnv signs Claude Code in, or says why it can't be.
 	ClaudeEnv() ([]string, error)
 	// ClaudeHome is the folder here holding the chat's Claude Code sessions.
@@ -135,6 +137,10 @@ func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
 	}
 	sb := a.sandbox(c)
 	if err := sb.Start(c, p); err != nil {
+		setup.err = err.Error()
+		return
+	}
+	if err := sb.Reach(c, dir, sb.MCP(a.cfg.Listen)); err != nil {
 		setup.err = err.Error()
 		return
 	}
@@ -329,6 +335,8 @@ func (hostSandbox) Command(_ Chat, dir string, env []string, args ...string) (*e
 func (hostSandbox) Exo() (string, error) { return os.Executable() }
 
 func (hostSandbox) MCP(listen string) string { return mcpURL(listen) }
+
+func (hostSandbox) Reach(Chat, string, string) error { return nil }
 
 // ClaudeEnv is empty: Claude Code uses your own sign-in.
 func (hostSandbox) ClaudeEnv() ([]string, error) { return nil, nil }

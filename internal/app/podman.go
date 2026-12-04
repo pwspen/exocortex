@@ -53,6 +53,10 @@ type ociSandbox struct {
 
 	exoMu  sync.Mutex
 	exoBin string // the folder exoDir copied exo into, once per run
+
+	netOnce    sync.Once
+	netCmd     string // Podman's rootless network command, on Linux
+	netVersion string
 }
 
 func newOCI(tool string) *ociSandbox {
@@ -334,6 +338,11 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	if runtime.GOOS == "linux" {
 		args = append(args, "--userns=keep-id")
 	}
+	net, err := o.networkArgs(runtime.GOOS)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, net...)
 	return append(args, image()), nil
 }
 
@@ -473,6 +482,21 @@ func (o *ociSandbox) Exo() (string, error) { return "/opt/exo/exo", nil }
 func (o *ociSandbox) MCP(listen string) string {
 	_, port, _ := strings.Cut(listen, ":")
 	return "http://host.containers.internal:" + port + "/mcp"
+}
+
+// Reach probes the URL from inside, since whether host.containers.internal
+// answers depends on the network backend (see podman_network.go). Any HTTP
+// status will do; only a connection that never gets one fails.
+func (o *ociSandbox) Reach(c Chat, dir, url string) error {
+	cmd, err := o.Command(c, dir, nil, "curl", "-sS", "-o", "/dev/null", "--max-time", "5", url)
+	if err != nil {
+		return err
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("the container can't reach exo at %s: %s; on Linux this needs Podman 5.3 or newer with pasta, or slirp4netns (see the guide's Sandboxes section)",
+			url, strings.TrimSpace(tail(string(out), 300)))
+	}
+	return nil
 }
 
 func (o *ociSandbox) ClaudeEnv() ([]string, error) {
