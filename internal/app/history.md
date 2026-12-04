@@ -54,9 +54,15 @@ read in the old logs worktree or with `git show exo/logs:<project>/<chat>/messag
 previous exo release to import those into the app before upgrading. Existing recovery bundles
 and copied transcripts can also be read directly.
 
-For a complete backup, stop exo and copy the history directory, including assets. While running, use
-SQLite's backup API or `.backup` command for the database; copying only the database file can omit
-WAL transactions. Keep resume artifacts and attachments with the backup.
+`exo backup <dir>` writes a complete backup into a new timestamped folder under `dir` while exo
+runs: the state files (config, projects, secrets, token, voice, quota, RunPod), the history copied
+through `VACUUM INTO` so no WAL transaction is missed, its assets, and one git bundle per repo
+holding the base and every `exo/chat/*` branch, with origin recorded. Caches, installed tools and
+agents' native sessions are left out. `exo restore <folder> [--repos <dir>]` unpacks one into an
+empty home: repos go under `--repos` or back to their recorded paths, a repo already present is
+kept, and project repo paths, chat worktrees and scan folders follow the repos that moved. Moving
+Home to another machine is a backup, a copy and a restore there; `public_host` and host sign-ins
+(`gh`, `claude`, `codex`) still name the old machine afterwards. `bundle.go` owns both commands.
 
 ## Search and reading
 

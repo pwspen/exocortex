@@ -51,6 +51,9 @@ const usage = `exo: run coding agents across your repos from a local website
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
   exo plot                      draw loc.svg for the current project
+  exo backup <dir>              write everything exo holds into a new folder under dir
+  exo restore <bundle> [--repos <dir>]
+                                unpack a backup into this empty home, placing repos under dir
 `
 
 // Main dispatches the exo command using the process arguments and environment.
@@ -89,6 +92,20 @@ func Main() {
 		return
 	}
 	index := clearGitEnv()
+	// Restores into a home with no config yet, so it runs before the app loads one.
+	if os.Args[1] == "restore" {
+		if len(os.Args) < 3 {
+			log.Fatal("usage: exo restore <bundle> [--repos <dir>]")
+		}
+		repos := ""
+		if i := slices.Index(os.Args, "--repos"); i > 0 && i+1 < len(os.Args) {
+			repos = os.Args[i+1]
+		}
+		if err := restore(os.Args[2], repos); err != nil {
+			log.Fatal("exo: ", err)
+		}
+		return
+	}
 	if os.Args[1] == "preview" {
 		if err := previewCommand(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -174,6 +191,14 @@ func Main() {
 		err = a.checkCommand(slices.Contains(args, "--format"), slices.Contains(args, "--hook"), index)
 	case "plot":
 		err = a.plotCommand()
+	case "backup":
+		if len(args) == 0 {
+			log.Fatal("usage: exo backup <dir>")
+		}
+		var out string
+		if out, err = a.backup(args[0]); err == nil {
+			fmt.Println(out)
+		}
 	case "restart":
 		err = a.restartCommand(args)
 	default:

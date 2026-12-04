@@ -6,7 +6,8 @@ One binary plays every role, chosen by command. **Settings → Rules → Machine
 **Home** is the exo you are talking to: exactly one. It owns history, settings, secrets, approvals,
 merges, the repos of record and the UI, and is all a browser ever connects to. `exo serve` is this
 role, and the Machines page shows its name, where it listens, whether other devices reach it, and
-the service running it. Moving Home means moving `~/.exo` and the repos; nothing else carries state.
+the service running it. Moving Home means moving `~/.exo` and the repos, which `exo backup` and
+`exo restore` do; nothing else carries state.
 
 **Runners** are where a chat executes: a place that can hold a worktree, run the agent and exo's
 checks, and reach Home's MCP endpoint. Today there are two, this machine and a Podman container on
