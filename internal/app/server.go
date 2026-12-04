@@ -431,6 +431,18 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetProjectPrompts(r.PathValue("slug"), values))
 	})
+	mux.HandleFunc("GET /api/projects/{slug}/goal", func(w http.ResponseWriter, r *http.Request) {
+		view, err := a.ProjectGoalSettings(r.PathValue("slug"))
+		reply(w, view, err)
+	})
+	mux.HandleFunc("PUT /api/projects/{slug}/goal", func(w http.ResponseWriter, r *http.Request) {
+		var values map[string]any
+		if err := readBody(r, &values); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetProjectGoal(r.PathValue("slug"), values))
+	})
 	mux.HandleFunc("GET /api/projects/{slug}/commit-rules", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.ProjectCommitRules(r.PathValue("slug"))
 		reply(w, view, err)
@@ -515,6 +527,9 @@ func (a *App) routes() http.Handler {
 		}
 		p.LanguageChoices = choices
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
+		if p.Slug != chatsProject {
+			out["goal"] = projectGoal(p)
+		}
 		if r.URL.Query().Get("loc") != "false" {
 			// A LOC failure shouldn't take the rest of the project page with it.
 			window, err := parseChartWindow(r.URL.Query(), time.Now())

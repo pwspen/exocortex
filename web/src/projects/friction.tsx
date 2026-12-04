@@ -26,8 +26,8 @@ export function frictionReviewPrompt(range: HistoryRange, events: FrictionEvent[
     `Review the friction between me and the agents in this project from ${range.from} to ${range.to}: ` +
     "the tool calls I denied, the work requests I dismissed, and the chats I closed without landing their commits. " +
     "Read the chats listed with exo read_chat. Look for what the corrections have in common rather than treating them one by one: " +
-    "a structural cause, a missing data model, a gap in the READMEs or checks, or a project goal that no longer matches what I ask for. " +
-    "Report the common causes you find, then propose plans that fix each cause as a family, or ask whether the goal should change.\n\n" +
+    "a structural cause, a missing data model, a gap in the READMEs or checks, or drift between what I ask for and the goal stated in the project's README. " +
+    "Report the common causes you find, then propose plans that fix each cause as a family, or propose changing the README's goal.\n\n" +
     `${lines.join("\n")}`
   );
 }

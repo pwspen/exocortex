@@ -56,6 +56,15 @@ export interface Project {
   auto_close?: boolean;
   sync?: boolean;
   prompts?: Record<string, string>;
+  // goal is a private goal for a repo whose README can't carry one.
+  goal?: string;
+}
+// Goal is what a project is for: read from its README (file says which), from
+// the private setting, or nothing when neither states one.
+export interface Goal {
+  text: string;
+  source: "readme" | "private" | "";
+  file?: string;
 }
 export interface SyncState {
   synced?: number;
@@ -543,6 +552,7 @@ export interface ProjectFriction {
   events: FrictionEvent[];
 }
 export interface ProjectDetail {
+  goal?: Goal;
   friction?: ProjectFriction;
   friction_error?: string;
   usage_days?: ProjectUsageDay[];

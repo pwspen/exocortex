@@ -108,6 +108,7 @@ export function ProjectView({
               <ProjectOverview
                 state={state}
                 project={project}
+                goal={d.goal}
                 chats={d.chats}
                 fresh={focus}
                 launches={launches}

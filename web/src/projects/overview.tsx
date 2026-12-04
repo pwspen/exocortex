@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
 import type { Launch, Launches } from "../chat/start";
-import type { AppState, Chat, Commit, OpenChat, Project, WorkItem } from "../shared/api";
+import type { AppState, Chat, Commit, Goal, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { editFills } from "../shared/components";
@@ -321,15 +321,39 @@ function EndedRow({ chat }: { chat: Chat }) {
   );
 }
 
+// The goal is the first thing on the Overview: it is what every request is
+// read against, and its absence is the first thing to fix.
+export function ProjectGoal({ slug, goal }: { slug: string; goal: Goal }) {
+  if (!goal.text) {
+    return (
+      <p class="station-goal missing">
+        No goal stated. Write one in the README's opening paragraph or under a Goal heading, or set a{" "}
+        <a href={`#/p/${slug}/settings`}>private goal</a> for a repository that isn't yours.
+      </p>
+    );
+  }
+  return (
+    <p
+      class="station-goal"
+      title={goal.source === "readme" ? `From ${goal.file}` : "Private goal, from this project's settings"}
+    >
+      {goal.text}
+      <small>{goal.source === "readme" ? goal.file : "private"}</small>
+    </p>
+  );
+}
+
 export function ProjectOverview({
   state,
   project,
+  goal,
   chats,
   fresh,
   launches,
 }: {
   state: AppState;
   project: Project;
+  goal?: Goal;
   chats: Chat[];
   fresh?: unknown;
   launches: Launches;
@@ -501,6 +525,7 @@ export function ProjectOverview({
           </button>
         )}
       </div>
+      {goal && <ProjectGoal slug={slug} goal={goal} />}
       <div class="station-body" ref={body}>
         {error && <p role="alert">{error}</p>}
         <div class={`focus${live ? " on" : ""}`}>

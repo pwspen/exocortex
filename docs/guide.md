@@ -61,6 +61,13 @@ requirements for an existing repo. **Fix these** starts a chat with the current 
 **Projects.** A project is a repo plus a path. Add a whole repo or a folder inside one.
 Chats only start inside a project.
 
+**Goal.** Every project states what it is for in its README: the first paragraph after the title,
+or the paragraph under a Goal, Purpose or Why heading. A folder project's own README comes first,
+then the repo's. The Overview shows it at the top and says so when none is stated, and agents
+already get the README at chat start, so the goal reaches every turn and its history is the file's.
+For a repository whose README isn't yours to edit, **Goal** on the project's Settings holds a private
+goal that reaches agents as a system prompt segment and never enters the repository.
+
 **Chats.** Keep each chat to one line of work. A series of related commits in one chat is cheaper
 than a fresh chat per commit, since later turns reuse the cached context instead of re-reading the
 same files. Each turn re-sends the whole history, though, and once the prompt cache expires a reply

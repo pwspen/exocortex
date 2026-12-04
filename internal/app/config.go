@@ -211,6 +211,8 @@ type Project struct {
 	LanguageChoices map[string]bool `json:"language_choices,omitempty"`
 	// Prompts override the global role prompts for this project. See prompts.go.
 	Prompts map[string]string `json:"prompts,omitempty"`
+	// Goal is a private goal for a repo whose README can't carry one. See goal.go.
+	Goal string `json:"goal,omitempty"`
 }
 
 func (p Project) queueTarget() int {

@@ -154,6 +154,15 @@ func TestSystemPromptAssemblesByRole(t *testing.T) {
 	if !strings.HasPrefix(guide, guidePrompt) || !strings.Contains(guide, folderGuidance) || strings.Contains(guide, browserGuide) || !strings.HasSuffix(guide, "# README") {
 		t.Fatalf("guide prompt is its own text, folder guidance, policy and READMEs:\n%s", guide)
 	}
+	if strings.Contains(worker, "kept in exo rather than the repository") {
+		t.Fatal("a project without a private goal sends no goal segment")
+	}
+	p.Goal = "Land the three upstream patches."
+	for _, prompt := range []string{a.systemPrompt(Chat{}, p, "Policy", "# README"), a.systemPrompt(Chat{Role: roleGuide}, p, "Policy", "# README"), a.agentGuide(p, "Policy")} {
+		if i, j := strings.Index(prompt, "Policy"), strings.Index(prompt, "Land the three upstream patches."); i < 0 || j < i {
+			t.Fatalf("the private goal follows the check policy:\n%s", prompt)
+		}
+	}
 }
 
 func TestCommitNudgeByLevel(t *testing.T) {

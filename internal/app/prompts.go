@@ -79,6 +79,7 @@ const (
 
 	// Locked segments, built in code.
 	partCheckPolicy      = "check_policy"
+	partPrivateGoal      = "private_goal"
 	partReadmeStack      = "readme_stack"
 	partApprovedAbstract = "approved_abstract"
 	partGuideContext     = "guide_context"
@@ -102,7 +103,7 @@ const guidePrompt = "You are the project guide. Discuss priorities with the pers
 	"approve a task yourself, always with a note carrying the context the worker needs, and only for tasks whose " +
 	"scope the person has discussed with you or that follow their stated priorities."
 
-const guideRefillPrompt = "Using our agreed project priorities, propose up to " + batchToken + " tasks for human approval. If priorities are unclear, ask me."
+const guideRefillPrompt = "Using the goal stated in the project's README and our agreed priorities, propose up to " + batchToken + " tasks for human approval. If the goal or priorities are unclear, ask me."
 
 const workerStartPrompt = "Implement the human-approved abstract below. Keep its scope; propose additional work separately. Commit completed work."
 
@@ -145,6 +146,8 @@ var segments = []segment{
 		Text: "Earlier chats are available through exo search and read_chat tools. Use them to find and read conversations; history is private SQLite storage, not repository files."},
 	{Key: partCheckPolicy, Label: "Check policy", Where: placeSystem,
 		Lock: "Built from the project's check policy, languages and limits, which its settings page edits. Sent again in a turn when it changes."},
+	{Key: partPrivateGoal, Label: "Private goal", Where: placeSystem,
+		Lock: "A project's goal lives in its README, which arrives in the README stack. This carries the private goal from the project's settings, for a repository whose README isn't the person's to edit, and is left out when there is none."},
 	{Key: promptModes, Label: "Ideating and implementing", Where: placeSystem,
 		Text: "Chats start out ideating, where you read and discuss but don't edit, and only the person switches to implementing. While implementing, commit your work before you end a turn."},
 	{Key: promptCommitStyle, Label: "Commit description guidance", Where: placeSystem, Help: "Also closes the commit nudge.",
@@ -297,16 +300,16 @@ func (a *App) assemble(p Project, keys []string, built map[string]string) string
 }
 
 // workerSystemKeys is the worker system prompt in order; the README stack follows.
-var workerSystemKeys = []string{promptHistory, partCheckPolicy, promptModes, promptCommitStyle, promptDocs, promptFolders,
+var workerSystemKeys = []string{promptHistory, partCheckPolicy, partPrivateGoal, promptModes, promptCommitStyle, promptDocs, promptFolders,
 	promptCost, promptBrowser, promptPlots, promptHostRun, promptChoices}
 
 // guideSystemKeys is the guide system prompt in order; the README stack follows.
-var guideSystemKeys = []string{promptGuideSystem, promptFolders, partCheckPolicy}
+var guideSystemKeys = []string{promptGuideSystem, promptFolders, partCheckPolicy, partPrivateGoal}
 
 // agentGuide is the briefing every agent gets about how exo works, with the
 // project's check policy in it.
 func (a *App) agentGuide(p Project, checkPolicy string) string {
-	return a.assemble(p, workerSystemKeys, map[string]string{partCheckPolicy: checkPolicy})
+	return a.assemble(p, workerSystemKeys, map[string]string{partCheckPolicy: checkPolicy, partPrivateGoal: privateGoalText(p)})
 }
 
 // systemPrompt is a chat's whole system prompt: the role's briefing, then the
@@ -317,7 +320,7 @@ func (a *App) systemPrompt(c Chat, p Project, checkPolicy, stack string) string 
 		keys = guideSystemKeys
 	}
 	return a.assemble(p, append(slices.Clone(keys), partReadmeStack),
-		map[string]string{partCheckPolicy: checkPolicy, partReadmeStack: stack})
+		map[string]string{partCheckPolicy: checkPolicy, partPrivateGoal: privateGoalText(p), partReadmeStack: stack})
 }
 
 // commitNudge is the stop-hook message with the commit description guidance.

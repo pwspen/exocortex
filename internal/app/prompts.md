@@ -15,8 +15,9 @@ so project forms leave them out and a project value for them is ignored.
 Where segments enter:
 
 - **System prompt.** The worker briefing is the history, modes, commit style, documentation,
-  folder, cost, browser, host_run and choices segments in order, with the locked check policy after
-  the history segment and the README stack last. The guide gets its own system prompt, then the
+  folder, cost, browser, host_run and choices segments in order, with the locked check policy and
+  private goal after the history segment and the README stack last. The private goal is sent only
+  when the project's settings hold one; a goal in the README arrives in the stack (see goal.go). The guide gets its own system prompt, then the
   folder guidance, check policy and README stack. `systemPrompt` assembles both; paragraphs are
   joined with blank lines.
 - **Turns.** The worker start message opens approved work, with the abstract after it; later turns
