@@ -291,7 +291,7 @@ func (a *App) chooseReview(ctx context.Context, c Chat, providerID string, thres
 	v, _, err := a.Choose(context.WithValue(ctx, flowProjectKey{}, c.Project), providerID, d)
 	if err != nil {
 		log.Printf("review %s: %v", c.ID, err)
-		review.Outcome, review.Reason = "unavailable", "Model review unavailable"
+		review.Outcome, review.Reason = "unavailable", "Model review unavailable: "+err.Error()
 		return review
 	}
 	review.Reason = v.Review

@@ -462,7 +462,8 @@ func TestUnavailableSecondOpinionPassesTheRequestOn(t *testing.T) {
 		return len(c.Asks) == 1
 	})
 	c, _ := a.chat("c")
-	if r := c.Asks[0].ModelReviews; len(r) != 2 || r[1].Stage != "second" || r[1].Outcome != "unavailable" {
+	if r := c.Asks[0].ModelReviews; len(r) != 2 || r[1].Stage != "second" || r[1].Outcome != "unavailable" ||
+		!strings.Contains(r[1].Reason, `"roster:gone"`) {
 		t.Fatalf("approval card reviews: %+v", r)
 	}
 }
