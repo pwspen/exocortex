@@ -144,10 +144,14 @@ func (a *App) SetCommitRules(slug string, values map[string]any) error {
 	if r.TitleMax == defaultTitleMax {
 		r.TitleMax = 0
 	}
-	return a.changeProjectChecks(slug, func(p *Project) error {
+	if err := a.changeProjectChecks(slug, func(p *Project) error {
 		p.Commits = r
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	a.pushIdentity(slug)
+	return nil
 }
 
 // trailerRe matches a git trailer line, such as Co-Authored-By or Exo-Chat.
@@ -336,8 +340,8 @@ func branchCommitRules(dir, base string, policy CheckPolicy, r CommitRules, exem
 		step := CheckStep{Step: "commit_author", OK: len(authors) == 0}
 		if !step.OK {
 			step.Output = strings.Join(authors[:min(len(authors), listedFiles)], "\n") +
-				"\nThis project's commits must be by " + r.who() + ", which your git commands already use. " +
-				"Recommit these with: git rebase --exec 'git commit --amend --no-edit --reset-author' " + mb
+				"\nThis project's commits must be by " + r.who() + ". Recommit these with: " +
+				r.identityPrefix() + "git rebase --exec 'git commit --amend --no-edit --reset-author' " + mb
 		}
 		steps = append(steps, step)
 	}

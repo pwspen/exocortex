@@ -235,6 +235,11 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 			if err := writeChatRef(c.Worktree, c.Ref); err != nil {
 				return fmt.Errorf("chat %s reference: %w", c.ID, err)
 			}
+			if p, ok := a.project(c.Project); ok {
+				if err := writeIdentity(c.Worktree, p.Commits); err != nil {
+					return fmt.Errorf("chat %s identity: %w", c.ID, err)
+				}
+			}
 		}
 	}
 	return nil

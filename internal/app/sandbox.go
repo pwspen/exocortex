@@ -121,6 +121,10 @@ func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
 			setup.err = err.Error()
 			return
 		}
+		if err := writeIdentity(c.Worktree, p.Commits); err != nil {
+			setup.err = err.Error()
+			return
+		}
 	}
 	sb := a.sandbox(c)
 	if err := sb.Start(c, p); err != nil {

@@ -209,7 +209,9 @@ The **Checks & requirements** panel at the top of each project page toggles form
 type checks, supported-file enforcement, folder READMEs, README length, dependency age, commit size,
 commit messages, commit author and secrets. Its **Commits** section sets message rules and who commits.
 Changes save in exo's project settings and apply to existing chats too. Disabled checks appear as
-skipped. See [project check controls](../web/src/projects/checks.md) for policy and limit behavior.
+skipped. The commit identity is written into each chat worktree's own git config, so every git
+command there, including rebases, amends and hooks, commits as the project; saving a new identity
+rewrites every open chat's worktree at once, and the main checkout keeps its own. See [project check controls](../web/src/projects/checks.md) for policy and limit behavior.
 
 A file in any other language fails the check unless it matches the exempt list, which covers docs, config, shell, SQL,
 HTML and CSS by default. Repos extend it in `exo.json`:
