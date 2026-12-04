@@ -185,8 +185,54 @@ func TestLOCHistoryCountsCodeWithSCC(t *testing.T) {
 	if h, err := again.History(p, "main"); err != nil || len(h.missing) != 0 || h.points[0].Total != 3 {
 		t.Fatalf("cached history: %+v %v", h, err)
 	}
-	if s := again.snapshot(p, h.tree); !s.needsCount() {
-		t.Fatalf("file counts should stay in memory: %+v", s)
+	if s := again.snapshot(p, h.tree); s.needsCount() || s.Files["web/app.ts"] != 2 {
+		t.Fatalf("file counts should be kept beside the cache: %+v", s)
+	}
+	frames, skipped := again.frames(h.points)
+	want := []CodeFrame{
+		{Commit: h.points[0].Commit, N: 1, Time: h.points[0].Time, Files: map[string]int{"main.go": 2, "web/app.ts": 1}},
+		{Commit: h.points[1].Commit, N: 2, Time: h.points[1].Time, Files: map[string]int{"web/app.ts": 2}},
+	}
+	if skipped != 0 || len(frames) != 2 || !maps.Equal(frames[0].Files, want[0].Files) || !maps.Equal(frames[1].Files, want[1].Files) {
+		t.Fatalf("frames should carry each commit's changed files: %+v skipped %d", frames, skipped)
+	}
+	if frames[1].Commit != want[1].Commit || frames[1].N != 2 {
+		t.Fatalf("frames should name their commit: %+v", frames[1])
+	}
+	// A tree whose file counts vanished is left out and reported, not fatal.
+	if err := os.Remove(again.filesPath(h.points[0].tree)); err != nil {
+		t.Fatal(err)
+	}
+	if frames, skipped := again.frames(h.points); skipped != 1 || len(frames) != 1 || frames[0].Files["main.go"] != 2 {
+		t.Fatalf("missing file counts should skip the frame and start the next in full: %+v %d", frames, skipped)
+	}
+}
+
+func TestCodeFramesMarkRemovedFiles(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	fakeSCC(t)
+	dir := locRepo(t)
+	writeFiles(t, dir, map[string]string{"a.go": "package a\n", "b.go": "package b\n"})
+	commitAll(t, dir, "both")
+	if err := os.Remove(filepath.Join(dir, "b.go")); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, dir, "drop b")
+	l := newLOCIndex(filepath.Join(t.TempDir(), "loc.json"), func() (string, error) { return sccPath(), nil })
+	p := Project{Repo: dir, Path: ".", Base: "main"}
+	h, err := l.History(p, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Fill(dir, h.missing); err != nil {
+		t.Fatal(err)
+	}
+	if h, err = l.History(p, "main"); err != nil {
+		t.Fatal(err)
+	}
+	frames, _ := l.frames(h.points)
+	if len(frames) != 2 || !maps.Equal(frames[1].Files, map[string]int{"b.go": 0}) {
+		t.Fatalf("a removed file should appear as 0: %+v", frames)
 	}
 }
 

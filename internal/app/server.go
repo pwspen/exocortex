@@ -589,6 +589,28 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, out, nil)
 	})
+	// Code frames replay the sampled commits of the same range as the history
+	// charts, each as its file-count changes from the one before.
+	mux.HandleFunc("GET /api/projects/{slug}/code-frames", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := a.project(r.PathValue("slug"))
+		if !ok {
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		window, err := parseChartWindow(r.URL.Query(), time.Now())
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		h, err := a.loc.windowHistory(p, p.Base, window)
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		frames, skipped := a.loc.frames(h.points)
+		a.fillLOC(p, h.missing, h.tree)
+		reply(w, map[string]any{"frames": frames, "pending": len(h.missing) + skipped}, nil)
+	})
 	mux.HandleFunc("GET /api/projects/{slug}/dispatch", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := a.dispatchReport(r.PathValue("slug"))
 		reply(w, rows, err)

@@ -17,8 +17,20 @@ Code by folder and file shows a circle pack of the current base-branch tree, roo
 folder. SCC supplies each file's code lines using the same filters as LOC history. File area is
 proportional to code lines. Folder circles enclose their children and show the sum of their lines.
 Hover a circle to see its path and count, and click a folder or use the list to zoom. The breadcrumb
-returns to an enclosing folder. Exo keeps the file counts for the current tree in memory and stores
-only aggregate counts for history.
+returns to an enclosing folder. Exo stores each counted tree's lines by file beside the LOC cache,
+one JSON file per tree, so both the current map and its history read from disk.
+
+Code over time replays the same map across the sampled commits of the selected range. The
+code-frames route sends each sampled commit's file counts as changes from the one before, and
+the browser lays every frame out from the previous frame's positions: a bubble is pulled towards
+where it was and pushed only as far as its grown or shrunk neighbours require, heavier bubbles
+giving way less; new files slide in from the folder's edge and removed ones shrink away in place.
+A folder with no earlier layout is packed fresh. The scale is fixed to the largest frame so the
+map grows into the view. Drag the slider or press Play to run the range in about 15 seconds;
+click a folder to follow it, with the breadcrumb returning up. Save video records one run of the
+visible folder from a canvas with MediaRecorder, in the page's colours, and downloads it as
+WebM (or MP4 where the browser only records that). Commits still being counted are reported
+and the frames reload when counts land.
 
 Lines of code, Commits and Usage share 7D, 30D, 90D, All and inclusive custom dates. The file
 map always shows the current tree. LOC shows ending size and net change from the opening tree,

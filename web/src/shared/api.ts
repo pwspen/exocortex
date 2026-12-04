@@ -519,6 +519,19 @@ export interface LOCSnapshot {
   files: Record<string, number> | null;
   error?: string;
 }
+// A code frame is one sampled commit's lines by file as changes from the
+// frame before: absent files are unchanged and 0 means removed.
+export interface CodeFrame {
+  commit: string;
+  n: number;
+  time: number;
+  files: Record<string, number>;
+}
+export interface CodeFrames {
+  frames: CodeFrame[];
+  // pending is how many sampled commits are still being counted.
+  pending: number;
+}
 export interface CommitDay {
   date: string;
   count: number;

@@ -366,7 +366,7 @@ func (a *App) plotOnCommit(p Project, top, index string) error {
 	if err != nil {
 		return err
 	}
-	n, err := a.loc.Count(p.Repo, tree)
+	n, counted, err := a.loc.count(p.Repo, tree)
 	if err != nil {
 		return err
 	}
@@ -380,7 +380,7 @@ func (a *App) plotOnCommit(p Project, top, index string) error {
 	}
 	// The plot isn't code, so the tree it lands in counts the same.
 	if tree, err = staged(); err == nil && tree != "" {
-		err = a.loc.remember(tree, n)
+		err = a.loc.remember(tree, n, counted)
 	}
 	return err
 }
@@ -399,16 +399,18 @@ func (a *App) plotOnMerge(p Project, worktree, sha string) string {
 	}
 	h, err := a.loc.History(p, sha)
 	var n locCount
+	var counted map[string]int
 	if err == nil && len(h.missing) > 0 && h.missing[len(h.missing)-1].sha == sha {
 		// The landing commit is new. Older gaps fill in the background.
 		landing := h.missing[len(h.missing)-1]
-		if n, err = a.loc.Count(p.Repo, landing.tree); err == nil {
+		if n, counted, err = a.loc.count(p.Repo, landing.tree); err == nil {
 			h.points = append(h.points, landing.point(n))
 			h.missing = h.missing[:len(h.missing)-1]
 		}
 	} else if err == nil && len(h.points) > 0 {
 		last := h.points[len(h.points)-1]
 		n = locCount{Total: last.Total, ByLang: last.ByLang}
+		counted, _ = a.loc.files(last.tree)
 	}
 	if err == nil {
 		a.fillLOC(p, h.missing, "")
@@ -427,8 +429,8 @@ func (a *App) plotOnMerge(p Project, worktree, sha string) string {
 	if err != nil {
 		return sha
 	}
-	if trees, err := subtrees(p, []string{tip}); err == nil && trees[0] != "" {
-		_ = a.loc.remember(trees[0], n)
+	if trees, err := subtrees(p, []string{tip}); err == nil && trees[0] != "" && counted != nil {
+		_ = a.loc.remember(trees[0], n, counted)
 	}
 	return tip
 }

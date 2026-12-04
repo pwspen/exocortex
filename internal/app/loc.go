@@ -29,7 +29,8 @@ const (
 	sccModule  = "github.com/boyter/scc/v3"
 	sccVersion = "v3.7.0"
 	// locRules is part of the cache key: bump it when the counting rules change.
-	locRules = 2
+	// 3 began keeping each tree's file counts beside the cache.
+	locRules = 3
 	// locMaxPoints bounds the commits a history counts. A plot can't show more.
 	locMaxPoints    = 400
 	commitChartDays = 30
@@ -77,6 +78,7 @@ type LOCPoint struct {
 	Time   int64          `json:"time"`
 	Total  int            `json:"total"`
 	ByLang map[string]int `json:"by_lang"`
+	tree   string
 }
 
 type locCount struct {
@@ -93,7 +95,7 @@ type locCommit struct {
 }
 
 func (c locCommit) point(n locCount) LOCPoint {
-	return LOCPoint{Commit: c.sha, N: c.n, Time: c.time, Total: n.Total, ByLang: n.ByLang}
+	return LOCPoint{Commit: c.sha, N: c.n, Time: c.time, Total: n.Total, ByLang: n.ByLang, tree: c.tree}
 }
 
 // locHistory is what is counted of a history so far.
@@ -145,19 +147,22 @@ func (s locSnapshot) needsCount() bool {
 	return s.Files == nil && time.Since(s.tried) >= locRetry
 }
 
-// LOCIndex caches counts by tree. Counting runs outside the lock.
+// LOCIndex caches counts by tree. Counting runs outside the lock. Each counted
+// tree's lines by file sit in a file of their own under filesDir, so the code
+// map can replay history without holding every tree in memory.
 type LOCIndex struct {
-	mu      sync.Mutex
-	path    string
-	Trees   map[string]locCount `json:"trees"`
-	scc     func() (string, error)
-	filling sync.Map // project slug -> true while a backfill runs
-	failed  sync.Map // project slug -> locFailure
-	current sync.Map // project slug -> locSnapshot, in memory only
+	mu       sync.Mutex
+	path     string
+	filesDir string
+	Trees    map[string]locCount `json:"trees"`
+	scc      func() (string, error)
+	filling  sync.Map // project slug -> true while a backfill runs
+	failed   sync.Map // project slug -> locFailure
+	current  sync.Map // project slug -> locSnapshot that failed, in memory only
 }
 
 func newLOCIndex(path string, scc func() (string, error)) *LOCIndex {
-	l := &LOCIndex{path: path, Trees: map[string]locCount{}, scc: scc}
+	l := &LOCIndex{path: path, filesDir: strings.TrimSuffix(path, ".json") + "-files", Trees: map[string]locCount{}, scc: scc}
 	_ = jsonfile.Read(path, l)
 	if l.Trees == nil {
 		l.Trees = map[string]locCount{}
@@ -166,6 +171,16 @@ func newLOCIndex(path string, scc func() (string, error)) *LOCIndex {
 }
 
 func locKey(tree string) string { return fmt.Sprintf("%d:%s:%s", locRules, sccVersion, tree) }
+
+func (l *LOCIndex) filesPath(tree string) string {
+	return filepath.Join(l.filesDir, strings.ReplaceAll(locKey(tree), ":", "-")+".json")
+}
+
+// files reads a counted tree's lines by file.
+func (l *LOCIndex) files(tree string) (map[string]int, error) {
+	files := map[string]int{}
+	return files, jsonfile.Read(l.filesPath(tree), &files)
+}
 
 // sampleCommits keeps at most limit commits: every stride-th from the oldest,
 // with a power-of-two stride so the kept set survives history growing, and
@@ -282,32 +297,39 @@ func (l *LOCIndex) windowHistory(p Project, rev string, window *chartWindow) (lo
 
 // Count counts one tree with scc unless it's cached, and caches it.
 func (l *LOCIndex) Count(repo, tree string) (locCount, error) {
-	return l.count(repo, tree, nil)
+	n, _, err := l.count(repo, tree)
+	return n, err
 }
 
-func (l *LOCIndex) count(repo, tree string, files map[string]int) (locCount, error) {
+// count returns a tree's totals and lines by file, counting it once. A cached
+// total whose file counts went missing is counted again.
+func (l *LOCIndex) count(repo, tree string) (locCount, map[string]int, error) {
 	l.mu.Lock()
 	n, ok := l.Trees[locKey(tree)]
 	l.mu.Unlock()
-	if ok && files == nil {
-		return n, nil
+	if ok {
+		if files, err := l.files(tree); err == nil {
+			return n, files, nil
+		}
 	}
 	bin, err := l.scc()
 	if err != nil {
-		return locCount{}, err
+		return locCount{}, nil, err
 	}
+	files := map[string]int{}
 	if n, err = countTree(repo, tree, bin, files); err != nil {
-		return locCount{}, err
+		return locCount{}, nil, err
 	}
-	if ok {
-		return n, nil
-	}
-	return n, l.remember(tree, n)
+	return n, files, l.remember(tree, n, files)
 }
 
+// snapshot is the tree's file counts when counted, or why counting failed.
 func (l *LOCIndex) snapshot(p Project, tree string) locSnapshot {
 	if tree == "" {
 		return locSnapshot{Files: map[string]int{}}
+	}
+	if files, err := l.files(tree); err == nil {
+		return locSnapshot{Tree: tree, Files: files}
 	}
 	if v, ok := l.current.Load(p.Slug); ok {
 		if s := v.(locSnapshot); s.Tree == tree {
@@ -317,24 +339,67 @@ func (l *LOCIndex) snapshot(p Project, tree string) locSnapshot {
 	return locSnapshot{Tree: tree}
 }
 
-// countSnapshot shares a scan with the history when the base tree is new.
+// countSnapshot counts the base tree ahead of the history so the map shows first.
 func (l *LOCIndex) countSnapshot(p Project, tree string) {
-	s := locSnapshot{Tree: tree}
-	files := map[string]int{}
-	if _, err := l.count(p.Repo, tree, files); err != nil {
-		s.Error, s.tried = err.Error(), time.Now()
-	} else {
-		s.Files = files
+	if _, _, err := l.count(p.Repo, tree); err != nil {
+		l.current.Store(p.Slug, locSnapshot{Tree: tree, Error: err.Error(), tried: time.Now()})
 	}
-	l.current.Store(p.Slug, s)
 }
 
-// remember caches a count, such as a tree that only gained loc.svg.
-func (l *LOCIndex) remember(tree string, n locCount) error {
+// remember caches a count, such as a tree that only gained loc.svg. The file
+// counts land first so a cached total always has them.
+func (l *LOCIndex) remember(tree string, n locCount, files map[string]int) error {
+	if err := jsonfile.Write(l.filesPath(tree), files); err != nil {
+		return err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.Trees[locKey(tree)] = n
 	return jsonfile.Write(l.path, l)
+}
+
+// CodeFrame is one sampled commit's lines by file, as changes from the frame
+// before it: a file missing from Files is unchanged and 0 means removed. The
+// first frame lists every file.
+type CodeFrame struct {
+	Commit string         `json:"commit"`
+	N      int            `json:"n"`
+	Time   int64          `json:"time"`
+	Files  map[string]int `json:"files"`
+}
+
+// frames replays the counted points of a history as file-count changes and
+// says how many points it had to leave out for lacking file counts.
+func (l *LOCIndex) frames(points []LOCPoint) (out []CodeFrame, skipped int) {
+	out = []CodeFrame{}
+	prev := map[string]int{}
+	for _, pt := range points {
+		if pt.Commit == "" {
+			continue // The window's synthetic opening point has no tree.
+		}
+		files := map[string]int{}
+		if pt.tree != "" {
+			var err error
+			if files, err = l.files(pt.tree); err != nil {
+				skipped++
+				continue
+			}
+		}
+		delta := map[string]int{}
+		for name, n := range files {
+			if prev[name] != n {
+				delta[name] = n
+			}
+		}
+		for name := range prev {
+			if _, ok := files[name]; !ok {
+				delta[name] = 0
+			}
+		}
+		out = append(out, CodeFrame{Commit: pt.Commit, N: pt.N, Time: pt.Time, Files: delta})
+		prev = files
+	}
+	return out, skipped
 }
 
 // Fill counts the missing commits, oldest first.

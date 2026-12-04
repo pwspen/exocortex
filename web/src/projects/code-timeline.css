@@ -1,0 +1,26 @@
+.code-timeline .code-timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.code-timeline .code-timeline-controls input[type="range"] {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.code-timeline .code-timeline-controls .btn {
+  flex: 0 0 auto;
+}
+.code-timeline .code-timeline-at {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.code-timeline svg {
+  max-width: 460px;
+}
+.code-timeline circle.folder[data-zoom="true"]:hover {
+  stroke: var(--text);
+}

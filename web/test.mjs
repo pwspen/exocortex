@@ -40,6 +40,7 @@ const { outputFiles } = await build({
       export { syncLabel, canPush } from "./src/projects/project-settings";
       export { briefingURL, promptsURL, caseTokens } from "./src/settings/context";
       export { packCode } from "./src/projects/code-map";
+      export { expandFrames, layoutFrames, tweenLayout, frameAt } from "./src/projects/code-layout";
       export { activeProjects, archivedProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
@@ -71,7 +72,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -95,6 +96,62 @@ test("code pack sums folders and preserves file area across depths", () => {
     assert.ok(Math.hypot(node.x - node.parent.x, node.y - node.parent.y) + node.r <= node.parent.r + 1e-9);
   }
   assert.equal(packCode({}).value, 0);
+});
+const overlaps = layout => {
+  const byParent = new Map();
+  for (const [path, c] of layout) {
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    if (path) (byParent.get(parent) ?? byParent.set(parent, []).get(parent)).push(c);
+  }
+  let worst = 0;
+  for (const kids of byParent.values()) {
+    for (let i = 0; i < kids.length; i++) {
+      for (let j = i + 1; j < kids.length; j++) {
+        worst = Math.max(worst, kids[i].r + kids[j].r - Math.hypot(kids[i].x - kids[j].x, kids[i].y - kids[j].y));
+      }
+    }
+  }
+  return worst;
+};
+test("code frames expand deltas and lay out with little movement", () => {
+  const frames = [
+    { commit: "a", n: 1, time: 1, files: { "main.go": 100, "web/app.ts": 64, "web/api.ts": 49, "web/shared/x.ts": 25 } },
+    { commit: "b", n: 2, time: 2, files: { "web/api.ts": 81 } },
+    { commit: "c", n: 3, time: 3, files: { "web/shared/x.ts": 0, "web/new.ts": 36 } },
+  ];
+  const maps = expandFrames(frames);
+  assert.deepEqual(maps[1], { "main.go": 100, "web/app.ts": 64, "web/api.ts": 81, "web/shared/x.ts": 25 });
+  assert.deepEqual(maps[2], { "main.go": 100, "web/app.ts": 64, "web/api.ts": 81, "web/new.ts": 36 });
+  const layouts = layoutFrames(maps);
+  assert.equal(layouts.length, 3);
+  for (const layout of layouts) {
+    assert.ok(overlaps(layout) < 1e-6, `siblings overlap by ${overlaps(layout)}`);
+    for (const [path, c] of layout) {
+      if (!path) continue;
+      const parent = layout.get(path.slice(0, Math.max(0, path.lastIndexOf("/"))));
+      assert.ok(Math.hypot(c.x - parent.x, c.y - parent.y) + c.r <= parent.r + 1e-6, `${path} escapes its folder`);
+      if (!c.folder) assert.equal(c.r ** 2, maps[layouts.indexOf(layout)][path]);
+    }
+  }
+  // The file that didn't change keeps its place inside its folder while a sibling grows.
+  const rel = (layout, path) => {
+    const c = layout.get(path);
+    const p = layout.get("web");
+    return [c.x - p.x, c.y - p.y];
+  };
+  const [ax, ay] = rel(layouts[0], "web/app.ts");
+  const [bx, by] = rel(layouts[1], "web/app.ts");
+  // Its neighbour grew by 2, so it has to give way by about that much and no more.
+  assert.ok(Math.hypot(ax - bx, ay - by) < 3, "an unchanged sibling should barely move");
+  assert.ok(!layouts[2].has("web/shared"), "an emptied folder disappears");
+  assert.ok(layouts[2].has("web/new.ts"));
+  const mid = tweenLayout(layouts[1], layouts[2], 0.5);
+  assert.equal(mid.find(c => c.path === "web/new.ts").r, 3);
+  assert.equal(mid.find(c => c.path === "web/shared/x.ts").r, 2.5);
+  assert.deepEqual(mid.map(c => c.path.split("/").length * (c.path ? 1 : 0)).slice(0, 2), [0, 1]);
+  assert.deepEqual(frameAt(layouts, 7), { a: layouts[2], b: layouts[2], t: 0, index: 2 });
+  assert.equal(frameAt(layouts, 1.25).t, 0.25);
+  assert.deepEqual(layoutFrames([]), []);
 });
 const storage = new Map();
 globalThis.localStorage = {

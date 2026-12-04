@@ -1,4 +1,5 @@
 import { type HierarchyCircularNode, hierarchy, pack } from "d3-hierarchy";
+import type { Ref } from "preact";
 import { useMemo, useRef, useState } from "preact/hooks";
 import type { LOCSnapshot } from "../shared/api";
 import "./code-map.css";
@@ -43,6 +44,38 @@ export function packCode(files: Record<string, number>) {
 type Circle = HierarchyCircularNode<CodeNode>;
 const total = (node: Circle) => (node.value ?? 0).toLocaleString();
 
+// CodePath is the breadcrumb of the folder in view; every ancestor is a link back up.
+export function CodePath({
+  path,
+  rootName,
+  navRef,
+  onZoom,
+}: {
+  path: string;
+  rootName: string;
+  navRef?: Ref<HTMLElement>;
+  onZoom: (path: string) => void;
+}) {
+  const parts = path ? path.split("/") : [];
+  const crumbs = [{ name: rootName, path: "" }];
+  for (const [i, name] of parts.entries()) crumbs.push({ name, path: parts.slice(0, i + 1).join("/") });
+  return (
+    <nav ref={navRef} tabIndex={-1} class="code-map-path" aria-label="Code map folder">
+      {crumbs.map((crumb) =>
+        crumb.path === path ? (
+          <span key={crumb.path} aria-current="location">
+            {crumb.name}
+          </span>
+        ) : (
+          <button key={crumb.path} type="button" onClick={() => onZoom(crumb.path)}>
+            {crumb.name}
+          </button>
+        ),
+      )}
+    </nav>
+  );
+}
+
 export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootName: string }) {
   const files = snapshot?.files;
   const root = useMemo(() => (files ? packCode(files) : null), [files]);
@@ -58,11 +91,12 @@ export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootNa
     );
   }
   const current = path ? (root.find((node) => node.data.path === path && !!node.children) ?? root) : root;
-  const zoom = (node: Circle) => {
+  const zoomTo = (path: string) => {
     setHighlight(undefined);
-    setPath(node.data.path);
+    setPath(path);
     breadcrumb.current?.focus();
   };
+  const zoom = (node: Circle) => zoomTo(node.data.path);
   const zoomFromCircle = (node: Circle) => {
     while (node.parent && node.parent !== current) node = node.parent;
     zoom(node);
@@ -72,23 +106,7 @@ export function CodeMap({ snapshot, rootName }: { snapshot?: LOCSnapshot; rootNa
   return (
     <div class="code-map">
       <div class="row code-map-title">
-        <nav ref={breadcrumb} tabIndex={-1} class="code-map-path" aria-label="Code map folder">
-          {current
-            .ancestors()
-            .reverse()
-            .map((node) => {
-              const name = node.data.name || rootName;
-              return node === current ? (
-                <span key={node.data.path} aria-current="location">
-                  {name}
-                </span>
-              ) : (
-                <button key={node.data.path} type="button" onClick={() => zoom(node)}>
-                  {name}
-                </button>
-              );
-            })}
-        </nav>
+        <CodePath path={current.data.path} rootName={rootName} navRef={breadcrumb} onZoom={zoomTo} />
         <span class="sub">{total(current)} lines</span>
       </div>
       <div class="code-map-content">

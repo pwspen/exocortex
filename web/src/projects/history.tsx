@@ -6,6 +6,7 @@ import { api } from "../shared/api";
 import { EditBars } from "../shared/components";
 import { ActivityPlot } from "./activity-plot";
 import { CodeMap } from "./code-map";
+import { CodeTimeline } from "./code-timeline";
 import { FrictionPanel } from "./friction";
 import { dayMs, type HistoryRange, RangeControls } from "./history-range";
 import { compact, frameStyle, gridTicks, panelStyle, svgStyle, usePlotSize } from "./plot-frame";
@@ -477,6 +478,20 @@ export function ProjectHistory({
               id: "files",
               label: "Code by folder and file",
               content: <CodeMap snapshot={d.loc_snapshot} rootName={d.project.name} />,
+            },
+            {
+              id: "timeline",
+              label: "Code over time",
+              content: d.loc_error ? (
+                <p class="notice bad">{d.loc_error}</p>
+              ) : (
+                <CodeTimeline
+                  slug={slug}
+                  range={bounds}
+                  rootName={d.project.name}
+                  version={`${d.loc_pending ?? 0}:${d.loc?.length ?? 0}:${d.loc?.[d.loc.length - 1]?.commit ?? ""}`}
+                />
+              ),
             },
             {
               id: "commits",
