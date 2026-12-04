@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 8
+const schemaVersion = 9
 
 type Store struct{ db *sql.DB }
 
@@ -204,6 +204,43 @@ CREATE VIEW approvals AS SELECT chats.id AS chat,j.key AS position,j.value AS da
  WHERE json_type(data,'$.approval')='object';
 DROP TABLE IF EXISTS flow_imports;
 DROP TABLE IF EXISTS work_imports;
+CREATE TABLE IF NOT EXISTS events (
+ id INTEGER PRIMARY KEY,
+ time INTEGER NOT NULL,
+ project TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ value REAL NOT NULL DEFAULT 1,
+ ref TEXT NOT NULL DEFAULT '',
+ chat TEXT NOT NULL DEFAULT '',
+ data TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(data))
+);
+CREATE INDEX IF NOT EXISTS events_project_kind_time ON events(project,kind,time);
+CREATE UNIQUE INDEX IF NOT EXISTS events_kind_ref ON events(kind,ref) WHERE ref<>'';
+DROP VIEW IF EXISTS friction_events;
+CREATE VIEW friction_events AS
+ SELECT 'denied' AS kind,t.decided AS time,c.project AS project,t.chat AS chat,t.id AS ref,
+  coalesce(json_extract(c.data,'$.title'),'') AS title,t.title AS detail
+  FROM tool_calls t JOIN chats c ON c.id=t.chat
+  WHERE t.decision='deny' AND t.source='human'
+ UNION ALL
+ SELECT 'dismissed',json_extract(w.data,'$.updated'),w.project,coalesce(w.source_chat,''),w.id,
+  coalesce(json_extract(c.data,'$.title'),''),json_extract(w.data,'$.title')
+  FROM work_items w LEFT JOIN chats c ON c.id=w.source_chat
+  WHERE json_extract(w.data,'$.state')='dismissed' AND coalesce(json_extract(w.data,'$.origin'),'')<>'sync'
+ UNION ALL
+ SELECT 'unmerged',c.updated,c.project,c.id,c.id,coalesce(json_extract(c.data,'$.title'),''),
+  CASE json_array_length(c.data,'$.commits')-coalesce(json_extract(c.data,'$.landed'),0)
+   WHEN 1 THEN '1 commit not landed'
+   ELSE (json_array_length(c.data,'$.commits')-coalesce(json_extract(c.data,'$.landed'),0))||' commits not landed' END
+  FROM chats c WHERE c.status='closed'
+  AND json_array_length(c.data,'$.commits')>coalesce(json_extract(c.data,'$.landed'),0);
+DROP VIEW IF EXISTS metrics;
+CREATE VIEW metrics AS
+ SELECT time,project,kind,value,ref,chat FROM events
+ UNION ALL
+ SELECT time,project,'tokens',input+output+cache_write,'',chat FROM usage_records WHERE flow='' AND project<>''
+ UNION ALL
+ SELECT time,project,'friction.'||kind,1,ref,chat FROM friction_events;
 ` + fmt.Sprintf("PRAGMA user_version=%d;", schemaVersion))
 	if err != nil {
 		return err

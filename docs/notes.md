@@ -136,6 +136,14 @@ frontend lasts until the next backend restart, whose binary embeds one at least 
 A pending backend restart counts chats waiting on a permission prompt as busy, since the agent is
 still running. One left unanswered holds the restart until you answer it or restart by hand.
 
+## Event ledger
+
+Only the backend reads the ledger so far: the History page's Usage, Commits and Friction plots
+still have their own queries. Next is one series endpoint feeding all three, then the ratios
+(corrections and tokens per landed commit, check failures per merge) and a cross-project
+rollup as exo's own score. Check runs started by the Settings page and import aren't recorded;
+only merge-time and turn-time runs are.
+
 ## Friction
 
 The History tab's Friction chart counts three kinds of correction that history already records.

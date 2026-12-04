@@ -431,6 +431,10 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetProjectPrompts(r.PathValue("slug"), values))
 	})
+	mux.HandleFunc("GET /api/metrics", func(w http.ResponseWriter, r *http.Request) {
+		days, err := a.metricsSeries(r.URL.Query(), time.Now())
+		reply(w, days, err)
+	})
 	mux.HandleFunc("GET /api/projects/{slug}/goal", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.ProjectGoalSettings(r.PathValue("slug"))
 		reply(w, view, err)

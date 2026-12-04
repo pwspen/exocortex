@@ -1,12 +1,15 @@
 package app
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"exocortex/internal/history"
 )
 
 // A controlled toolchain exercises the real merge pipeline without installing
@@ -163,6 +166,25 @@ func TestMergeKeepsChatOpen(t *testing.T) {
 	}
 	if got, _ := a.chat("c"); got.Landed != 2 || len(got.Commits) != 2 {
 		t.Fatalf("second merge lost commits: %+v", got)
+	}
+	// Each merge wrote the ledger: its commits, itself and its passing check.
+	db, err := a.historyDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	days, err := db.Series("p", nil, 0, nowMs()+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, d := range days {
+		counts[d.Kind] += d.Count
+	}
+	if counts[history.EventCommitLanded] != 2 || counts[history.EventMerge] != 2 || counts[history.EventCheckMerge] != 2 {
+		t.Fatalf("ledger after two merges: %+v", days)
+	}
+	if days, err = a.metricsSeries(url.Values{"kinds": {history.EventMerge}}, time.Now()); err != nil || len(days) != 1 || days[0].Count != 2 {
+		t.Fatalf("metrics endpoint: %+v %v", days, err)
 	}
 }
 

@@ -913,6 +913,7 @@ func (a *App) afterTurn(id string) {
 			live.Checks = &result
 		}
 		a.mu.Unlock()
+		a.logCheck(p, history.EventCheckTurn, id, "", result)
 		a.publish(id)
 		a.persist(id, "checks")
 		if !result.OK {
@@ -1293,6 +1294,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		a.mu.Lock()
 		a.chats[id].Checks = &formatted
 		a.mu.Unlock()
+		a.logCheck(p, history.EventCheckMerge, id, "", formatted)
 		return failFix(errors.New("autoformat failed, so nothing was merged"),
 			checkFailures("Merging this chat failed during autoformat. exo merges again when your turn ends.", formatted))
 	}
@@ -1329,6 +1331,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		a.mu.Lock()
 		a.chats[id].Checks = &result
 		a.mu.Unlock()
+		a.logCheck(p, history.EventCheckMerge, id, sha, result)
 		if !result.OK {
 			return failFix(errors.New("checks failed after rebasing, so nothing was merged"),
 				checkFailures("Merging this chat failed: exo's checks failed on your branch rebased onto "+p.Base+
@@ -1507,6 +1510,7 @@ func (a *App) landed(id, commit string) {
 	for i := c.Landed; i < len(c.Commits); i++ {
 		c.Commits[i].LandedAt = now
 	}
+	fresh := slices.Clone(c.Commits[c.Landed:])
 	c.Commit, c.Landed, c.Error, c.Updated = commit, len(c.Commits), "", now
 	c.Task = false
 	if c.approved() {
@@ -1514,8 +1518,11 @@ func (a *App) landed(id, commit string) {
 		done.Completed = now
 		c.Approval = &done
 	}
-	task := c.QueueTask
+	task, project := c.QueueTask, c.Project
 	a.mu.Unlock()
+	if p, ok := a.project(project); ok {
+		a.logLanded(p, id, commit, fresh)
+	}
 	if task != "" {
 		a.completeWork(task)
 	}

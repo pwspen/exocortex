@@ -20,6 +20,25 @@ reading and handoff query stored messages without retaining transcript caches.
 Successful close/merge cleanup releases messages; failed persistence keeps them for recovery.
 Metadata-only saves preserve message rows, usage and body search documents.
 Work items and their scope approvals live in `work_items`; app owns human approval, manual starts and opt-in dispatch.
+
+## Event ledger
+
+Every countable thing takes one shape: time, project, kind, value, and the ref and chat that
+produced it. The `events` table holds what nothing else records, written as it happens from
+`metrics.go`: each commit that lands (`commit.landed`, valued by lines changed, ref the SHA), each
+merge (`merge`, ref the new base SHA, data the tree hash the LOC cache is keyed by), and each
+check run before a merge or after a turn (`check.merge`, `check.turn`, value 1 passed or 0 failed).
+A kind and ref pair is recorded once, so retried merges don't double count. Kinds are named in
+`events.go`; add one there before writing it, and chart it or don't add it.
+
+Token usage and the person's corrections stay in the tables that own them. The `friction_events`
+view derives corrections from `tool_calls`, `work_items` and `chats`, and the `metrics` view presents
+events, usage (`tokens`, input plus output plus cache writes) and corrections (`friction.denied`,
+`friction.dismissed`, `friction.unmerged`) in the ledger's shape. `Series` reads the view per UTC
+day for one project or all, with exact kinds or a family like `friction.`; `GET /api/metrics` exposes
+it with `project`, `kinds`, `from` and `to`. Lines of code are a property of a tree, not an event,
+and stay in the LOC cache; a merge event's tree hash joins the two. Commits per day on the History
+page still come from git, which also sees commits that didn't land through exo.
 Settings and credentials retain their own storage.
 
 The history directory is owner-only. Images and raw resume files live under `history/assets/<chat>/`;
