@@ -42,6 +42,29 @@ func (a *App) projectUsageDays(slug string, window chartWindow) ([]history.Proje
 	return db.ProjectUsageDays(slug, window.start.UnixMilli(), window.end.UnixMilli())
 }
 
+// frictionEventLimit caps the corrections listed under the friction chart;
+// the day counts stay complete.
+const frictionEventLimit = 200
+
+type projectFriction struct {
+	Days   []history.FrictionDay   `json:"days"`
+	Events []history.FrictionEvent `json:"events"`
+}
+
+func (a *App) projectFriction(slug string, window chartWindow) (projectFriction, error) {
+	db, err := a.historyDB()
+	if err != nil {
+		return projectFriction{}, err
+	}
+	start, end := window.start.UnixMilli(), window.end.UnixMilli()
+	days, err := db.ProjectFrictionDays(slug, start, end)
+	if err != nil {
+		return projectFriction{}, err
+	}
+	events, err := db.ProjectFrictionEvents(slug, start, end, frictionEventLimit)
+	return projectFriction{days, events}, err
+}
+
 // Count activity before sampling and include the opening tree even on quiet days.
 func (window chartWindow) sample(all []locCommit, h *locHistory) []locCommit {
 	start, end := window.start.UnixMilli(), window.end.UnixMilli()

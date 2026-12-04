@@ -532,6 +532,11 @@ func (a *App) routes() http.Handler {
 						out["usage_start"] = days[0].Date
 					}
 				}
+				if friction, err := a.projectFriction(p.Slug, *window); err != nil {
+					out["friction_error"] = err.Error()
+				} else {
+					out["friction"] = friction
+				}
 			}
 			h, err := a.loc.windowHistory(p, p.Base, window)
 			out["loc"] = h.points

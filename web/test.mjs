@@ -34,6 +34,7 @@ const { outputFiles } = await build({
       export { EffortSlider, preferredEffort, effortPosition } from "./src/chat/effort";
       export { applyChatEvent, atBottom, heldOnUpdate } from "./src/chat/sync";
       export { activityBuckets } from "./src/projects/activity-plot";
+      export { frictionReviewPrompt } from "./src/projects/friction";
       export { presetRange } from "./src/projects/history-range";
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel, canPush } from "./src/projects/project-settings";
@@ -69,7 +70,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, endedInProject, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -1157,6 +1158,23 @@ test("activity buckets preserve partial UTC weeks, quiet days and usage categori
   assert.equal(months.unit, "month");
   assert.equal(months.buckets[2].end, "2024-02-29");
   assert.equal(months.buckets[2].count, 4);
+  const friction = [{date:"2024-02-12", denied:2, dismissed:0, unmerged:1}, {date:"2024-03-01", denied:0, dismissed:1, unmerged:0}];
+  const withFriction = activityBuckets(range, 160, commits, usage, friction);
+  assert.equal(withFriction.buckets[1].denied, 2);
+  assert.equal(withFriction.buckets[1].unmerged, 1);
+  assert.equal(withFriction.buckets.reduce((sum,b)=>sum+b.dismissed,0), 1);
+  assert.equal(weeks.buckets[1].denied, 0);
+});
+
+test("friction review prompt lists corrections with their chats and asks for common causes", () => {
+  const prompt = frictionReviewPrompt({from:"2024-02-09",to:"2024-03-09"}, [
+    {kind:"denied", time:Date.UTC(2024,1,12), chat:"c1", title:"Build fix", detail:"rm -rf dist"},
+    {kind:"unmerged", time:Date.UTC(2024,2,1), chat:"c2", title:"", detail:"2 commits not landed"},
+  ]);
+  assert.match(prompt, /from 2024-02-09 to 2024-03-09/);
+  assert.match(prompt, /common/);
+  assert.match(prompt, /- 2024-02-12 denied \(chat c1: Build fix\): rm -rf dist/);
+  assert.match(prompt, /- 2024-03-01 closed unmerged \(chat c2\): 2 commits not landed/);
 });
 
 test("slot shapes swap on reuse, colors can repeat, fill the first unused one and step with wrapping", () => {

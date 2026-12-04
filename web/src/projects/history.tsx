@@ -1,10 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { StartChat } from "../chat/start";
 import type { Commit, LOCPoint, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { EditBars } from "../shared/components";
 import { ActivityPlot } from "./activity-plot";
 import { CodeMap } from "./code-map";
+import { FrictionPanel } from "./friction";
 import { dayMs, type HistoryRange, RangeControls } from "./history-range";
 import { compact, frameStyle, gridTicks, panelStyle, svgStyle, usePlotSize } from "./plot-frame";
 import "./history.css";
@@ -431,12 +433,14 @@ export function ProjectHistory({
   range,
   change,
   loading,
+  startChat,
 }: {
   d: ProjectDetail;
   tick: number;
   range: HistoryRange;
   change: (r: HistoryRange) => void;
   loading: boolean;
+  startChat: StartChat;
 }) {
   const slug = d.project.slug;
   const first =
@@ -491,6 +495,20 @@ export function ProjectHistory({
                 <p class="notice bad">{d.usage_error}</p>
               ) : (
                 <ActivityPlot mode="usage" range={bounds} usage={d.usage_days ?? []} commits={[]} />
+              ),
+            },
+            {
+              id: "friction",
+              label: "Friction",
+              content: (
+                <FrictionPanel
+                  slug={slug}
+                  range={bounds}
+                  friction={d.friction}
+                  commits={d.commits_per_day ?? []}
+                  error={d.friction_error}
+                  startChat={startChat}
+                />
               ),
             },
           ]}

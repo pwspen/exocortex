@@ -29,3 +29,13 @@ scoped to the project folder. Usage shows recorded project chat turns and stacks
 and cache-write tokens. Cache reads appear separately, consistent with the Usage report.
 Both plots include quiet periods and group into calendar weeks (Monday start), months or years
 as the range widens. Hover or focus a bar for exact dates and totals. Left and right arrows move between bars.
+
+Friction counts the person's corrections in the range, stacked by kind: held tool calls they denied,
+work requests they dismissed (sync reconciliation requests excluded), and chats closed with commits
+that never landed. Each is dated by the correction, using the same buckets as Commits and Usage. The
+header shows corrections per landed commit over the range, which is the number that should fall as
+exo improves. Below the chart, the newest 200 corrections list their kind, detail and a link to the
+conversation, so every count has a route down. **Review friction** starts a chat with that list,
+asking the agent to read the chats and name what the corrections share, then propose family fixes or a
+goal change rather than one patch per instance. The counts come from SQL over the private history
+database, so they cover corrections made before this chart existed.

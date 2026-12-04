@@ -114,7 +114,14 @@ export function ProjectView({
               />
             ))}
           {tab === "history" && d.loc && (
-            <ProjectHistory d={d} tick={tick} range={range} change={setRange} loading={query !== loaded} />
+            <ProjectHistory
+              d={d}
+              tick={tick}
+              range={range}
+              change={setRange}
+              loading={query !== loaded}
+              startChat={startChat}
+            />
           )}
           {tab === "settings" && <ProjectSettings d={d} setD={setD} state={state} startChat={startChat} />}
         </>

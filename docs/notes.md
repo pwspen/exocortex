@@ -136,6 +136,17 @@ frontend lasts until the next backend restart, whose binary embeds one at least 
 A pending backend restart counts chats waiting on a permission prompt as busy, since the agent is
 still running. One left unanswered holds the restart until you answer it or restart by hand.
 
+## Friction
+
+The History tab's Friction chart counts three kinds of correction that history already records.
+Not counted yet, because nothing persists them: chats the person reopened (Reopen leaves no dated
+mark on the chat), turns the person stopped, repeated instructions (a person restating an earlier
+message, which needs a small-model comparison), and reverts of merged commits (countable from git
+across projects). Friction per landed commit across all projects, as exo's own score, and a periodic
+automatic friction review per project, are the next steps once the counts have been watched for a
+while. Authorization that loosens while the person is present needs a presence signal first; recent
+composer activity and voice route calls are the candidates.
+
 ## Importing chats
 
 Add a shared importer for chats created outside exo by Claude Code, Codex and pi. Keep each

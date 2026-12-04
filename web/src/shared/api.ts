@@ -522,7 +522,29 @@ export interface ProjectUsageDay {
   cache_read: number;
   cache_write: number;
 }
+// A friction day counts the person's corrections on a UTC day: held tool
+// calls they denied, work requests they dismissed, and chats closed with
+// commits that never landed.
+export interface FrictionDay {
+  date: string;
+  denied: number;
+  dismissed: number;
+  unmerged: number;
+}
+export interface FrictionEvent {
+  kind: "denied" | "dismissed" | "unmerged";
+  time: number;
+  chat: string;
+  title: string;
+  detail: string;
+}
+export interface ProjectFriction {
+  days: FrictionDay[];
+  events: FrictionEvent[];
+}
 export interface ProjectDetail {
+  friction?: ProjectFriction;
+  friction_error?: string;
   usage_days?: ProjectUsageDay[];
   usage_start?: string;
   usage_error?: string;

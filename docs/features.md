@@ -18,6 +18,7 @@
   start or switch chats, and hear replies and questions read aloud, through a token scoped to the voice routes.
 - Commit descriptions should grow roughly with log(added + deleted lines). After turns, commits of 100+ lines with fewer than 10 × log10(edits) words receive an advisory check warning; this never blocks a commit or requests an automatic rewrite.
 - Tokens, API cost and agent-specific subscription limits are tracked per chat, with quota and budget gauges in the sidebar.
+- Each project's History charts friction: the person's denials, dismissed work and chats closed unmerged, per landed commit, with a list that links each correction to its chat and a Review friction button that starts a chat to find their common causes.
 - Redacted chat history lives in private SQLite storage, with shared user/agent search,
   conversation exports and opaque commit references. Resume artifacts stay alongside it.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
