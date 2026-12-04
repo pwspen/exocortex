@@ -250,3 +250,44 @@ func TestPublicSyncPushesOnlyOnPush(t *testing.T) {
 		t.Fatalf("private repo didn't push: %+v", st)
 	}
 }
+
+func TestSyncMirrorsChatBranchesOfPrivateRepos(t *testing.T) {
+	a := taskTestApp(t)
+	repo, other := syncFixture(t)
+	fakeGh(t, "", `{"isPrivate":true,"owner":{"login":"me"}}`)
+	p := Project{Slug: "p", Repo: repo, Base: "main", Sync: true}
+	a.projects = []Project{p}
+	gitRun(t, repo, "branch", "exo/chat/c1", "main")
+	remoteHas := func(branch string) bool {
+		gitRun(t, other, "fetch", "-q", "--prune")
+		return exec.Command("git", "-C", other, "rev-parse", "--verify", "-q", "origin/"+branch).Run() == nil
+	}
+	if st := a.syncProject(p, syncTimeout, false); st.Error != "" || !remoteHas("exo/chat/c1") {
+		t.Fatalf("chat branch not mirrored: %+v", st)
+	}
+
+	// A rebased branch still lands, and a deleted one goes.
+	gitRun(t, repo, "checkout", "-q", "exo/chat/c1")
+	gitRun(t, repo, "commit", "-q", "--amend", "-m", "rewritten")
+	gitRun(t, repo, "checkout", "-q", "main")
+	gitRun(t, repo, "branch", "exo/chat/c2", "main")
+	if st := a.syncProject(p, syncTimeout, false); st.Error != "" {
+		t.Fatalf("%+v", st)
+	}
+	gitRun(t, other, "fetch", "-q", "--prune")
+	if gitRun(t, other, "rev-parse", "origin/exo/chat/c1") != gitRun(t, repo, "rev-parse", "exo/chat/c1") || !remoteHas("exo/chat/c2") {
+		t.Fatal("origin doesn't match the local chat branches")
+	}
+	gitRun(t, repo, "branch", "-D", "exo/chat/c2")
+	if st := a.syncProject(p, syncTimeout, false); st.Error != "" || remoteHas("exo/chat/c2") {
+		t.Fatalf("deleted branch kept on origin: %+v", st)
+	}
+
+	// Public repos keep their chat branches to themselves.
+	fakeGh(t, "", `{"isPrivate":false,"owner":{"login":"me"}}`)
+	a.visible.Delete(repo)
+	gitRun(t, repo, "branch", "exo/chat/c3", "main")
+	if st := a.syncProject(p, syncTimeout, false); !st.Public || remoteHas("exo/chat/c3") {
+		t.Fatalf("public repo pushed a chat branch: %+v", st)
+	}
+}

@@ -45,7 +45,10 @@ The tick is remembered in that browser.
 only turns on when `gh` reports origin as a repo owned by the signed-in account; it applies to
 every project in that repo. Every five minutes, before a new chat starts and before a merge, exo
 fetches and fast-forwards the base. After a merge it pushes. A failed push retries on the next round.
-Public repos never push on their own: the subtitle says how many commits aren't on GitHub yet and
+A private repo's `exo/chat/*` branches are mirrored to GitHub each round too, so a chat's work is off
+this machine once it's committed and a restore elsewhere can clone it; origin's copies follow the
+local ones, rebased or deleted.
+Public repos never push on their own, chat branches included: the subtitle says how many commits aren't on GitHub yet and
 **Push** sends them. Public sync needs an author email under **Commits**, and Push refuses while any
 commit it would send is by another email, so it can't publish yours. exo asks GitHub for the
 visibility every round, so a repo made public later stops pushing on its own; when it can't tell,

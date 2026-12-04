@@ -187,8 +187,18 @@ func syncBase(ctx context.Context, repo, base string, push bool) SyncState {
 	return st
 }
 
-// syncProject syncs one project's base and records the outcome. A public
-// repo pushes only when asked to by pushPublic.
+// mirrorChatBranches makes origin's exo/chat/* match this repo's, so a chat's
+// work is off this machine as soon as it's committed and a restore elsewhere
+// can clone it. Local is authoritative: exo rebases these branches and deletes
+// them with their worktree, so the push forces and prunes within that
+// namespace. Private repos only; a public repo's chat branches are unreviewed
+// work the person hasn't chosen to publish.
+func mirrorChatBranches(ctx context.Context, repo string) error {
+	return gitRemote(ctx, repo, "push", "-q", "--force", "--prune", "origin", "refs/heads/exo/chat/*:refs/heads/exo/chat/*")
+}
+
+// syncProject syncs one project's base and chat branches and records the
+// outcome. A public repo pushes only when asked to by pushPublic.
 func (a *App) syncProject(p Project, timeout time.Duration, pushPublic bool) SyncState {
 	l := repoLock("sync:" + p.Repo)
 	l.Lock()
@@ -198,6 +208,11 @@ func (a *App) syncProject(p Project, timeout time.Duration, pushPublic bool) Syn
 	public, err := a.publicRepo(p.Repo)
 	st := syncBase(ctx, p.Repo, p.Base, err == nil && (!public || pushPublic))
 	st.Public = public
+	if err == nil && !public && st.Error == "" {
+		if perr := mirrorChatBranches(ctx, p.Repo); perr != nil {
+			st.Error, st.Synced = perr.Error(), 0
+		}
+	}
 	if err != nil && st.Error == "" {
 		st.Error, st.Synced = err.Error(), 0
 	}
