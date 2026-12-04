@@ -200,6 +200,10 @@ func mirrorChatBranches(ctx context.Context, repo string) error {
 // syncProject syncs one project's base and chat branches and records the
 // outcome. A public repo pushes only when asked to by pushPublic.
 func (a *App) syncProject(p Project, timeout time.Duration, pushPublic bool) SyncState {
+	if !a.move.operations.TryRLock() {
+		return SyncState{Error: "Home is moving"}
+	}
+	defer a.move.operations.RUnlock()
 	l := repoLock("sync:" + p.Repo)
 	l.Lock()
 	defer l.Unlock()

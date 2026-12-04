@@ -514,6 +514,10 @@ func (a *App) startRunPod() {
 }
 
 func (a *App) checkPods(now time.Time) {
+	if !a.move.operations.TryRLock() {
+		return
+	}
+	defer a.move.operations.RUnlock()
 	if runpodKey() == "" {
 		return
 	}

@@ -114,8 +114,13 @@ func (a *App) MachinesView() MachinesView {
 	tokenSet := readSecrets()[claudeTokenSecret] != ""
 	v := MachinesView{Home: home, Rentals: a.podViews(), TokenSet: tokenSet, Tools: a.ToolViews("host"),
 		Devices: []DeviceView{{Name: hostName(), Roles: []string{"browser", "runs approved host_run scripts"}}}}
-	if _, peers, err := tailnet(); err == nil {
+	if self, peers, err := tailnet(); err == nil {
 		v.Peers = probePeers(peers)
+		for i := range v.Peers {
+			p := &v.Peers[i]
+			p.CanMove = self.User != 0 && p.User == self.User && self.Host == home.PublicHost &&
+				p.Role == roleIdle && p.answer.Receives && p.answer.Home == self.Host
+		}
 		sort.Slice(v.Peers, func(i, j int) bool { return v.Peers[i].Name < v.Peers[j].Name })
 	}
 	for _, s := range sandboxCatalog {

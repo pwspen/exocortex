@@ -112,6 +112,12 @@ func Main() {
 		}
 		return
 	}
+	switch os.Args[1] {
+	case "add", "new", "backup", "restart":
+		if linkedDevice() {
+			log.Fatal("exo: run this command on Home")
+		}
+	}
 	a, err := newApp()
 	if err != nil {
 		log.Fatal("exo: ", err)
@@ -123,6 +129,15 @@ func Main() {
 		l, lerr := a.listen()
 		if lerr != nil {
 			log.Fatal("exo: ", lerr)
+		}
+		if r, ok := readRetired(); ok && !r.Clean && r.Nonce != "" {
+			if err := cleanRetired(); err != nil {
+				log.Fatal("exo: retiring Home: ", err)
+			}
+			a, err = newApp()
+			if err != nil {
+				log.Fatal("exo: ", err)
+			}
 		}
 		// Secrets, tokens and transcripts live here, so only this account may look.
 		if err := os.Chmod(exoHome(), 0o700); err != nil {
@@ -173,6 +188,9 @@ func Main() {
 		}
 	case "open":
 		if slices.Contains(args, "--remote") {
+			if linkedDevice() {
+				log.Fatal("exo: run exo open --remote on Home")
+			}
 			err = a.openRemote(a.cfg.PublicHost)
 		} else {
 			err = openCommand(a.cfg.Listen)

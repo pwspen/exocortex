@@ -116,11 +116,14 @@ func signIn(w http.ResponseWriter, r *http.Request) bool {
 
 // openCommand prints the sign-in link and opens it in the default browser.
 func openCommand(listen string) error {
-	tok, err := apiToken()
-	if err != nil {
-		return err
+	link := "http://" + listen + "/"
+	if !linkedDevice() {
+		tok, err := apiToken()
+		if err != nil {
+			return err
+		}
+		link += "?token=" + tok
 	}
-	link := "http://" + listen + "/?token=" + tok
 	fmt.Println(link)
 	opener := map[string][]string{"darwin": {"open"}, "windows": {"rundll32", "url.dll,FileProtocolHandler"}}[runtime.GOOS]
 	if opener == nil {

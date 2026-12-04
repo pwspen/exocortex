@@ -279,9 +279,11 @@ func loadConfig() (Config, error) {
 	return c, err
 }
 
-func readConfig() (Config, error) {
+func readConfig() (Config, error) { return readConfigAt(exoHome()) }
+
+func readConfigAt(home string) (Config, error) {
 	c := defaultConfig()
-	path := filepath.Join(exoHome(), "config.json")
+	path := filepath.Join(home, "config.json")
 	err := jsonfile.Read(path, &c)
 	if errors.Is(err, os.ErrNotExist) {
 		return c, jsonfile.Write(path, c)

@@ -337,6 +337,9 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/flows/{flow}/run", a.runFlow)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.MachinesView(), nil) })
+	mux.HandleFunc("POST /api/home/move", a.moveHomeRoute)
+	mux.HandleFunc("GET /api/home/confirm/{nonce}", a.confirmMove)
+	mux.HandleFunc("GET /api/home/outcome/{nonce}", a.moveOutcome)
 	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
 	mux.HandleFunc("PUT /api/sandbox", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -898,7 +901,7 @@ func (a *App) guard(app http.Handler) http.Handler {
 		}
 		// The voice token opens only the voice routes; see voice.go. /api/home
 		// says only what this exo is, so tailnet peers can find Home; see tailnet.go.
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && r.URL.Path != "/api/home" && !signedIn(r) && !a.voiceSignedIn(r) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && r.URL.Path != "/api/home" && !movePeerRoute(r) && !signedIn(r) && !a.voiceSignedIn(r) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"signed out","signed_out":true}` + "\n"))
@@ -911,8 +914,24 @@ func (a *App) guard(app http.Handler) http.Handler {
 			http.Error(w, "snapshot preview is read-only", http.StatusForbidden)
 			return
 		}
+		if !movePeerRoute(r) && r.URL.Path != "/api/home" && !(r.Method == "POST" && r.URL.Path == "/api/home/move") {
+			if !a.move.operations.TryRLock() {
+				reply(w, nil, errors.New("Home is moving"))
+				return
+			}
+			if r.Method == "GET" || r.Method == "HEAD" {
+				a.move.operations.RUnlock()
+			} else {
+				defer a.move.operations.RUnlock()
+			}
+		}
 		app.ServeHTTP(w, r)
 	})
+}
+
+func movePeerRoute(r *http.Request) bool {
+	return r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/api/home/confirm/") ||
+		strings.HasPrefix(r.URL.Path, "/api/home/outcome/"))
 }
 
 // containerHosts are the names containers use for the machine they run on.

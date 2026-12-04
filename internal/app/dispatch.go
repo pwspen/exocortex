@@ -235,6 +235,10 @@ func (a *App) refreshQuotaLoop() {
 }
 
 func (a *App) dispatchOnce(now time.Time) {
+	if !a.move.operations.TryRLock() {
+		return
+	}
+	defer a.move.operations.RUnlock()
 	a.mu.RLock()
 	ps := slices.Clone(a.projects)
 	slots := slices.Clone(a.workerSlotsLocked())

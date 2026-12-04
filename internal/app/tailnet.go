@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,10 +30,8 @@ import (
 )
 
 const (
-	roleHome = "home"
-	roleIdle = "idle"
-	// idleEvery is how often an idle exo looks for a Home again.
-	idleEvery  = 15 * time.Second
+	roleHome   = "home"
+	roleIdle   = "idle"
 	probeLimit = 3 * time.Second
 )
 
@@ -45,6 +44,7 @@ type tailPeer struct {
 	Host   string `json:"host"`
 	OS     string `json:"os"`
 	Online bool   `json:"online"`
+	User   uint64 `json:"-"`
 }
 
 // tailscaleCmd finds the CLI, which the macOS app keeps inside its bundle.
@@ -64,18 +64,22 @@ func tailnet() (self tailPeer, peers []tailPeer, err error) {
 		return self, nil, fmt.Errorf("tailscale: %w", err)
 	}
 	var st struct {
-		Self struct{ HostName, DNSName, OS string }
+		Self struct {
+			HostName, DNSName, OS string
+			UserID                uint64
+		}
 		Peer map[string]struct {
 			HostName, DNSName, OS string
 			Online                bool
+			UserID                uint64
 		}
 	}
 	if err = json.Unmarshal(out, &st); err != nil {
 		return self, nil, fmt.Errorf("tailscale status: %w", err)
 	}
-	self = tailPeer{Name: st.Self.HostName, Host: strings.TrimSuffix(st.Self.DNSName, "."), OS: st.Self.OS, Online: true}
+	self = tailPeer{Name: st.Self.HostName, Host: strings.TrimSuffix(st.Self.DNSName, "."), OS: st.Self.OS, Online: true, User: st.Self.UserID}
 	for _, p := range st.Peer {
-		peers = append(peers, tailPeer{Name: p.HostName, Host: strings.TrimSuffix(p.DNSName, "."), OS: p.OS, Online: p.Online})
+		peers = append(peers, tailPeer{Name: p.HostName, Host: strings.TrimSuffix(p.DNSName, "."), OS: p.OS, Online: p.Online, User: p.UserID})
 	}
 	return self, peers, nil
 }
@@ -87,15 +91,22 @@ type homeAnswer struct {
 	Name string `json:"name"`
 	ID   string `json:"id"`
 	// Home is where this exo sends its browser when idle.
-	Home string `json:"home,omitempty"`
+	Home     string `json:"home,omitempty"`
+	Receives bool   `json:"receives,omitempty"`
 }
 
 // probeHome asks the exo behind a tailnet name what it is.
 func probeHome(host string) (homeAnswer, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), probeLimit)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", peerScheme+"://"+host+"/api/home", nil)
-	res, err := http.DefaultClient.Do(req)
+	if host == "" {
+		return homeAnswer{}, false
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", peerScheme+"://"+host+"/api/home", nil)
+	if err != nil {
+		return homeAnswer{}, false
+	}
+	res, err := moveClient.Do(req)
 	if err != nil {
 		return homeAnswer{}, false
 	}
@@ -111,7 +122,9 @@ func probeHome(host string) (homeAnswer, bool) {
 type PeerView struct {
 	tailPeer
 	// Role is home or idle when exo answered, else empty.
-	Role string `json:"role,omitempty"`
+	Role    string `json:"role,omitempty"`
+	CanMove bool   `json:"can_move,omitempty"`
+	answer  homeAnswer
 }
 
 // probePeers asks every online peer at once.
@@ -127,7 +140,7 @@ func probePeers(peers []tailPeer) []PeerView {
 		go func() {
 			defer wg.Done()
 			if ans, ok := probeHome(p.Host); ok {
-				views[i].Role = ans.Role
+				views[i].Role, views[i].answer = ans.Role, ans
 			}
 		}()
 	}
@@ -163,14 +176,30 @@ func homeID() string {
 
 // retired is where Home went, when it moved away from this machine.
 type retired struct {
-	Home string    `json:"home"`
-	When time.Time `json:"when"`
+	Home       string    `json:"home"`
+	When       time.Time `json:"when"`
+	Nonce      string    `json:"nonce,omitempty"`
+	Clean      bool      `json:"clean,omitempty"`
+	Listen     string    `json:"listen,omitempty"`
+	PublicHost string    `json:"public_host,omitempty"`
+	ScanDirs   []string  `json:"scan_dirs,omitempty"`
 }
 
 func readRetired() (retired, bool) {
 	var r retired
 	err := jsonfile.Read(retiredPath(), &r)
 	return r, err == nil && r.Home != ""
+}
+
+func devicePath() string { return filepath.Join(exoHome(), "device.json") }
+
+func linkedDevice() bool {
+	for _, marker := range []string{retiredPath(), devicePath(), pendingHomePath()} {
+		if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // decideRole is the one-Home rule: this exo is Home unless it moved away or
@@ -186,6 +215,16 @@ func decideRole() (string, string) {
 	if wasRetired {
 		return roleIdle, r.Home
 	}
+	if _, err := os.Stat(retiredPath()); !errors.Is(err, os.ErrNotExist) {
+		return roleIdle, ""
+	}
+	var device handoff
+	if err := jsonfile.Read(devicePath(), &device); err == nil {
+		return roleIdle, device.Host
+	}
+	if _, err := os.Stat(pendingHomePath()); !errors.Is(err, os.ErrNotExist) {
+		return roleIdle, ""
+	}
 	return roleHome, ""
 }
 
@@ -193,44 +232,80 @@ func decideRole() (string, string) {
 func (a *App) homeAnswerFor() homeAnswer {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return homeAnswer{Role: a.role, Name: hostName(), ID: homeID(), Home: a.homeAt}
+	ans := homeAnswer{Role: a.role, Name: hostName(), Home: a.homeAt}
+	if a.role == roleHome {
+		ans.ID = homeID()
+	} else {
+		_, pending := os.Stat(pendingHomePath())
+		ans.Receives = a.homeAt != "" && !hasState() && errors.Is(pending, os.ErrNotExist)
+	}
+	return ans
 }
 
-// serveIdle answers /api/home and sends everything else to Home, looking for
-// Home again every so often. When no Home is left on the tailnet, it starts
-// over as `exo serve` to become one, if it has state to serve.
+// serveIdle exposes discovery and the handoff protocol, and sends browsers to Home.
 func (a *App) serveIdle(l net.Listener) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/home/receive", a.receiveHome)
+	mux.HandleFunc("GET /api/home/outcome/{nonce}", a.moveOutcome)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		if _, err := os.Stat(pendingHomePath()); !errors.Is(err, os.ErrNotExist) {
+			w.Header().Set("Refresh", "3")
+			http.Error(w, "Waiting for Home to finish moving. This page refreshes automatically.", http.StatusServiceUnavailable)
+			return
+		}
 		a.mu.RLock()
 		home := a.homeAt
 		a.mu.RUnlock()
-		http.Redirect(w, r, "https://"+home+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+		if home == "" {
+			http.Error(w, "Home is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		// A local or previous Home's sign-in link must never be replayed by a device.
+		query := r.URL.Query()
+		query.Del("token")
+		dest := url.URL{Scheme: "https", Host: home, Path: r.URL.Path, RawQuery: query.Encode()}
+		http.Redirect(w, r, dest.String(), http.StatusTemporaryRedirect)
 	})
 	go func() {
-		for {
-			time.Sleep(idleEvery)
+		ticks := 0
+		for range time.Tick(2 * time.Second) {
+			if promoted, err := a.resolveHandoff(); err != nil {
+				log.Printf("exo: finishing Home transfer: %v", err)
+			} else if promoted {
+				restartSelf()
+			}
+			ticks++
+			if ticks%8 != 0 {
+				continue
+			}
 			_, peers, err := tailnet()
 			if err != nil {
 				continue
 			}
-			host, ok := findHome(peers)
-			if ok {
+			if host, ok := findHome(peers); ok {
 				a.mu.Lock()
 				a.homeAt = host
 				a.mu.Unlock()
-				continue
-			}
-			if _, retired := readRetired(); !retired && hasState() {
-				log.Print("exo: no Home on the tailnet; starting as Home")
-				restartSelf()
+				if err := rememberHome(host); err != nil {
+					log.Printf("exo: remembering Home: %v", err)
+				}
 			}
 		}
 	}()
 	log.Printf("exo: idle at http://%s; Home is https://%s", a.cfg.Listen, a.homeAt)
 	srv := &http.Server{Handler: a.guardIdle(mux)}
 	return srv.Serve(l)
+}
+
+func rememberHome(host string) error {
+	var device handoff
+	if jsonfile.Read(devicePath(), &device) == nil && device.Host == host {
+		return nil
+	}
+	return jsonfile.Write(devicePath(), handoff{Host: host})
 }
 
 // guardIdle keeps the host check that stops DNS rebinding; an idle exo has
@@ -251,8 +326,8 @@ func (a *App) guardIdle(next http.Handler) http.Handler {
 
 // hasState says whether this home holds anything worth serving.
 func hasState() bool {
-	for _, name := range []string{"projects.json", filepath.Join("history", "history.sqlite")} {
-		if _, err := os.Stat(filepath.Join(exoHome(), name)); err == nil {
+	for _, name := range []string{"projects.json", "history", "chats", "secrets.json", "voice.json", "quota.json", "runpod.json"} {
+		if _, err := os.Stat(filepath.Join(exoHome(), name)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
 	}
@@ -294,6 +369,11 @@ func ensureServe(port string) error {
 // so the phone and peers reach it without setup.
 func (a *App) joinTailnet() {
 	a.role, a.homeAt = decideRole()
+	if a.role == roleIdle && a.homeAt != "" {
+		if err := rememberHome(a.homeAt); err != nil {
+			log.Fatalf("exo: remembering Home: %v", err)
+		}
+	}
 	self, _, err := tailnet()
 	if err != nil {
 		return

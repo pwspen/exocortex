@@ -60,9 +60,10 @@ through `VACUUM INTO` so no WAL transaction is missed, its assets, and one git b
 holding the base and every `exo/chat/*` branch, with origin recorded. Caches, installed tools and
 agents' native sessions are left out. `exo restore <folder> [--repos <dir>]` unpacks one into an
 empty home: repos go under `--repos` or back to their recorded paths, a repo already present is
-kept, and project repo paths, chat worktrees and scan folders follow the repos that moved. Moving
-Home to another machine is a backup, a copy and a restore there; `public_host` and host sign-ins
-(`gh`, `claude`, `codex`) still name the old machine afterwards. `bundle.go` owns both commands.
+kept, and project repo paths, chat worktrees and scan folders follow the repos that moved.
+Restore refuses while a Home is reachable and is intended for recovery into a fresh installation.
+For a planned transfer use [Make Home](../../docs/machines.md#moving-home), which sets the new
+`public_host` and retires the old Home. Host sign-ins for `gh`, `claude` and `codex` are per machine.
 
 ## Search and reading
 
