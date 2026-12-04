@@ -1,35 +1,15 @@
 # exo
-A local website for running coding agents across your repos, with one queue for what needs you.
-Keep each chat to one line of work: a series of related commits reuses its cached context, while
-unrelated context makes agents worse and costlier, so starting (**+** per project, or **⌥1–9**),
-closing and reopening chats are all one step.
-```bash
-make                  # builds the UI and the Go binary
-./exo add ~/projects/my-repo
-./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
-```
-You need Go and Node to build, and [Claude Code](https://code.claude.com) or
-[pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
-To run it at login and restart it after a crash, through launchd on macOS or a systemd user unit on Linux:
-```bash
-./setup-service.sh              # also updates it after a rebuild
-./setup-service.sh --uninstall
-```
-Run that from a normal terminal: it records your PATH. Keys exported only in your shell won't reach it.
 
-## Working here
+You have a fixed attention bandwidth, your technology-based mental exoskeleton, not so much.
 
-Do related commits in a series in one chat; start a new chat for unrelated work.
-Checks run after turns; dependencies must be a week old.
-Keep folder READMEs to durable purpose, boundaries and rules. Update them when those change.
-Feature behavior belongs in the relevant topic document; read only topics needed for the task.
-Use the generated file map to locate code instead of maintaining file inventories here.
+The more lopsided the bandwidth ratio is, the worse the problems get. This mostly wasn't a problem before agents: technology like writing and abacus were like shoes, and simple deterministic software of 2010 or so, like a car. Now we have skyscraper-sized mecha robots.
 
-- [Structure and placement rules](docs/structure.md): read before adding or moving files.
-- [Guide](docs/guide.md): usage, configuration and operation.
-- [Features](docs/features.md): product overview.
-- [Deferred work](docs/notes.md): future work.
-- [Preview and image handling](docs/preview.md): headless checks and chat images.
+Now we can climb the abstraction mountain to ever higher heights. As you cross the treeline, the foothills, where stuff like function returns gets decided, will necessarily be harder to fully grasp: there is a fog and it gets thicker as you climb.
 
-The root command calls orchestration in internal/app; adapters in `agent/` reach it only through `Host`.
-Standalone backend mechanisms live in sibling internal packages. Shared settings descriptors live in `fields/`; the Preact UI lives in `web/src/`.
+The goal of exo is to blast the fog away, to let the user keep climbing higher and higher. To do this, exo should continually compress (and get better at compressing):
+1. the work occurring, by optimizing observability, visualization, metrics, and tests (and keeping them sacred), and
+2. the produced artifact, by standardization: type checkers, autoformatters, linters, and direct LOC minimization refactoring, among other methods.
+
+The user's attention is sacred and the more we're doing, the more actionable each communication with them should be. We should attempt to squeeze the intent out of the user as necessary (by asking and suggesting things).
+
+Some languages have better toolchains than others, and we should prefer the ones with stronger support for these tools, especially as projects get more complex, because they are better at clearing the fog to let us see further.
