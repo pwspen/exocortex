@@ -18,3 +18,4 @@ Read [commands on this machine](host_run.md) before changing host_run or how hel
 Read [request review](review.md) before changing what reaches the person or adding a review stage.
 Read [prompts and context](prompts.md) before changing any text agents get from exo.
 Read [voice](voice.md) before changing the voice routes, their vocabulary or what is read aloud.
+Read [what runs where](../../docs/machines.md) before changing where chats run or adding a runner.

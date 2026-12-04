@@ -10,7 +10,6 @@ package app
 // third adapter. A chat keeps the sandbox it started in.
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,15 +33,17 @@ const (
 
 // SandboxInfo is a catalog entry, for the settings page.
 type SandboxInfo struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Short labels a chat with where it runs.
+	Short  string `json:"short"`
 	Detail string `json:"detail"`
 }
 
 var sandboxCatalog = []SandboxInfo{
-	{SandboxHost, "On this machine, as you",
+	{SandboxHost, "On this machine, as you", "here",
 		"No isolation. Agents can read anything your account can, including exo's keys, and reach its API."},
-	{SandboxPodman, "A Podman container per chat",
+	{SandboxPodman, "A Podman container per chat", "container",
 		"Each chat runs in its own container with only its worktree and the repo's git objects. " +
 			"Your files, keys and exo's API stay out of reach. Claude Code, Codex and pi chats."},
 }
@@ -93,20 +94,6 @@ func (a *App) sandbox(c Chat) Sandbox {
 		return sb
 	}
 	return hostSandbox{}
-}
-
-// newChatSandbox is the setting, for a chat starting now.
-func (a *App) newChatSandbox(name string) string {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.newChatSandboxLocked(name)
-}
-
-func (a *App) newChatSandboxLocked(name string) string {
-	if _, known := agent.Kinds[name]; !known || a.cfg.Sandbox == "" {
-		return SandboxHost
-	}
-	return a.cfg.Sandbox
 }
 
 // startSetup gets a chat's sandbox ready and installs dependencies in its
@@ -364,33 +351,6 @@ func claudeHomes() []string {
 }
 
 func sandboxDir() string { return filepath.Join(exoHome(), "sandbox") }
-
-// SandboxView is the settings page's.
-type SandboxView struct {
-	Use     string        `json:"use"`
-	Catalog []SandboxInfo `json:"catalog"`
-	// Status says whether the chosen sandbox can run a chat now, and if not why.
-	Status   string `json:"status"`
-	Ready    bool   `json:"ready"`
-	TokenSet bool   `json:"token_set"`
-	// Tools are what contained chats may ask to run on this machine.
-	Tools []ToolView `json:"tools"`
-}
-
-func (a *App) SandboxView() SandboxView {
-	a.mu.RLock()
-	use := cmp.Or(a.cfg.Sandbox, SandboxHost)
-	a.mu.RUnlock()
-	v := SandboxView{Use: use, Catalog: sandboxCatalog, TokenSet: readSecrets()[claudeTokenSecret] != "", Ready: true,
-		Tools: a.ToolViews("host")}
-	if o, ok := a.sandboxes[use].(*ociSandbox); ok {
-		v.Ready, v.Status = o.status()
-		if v.Ready && !v.TokenSet {
-			v.Ready, v.Status = false, "Add a Claude Code token below. Containers can't use your own sign-in. Codex chats sign in through your codex login here."
-		}
-	}
-	return v
-}
 
 // SetSandbox picks where new Claude Code, Codex and pi chats run. Choosing a container
 // builds its image in the background, which takes a few minutes once.

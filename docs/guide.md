@@ -389,6 +389,7 @@ API token, so `/mcp` refuses other programs too, and a gateway call knows which 
 
 **SkyPilot.** Agents can look up catalog prices with `sky_gpus` before you add a key. Save a
 RunPod API key under **Settings → SkyPilot** to enable `sky_launch`, `sky_status` and `sky_down`.
+Running rentals are listed under **Settings → Machines**.
 Each launch requires approval in exo. The card shows the GPU, hourly estimate, rental deadline,
 and estimated total. SkyPilot installs on first use under `~/.exo/tools/skypilot` with a pinned
 version and a fixed dependency publication cutoff. exo installs a verified copy of uv if needed.
@@ -471,7 +472,9 @@ Every answer carries a `kind` (sent, stopped, answered, picked, started, switche
 reply, ask, pick, failed, checks, working, quiet, error) so a shortcut can play a sound for some and
 speak others. macOS Shortcuts has the same actions, and `say` speaks from a terminal.
 
-**Sandboxes.** Under **Settings → Rules → Sandbox** you choose where new Claude Code, Codex and pi chats run. On
+**Sandboxes.** Under **Settings → Rules → Machines** you choose the runner new Claude Code, Codex and
+pi chats get; a project's **Run new chats** setting and the new-chat composer can override it, and each
+chat shows its runner beside its model. See [what runs where](machines.md) for the model. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
 chat gets `exo-<chat id>`, which sees its worktree, the repo's git folder, and nothing else.
 The git folder is writable, so agents can delete refs and finish rebases, but its config, hooks,

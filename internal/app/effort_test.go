@@ -72,7 +72,7 @@ func TestInvalidNewChatEffortHasNoSideEffects(t *testing.T) {
 	repo := t.TempDir()
 	a := &App{projects: []Project{{Slug: "p", Repo: repo}}, cfg: Config{Roster: []Slot{{Name: "s", Agent: "fake", Model: "m"}}},
 		runners: map[string]Runner{"fake": effortStub{levels: []string{"low"}}}}
-	if _, err := a.NewChat("p", "s", "max", Reply{Text: "hi"}); err == nil || !strings.Contains(err.Error(), "not supported") {
+	if _, err := a.NewChat("p", "s", "max", "", Reply{Text: "hi"}); err == nil || !strings.Contains(err.Error(), "not supported") {
 		t.Fatalf("want effort error before any worktree creation, got %v", err)
 	}
 	entries, err := os.ReadDir(repo)

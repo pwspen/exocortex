@@ -151,8 +151,27 @@ func TestSandboxChoice(t *testing.T) {
 		t.Fatal("only catalog entries can be chosen")
 	}
 	a.cfg.Sandbox = SandboxPodman
-	if a.newChatSandbox("pi") != SandboxPodman || a.newChatSandbox("claude") != SandboxPodman || a.newChatSandbox("codex") != SandboxPodman {
+	runner := func(agent string, p Project, asked string) string {
+		r, err := a.runnerFor(agent, p, asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if runner("pi", Project{}, "") != SandboxPodman || runner("claude", Project{}, "") != SandboxPodman || runner("codex", Project{}, "") != SandboxPodman {
 		t.Fatal("all supported agents take the sandbox setting")
+	}
+	if runner("claude", Project{Runner: SandboxHost}, "") != SandboxHost {
+		t.Fatal("a project's runner beats the setting")
+	}
+	if runner("claude", Project{Runner: SandboxHost}, SandboxPodman) != SandboxPodman {
+		t.Fatal("the runner asked for beats the project's")
+	}
+	if runner("unknown-agent", Project{Runner: SandboxPodman}, "") != SandboxHost {
+		t.Fatal("an agent exo doesn't know stays here")
+	}
+	if _, err := a.runnerFor("claude", Project{}, "nope"); err == nil {
+		t.Fatal("only catalog runners can be asked for")
 	}
 	if !a.sandbox(Chat{Agent: "codex", Sandbox: SandboxPodman}).Contained() {
 		t.Fatal("a podman Codex chat is contained")

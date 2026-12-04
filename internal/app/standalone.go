@@ -93,5 +93,5 @@ func (a *App) Handoff(id, project string) (Chat, error) {
 	if !found {
 		slot, effort = "auto", ""
 	}
-	return a.NewChat(project, slot, effort, Reply{origin: id, Text: text.String()})
+	return a.NewChat(project, slot, effort, "", Reply{origin: id, Text: text.String()})
 }

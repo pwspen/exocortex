@@ -6,6 +6,7 @@ import { Checks, CommitLine } from "../shared/components";
 import { fail, showToast } from "../shared/events";
 import { clock, compact, money, tokenSplit } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
+import { runnerLabel } from "../shared/runners";
 import { rosterSlots, SlotIcon, SlotMark } from "../shared/slots";
 import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
@@ -768,6 +769,9 @@ export function ChatView({
                 editable={open && !live && !busy}
                 onPick={(slot) => void post(`/api/chats/${id}/slot`, { slot }).then(load).catch(fail)}
               />
+            </span>
+            <span class="chat-runner" title="Where this chat runs. See Settings → Machines.">
+              {runnerLabel(chat.sandbox)}
             </span>
             <span>{statusText(chat)}</span>
             {chat.approval && (

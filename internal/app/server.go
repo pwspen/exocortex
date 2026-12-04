@@ -93,7 +93,7 @@ func (a *App) state() map[string]any {
 	roster := slices.Clone(a.cfg.Roster)
 	a.mu.RUnlock()
 	l := a.limits()
-	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "meter": a.meter(time.Now()),
+	return map[string]any{"projects": views, "chats": a.OpenChats(), "roster": roster, "agents": agentViews(), "runners": runnerSummaries(), "host": hostName(), "meter": a.meter(time.Now()),
 		"runpod": a.runpodMeter(), "boot": a.boot, "restart": a.restartStatus(), "commit_magnitude": l.CommitMagnitude,
 		"token_blocks": [2]int{l.TokenBlocksFrom, l.TokenBlocksTo},
 		"line_blocks":  [2]int{l.LineBlocksFrom, l.LineBlocksTo}}
@@ -336,7 +336,7 @@ func (a *App) routes() http.Handler {
 		reply(w, nil, SetFlowKey(r.PathValue("name"), b.Key))
 	})
 	mux.HandleFunc("POST /api/flows/{flow}/run", a.runFlow)
-	mux.HandleFunc("GET /api/sandbox", func(w http.ResponseWriter, r *http.Request) { reply(w, a.SandboxView(), nil) })
+	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.MachinesView(), nil) })
 	mux.HandleFunc("PUT /api/sandbox", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Use string `json:"use"`
@@ -408,6 +408,16 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		reply(w, nil, a.UpdateProject(r.PathValue("slug"), b.Base, b.AutoRestart, b.MergeTurns, b.AutoClose))
+	})
+	mux.HandleFunc("PUT /api/projects/{slug}/runner", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Runner string `json:"runner"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.SetProjectRunner(r.PathValue("slug"), b.Runner))
 	})
 	mux.HandleFunc("GET /api/projects/{slug}/prompts", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.ProjectPrompts(r.PathValue("slug"))
@@ -635,13 +645,14 @@ func (a *App) routes() http.Handler {
 			Project string `json:"project"`
 			Slot    string `json:"slot"`
 			Effort  string `json:"effort"`
+			Runner  string `json:"runner"`
 			Reply
 		}
 		if err := readBody(r, &b); err != nil {
 			reply(w, nil, err)
 			return
 		}
-		c, err := a.NewChat(b.Project, b.Slot, b.Effort, b.Reply)
+		c, err := a.NewChat(b.Project, b.Slot, b.Effort, b.Runner, b.Reply)
 		reply(w, c, err)
 	})
 	mux.HandleFunc("POST /api/context/preview", func(w http.ResponseWriter, r *http.Request) {

@@ -222,7 +222,7 @@ func (a *App) voiceSend(client, text string) voiceReply {
 
 // voiceStart opens a chat on the roster's default slot and makes it current.
 func (a *App) voiceStart(client string, p Project, first string) voiceReply {
-	c, err := a.NewChat(p.Slug, "", "", Reply{Text: first, Voice: true})
+	c, err := a.NewChat(p.Slug, "", "", "", Reply{Text: first, Voice: true})
 	if err != nil {
 		return voiceErr(err)
 	}

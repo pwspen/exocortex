@@ -197,6 +197,8 @@ type Project struct {
 	Base     string      `json:"base"`
 	// AutoRestart restarts what each merge changed. Only exo's own repo offers it.
 	AutoRestart bool `json:"auto_restart,omitempty"`
+	// Runner is where this project's new chats run; "" follows the Sandbox setting.
+	Runner string `json:"runner,omitempty"`
 	// MergeTurns lands every turn that ends clean with new commits, as if the
 	// person clicked Merge. Otherwise work lands when its chat closes. See autoMerge.
 	MergeTurns bool `json:"merge_turns,omitempty"`

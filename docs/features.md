@@ -21,6 +21,7 @@
 - Redacted chat history lives in private SQLite storage, with shared user/agent search,
   conversation exports and opaque commit references. Resume artifacts stay alongside it.
 - Agents get the READMEs above their folder, and a tray shows what each message adds, with token counts.
+- A Machines page names what runs where: Home, the runners chats execute on, your devices and rentals. Each chat shows its runner, chosen per chat, per project or by default.
 - Agents rent RunPod GPUs through SkyPilot after you approve, and connect over SSH.
 - Agents in a container can ask to run one script on your own machine, such as a macOS-only build; each runs only after you approve it, and every request is logged.
 - Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.

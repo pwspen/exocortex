@@ -3,9 +3,7 @@ import { useCallback, useEffect, useState } from "preact/hooks";
 import type {
   ModelInfo,
   ModelRoles,
-  Policy,
   RunPodSettings as RunPodSettingsInfo,
-  SandboxSettings as SandboxSettingsInfo,
   Slot,
   ToolView,
 } from "../shared/api";
@@ -25,8 +23,10 @@ import { CodewordSettings } from "./codeword";
 import { ContextSettings } from "./context";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry, VoiceTry } from "./flows";
+import { MachinesSettings } from "./machines";
 import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
+import { ToolPolicies } from "./tools";
 import "./settings.css";
 
 // wear gives slot i an icon or color. Icons are unique, so a slot already
@@ -376,144 +376,8 @@ function GuideTools() {
   return <ToolPolicies tools={tools} busy={busy} run={run} />;
 }
 
-// SandboxSettings picks where new Claude Code and Codex chats run. A chat keeps the
-// sandbox it started in.
-function SandboxSettings() {
-  const [info, setInfo] = useState<SandboxSettingsInfo | null>(null);
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => setInfo(await api<SandboxSettingsInfo>("/api/sandbox")), []);
-  useEffect(() => {
-    load().catch(fail);
-  }, [load]);
-  // The image builds in the background, so check back until it's ready.
-  useEffect(() => {
-    if (!info || info.ready || info.use === "host") return;
-    const id = setInterval(() => load().catch(() => {}), 5000);
-    return () => clearInterval(id);
-  }, [info, load]);
-  if (!info) return <p class="sub">Loading sandbox settings</p>;
-  const run = async (f: () => Promise<unknown>, done = "Saved") => {
-    setBusy(true);
-    try {
-      await f();
-      await load();
-      showToast(done);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <p class="sub">Where new Claude Code, Codex and pi chats run. Open chats keep theirs.</p>
-      {info.catalog.map((s) => (
-        <label key={s.id} class="choice">
-          <input
-            type="radio"
-            name="sandbox"
-            checked={info.use === s.id}
-            disabled={busy}
-            onChange={() => run(() => api("/api/sandbox", "PUT", { use: s.id }))}
-          />
-          <span>
-            <strong>{s.name}</strong>
-            <span class="sub">{s.detail}</span>
-          </span>
-        </label>
-      ))}
-      {info.use !== "host" && (
-        <>
-          <p class={info.ready ? "sub" : "sub warn"}>{info.status}</p>
-          <p class="sub">
-            Containers can't use your own Claude sign-in. Run <code>claude setup-token</code> in a terminal
-            and paste the token here. exo passes it to each container's Claude Code and redacts it from logs.
-            Codex chats need no token: exo refreshes your own <code>codex login</code> here and passes each
-            container only short-lived access tokens. pi uses its own private folder and the provider key
-            resolved from your host pi login.
-          </p>
-          <div class="row">
-            <SettingInput
-              type="password"
-              autocomplete="off"
-              aria-label="Claude Code token"
-              placeholder={info.token_set ? "Token saved" : "Paste a Claude Code token"}
-              value=""
-              clear
-              done="Token saved"
-              save={async (token) => {
-                await api("/api/sandbox/token", "PUT", { token });
-                await load();
-              }}
-            />
-            {info.token_set && (
-              <button
-                type="button"
-                class="btn danger"
-                disabled={busy}
-                onClick={() => run(() => api("/api/sandbox/token", "PUT", { token: "" }), "Token removed")}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-          <h2>Commands on this machine</h2>
-          <p class="sub">
-            Agents in a container can ask to run a script here, for what only this machine can do. You approve
-            each one on its card; it then runs with your login shell in the chat's folder.
-          </p>
-          <ToolPolicies tools={info.tools} busy={busy} run={run} />
-        </>
-      )}
-    </>
-  );
-}
-
-const policyLabels: Record<Policy, string> = {
-  allow: "Runs without asking",
-  prompt: "Agent's harness asks",
-  approve: "Approved in exo",
-  hidden: "Hidden from agents",
-};
-
-// ToolPolicies picks how each gateway tool's calls run, from the policies the tool allows.
-function ToolPolicies({
-  tools,
-  busy,
-  run,
-}: {
-  tools: ToolView[];
-  busy: boolean;
-  run: (f: () => Promise<unknown>) => Promise<void>;
-}) {
-  return (
-    <>
-      {tools.map((t) => (
-        <label key={t.name} class="row tool-policy">
-          <span>
-            <code>{t.name}</code> {t.description}
-          </span>
-          <select
-            class="field"
-            value={t.policy}
-            disabled={busy}
-            onChange={(e) => run(() => api(`/api/tools/${t.name}`, "PUT", { policy: e.currentTarget.value }))}
-          >
-            {t.policies.map((p) => (
-              <option key={p} value={p}>
-                {policyLabels[p]}
-                {p === t.default ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-    </>
-  );
-}
-
-// RunPodSettings holds the key, the limits on renting, how each gateway tool
-// runs, and the pods exo has rented. The key is never sent back to the page.
+// RunPodSettings holds the key, the limits on renting and how each gateway tool
+// runs. The key is never sent back to the page; rentals show under Machines.
 function RunPodSettings() {
   const [info, setInfo] = useState<RunPodSettingsInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -576,25 +440,9 @@ function RunPodSettings() {
         starts.
       </p>
       <ToolPolicies tools={info.tools} busy={busy} run={run} />
-      <h2>GPU rentals</h2>
-      {info.pods.length === 0 && <p class="sub">exo has no GPU rentals.</p>}
-      {info.pods.map((p) => (
-        <div key={p.id} class="row runpod-pod">
-          <span>
-            <code>ssh {p.alias}</code> {p.count}× {p.gpu}, {(p.status ?? "starting").toLowerCase()}, $
-            {p.rate.toFixed(2)}/h, ends {new Date(p.ends).toLocaleTimeString([], { timeStyle: "short" })}
-            {p.chat_title ? `, from ${p.chat_title}${p.chat_open ? "" : " (ended)"}` : ""}
-          </span>
-          <button
-            type="button"
-            class="btn danger"
-            disabled={busy}
-            onClick={() => run(() => api(`/api/runpod/pods/${p.id}/stop`, "POST", {}), "Rental terminated")}
-          >
-            Terminate
-          </button>
-        </div>
-      ))}
+      <p class="sub">
+        Running rentals are listed under <a href="#/settings/machines">Machines</a>.
+      </p>
     </>
   );
 }
@@ -657,7 +505,7 @@ const settingsSections = [
   { id: "search", group: "Rules", label: "Search", View: () => <FieldsSection id="search" /> },
   { id: "limits", group: "Rules", label: "Limits", View: () => <FieldsSection id="limits" /> },
   { id: "toolchains", group: "Rules", label: "Languages & Toolchains", View: ToolchainSettings },
-  { id: "sandbox", group: "Rules", label: "Sandbox", View: SandboxSettings },
+  { id: "machines", group: "Rules", label: "Machines", View: MachinesSettings },
   { id: "remote", group: "Rules", label: "Remote access", View: RemoteSettings },
   { id: "runpod", group: "Services", label: "SkyPilot", View: RunPodSettings },
 ];

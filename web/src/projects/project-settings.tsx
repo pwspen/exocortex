@@ -7,6 +7,7 @@ import { post } from "../shared/api";
 import { Switch, saveSetting } from "../shared/controls";
 import { fail } from "../shared/events";
 import { ago } from "../shared/format";
+import { runnerList } from "../shared/runners";
 import { ProjectChecks } from "./checks";
 import { ProjectDispatch } from "./dispatch";
 import { ProjectToolchains } from "./toolchains";
@@ -153,6 +154,27 @@ export function ProjectSettings({
           />
         )}
       </div>
+      <label class="row project-runner">
+        <span>Run new chats</span>
+        <select
+          class="field"
+          value={d.project.runner ?? ""}
+          onChange={(e) =>
+            saveSetting(async () => {
+              const runner = e.currentTarget.value;
+              await post(`/api/projects/${slug}/runner`, { runner });
+              setD((current) => current && { ...current, project: { ...current.project, runner } });
+            })
+          }
+        >
+          <option value="">Where Settings → Machines says</option>
+          {runnerList().map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.id === "host" ? "On this machine" : `In a ${r.short}`}
+            </option>
+          ))}
+        </select>
+      </label>
       {d.restart && (
         <div class="row">
           <button type="button" class="btn" onClick={() => void restart("frontend")}>

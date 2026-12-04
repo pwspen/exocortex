@@ -33,6 +33,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
+import { setRunners } from "../shared/runners";
 import { RunningSlots, SlotIcon, setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
 import "./main.css";
@@ -289,6 +290,7 @@ function App() {
       .then((s) => {
         setCommitBlocks(s.commit_magnitude);
         setRosterIcons(s.roster);
+        setRunners(s.runners ?? [], s.host ?? "");
         setState(s);
       })
       .catch(fail);

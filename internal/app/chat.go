@@ -327,17 +327,18 @@ func title(text string) string {
 	return line
 }
 
-func (a *App) NewChat(project, slotName, effort string, r Reply) (Chat, error) {
+// NewChat starts a chat on the runner asked for, or the project's default.
+func (a *App) NewChat(project, slotName, effort, runner string, r Reply) (Chat, error) {
 	s, err := a.slot(slotName)
 	if err != nil {
 		return Chat{}, err
 	}
-	return a.newChat(project, s, effort, r, chatStart{auto: slotName == "auto"})
+	return a.newChat(project, s, effort, r, chatStart{auto: slotName == "auto", runner: runner})
 }
 
 type chatStart struct {
-	role, taskID, chatID string
-	auto                 bool
+	role, taskID, chatID, runner string
+	auto                         bool
 }
 
 func (a *App) newChat(project string, s Slot, effort string, r Reply, start chatStart) (Chat, error) {
@@ -354,6 +355,10 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 	if err := a.validateEffort(Chat{Agent: s.Agent, Model: s.Model}, p.Dir(), effort); err != nil {
 		return Chat{}, err
 	}
+	runner, err := a.runnerFor(s.Agent, p, start.runner)
+	if err != nil {
+		return Chat{}, err
+	}
 
 	timing.phase("select-agent-and-effort")
 	id := newID()
@@ -366,7 +371,6 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 		timing.phase("sync")
 	}
 	var branch, dir string
-	var err error
 	if taskID != "" {
 		branch, dir, err = prepareWorktree(p, id)
 	} else {
@@ -383,7 +387,7 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 		notice = "Auto selected " + s.Name + ": " + autoReason(s, a.quotaSnapshot(), now) + ". " + notice
 	}
 	c := &Chat{Parent: r.origin, Role: role, Notice: notice, ID: id, Ref: newChatRef(), Title: title(r.Text), Project: p.Slug, Slot: s.Name, Agent: s.Agent, Model: s.Model,
-		Effort: effort, Branch: branch, Worktree: dir, Sandbox: a.newChatSandbox(s.Agent), Status: StatusIdle,
+		Effort: effort, Branch: branch, Worktree: dir, Sandbox: runner, Status: StatusIdle,
 		Created: now, Updated: now, Since: now}
 	if role == roleGuide {
 		c.Title = "Project guide"

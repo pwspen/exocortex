@@ -36,6 +36,7 @@ export function CommandBar({
   setPicks: (picks: number[]) => void;
 }) {
   const [slot, setSlot] = useState("auto");
+  const [runner, setRunner] = useState("");
   const [effortChoice, setEffortChoice] = useState({ target: "", value: "" });
   const current = slot === "auto" || roster.some((s) => s.name === slot) ? slot : (roster[0]?.name ?? "");
   const picked = roster.find((s) => s.name === current);
@@ -104,6 +105,8 @@ export function CommandBar({
           roster={roster}
           slot={current}
           onSlot={setSlot}
+          runner={runner}
+          onRunner={setRunner}
           effortControl={
             current === "auto"
               ? undefined
@@ -119,7 +122,16 @@ export function CommandBar({
           tray={project.slug === chatsProject ? undefined : { project: project.slug, defaults: newChatItems }}
           focus={focus}
           onSend={(text, images, context, _action, codeword) =>
-            startChat({ project: project.slug, slot: current, effort, text, images, context, codeword })
+            startChat({
+              project: project.slug,
+              slot: current,
+              effort,
+              runner: runner || undefined,
+              text,
+              images,
+              context,
+              codeword,
+            })
           }
         />
       )}

@@ -3,6 +3,7 @@ import type { Attachment, Chat, ContextItem, Slot } from "../shared/api";
 import { readImage } from "../shared/api";
 import { codeword, withoutCodeword } from "../shared/codeword";
 import { fail } from "../shared/events";
+import { runnerList } from "../shared/runners";
 import { SlotPicker } from "../shared/slots";
 import { type EffortControl, EffortSlider } from "./effort";
 import { addItem, ContextTray, pathMime, repoPath, type TrayTarget } from "./tray";
@@ -48,6 +49,9 @@ export function Composer(props: {
   roster?: Slot[];
   slot?: string;
   onSlot?: (s: string) => void;
+  // runner, with onRunner, adds a picker of where a new chat runs; "" follows the default.
+  runner?: string;
+  onRunner?: (r: string) => void;
   placeholder: string;
   // status is the agent's run state, "working" or "blocked", while a turn is live.
   status?: string;
@@ -306,6 +310,22 @@ export function Composer(props: {
             value={props.slot ?? ""}
             onChange={(s) => props.onSlot?.(s)}
           />
+        )}
+        {props.onRunner && runnerList().length > 1 && (
+          <select
+            class="runner-pick"
+            aria-label="Where the chat runs"
+            title="Where this chat runs. Default follows the project, then Settings → Machines."
+            value={props.runner ?? ""}
+            onChange={(e) => props.onRunner?.(e.currentTarget.value)}
+          >
+            <option value="">Default runner</option>
+            {runnerList().map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.id === "host" ? "Here" : `In a ${r.short}`}
+              </option>
+            ))}
+          </select>
         )}
         {props.effortControl && (
           <EffortSlider

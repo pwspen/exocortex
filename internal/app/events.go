@@ -45,6 +45,13 @@ func (h *Hub) add() *subscriber {
 	return s
 }
 
+// count is how many pages hold the stream open.
+func (h *Hub) count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs)
+}
+
 func (h *Hub) drop(s *subscriber) {
 	h.mu.Lock()
 	delete(h.subs, s)

@@ -1,0 +1,19 @@
+.machine {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 16px;
+}
+.machine dt {
+  color: var(--muted);
+}
+.machine dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.machine-device {
+  margin: 0 0 8px;
+}
+.machine-device .sub {
+  margin: 0;
+}

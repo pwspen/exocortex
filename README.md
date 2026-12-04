@@ -47,6 +47,7 @@ Use the generated file map to locate code instead of maintaining file inventorie
 - [Structure and placement rules](docs/structure.md): read before adding or moving files.
 - [Guide](docs/guide.md): usage, configuration and operation.
 - [Features](docs/features.md): product overview.
+- [What runs where](docs/machines.md): Home, runners, devices and rentals.
 - [Deferred work](docs/notes.md): future work.
 - [Preview and image handling](docs/preview.md): headless checks and chat images.
 

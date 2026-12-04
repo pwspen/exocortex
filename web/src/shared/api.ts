@@ -47,6 +47,8 @@ export interface Project {
   working: number;
   top: number;
   auto_restart?: boolean;
+  // runner is where this project's new chats run; unset follows the default runner.
+  runner?: string;
   // merge_turns lands every turn that ends clean with new commits; otherwise
   // work lands when its chat closes. auto_close then closes a chat once a
   // turn's merge lands everything.
@@ -165,6 +167,8 @@ export interface Chat {
   slot: string;
   agent: string;
   model: string;
+  // sandbox is the runner the chat runs on; unset means this machine.
+  sandbox?: string;
   status: string;
   // Empty/unset keeps the agent's defaults; otherwise a supported effort level.
   effort?: string;
@@ -365,17 +369,38 @@ export interface RemoteView {
   // voice_token opens only the voice routes, for a Siri Shortcut to hold.
   voice_token: string;
 }
-export interface SandboxInfo {
+// What runs where; see docs/machines.md. Home is this exo, runners are where
+// chats execute, devices are where the person is, rentals are what chats use.
+export interface HomeView {
+  hostname: string;
+  os: string;
+  arch: string;
+  listen: string;
+  public_host?: string;
+  service?: string;
+  home: string;
+  pages: number;
+}
+export interface RunnerView {
   id: string;
   name: string;
+  short: string;
   detail: string;
-}
-
-export interface SandboxSettings {
-  use: string;
-  catalog: SandboxInfo[];
-  status: string;
+  default: boolean;
   ready: boolean;
+  status: string;
+  chats: number;
+  projects?: string[];
+}
+export interface RunnerSummary {
+  id: string;
+  short: string;
+}
+export interface MachinesView {
+  home: HomeView;
+  runners: RunnerView[];
+  devices: { name: string; roles: string[] }[];
+  rentals: RentedPod[];
   token_set: boolean;
   tools: ToolView[];
 }
@@ -435,6 +460,9 @@ export interface AppState {
   chats: OpenChat[];
   roster: Slot[];
   agents: AgentInfo[];
+  runners: RunnerSummary[];
+  // host is Home's machine name, which labels chats running on it.
+  host: string;
   meter: Meter;
   runpod?: RunPodMeter;
   boot: number;

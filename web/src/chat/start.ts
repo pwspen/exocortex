@@ -8,6 +8,8 @@ interface NewChatRequest {
   project: string;
   slot: string;
   effort?: string;
+  // runner is where the chat runs; unset follows the project's or the default runner.
+  runner?: string;
   text: string;
   images: Attachment[];
   context: ContextItem[];

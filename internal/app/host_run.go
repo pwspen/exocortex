@@ -104,7 +104,7 @@ func holdHostRun(a *App, chat string, args json.RawMessage) (Call, error) {
 		fmt.Fprintf(&b, "\n\n**Runs code from the worktree, which the agent can edit:** `%s`. You're approving whatever that holds when it runs.",
 			strings.Join(used, "`, `"))
 	}
-	return Call{Title: "running a command on this machine", Ask: Ask{Detail: b.String(), Cwd: dir, Boundary: "host"}}, nil
+	return Call{Title: "running a command on " + hostName() + ", your machine", Ask: Ask{Detail: b.String(), Cwd: dir, Boundary: "host"}}, nil
 }
 
 func runHostRun(a *App, chat string, args json.RawMessage) (string, error) {
