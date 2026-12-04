@@ -23,9 +23,13 @@ func writeChatRef(dir, ref string) error {
 
 // Runs before Git creates the commit, so signing includes the trailer and
 // --no-verify cannot accidentally omit it. Existing references survive replay.
+// The same hook refuses a commit by the wrong identity, see commit_identity.go.
 func commitMessage(path string) error {
 	dir, err := os.Getwd()
 	if err != nil {
+		return err
+	}
+	if err := refuseMismatch(dir); err != nil {
 		return err
 	}
 	refPath, err := gitLine(dir, "rev-parse", "--path-format=absolute", "--git-path", "exo-chat-ref")

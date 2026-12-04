@@ -6,10 +6,69 @@ package app
 // next git command, including rebases, amends and hooks.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 )
+
+// identityFile in the worktree's git admin directory tells the commit hook,
+// which runs without the app, who the project's commits must be by.
+const identityFile = "exo-commit-identity"
+
+// requiredIdentity reads the rule the hook enforces; none when no file.
+func requiredIdentity(dir string) (CommitRules, error) {
+	path, err := gitLine(dir, "rev-parse", "--path-format=absolute", "--git-path", identityFile)
+	if err != nil {
+		return CommitRules{}, err
+	}
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return CommitRules{}, nil
+	}
+	if err != nil {
+		return CommitRules{}, err
+	}
+	name, email, _ := strings.Cut(strings.TrimSuffix(string(b), "\n"), "\n")
+	return CommitRules{AuthorName: name, AuthorEmail: email}, nil
+}
+
+// parseIdent splits git var output, "Name <email> time zone".
+func parseIdent(ident string) (name, email string) {
+	name, rest, ok := strings.Cut(ident, " <")
+	if !ok {
+		return strings.TrimSpace(ident), ""
+	}
+	email, _, _ = strings.Cut(rest, ">")
+	return name, email
+}
+
+// refuseMismatch is the hook's check: the commit git is about to make must be
+// by the project's identity. Refusing here, before the commit exists, turns a
+// check failure after the turn into an immediate one with the fix attached.
+func refuseMismatch(dir string) error {
+	r, err := requiredIdentity(dir)
+	if err != nil || (r.AuthorName == "" && r.AuthorEmail == "") {
+		return err
+	}
+	var wrong []string
+	for _, role := range []string{"AUTHOR", "COMMITTER"} {
+		ident, err := gitLine(dir, "var", "GIT_"+role+"_IDENT")
+		if err != nil {
+			return err
+		}
+		name, email := parseIdent(ident)
+		if r.AuthorName != "" && name != r.AuthorName || r.AuthorEmail != "" && !strings.EqualFold(email, r.AuthorEmail) {
+			wrong = append(wrong, strings.ToLower(role)+" "+name+" <"+email+">")
+		}
+	}
+	if len(wrong) == 0 {
+		return nil
+	}
+	return fmt.Errorf("exo: this project's commits must be by %s, but this one would have %s. "+
+		"The worktree is configured for it, so unset GIT_AUTHOR_* and GIT_COMMITTER_* in your shell, or prefix the command: %sgit commit …",
+		r.who(), strings.Join(wrong, " and "), r.identityPrefix())
+}
 
 // writeIdentity sets user.name and user.email in dir's per-worktree config,
 // or unsets them when the project has no rule, so git's own configuration
@@ -19,6 +78,17 @@ func writeIdentity(dir string, r CommitRules) error {
 	// turns it on itself from 2.46 when --worktree is used; older versions
 	// refuse, so set it first.
 	if _, err := git(dir, "config", "extensions.worktreeConfig", "true"); err != nil {
+		return err
+	}
+	path, err := gitLine(dir, "rev-parse", "--path-format=absolute", "--git-path", identityFile)
+	if err != nil {
+		return err
+	}
+	if r.AuthorName == "" && r.AuthorEmail == "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if err := os.WriteFile(path, []byte(r.AuthorName+"\n"+r.AuthorEmail+"\n"), 0o600); err != nil {
 		return err
 	}
 	for key, value := range map[string]string{"user.name": r.AuthorName, "user.email": r.AuthorEmail} {
