@@ -18,9 +18,23 @@ model, and the Machines page counts the open chats on each runner. Planned runne
 a sandbox service or another machine of yours running `exo runner`, slot into the same list.
 
 **Devices** are where you are: a browser, a phone with Siri, a machine with tools a container lacks.
-A device holds a sign-in cookie or a voice token and nothing else. Today the only device exo knows is
-Home's own machine, which runs approved `host_run` scripts; the card names it. A helper on another
-device, so a Linux Home can ask a Mac to build, is planned.
+A device holds a sign-in cookie or a voice token and nothing else. Your tailnet is your set of devices:
+exo keeps no registry of them, since [Tailscale](https://tailscale.com) already names each machine,
+gives it a certificate and says whether it's online. The Machines page lists the peers and whether
+exo is on them. Home's own machine runs approved `host_run` scripts; the card names it. A helper on
+another device, so a Linux Home can ask a Mac to build, is planned.
+
+## One Home
+
+Install exo on any machine of the tailnet with the same command. Before serving, `exo serve` asks
+Tailscale for its peers and probes each one's `/api/home`, the one route anyone on the tailnet may
+read, which says whether an exo is Home or idle. Finding a Home, it stays **idle**: its own address
+sends the browser to Home, and it looks again every few seconds. Finding none, it is Home. A Home that
+moved away leaves `retired.json` naming where Home went, and stays idle for good. That check at the
+moment something tries to become Home is the whole rule; there is no pull, only move or backup
+(`exo backup`, `exo restore`). With Tailscale present, exo takes its tailnet name as `public_host`
+and runs `tailscale serve --bg <port>` itself when nothing is served yet, so the phone and peers reach
+it without setup; the Machines page says when that failed and what to run.
 
 **Rentals** are resources a chat uses but does not run on, like the GPUs SkyPilot rents. They are
 listed under Machines, apart from runners, so renting a GPU for an experiment stays distinct from

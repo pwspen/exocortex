@@ -62,6 +62,7 @@ export function MachinesSettings() {
               devices.
             </>
           )}
+          {home.serve_warn && <span class="sub warn"> Not reachable on the tailnet: {home.serve_warn}</span>}
         </dd>
         <dt>Service</dt>
         <dd>
@@ -136,6 +137,24 @@ export function MachinesSettings() {
           <strong>{d.name}</strong> <span class="sub">{d.roles.join(" · ")}</span>
         </p>
       ))}
+      {info.peers?.map((p) => (
+        <p key={p.host} class="machine-device">
+          <strong>{p.name}</strong>{" "}
+          <span class="sub">
+            {p.os} ·{" "}
+            {p.online
+              ? p.role
+                ? `exo installed, ${p.role === "home" ? "Home" : "idle"}`
+                : "no exo"
+              : "offline"}
+          </span>
+        </p>
+      ))}
+      <p class="sub">
+        {info.peers
+          ? "Your tailnet is your set of devices. Install exo on any of them with the same command, and it stays idle while this one is Home."
+          : "With Tailscale, every machine on your tailnet is a device, and exo on any of them finds this Home."}
+      </p>
       <p class="sub">
         Agents in a container can ask to run a script on a device, for what only it can do. You approve each
         one on its card; it then runs with your login shell in the chat's folder.

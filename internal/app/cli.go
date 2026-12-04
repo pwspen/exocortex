@@ -128,6 +128,11 @@ func Main() {
 		if err := os.Chmod(exoHome(), 0o700); err != nil {
 			log.Printf("exo: %v", err)
 		}
+		a.joinTailnet()
+		if a.role == roleIdle {
+			err = a.serveIdle(l)
+			break
+		}
 		if _, err := apiToken(); err != nil {
 			log.Fatal("exo: ", err)
 		}

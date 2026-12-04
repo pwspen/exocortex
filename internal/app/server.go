@@ -337,6 +337,7 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/flows/{flow}/run", a.runFlow)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) { reply(w, a.MachinesView(), nil) })
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
 	mux.HandleFunc("PUT /api/sandbox", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Use string `json:"use"`
@@ -895,8 +896,9 @@ func (a *App) guard(app http.Handler) http.Handler {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
-		// The voice token opens only the voice routes; see voice.go.
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && !signedIn(r) && !a.voiceSignedIn(r) {
+		// The voice token opens only the voice routes; see voice.go. /api/home
+		// says only what this exo is, so tailnet peers can find Home; see tailnet.go.
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/login" && r.URL.Path != "/api/home" && !signedIn(r) && !a.voiceSignedIn(r) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"signed out","signed_out":true}` + "\n"))

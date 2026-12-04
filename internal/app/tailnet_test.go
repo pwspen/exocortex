@@ -1,0 +1,115 @@
+package app
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"exocortex/internal/jsonfile"
+)
+
+// fakeTailnet puts a tailscale on PATH whose status lists these peers, and
+// points probes at plain HTTP so httptest servers can stand in for them.
+func fakeTailnet(t *testing.T, peers ...string) {
+	t.Helper()
+	bin := t.TempDir()
+	var list []string
+	for i, host := range peers {
+		list = append(list, `"k`+string(rune('a'+i))+`":{"HostName":"peer","DNSName":"`+host+`.","OS":"linux","Online":true}`)
+	}
+	status := `{"Self":{"HostName":"mac","DNSName":"mac.ts.net.","OS":"macOS"},"Peer":{` + strings.Join(list, ",") + `}}`
+	script := "#!/bin/sh\ncase \"$1 $2\" in\n\"status --json\") echo '" + status + "' ;;\n\"serve status\") echo 'No serve config' ;;\n*) exit 0 ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(bin, "tailscale"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	old := peerScheme
+	peerScheme = "http"
+	t.Cleanup(func() { peerScheme = old })
+}
+
+// peerServer is an exo on the tailnet answering /api/home with that role.
+func peerServer(t *testing.T, role string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/home" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(homeAnswer{Role: role, Name: "peer", ID: "x"})
+	}))
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://")
+}
+
+func TestDecideRoleFollowsTheOneHomeRule(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	idle := peerServer(t, roleIdle)
+	fakeTailnet(t, idle, "127.0.0.1:1")
+	if role, _ := decideRole(); role != roleHome {
+		t.Fatal("idle peers and an unreachable one leave this exo Home, got", role)
+	}
+	home := peerServer(t, roleHome)
+	fakeTailnet(t, idle, home)
+	if role, at := decideRole(); role != roleIdle || at != home {
+		t.Fatalf("a Home on the tailnet makes this exo idle: %s at %s", role, at)
+	}
+	fakeTailnet(t, idle)
+	if err := jsonfile.Write(retiredPath(), retired{Home: "desk.ts.net"}); err != nil {
+		t.Fatal(err)
+	}
+	if role, at := decideRole(); role != roleIdle || at != "desk.ts.net" {
+		t.Fatalf("a retired Home stays idle even alone: %s at %s", role, at)
+	}
+}
+
+func TestIdleServerSendsBrowsersHome(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{cfg: Config{Listen: "127.0.0.1:7777", PublicHost: "mac.ts.net"}, role: roleIdle, homeAt: "desk.ts.net"}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://"+a.homeAt+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+	})
+	h := a.guardIdle(mux)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://localhost:7777/?x=1", nil))
+	if w.Code != http.StatusTemporaryRedirect || w.Header().Get("Location") != "https://desk.ts.net/?x=1" {
+		t.Fatalf("%d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "https://mac.ts.net/api/home", nil))
+	var ans homeAnswer
+	if err := json.NewDecoder(w.Body).Decode(&ans); err != nil || ans.Role != roleIdle || ans.Home != "desk.ts.net" {
+		t.Fatalf("%d %+v %v", w.Code, ans, err)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://evil.example/api/home", nil))
+	if w.Code != http.StatusForbidden {
+		t.Fatal("other hosts are refused, got", w.Code)
+	}
+}
+
+func TestHomeAnswersPeersWithoutSignIn(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{cfg: Config{Listen: "127.0.0.1:7777", PublicHost: "mac.ts.net"}, role: roleHome, hub: &Hub{}}
+	h := a.guard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) }))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "https://mac.ts.net/api/home", nil))
+	var ans homeAnswer
+	if w.Code != http.StatusOK || json.NewDecoder(w.Body).Decode(&ans) != nil || ans.Role != roleHome || ans.ID == "" {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if homeID() != ans.ID {
+		t.Fatal("the id isn't kept")
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "https://mac.ts.net/api/state", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatal("the rest still needs a sign-in, got", w.Code)
+	}
+}

@@ -390,6 +390,15 @@ export interface HomeView {
   service?: string;
   home: string;
   pages: number;
+  serve_warn?: string;
+}
+// A machine on the tailnet; role is home or idle when exo answered there.
+export interface PeerView {
+  name: string;
+  host: string;
+  os: string;
+  online: boolean;
+  role?: string;
 }
 export interface RunnerView {
   id: string;
@@ -410,6 +419,7 @@ export interface MachinesView {
   home: HomeView;
   runners: RunnerView[];
   devices: { name: string; roles: string[] }[];
+  peers: PeerView[] | null;
   rentals: RentedPod[];
   token_set: boolean;
   tools: ToolView[];

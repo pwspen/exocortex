@@ -32,6 +32,8 @@ type HomeView struct {
 	Home    string `json:"home"`
 	// Pages is how many browser pages hold the event stream open now.
 	Pages int `json:"pages"`
+	// ServeWarn is why this exo isn't reachable on the tailnet, if it isn't.
+	ServeWarn string `json:"serve_warn,omitempty"`
 }
 
 // RunnerView is a place chats can run, with what runs there now.
@@ -57,7 +59,10 @@ type MachinesView struct {
 	Home    HomeView     `json:"home"`
 	Runners []RunnerView `json:"runners"`
 	Devices []DeviceView `json:"devices"`
-	Rentals []PodView    `json:"rentals"`
+	// Peers are the other machines on the tailnet and whether exo is on them.
+	// Nil without Tailscale.
+	Peers   []PeerView `json:"peers"`
+	Rentals []PodView  `json:"rentals"`
 	// TokenSet is whether contained chats can sign in to Claude.
 	TokenSet bool `json:"token_set"`
 	// Tools are what contained chats may ask a device to run.
@@ -104,11 +109,15 @@ func (a *App) MachinesView() MachinesView {
 		}
 	}
 	home := HomeView{Hostname: hostName(), OS: runtime.GOOS, Arch: runtime.GOARCH, Listen: a.cfg.Listen,
-		PublicHost: a.cfg.PublicHost, Service: serviceLabel(), Home: exoHome(), Pages: a.hub.count()}
+		PublicHost: a.cfg.PublicHost, Service: serviceLabel(), Home: exoHome(), Pages: a.hub.count(), ServeWarn: a.serveWarn}
 	a.mu.RUnlock()
 	tokenSet := readSecrets()[claudeTokenSecret] != ""
 	v := MachinesView{Home: home, Rentals: a.podViews(), TokenSet: tokenSet, Tools: a.ToolViews("host"),
 		Devices: []DeviceView{{Name: hostName(), Roles: []string{"browser", "runs approved host_run scripts"}}}}
+	if _, peers, err := tailnet(); err == nil {
+		v.Peers = probePeers(peers)
+		sort.Slice(v.Peers, func(i, j int) bool { return v.Peers[i].Name < v.Peers[j].Name })
+	}
 	for _, s := range sandboxCatalog {
 		r := RunnerView{SandboxInfo: s, Default: s.ID == use, Ready: true, Status: "Ready.", Chats: chats[s.ID], Projects: projects[s.ID]}
 		sort.Strings(r.Projects)

@@ -251,6 +251,11 @@ type App struct {
 	history   *history.Store
 	boot      int64
 
+	// role is home or idle, and homeAt is Home's tailnet name when idle. See tailnet.go.
+	role, homeAt string
+	// serveWarn is why this exo isn't reachable on the tailnet, if it isn't.
+	serveWarn string
+
 	localDecisions managedDecisions
 	flowConfigMu   sync.Mutex
 	// voice is each voice client's cursor. See voice.go.

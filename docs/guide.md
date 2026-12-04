@@ -436,13 +436,15 @@ them from approving their own calls. No other page may frame the app (`frame-anc
 
 **From your phone.** exo keeps listening on loopback. To reach it from a phone, a proxy on this machine
 serves it over HTTPS on your private network, and exo accepts that one extra hostname. With
-[Tailscale](https://tailscale.com) on both machine and phone:
+[Tailscale](https://tailscale.com) on both machine and phone, exo does this itself at start: it takes
+the machine's tailnet name as `public_host` when none is set and runs `tailscale serve --bg 7777` when
+nothing is served yet. If that fails, Machines says why; by hand it is:
 
 ```bash
 tailscale serve --bg 7777        # prints https://<machine>.<tailnet>.ts.net
 ```
 
-Enter that hostname under **Settings → Rules → Remote access**, or as `public_host` in `config.json`,
+The hostname sits under **Settings → Rules → Remote access**, or as `public_host` in `config.json`,
 and a QR code of the phone's sign-in link appears there; `exo open --remote` prints the same code in a
 terminal. Scan it with the phone on the tailnet, and the link sets the cookie once, like `exo open`
 does here. Then add the page to the home screen. Requests for the public host pass the host check
