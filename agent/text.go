@@ -14,6 +14,7 @@ import (
 
 // textCommand keeps repository context and personal plugins out of short tasks.
 // Stderr is private: plugins and login helpers may print credentials there.
+// A failed process still returns its stdout, where a CLI may report why.
 func textCommand(ctx context.Context, binary, prompt string, args ...string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "exo-text-")
 	if err != nil {
@@ -27,7 +28,7 @@ func textCommand(ctx context.Context, binary, prompt string, args ...string) ([]
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s text request: %w (check the CLI login and selected model)", binary, err)
+		return out, fmt.Errorf("%s text request: %w (check the CLI login and selected model)", binary, err)
 	}
 	return out, nil
 }

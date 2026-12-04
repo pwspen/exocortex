@@ -39,6 +39,11 @@ func TestTextProcess(t *testing.T) {
 	}
 	switch kind {
 	case "claude":
+		if string(prompt) == "EXPIRED" {
+			fmt.Fprintln(os.Stderr, "private-token")
+			fmt.Println(`{"type":"result","subtype":"success","is_error":true,"result":"Failed to authenticate: OAuth session expired"}`)
+			os.Exit(1)
+		}
 		fmt.Println(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`)
 		fmt.Println(`{"type":"result","result":"Fix chat naming","usage":{"input_tokens":10,"output_tokens":3,"cache_read_input_tokens":2},"total_cost_usd":0.001}`)
 	case "codex":
@@ -106,6 +111,12 @@ func TestTextAdapters(t *testing.T) {
 			defer cancel()
 			if _, _, err := run.Text(ctx, "fake/model", "", "HOLD"); !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("cancellation: %v", err)
+			}
+			if kind == "claude" {
+				_, _, err := run.Text(context.Background(), "fake/model", "", "EXPIRED")
+				if err == nil || err.Error() != "claude: Failed to authenticate: OAuth session expired" {
+					t.Fatalf("failed run hid its reason: %v", err)
+				}
 			}
 			if kind == "codex" {
 				if _, _, err := run.Text(context.Background(), "fake/model", "", "TOOL"); err == nil {

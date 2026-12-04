@@ -8,7 +8,8 @@ of flow orchestration. New adapters implement this method along with conversatio
 Each CLI runs in a temporary empty directory that is removed afterward. Cancellation kills the
 whole process group, including native children of Node launchers. Stderr stays private because
 login helpers and personal plugins may print credentials there. Process failures suggest checking
-the CLI login and selected model without copying stderr into logs.
+the CLI login and selected model without copying stderr into logs. A Claude run that fails but
+still prints an error result, such as an expired login, reports that result instead.
 
 Claude reads print JSON events for the result and subscription quota snapshot with tools, MCP and settings sources disabled and no saved
 session. pi uses print JSON events with tools, extensions, MCP, skills, prompt templates and context

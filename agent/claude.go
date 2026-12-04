@@ -914,10 +914,11 @@ func (cl *Claude) DefaultEffort(model, directory string) (string, error) {
 // outside any repo, on the person's Claude Code sign-in. That is a subscription
 // unless an API key is set, the same as for chats.
 func (*Claude) Text(ctx context.Context, model, system, prompt string) (string, Turn, error) {
-	out, err := textCommand(ctx, "claude", prompt, "-p", "--model", model, "--no-session-persistence",
+	out, runErr := textCommand(ctx, "claude", prompt, "-p", "--model", model, "--no-session-persistence",
 		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--system-prompt", system)
-	if err != nil {
-		return "", Turn{}, err
+	// A failed run, such as an expired login, still reports why in its result.
+	if runErr != nil && len(out) == 0 {
+		return "", Turn{}, runErr
 	}
 	type response struct {
 		Type      string `json:"type"`
@@ -946,6 +947,9 @@ func (*Claude) Text(ctx context.Context, model, system, prompt string) (string, 
 		if err := dec.Decode(&event); err == io.EOF {
 			break
 		} else if err != nil {
+			if runErr != nil {
+				return "", Turn{}, runErr
+			}
 			return "", Turn{}, fmt.Errorf("claude: %w", err)
 		}
 		switch event.Type {
@@ -959,6 +963,9 @@ func (*Claude) Text(ctx context.Context, model, system, prompt string) (string, 
 		case "result":
 			res = event
 		}
+	}
+	if runErr != nil && !res.IsError {
+		return "", Turn{}, runErr
 	}
 	if res.Type == "" {
 		return "", Turn{}, errors.New("Claude text request missing result")
