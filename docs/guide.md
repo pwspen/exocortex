@@ -337,7 +337,8 @@ as Other.
 **History.** Chats live in `$EXO_HOME/history/history.sqlite` (normally `~/.exo/history/`),
 outside source repositories. Images and raw resume artifacts live in private adjacent storage.
 `exo backup <dir>` writes everything exo holds, repos included, into a folder you choose, and `exo restore`
-brings it back on this or another machine. See [storage and recovery](../internal/app/history.md).
+brings it back after a loss. For a planned transfer to a linked device, use **Make Home** in
+Machines. See [storage and recovery](../internal/app/history.md) and [moving Home](machines.md#moving-home).
 
 New chat commits carry a random `Exo-Chat` trailer. Project history links it to the local conversation;
 it reveals no conversation contents, but commits sharing a reference can be grouped. Chat actions

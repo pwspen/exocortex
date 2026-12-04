@@ -399,6 +399,7 @@ export interface PeerView {
   os: string;
   online: boolean;
   role?: string;
+  can_move?: boolean;
 }
 export interface RunnerView {
   id: string;

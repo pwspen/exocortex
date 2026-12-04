@@ -35,6 +35,19 @@ export function MachinesSettings() {
       setBusy(false);
     }
   };
+  const moveHome = async (host: string, name: string) => {
+    if (!confirm(`Make ${name} Home? Open chats will be shelved and this machine will become a device.`))
+      return;
+    setBusy(true);
+    showToast(`Moving Home to ${name}…`);
+    try {
+      const { link } = await api<{ link: string }>("/api/home/move", "POST", { host });
+      window.location.replace(link);
+    } catch (e) {
+      fail(e);
+      setBusy(false);
+    }
+  };
   const home = info.home;
   return (
     <>
@@ -148,6 +161,11 @@ export function MachinesSettings() {
                 : "no exo"
               : "offline"}
           </span>
+          {p.can_move && (
+            <button type="button" class="btn" disabled={busy} onClick={() => moveHome(p.host, p.name)}>
+              Make {p.name} Home
+            </button>
+          )}
         </p>
       ))}
       <p class="sub">
