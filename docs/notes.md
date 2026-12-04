@@ -176,7 +176,9 @@ codeword works on whatever lands in the draft, so exo carries no speech runtime.
 ## Sandboxes
 
 - Only Podman is tested, on macOS. Docker needs `docker` as the tool and `--user` in place of
-  `--userns=keep-id`. On Linux, `--userns=keep-id` is set but untested. Windows would go through WSL2.
+  `--userns=keep-id`. On Linux, `--userns=keep-id` and the network flags in `podman_network.go` are
+  chosen per Podman's rootless network command but haven't run on a real Linux host yet; the setup
+  probe reports a container that can't reach exo. Windows would go through WSL2.
 - An OS sandbox (macOS `sandbox-exec`, Linux bubblewrap) would be a third adapter in `sandbox.go`.
 - Codex in a container runs without its own sandbox, since bubblewrap can't mount in Podman's
   containers; `use_legacy_landlock` and loosening the container were left untested. Its sign-in uses
@@ -190,5 +192,5 @@ codeword works on whatever lands in the draft, so exo carries no speech runtime.
 - The container's Claude token is readable by its agent, since Claude Code needs it. It only signs
   in to Claude.
 - Left for later chats: secrets in the OS keyring, approving an imported repo's `.mcp.json` and
-  `.claude` hooks before loading them, pinning RunPod pods' host keys, and a Linux/WSL2 service in
+  `.claude` hooks before loading them, pinning RunPod pods' host keys, and a WSL2 service in
   `setup-service.sh`.

@@ -7,9 +7,10 @@ package app
 // pages just reload.
 //
 // Restart backend runs setup-service.sh, which rebuilds the binary and has launchd
-// restart exo. That stops every running agent, so after a merge it waits until no
-// chat is mid-turn. The script runs in its own session: launchd stopping exo must
-// not take the script with it. If the build fails, the running exo is never touched.
+// or systemd restart exo. That stops every running agent, so after a merge it waits
+// until no chat is mid-turn. The script runs apart from exo: the service manager
+// stopping exo must not take the script with it. If the build fails, the running
+// exo is never touched.
 
 import (
 	"bytes"
@@ -20,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,12 +56,30 @@ type RestartInfo struct {
 	Backend bool `json:"backend"` // only when exo runs as a login service
 }
 
-// serviceLabel is the launchd job running this process, if any.
+// serviceLabel is the launchd job or systemd user unit running this process,
+// if any. launchd names the job itself; the systemd unit setup-service.sh
+// writes names itself in EXO_SERVICE_LABEL, and INVOCATION_ID says systemd
+// started this process rather than a shell with that variable set.
 func serviceLabel() string {
 	if label := os.Getenv("XPC_SERVICE_NAME"); label != "" && label != "0" {
 		return label
 	}
+	if label := os.Getenv("EXO_SERVICE_LABEL"); label != "" && os.Getenv("INVOCATION_ID") != "" {
+		return label
+	}
 	return ""
+}
+
+// restartCommand runs the script so that stopping exo doesn't stop it. Its
+// own session is enough for launchd; systemd kills the unit's whole cgroup,
+// so there the script moves into a transient scope of its own.
+func restartCommand(script string) *exec.Cmd {
+	if os.Getenv("INVOCATION_ID") != "" && runtime.GOOS == "linux" {
+		if run, err := exec.LookPath("systemd-run"); err == nil {
+			return exec.Command(run, "--user", "--scope", "--quiet", "--collect", script)
+		}
+	}
+	return exec.Command(script)
 }
 
 func isExoRepo(p Project) bool {
@@ -165,7 +185,7 @@ func (a *App) restartBackend(p Project) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(filepath.Join(p.Repo, restartScript))
+	cmd := restartCommand(filepath.Join(p.Repo, restartScript))
 	cmd.Dir, cmd.Stdout, cmd.Stderr = p.Repo, out, out
 	cmd.Env = append(os.Environ(), "EXO_SERVICE_LABEL="+label, "EXO_HOME="+exoHome())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

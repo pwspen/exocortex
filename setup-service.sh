@@ -1,7 +1,8 @@
 #!/bin/bash
-# Installs exo as a macOS login service, or updates it after a rebuild. It starts
-# at login and restarts after a crash. Run it from a normal terminal, because it
-# records where your agent tools are from the current PATH.
+# Installs exo as a login service, or updates it after a rebuild. It starts at
+# login and restarts after a crash: launchd on macOS, a systemd user unit on
+# Linux. Run it from a normal terminal, because it records where your agent
+# tools are from the current PATH.
 #
 #   ./setup-service.sh              install or update
 #   ./setup-service.sh --uninstall  stop and remove the service
@@ -12,28 +13,60 @@ cd "$(dirname "$0")"
 label="${EXO_SERVICE_LABEL:-dev.exo.serve}"
 bin_dir="$HOME/.local/bin"
 exo_home="${EXO_HOME:-$HOME/.exo}"
-plist="$HOME/Library/LaunchAgents/$label.plist"
-domain="gui/$(id -u)"
 
-if [[ "$(uname)" != "Darwin" ]]; then
-  echo "This script is for macOS, which uses launchd." >&2
-  exit 1
-fi
+case "$(uname)" in
+  Darwin)
+    init=launchd
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+    domain="gui/$(id -u)"
+    ;;
+  Linux)
+    init=systemd
+    unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$label.service"
+    if ! command -v systemctl >/dev/null; then
+      echo "This script needs systemd's user services (systemctl --user)." >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "This script knows launchd on macOS and systemd on Linux." >&2
+    exit 1
+    ;;
+esac
 
 stop_service() {
-  launchctl bootout "$domain/$label" 2>/dev/null || true
-  # bootout returns before the service has fully gone.
-  for _ in $(seq 1 50); do
-    launchctl print "$domain/$label" >/dev/null 2>&1 || return 0
-    sleep 0.1
-  done
-  echo "The service didn't stop in time." >&2
-  exit 1
+  if [[ $init == launchd ]]; then
+    launchctl bootout "$domain/$label" 2>/dev/null || true
+    # bootout returns before the service has fully gone.
+    for _ in $(seq 1 50); do
+      launchctl print "$domain/$label" >/dev/null 2>&1 || return 0
+      sleep 0.1
+    done
+    echo "The service didn't stop in time." >&2
+    exit 1
+  else
+    systemctl --user stop "$label.service" 2>/dev/null || true
+  fi
+}
+
+start_service() {
+  if [[ $init == launchd ]]; then
+    launchctl bootstrap "$domain" "$plist"
+  else
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$label.service"
+  fi
 }
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   stop_service
-  rm -f "$plist"
+  if [[ $init == launchd ]]; then
+    rm -f "$plist"
+  else
+    systemctl --user disable "$label.service" 2>/dev/null || true
+    rm -f "$unit"
+    systemctl --user daemon-reload
+  fi
   echo "Removed the service. $bin_dir/exo and $exo_home are still there."
   exit 0
 elif [[ $# -gt 0 ]]; then
@@ -66,11 +99,11 @@ xml() {
   sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"
 }
 
-mkdir -p "$bin_dir" "$exo_home" "$(dirname "$plist")"
+mkdir -p "$bin_dir" "$exo_home"
 stop_service
 
 # Replaced by rename. Overwriting a binary in place can get it killed by macOS
-# code signing checks.
+# code signing checks, and on Linux a running exo keeps its old file.
 if [[ -f "$bin_dir/exo" ]]; then
   cp "$bin_dir/exo" "$bin_dir/exo.prev"
 fi
@@ -82,7 +115,9 @@ for linux in exo-linux-*; do
   mv "$bin_dir/$linux.new" "$bin_dir/$linux"
 done
 
-cat >"$plist.new" <<PLIST
+if [[ $init == launchd ]]; then
+  mkdir -p "$(dirname "$plist")"
+  cat >"$plist.new" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -108,13 +143,44 @@ cat >"$plist.new" <<PLIST
 </dict>
 </plist>
 PLIST
-plutil -lint -s "$plist.new"
-mv "$plist.new" "$plist"
-launchctl bootstrap "$domain" "$plist"
+  plutil -lint -s "$plist.new"
+  mv "$plist.new" "$plist"
+else
+  mkdir -p "$(dirname "$unit")"
+  # EXO_SERVICE_LABEL tells exo it runs as this unit, so its project page
+  # offers Restart backend. exo starts that restart in a scope of its own, so
+  # stopping the unit doesn't take the script with it. See restart.go.
+  cat >"$unit.new" <<UNIT
+[Unit]
+Description=exo, a local website for running coding agents
+After=network-online.target
+
+[Service]
+ExecStart=$bin_dir/exo serve
+WorkingDirectory=$HOME
+Environment=PATH=$path
+Environment=EXO_HOME=$exo_home
+Environment=EXO_SERVICE_LABEL=$label
+Restart=always
+RestartSec=10
+StandardOutput=append:$exo_home/exo.log
+StandardError=append:$exo_home/exo.log
+
+[Install]
+WantedBy=default.target
+UNIT
+  mv "$unit.new" "$unit"
+  # Without lingering, user services stop at logout and start at login only.
+  if ! loginctl show-user "$USER" -p Linger --value 2>/dev/null | grep -qx yes; then
+    loginctl enable-linger "$USER" || echo "Note: couldn't enable lingering, so exo stops when you log out. Run: loginctl enable-linger $USER" >&2
+  fi
+fi
+start_service
 
 listen="127.0.0.1:7777"
 if [[ -f "$exo_home/config.json" ]]; then
-  listen="$(plutil -extract listen raw -o - "$exo_home/config.json" 2>/dev/null || echo "$listen")"
+  listen="$(sed -n 's/.*"listen"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$exo_home/config.json" | head -n 1)"
+  listen="${listen:-127.0.0.1:7777}"
 fi
 is_up() {
   for _ in $(seq 1 50); do
@@ -135,7 +201,7 @@ tail -n 20 "$exo_home/exo.log" >&2 || true
 if [[ -f "$bin_dir/exo.prev" ]]; then
   stop_service
   mv "$bin_dir/exo.prev" "$bin_dir/exo"
-  launchctl bootstrap "$domain" "$plist"
+  start_service
   if is_up; then
     echo "Rolled back: the previous build is running again." >&2
   else

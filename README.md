@@ -10,7 +10,7 @@ make                  # builds the UI and the Go binary
 ```
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
 [pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
-To run it at login and restart it after a crash on macOS:
+To run it at login and restart it after a crash, through launchd on macOS or a systemd user unit on Linux:
 ```bash
 ./setup-service.sh              # also updates it after a rebuild
 ./setup-service.sh --uninstall

@@ -45,3 +45,24 @@ func TestRestartNeeded(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceLabelKnowsLaunchdAndSystemd(t *testing.T) {
+	for _, v := range []string{"XPC_SERVICE_NAME", "EXO_SERVICE_LABEL", "INVOCATION_ID"} {
+		t.Setenv(v, "")
+	}
+	if got := serviceLabel(); got != "" {
+		t.Fatalf("a shell start is not a service: %q", got)
+	}
+	t.Setenv("EXO_SERVICE_LABEL", "dev.exo.serve")
+	if got := serviceLabel(); got != "" {
+		t.Fatalf("the label alone, as the script exports it, is not a service: %q", got)
+	}
+	t.Setenv("INVOCATION_ID", "abc")
+	if got := serviceLabel(); got != "dev.exo.serve" {
+		t.Fatalf("systemd start: %q", got)
+	}
+	t.Setenv("XPC_SERVICE_NAME", "dev.exo.mac")
+	if got := serviceLabel(); got != "dev.exo.mac" {
+		t.Fatalf("launchd start: %q", got)
+	}
+}

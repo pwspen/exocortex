@@ -40,8 +40,11 @@ func statusCommand() error {
 	fmt.Printf("listen     %s\n", cfg.Listen)
 
 	pid := 0
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		pid = statusService(fail)
+	case "linux":
+		pid = statusSystemd(fail)
 	}
 	statusBinary(pid)
 	statusPort(cfg.Listen, fail)
@@ -89,6 +92,43 @@ func statusService(fail func(string, ...any)) int {
 		fmt.Println(line)
 	}
 	pid, _ := strconv.Atoi(pidStr)
+	return pid
+}
+
+// statusSystemd prints the systemd user unit and returns its main pid, or 0.
+func statusSystemd(fail func(string, ...any)) int {
+	label := os.Getenv("EXO_SERVICE_LABEL")
+	if label == "" {
+		label = "dev.exo.serve"
+	}
+	out, err := exec.Command("systemctl", "--user", "show", label+".service",
+		"-p", "LoadState,ActiveState,SubState,MainPID,NRestarts,ExecMainStatus").Output()
+	props := map[string]string{}
+	for _, l := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			props[k] = v
+		}
+	}
+	if err != nil || props["LoadState"] != "loaded" {
+		fmt.Printf("service    %s not installed (fine if you run exo serve by hand)\n", label)
+		return 0
+	}
+	line := fmt.Sprintf("service    %s %s", label, props["ActiveState"])
+	if pidStr := props["MainPID"]; pidStr != "" && pidStr != "0" {
+		line += " pid " + pidStr
+	}
+	if n := props["NRestarts"]; n != "" && n != "0" {
+		line += ", restarted " + n + " times"
+	}
+	if exit := props["ExecMainStatus"]; exit != "" && exit != "0" {
+		line += ", last exit: " + exit
+	}
+	if props["ActiveState"] != "active" {
+		fail("%s", line)
+	} else {
+		fmt.Println(line)
+	}
+	pid, _ := strconv.Atoi(props["MainPID"])
 	return pid
 }
 

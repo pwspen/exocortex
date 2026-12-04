@@ -301,7 +301,7 @@ install shows as a check.
 **Restart.** On exo's own repo the project page has Restart frontend and Restart backend, both built
 from the main checkout as it stands. Restart frontend rebuilds the UI and serves it from `~/.exo/ui`
 without stopping exo, so running chats carry on and open pages reload. Restart backend, offered when
-exo runs as a login service, runs `setup-service.sh`. It stops every running agent, and they pick up
+exo runs as a login service under launchd or systemd, runs `setup-service.sh`. It stops every running agent, and they pick up
 again on your next message. If the build fails, exo keeps running. If the new build won't start, the
 script restores the previous one. Output goes to `~/.exo/restart.log`. `exo restart [backend|frontend]`
 presses the same buttons from a terminal and waits to report whether a backend restart worked.
@@ -491,6 +491,11 @@ once a minute. The chat stays open, and the next message or check starts the sam
 and resumes saved agent sessions when needed, without rebuilding the image or reinstalling dependencies.
 Worktree files, the container's writable layer and saved sessions stay; background servers,
 in-memory state and `/tmp` do not. On macOS, the shared Podman VM stays running.
+
+On Linux, exo runs containers with rootless Podman and asks it how they get their network: with
+pasta, Podman 5.3 or newer is required, since it maps `host.containers.internal` to the host's
+loopback; with slirp4netns exo enables the host loopback itself. Chat setup probes exo's MCP URL
+from inside the new container and fails with that URL when it can't be reached.
 This is separate from `chat_lifetime_minutes`, which closes read, unanswered chats.
 
 Codex in a container uses the image's pinned Codex and a Codex home of its own,
