@@ -8,10 +8,12 @@ import { closeChat, post } from "../shared/api";
 import { chatChip, chatName, mergeState } from "../shared/chat";
 import { editFills } from "../shared/components";
 import { fail } from "../shared/events";
-import { ago, clock, compact, tokenSplit } from "../shared/format";
-import { chatsProject, splitClick } from "../shared/navigation";
+import { clock, compact, tokenSplit } from "../shared/format";
+import { chatsProject } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 import { laneOf, useWork, WorkRow } from "../tasks/tasks";
+import type { Bucket } from "./chat-rows";
+import { bucketChip, bucketCounts, buckets, ChatRow, defaultBuckets, endedAt, endedRows } from "./chat-rows";
 import { CommandBar } from "./command";
 import { ProjectRecap } from "./recap";
 
@@ -47,23 +49,29 @@ export function queuedWork(items: WorkItem[], slug: string) {
     .sort((a, b) => laneOrder.indexOf(laneOf(a)) - laneOrder.indexOf(laneOf(b)) || a.id.localeCompare(b.id));
 }
 
-export function endedInProject(chats: Chat[]) {
-  const ended = chats.filter((c) => c.status === "merged" || c.status === "closed");
-  ended.sort((a, b) => (b.since || b.updated) - (a.since || a.updated) || a.id.localeCompare(b.id));
-  return [...ended.slice(0, 30), ...chats.filter((c) => c.status === "imported").slice(0, 50)];
-}
-
-type Section = "queued" | "running" | "recap" | "merged";
+type Section = "queued" | "running" | "recap" | "ended";
 const hiddenKey = "exo.overview.hidden";
+// The ended pane's shown buckets and the Running layout both outlast the visit.
+const bucketsKey = "exo.overview.ended";
+const layoutKey = "exo.overview.layout";
+export type Layout = "tiles" | "list";
 
-function hiddenSections(): Section[] {
+function savedList<T>(key: string, fallback: T[]): T[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(hiddenKey) ?? "[]");
-    return Array.isArray(saved) ? saved : [];
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    return Array.isArray(saved) ? saved : fallback;
   } catch {
-    return [];
+    return fallback;
   }
 }
+
+// hiddenSections reads the hidden list; "merged" is the ended pane's old name.
+export function hiddenSections(): Section[] {
+  return savedList<string>(hiddenKey, []).map((s) => (s === "merged" ? "ended" : s)) as Section[];
+}
+
+const savedBuckets = () => savedList<Bucket>(bucketsKey, defaultBuckets);
+const savedLayout = (): Layout => (localStorage.getItem(layoutKey) === "list" ? "list" : "tiles");
 
 // closable is a chat whose work all landed with nothing left for the person:
 // the one time its tile offers Close.
@@ -175,17 +183,6 @@ function Tile({
   ]
     .filter(Boolean)
     .join(" · ");
-  const [acting, setActing] = useState(false);
-  const act = async (run: () => Promise<unknown>) => {
-    setActing(true);
-    try {
-      await run();
-    } catch (err) {
-      fail(err);
-    } finally {
-      setActing(false);
-    }
-  };
   const done = closable(chat);
   const merging = !done && mergeable(chat);
   // The tile holds two buttons, so the pick button is the tile's body rather than the tile.
@@ -194,8 +191,9 @@ function Tile({
       <button
         type="button"
         class="pick"
+        data-pick={chat.id}
         aria-pressed={selected}
-        aria-keyshortcuts={chat.seat && chat.seat <= 9 ? `Shift+${chat.seat}` : undefined}
+        aria-keyshortcuts={seatShortcut(chat)}
         title={chat.title}
         onClick={onPick}
         onDblClick={() => {
@@ -233,27 +231,191 @@ function Tile({
       ) : (
         <span class="line-space" />
       )}
-      {done && (
-        <button
-          type="button"
-          class="tile-bar close-bar"
-          disabled={acting}
-          onClick={() => void act(() => closeChat(chat.id))}
-        >
-          {acting ? "Closing" : "Close"}
-        </button>
-      )}
-      {merging && (
-        <button
-          type="button"
-          class="tile-bar merge-bar"
-          disabled={acting}
-          onClick={() => void act(() => closeChat(chat.id, true))}
-        >
-          {acting ? "Merging" : closeLabel(chat, "")}
-        </button>
-      )}
+      {(done || merging) && <ChatAction chat={chat} merge={merging} cls="tile-bar" />}
     </div>
+  );
+}
+
+const seatShortcut = (chat: OpenChat) => (chat.seat && chat.seat <= 9 ? `Shift+${chat.seat}` : undefined);
+
+// ChatAction is a running chat's one action: Close once everything merged, or
+// Merge & close while commits wait. The tile draws it as a bar, a row as a button.
+function ChatAction({ chat, merge, cls }: { chat: Chat; merge: boolean; cls: string }) {
+  const [acting, setActing] = useState(false);
+  const act = async () => {
+    setActing(true);
+    try {
+      await closeChat(chat.id, merge);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setActing(false);
+    }
+  };
+  const idle = merge ? closeLabel(chat, "") : "Close";
+  return (
+    <button
+      type="button"
+      class={`${cls} ${merge ? "merge-bar" : "close-bar"}`}
+      disabled={acting}
+      onClick={() => void act()}
+    >
+      {acting ? (merge ? "Merging" : "Closing") : idle}
+    </button>
+  );
+}
+
+// RunningRow is a running chat in the list layout, with the tile's blocks
+// shrunk to a strip so the scale stays comparable.
+function RunningRow({
+  chat,
+  selected,
+  onPick,
+  ranges,
+}: {
+  chat: OpenChat;
+  selected: boolean;
+  onPick: () => void;
+  ranges: BlockRanges;
+}) {
+  const chip = chatChip(chat);
+  const merge = mergeState(chat);
+  const lines = commitLines(chat.commits);
+  const done = closable(chat);
+  const merging = !done && mergeable(chat);
+  return (
+    <ChatRow
+      chat={chat}
+      chips={merge ? [chip, merge] : [chip]}
+      tone={chip.tone}
+      note={done || merging ? "" : tileNote(chat)}
+      when={chat.created}
+      working={activeMs(chat, Date.now())}
+      seat={chat.role === "guide" ? "G" : (chat.seat ?? "·")}
+      selected={selected}
+      needs={chat.rank >= 0}
+      onPick={onPick}
+      shortcut={seatShortcut(chat)}
+      strips={
+        chat.tokens || chat.commits?.length ? (
+          <>
+            <Blocks
+              kind="token-blocks"
+              groups={blockGroups(chat.tokens ?? 0, ...ranges.tokens).map((g) => g.map((fill) => [fill]))}
+              label={`${compact(chat.tokens ?? 0)} tokens`}
+            />
+            <Blocks
+              kind="line-blocks"
+              groups={lineGroups(lines.adds, lines.dels, ...ranges.lines)}
+              label={`+${lines.adds} −${lines.dels}`}
+            />
+          </>
+        ) : undefined
+      }
+      actions={(done || merging) && <ChatAction chat={chat} merge={merging} cls="btn sm" />}
+    />
+  );
+}
+
+// StartingRow is StartingTile's line in the list layout.
+function StartingRow({
+  launch,
+  onRestore,
+  onDismiss,
+}: {
+  launch: Launch;
+  onRestore: () => void;
+  onDismiss: () => void;
+}) {
+  const failed = launch.error !== undefined;
+  const { text, images } = launch.request;
+  const first = text.trim().split("\n")[0] || (images.length ? "Images only" : "");
+  return (
+    <ChatRow
+      chat={{ id: "", title: text, slot: launch.request.slot, short: first } as Chat}
+      chips={[failed ? { label: "Failed", tone: "bad" } : { label: "Starting…", tone: "working" }]}
+      tone={failed ? "bad" : "working"}
+      note={launch.error}
+      when={launch.time}
+      actions={
+        failed && (
+          <>
+            <button type="button" class="btn sm" onClick={onRestore}>
+              Restore to composer
+            </button>
+            <button type="button" class="btn sm" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+              ×
+            </button>
+          </>
+        )
+      }
+    />
+  );
+}
+
+// EndedPane lists the project's past chats by why they ended, with the
+// buckets as toggles and a box to find one by name.
+function EndedPane({ chats, slug }: { chats: Chat[]; slug: string }) {
+  const [show, setShow] = useState(savedBuckets);
+  const [query, setQuery] = useState("");
+  const counts = bucketCounts(chats);
+  const rows = endedRows(chats, show, query);
+  // The heading counts every match; the list keeps the latest of each bucket.
+  const matching = query ? rows.length : show.reduce((n, b) => n + counts[b], 0);
+  const toggle = (b: Bucket) => {
+    const next = show.includes(b) ? show.filter((x) => x !== b) : [...show, b];
+    setShow(next);
+    localStorage.setItem(bucketsKey, JSON.stringify(next));
+  };
+  return (
+    <section class="ended" aria-labelledby="overview-ended">
+      <div class="row">
+        <h2 id="overview-ended">
+          Ended <span class="n">{matching}</span>
+        </h2>
+        <a class="btn sm" href={`#/search/${slug}`}>
+          Search all
+        </a>
+      </div>
+      <div class="buckets">
+        {buckets.map(([b, label, title]) => (
+          <button
+            type="button"
+            key={b}
+            class="btn sm toggle"
+            title={title}
+            aria-pressed={show.includes(b)}
+            onClick={() => toggle(b)}
+          >
+            {label} <span class="n">{counts[b]}</span>
+          </button>
+        ))}
+      </div>
+      <input
+        type="search"
+        class="find"
+        placeholder="Find by name"
+        aria-label="Find an ended chat by name"
+        value={query}
+        onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+      />
+      <div class="chat-rows">
+        {rows.length ? (
+          rows.map(({ chat, bucket }) => (
+            <ChatRow
+              key={chat.id}
+              chat={chat}
+              chips={[bucketChip(bucket)]}
+              when={endedAt(chat)}
+              working={chat.active_ms ?? 0}
+              href={`#/c/${chat.id}`}
+            />
+          ))
+        ) : (
+          <p class="empty">{query ? "No ended chat has that name." : "Nothing ended in these buckets."}</p>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -299,28 +461,6 @@ function StartingTile({
   );
 }
 
-function EndedRow({ chat }: { chat: Chat }) {
-  const merged = chat.status === "merged";
-  const commits = chat.commits?.length ?? 0;
-  return (
-    <div class="line-item">
-      <div class="line">
-        <span class={`state ${merged ? "good" : ""}`}>
-          {merged ? "Merged" : chat.status === "imported" ? "Imported" : "Closed"}
-        </span>
-        <a class="t" href={`#/c/${chat.id}`} title={chat.title} onClick={splitClick(chat.id)}>
-          {chatName(chat)}
-        </a>
-        <span class="meta">
-          {[ago(chat.since || chat.updated), commits ? `${commits} commit${commits === 1 ? "" : "s"}` : ""]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 // The goal is the first thing on the Overview: it is what every request is
 // read against, and its absence is the first thing to fix.
 export function ProjectGoal({ slug, goal }: { slug: string; goal: Goal }) {
@@ -361,6 +501,7 @@ export function ProjectOverview({
   const slug = project.slug;
   const [permission, setPermission] = useState(notifyPermission);
   const [hidden, setHidden] = useState(hiddenSections);
+  const [layout, setLayout] = useState(savedLayout);
   const body = useRef<HTMLDivElement>(null);
   const [picks, setPicks] = useState<number[]>([]);
   // Every visit opens on a new chat with the cursor in the composer; picks last only for the visit.
@@ -459,7 +600,7 @@ export function ProjectOverview({
         const chat = seats[seat - 1];
         if (chat?.seat === seat) pickRunning(chat.id);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        if (control && !control.matches(".seats .tile .pick")) return;
+        if (control && !control.matches("[data-pick]")) return;
         const next = stepSeat(seats, live?.id, e.key === "ArrowLeft" ? -1 : 1);
         if (next) {
           if (control) pick(next);
@@ -480,18 +621,50 @@ export function ProjectOverview({
   });
   const queued = queuedWork(items ?? [], slug);
   const task = queued.find((w) => w.id === selectedTask);
-  const ended = endedInProject(chats);
+  const ended = chats.filter(
+    (c) => c.status === "merged" || c.status === "closed" || c.status === "imported",
+  );
   const toggle = (section: Section) => {
     const next = hidden.includes(section) ? hidden.filter((s) => s !== section) : [...hidden, section];
     setHidden(next);
     localStorage.setItem(hiddenKey, JSON.stringify(next));
+  };
+  const switchLayout = (next: Layout) => {
+    setLayout(next);
+    localStorage.setItem(layoutKey, next);
   };
   const sections: [Section, string, number?][] = [
     ["running", "Running", workers.length],
     ["queued", "Queued", queued.length],
   ];
   if (slug !== chatsProject) sections.push(["recap", "Recap"]);
-  sections.push(["merged", "Merged", ended.length]);
+  sections.push(["ended", "Ended", ended.length]);
+  const list = layout === "list";
+  const guideTile =
+    slug !== chatsProject &&
+    (guide ? (
+      list ? (
+        <RunningRow
+          chat={guide}
+          selected={live?.id === guide.id}
+          onPick={() => pick(guide.id)}
+          ranges={ranges}
+        />
+      ) : (
+        <Tile chat={guide} selected={live?.id === guide.id} onPick={() => pick(guide.id)} ranges={ranges} />
+      )
+    ) : (
+      <button
+        type="button"
+        class={list ? "chat-row guide-open" : "tile guide-open"}
+        aria-keyshortcuts="Alt+G"
+        title={`Open ${project.name}'s guide`}
+        disabled={openingGuide}
+        onClick={() => void openGuide()}
+      >
+        {openingGuide ? "Opening guide" : "Guide"}
+      </button>
+    ));
   return (
     <div class="station">
       <div class="station-head">
@@ -506,6 +679,19 @@ export function ProjectOverview({
             {label} {n !== undefined && <span class="n">{n}</span>}
           </button>
         ))}
+        <span class="layouts">
+          {(["tiles", "list"] as Layout[]).map((l) => (
+            <button
+              type="button"
+              key={l}
+              class="btn sm toggle"
+              aria-pressed={layout === l}
+              onClick={() => switchLayout(l)}
+            >
+              {l === "tiles" ? "Tiles" : "List"}
+            </button>
+          ))}
+        </span>
         <span class="sub">
           <kbd>← →</kbd> move · <kbd>⇧1–9</kbd> select · <kbd>⌥N</kbd> new ·{" "}
           {slug !== chatsProject && (
@@ -526,112 +712,102 @@ export function ProjectOverview({
         )}
       </div>
       {goal && <ProjectGoal slug={slug} goal={goal} />}
-      <div class="station-body" ref={body}>
-        {error && <p role="alert">{error}</p>}
-        <div class={`focus${live ? " on" : ""}`}>
-          {!hidden.includes("running") && (
-            <section aria-labelledby="overview-running">
-              <h2 id="overview-running">
-                Running <span class="n">{workers.length}</span>
+      <div class="station-body">
+        <div class="station-main" ref={body}>
+          {error && <p role="alert">{error}</p>}
+          <div class={`focus${live ? " on" : ""}`}>
+            {!hidden.includes("running") && (
+              <section aria-labelledby="overview-running">
+                <h2 id="overview-running">
+                  Running <span class="n">{workers.length}</span>
+                </h2>
+                <div class={list ? "seats chat-rows" : "seats"}>
+                  {guideTile}
+                  {slug !== chatsProject && !list && <span class="guide-rule" aria-hidden="true" />}
+                  {seats.map((c, i) =>
+                    c ? (
+                      list ? (
+                        <RunningRow
+                          key={c.id}
+                          chat={c}
+                          selected={live?.id === c.id}
+                          onPick={() => pick(c.id)}
+                          ranges={ranges}
+                        />
+                      ) : (
+                        <Tile
+                          key={c.id}
+                          chat={c}
+                          selected={live?.id === c.id}
+                          onPick={() => pick(c.id)}
+                          ranges={ranges}
+                        />
+                      )
+                    ) : list ? null : (
+                      <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
+                    ),
+                  )}
+                  {starting.map((l) =>
+                    list ? (
+                      <StartingRow
+                        key={l.key}
+                        launch={l}
+                        onRestore={() => restoreLaunch(l.key)}
+                        onDismiss={() => launches.dismiss(l.key)}
+                      />
+                    ) : (
+                      <StartingTile
+                        key={l.key}
+                        launch={l}
+                        onRestore={() => restoreLaunch(l.key)}
+                        onDismiss={() => launches.dismiss(l.key)}
+                      />
+                    ),
+                  )}
+                  <button
+                    type="button"
+                    class={`${list ? "chat-row" : "tile"} add${live || task ? "" : " on"}`}
+                    aria-label={`New chat in ${project.name}`}
+                    aria-keyshortcuts="Alt+N"
+                    title={`New chat in ${project.name}`}
+                    onClick={newChat}
+                  >
+                    {list ? "+ New chat" : "+"}
+                  </button>
+                </div>
+              </section>
+            )}
+            {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
+          </div>
+          {!hidden.includes("queued") && (
+            <section class="box queued" aria-labelledby="overview-queued">
+              <h2 id="overview-queued">
+                Queued <span class="n">{queued.length}</span>
               </h2>
-              <div class="seats">
-                {slug !== chatsProject &&
-                  (guide ? (
-                    <Tile
-                      chat={guide}
-                      selected={live?.id === guide.id}
-                      onPick={() => pick(guide.id)}
-                      ranges={ranges}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      class="tile guide-open"
-                      aria-keyshortcuts="Alt+G"
-                      title={`Open ${project.name}'s guide`}
-                      disabled={openingGuide}
-                      onClick={() => void openGuide()}
-                    >
-                      {openingGuide ? "Opening guide" : "Guide"}
-                    </button>
-                  ))}
-                {slug !== chatsProject && <span class="guide-rule" aria-hidden="true" />}
-                {seats.map((c, i) =>
-                  c ? (
-                    <Tile
-                      key={c.id}
-                      chat={c}
-                      selected={live?.id === c.id}
-                      onPick={() => pick(c.id)}
-                      ranges={ranges}
-                    />
-                  ) : (
-                    <div key={`hole-${i}`} class="tile hole" aria-hidden="true" />
-                  ),
-                )}
-                {starting.map((l) => (
-                  <StartingTile
-                    key={l.key}
-                    launch={l}
-                    onRestore={() => restoreLaunch(l.key)}
-                    onDismiss={() => launches.dismiss(l.key)}
+              {queued.length ? (
+                queued.map((w) => (
+                  <WorkRow
+                    key={w.id}
+                    item={w}
+                    reload={reload}
+                    onStarted={pickRunning}
+                    selected={w.id === task?.id}
+                    onSelect={() => pickTask(w.id)}
                   />
-                ))}
-                <button
-                  type="button"
-                  class={`tile add${live || task ? "" : " on"}`}
-                  aria-label={`New chat in ${project.name}`}
-                  aria-keyshortcuts="Alt+N"
-                  title={`New chat in ${project.name}`}
-                  onClick={newChat}
-                >
-                  +
-                </button>
-              </div>
+                ))
+              ) : (
+                <p class="empty">Nothing queued.</p>
+              )}
             </section>
           )}
-          {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
+          {slug !== chatsProject && !hidden.includes("recap") && (
+            <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
+          )}
         </div>
-        {!hidden.includes("queued") && (
-          <section class="box queued" aria-labelledby="overview-queued">
-            <h2 id="overview-queued">
-              Queued <span class="n">{queued.length}</span>
-            </h2>
-            {queued.length ? (
-              queued.map((w) => (
-                <WorkRow
-                  key={w.id}
-                  item={w}
-                  reload={reload}
-                  onStarted={pickRunning}
-                  selected={w.id === task?.id}
-                  onSelect={() => pickTask(w.id)}
-                />
-              ))
-            ) : (
-              <p class="empty">Nothing queued.</p>
-            )}
-          </section>
-        )}
-        {slug !== chatsProject && !hidden.includes("recap") && (
-          <ProjectRecap slug={slug} chats={chats} items={items ?? []} />
-        )}
-        {!hidden.includes("merged") && (
-          <section class="box merged" aria-labelledby="overview-merged">
-            <div class="row">
-              <h2 id="overview-merged">
-                Merged <span class="n">{ended.length}</span>
-              </h2>
-              <a class="btn sm" href={`#/search/${slug}`}>
-                Search all ended chats
-              </a>
-            </div>
-            {ended.length ? (
-              ended.map((c) => <EndedRow key={c.id} chat={c} />)
-            ) : (
-              <p class="empty">Nothing merged or closed yet.</p>
-            )}
-          </section>
+        {!hidden.includes("ended") && (
+          <aside class="station-side">
+            <EndedPane chats={chats} slug={slug} />
+          </aside>
         )}
       </div>
       <CommandBar

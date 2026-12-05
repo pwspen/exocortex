@@ -1,0 +1,151 @@
+/* One chat per line, for ended chats in the Overview's side pane and running
+   chats in its list layout. Wide, the counts sit in aligned columns after the
+   name; narrow, they drop to a second line under it. */
+.chat-rows {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+.chat-row {
+  --tone: var(--line);
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+}
+.chat-row.tone-warn {
+  --tone: var(--warn);
+}
+.chat-row.tone-bad {
+  --tone: var(--bad);
+}
+.chat-row.tone-good {
+  --tone: var(--good);
+}
+.chat-row.tone-working {
+  --tone: var(--working);
+}
+.chat-row.needs {
+  background: color-mix(in srgb, var(--tone) 8%, var(--raised));
+}
+.chat-row.on {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chat-row .pick {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "icon seat main chips cells";
+  align-items: center;
+  column-gap: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+.chat-row .pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chat-row .pick > svg {
+  grid-area: icon;
+}
+.chat-row .seat {
+  grid-area: seat;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  min-width: 1em;
+}
+.chat-row .main {
+  grid-area: main;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-row .name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-row .pick:hover .name {
+  color: var(--accent);
+}
+.chat-row .note {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-row .chips {
+  grid-area: chips;
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+.chat-row .chips .state.sm {
+  margin-right: 0;
+}
+/* The counts: a fixed column each, so the eye can run down a list. */
+.chat-row .cells {
+  grid-area: cells;
+  display: grid;
+  grid-template-columns: 3.5rem 4rem 5.5rem auto 4rem;
+  align-items: center;
+  column-gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chat-row .cell {
+  text-align: right;
+}
+.chat-row .cell.when {
+  color: var(--faint);
+}
+.chat-row .strips {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 4rem;
+}
+.chat-row .strips .blocks {
+  height: 3px;
+  padding: 0;
+}
+.chat-row .acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 0;
+}
+@container (max-width: 44rem) {
+  .chat-row .pick {
+    grid-template-areas:
+      "icon seat main chips"
+      "icon seat cells cells";
+    row-gap: 2px;
+  }
+  .chat-row .cells {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    justify-content: start;
+    column-gap: 10px;
+  }
+  .chat-row .cell {
+    text-align: left;
+  }
+  .chat-row .cell:empty {
+    display: none;
+  }
+}
