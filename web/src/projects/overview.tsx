@@ -725,8 +725,10 @@ export function ProjectOverview({
         task={target}
         focus={focus}
         revision={restored}
-        // Starting from the Overview stays here with the cursor in the box, so the next one can follow.
-        startChat={async (request) => launches.start(request)}
+        // Starting from the Overview stays here and picks the chat once the server has it.
+        startChat={async (request) => {
+          void launches.start(request).then((id) => id && pickRunning(id));
+        }}
         picks={picks}
         setPicks={setPicks}
       />

@@ -22,7 +22,8 @@ export type PendingChat = { request: NewChatRequest; time: number; error?: strin
 export type Launch = PendingChat & { key: string };
 export interface Launches {
   list: Launch[];
-  start: (request: NewChatRequest) => void;
+  // start resolves to the new chat's ID once the server has it, or undefined if it failed.
+  start: (request: NewChatRequest) => Promise<string | undefined>;
   dismiss: (key: string) => void;
   // restore puts a failed launch back in its project's composer, if that draft is empty.
   restore: (key: string) => boolean;
@@ -80,11 +81,15 @@ export function useChatStart(id: string | undefined) {
       const time = Date.now();
       const key = `${time}-${++next.current}`;
       setLaunched((current) => [...current, { key, request, time }]);
-      post<Chat>("/api/chats", request).then(
-        () => drop(key),
+      return post<Chat>("/api/chats", request).then(
+        (chat) => {
+          drop(key);
+          return chat.id;
+        },
         (e) => {
           const error = e instanceof Error ? e.message : String(e);
           setLaunched((current) => current.map((l) => (l.key === key ? { ...l, error } : l)));
+          return undefined;
         },
       );
     },

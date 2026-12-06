@@ -344,7 +344,7 @@ test("project Overview opens on a new chat with the composer focused", () => {
     state: { chats: [a1], roster: [] },
     project: { slug: "a", name: "A" },
     chats: [],
-    launches: { list: [], start: () => {}, dismiss: () => {}, restore: () => false },
+    launches: { list: [], start: async () => undefined, dismiss: () => {}, restore: () => false },
   });
   const bar = nodes(tree, n => n.props && "startChat" in n.props && "focus" in n.props)[0];
   assert.equal(bar.props.chat, undefined);
@@ -362,7 +362,10 @@ test("project Overview starts chats in the background and holds a row for each",
       { key: "2", time: 2, request: request("a", "Second"), error: "no worktree" },
       { key: "3", time: 3, request: request("b", "Elsewhere") },
     ],
-    start: (r) => started.push(r),
+    start: async (r) => {
+      started.push(r);
+      return undefined;
+    },
     dismiss: () => {},
     restore: () => true,
   };
@@ -451,7 +454,7 @@ test("project Overview lists ended, queued and running in one column, running la
     state: { chats: [a1], roster: [] },
     project: { slug: "a", name: "A" },
     chats: [{ id: "old", project: "a", title: "Done", slot: "auto", status: "merged", updated: 1 }],
-    launches: { list: [{ key: "1", time: 1, request: { project: "a", slot: "auto", text: "Soon", images: [], context: [] } }], start: () => {}, dismiss: () => {}, restore: () => false },
+    launches: { list: [{ key: "1", time: 1, request: { project: "a", slot: "auto", text: "Soon", images: [], context: [] } }], start: async () => undefined, dismiss: () => {}, restore: () => false },
   });
   assert.equal(nodes(tree, (n) => n.props?.class === "seats chat-rows").length, 1);
   assert.deepEqual(nodes(tree, (n) => n.props && "ranges" in n.props && "chat" in n.props).map((n) => n.props.chat.id), ["a1"]);

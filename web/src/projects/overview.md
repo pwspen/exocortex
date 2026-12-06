@@ -25,7 +25,8 @@ Seat shortcuts and arrow keys find pick controls by the `data-pick` attribute on
 
 Every row on the Overview, running or ended, and every chat a task names is picked in place: the
 pane under Running shows the chat and the command bar replies to it. Replying to an ended chat
-reopens it; imported chats show a read-only note instead of a composer. A picked task fills the
+reopens it; imported chats show a read-only note instead of a composer. A chat sent from the
+Overview's new-chat composer holds a Starting row, then is picked once the server has it. A picked task fills the
 pane instead, with its abstract, its model icon and the chats around it; the command bar's buttons
 are its actions, Enter sends the primary one with the typed note, and Edit opens the form in the
 pane. The pane's Open link in its corner is the one way to the chat page.
