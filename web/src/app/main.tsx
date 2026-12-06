@@ -58,9 +58,6 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
         <a class={`nav ${route.view === "chats" ? "on" : ""}`} href={newChat}>
           Chats
         </a>
-        <a class="nav-new" href={newChat} title="New chat" aria-label="New chat">
-          +
-        </a>
       </div>
       {state?.chats
         .filter((c) => c.project === chatsProject)
@@ -99,20 +96,12 @@ function Sidebar({ state, route }: { state: AppState | null; route: Route }) {
           <a
             class={`nav ${route.view === "project" && route.slug === p.slug ? "on" : ""}`}
             href={`#/p/${p.slug}/new`}
-            title={i < 9 ? `${p.repo}\nPress ${i + 1} to open.` : p.repo}
+            title={i < 9 ? `${p.repo}\nPress ${i + 1}, or ⌥${i + 1} from a draft, to open.` : p.repo}
           >
             <span class={`dot ${projectDot(p)}`} />
             <span class="name">{p.name}</span>
             {i < 9 && <kbd>{i + 1}</kbd>}
             <RunningSlots chats={state?.chats.filter((c) => c.project === p.slug) ?? []} />
-          </a>
-          <a
-            class="nav-new"
-            href={`#/p/${p.slug}/new`}
-            title={i < 9 ? `New chat in ${p.name} (⌥${i + 1})` : `New chat in ${p.name}`}
-            aria-label={`New chat in ${p.name}`}
-          >
-            +
           </a>
         </div>
       ))}

@@ -17,10 +17,9 @@ holds project checks, toolchains, sync, restart and dispatch controls. Tabs have
 links and support browser Back and Forward.
 
 Chats sits above Projects and uses the same workspace layout for standalone conversations.
-It does not occupy a numbered project shortcut. Like a project's row, its row has a **+** beside the
-name. Overview always opens on a new chat with the cursor in its composer, however it is reached;
-a picked row lasts only for that visit. Sidebar rows, either **+** and the number keys refocus it
-on repeated use.
+It does not occupy a numbered project shortcut. Like a project's row, clicking it opens a new chat.
+Overview always opens on a new chat with the cursor in its composer, however it is reached;
+a picked row lasts only for that visit. Sidebar rows and the number keys refocus it on repeated use.
 
 Overview is one column for a project: **Ended** chats, **Queued** work and **Running** chats, then
 the picked chat over the command bar. Ended lists recently merged or closed chats by why they
