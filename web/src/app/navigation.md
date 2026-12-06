@@ -24,8 +24,8 @@ on repeated use.
 
 Overview is one column for a project: **Ended** chats, **Queued** work and **Running** chats, then
 the picked chat over the command bar. Ended lists recently merged or closed chats by why they
-ended, with previously imported conversations as one bucket. While a chat is picked, Ended and
-Queued fold to a heading bar that opens them. See [work behavior](../tasks/work.md).
+ended, with previously imported conversations as one bucket. Ended and Queued open and close from
+their heading bars, and picking a chat closes both. See [work behavior](../tasks/work.md).
 
 Running is one row per chat. A chat sits at its server-assigned seat until it closes and the next
 chat takes the first free seat. Each row shows the chat's model as its slot icon, its seat, name,

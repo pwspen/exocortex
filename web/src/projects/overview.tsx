@@ -1,4 +1,5 @@
 import "./overview.css";
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
@@ -25,6 +26,8 @@ import {
   reviewedSince,
 } from "./chat-rows";
 import { CommandBar, type TaskTarget } from "./command";
+
+type Box = "ended" | "queued";
 
 export const notifyPermission = () =>
   typeof Notification === "undefined" ? "denied" : Notification.permission;
@@ -259,34 +262,40 @@ function StartingRow({
   );
 }
 
-// FoldHeading is a list's heading. While a chat or task is picked the list
-// folds to this bar, and the whole bar toggles it; otherwise it is plain text.
-function FoldHeading({
+// FoldBox is a list in a box whose whole heading bar opens and closes it.
+// Controls sit beside the heading while open. Picking a chat or task closes
+// every box; nothing else changes with a pick.
+function FoldBox({
   id,
+  cls,
   label,
   count,
-  fold,
+  open,
+  toggle,
+  controls,
+  children,
 }: {
   id: string;
+  cls: string;
   label: string;
   count: number;
-  fold?: { folded: boolean; toggle: () => void };
+  open: boolean;
+  toggle: () => void;
+  controls?: ComponentChildren;
+  children: ComponentChildren;
 }) {
-  const text = (
-    <>
-      {label} <span class="n">{count}</span>
-    </>
-  );
   return (
-    <h2 id={id}>
-      {fold ? (
-        <button type="button" class="fold" aria-expanded={!fold.folded} onClick={fold.toggle}>
-          {text}
-        </button>
-      ) : (
-        text
-      )}
-    </h2>
+    <section class={`box ${cls}${open ? "" : " folded"}`} aria-labelledby={id}>
+      <div class="row">
+        <h2 id={id}>
+          <button type="button" class="fold" aria-expanded={open} onClick={toggle}>
+            {label} <span class="n">{count}</span>
+          </button>
+        </h2>
+        {open && controls}
+      </div>
+      {open && children}
+    </section>
   );
 }
 
@@ -299,13 +308,15 @@ function EndedPane({
   slug,
   selected,
   onPick,
-  fold,
+  open,
+  toggle,
 }: {
   chats: Chat[];
   slug: string;
   selected?: string;
   onPick: (id: string) => void;
-  fold?: { folded: boolean; toggle: () => void };
+  open: boolean;
+  toggle: () => void;
 }) {
   const [show, setShow] = useState<Bucket | "">("");
   const [query, setQuery] = useState("");
@@ -319,34 +330,35 @@ function EndedPane({
     localStorage.setItem(reviewedKey(slug), String(at));
     setSince(at);
   };
-  if (fold?.folded) {
-    return (
-      <section class="box ended folded" aria-labelledby="overview-ended">
-        <FoldHeading id="overview-ended" label="Ended" count={total} fold={fold} />
-      </section>
-    );
-  }
   return (
-    <section class="box ended" aria-labelledby="overview-ended">
-      <div class="row">
-        <FoldHeading id="overview-ended" label="Ended" count={query ? rows.length : total} fold={fold} />
-        <select
-          class="filter"
-          aria-label="Show ended chats by why they ended"
-          value={show}
-          onChange={(e) => setShow(e.currentTarget.value as Bucket | "")}
-        >
-          <option value="">All</option>
-          {buckets.map(([b, label, title]) => (
-            <option key={b} value={b} title={title}>
-              {label} ({counts[b]})
-            </option>
-          ))}
-        </select>
-        <button type="button" class="btn sm" disabled={!fresh} onClick={markReviewed}>
-          Mark reviewed{fresh ? ` (${fresh})` : ""}
-        </button>
-      </div>
+    <FoldBox
+      id="overview-ended"
+      cls="ended"
+      label="Ended"
+      count={query ? rows.length : total}
+      open={open}
+      toggle={toggle}
+      controls={
+        <>
+          <select
+            class="filter"
+            aria-label="Show ended chats by why they ended"
+            value={show}
+            onChange={(e) => setShow(e.currentTarget.value as Bucket | "")}
+          >
+            <option value="">All</option>
+            {buckets.map(([b, label, title]) => (
+              <option key={b} value={b} title={title}>
+                {label} ({counts[b]})
+              </option>
+            ))}
+          </select>
+          <button type="button" class="btn sm" disabled={!fresh} onClick={markReviewed}>
+            Mark reviewed{fresh ? ` (${fresh})` : ""}
+          </button>
+        </>
+      }
+    >
       <input
         type="search"
         class="find"
@@ -378,7 +390,7 @@ function EndedPane({
           <p class="empty">{query ? "No ended chat has that name." : "Nothing has ended yet."}</p>
         )}
       </div>
-    </section>
+    </FoldBox>
   );
 }
 
@@ -430,9 +442,10 @@ export function ProjectOverview({
   // A selected task takes the pane and composer in place of a chat; picking either clears the other.
   const [selectedTask, setSelectedTask] = useState<string>();
   const [editingTask, setEditingTask] = useState(false);
-  // While reading, Queued and Ended fold to their headings; opened is the one
-  // list the person unfolded, and any pick folds it again.
-  const [opened, setOpened] = useState<"queued" | "ended">();
+  // Ended and Queued open and close from their heading bars; a pick closes both.
+  const [boxes, setBoxes] = useState<Box[]>(["ended", "queued"]);
+  const toggleBox = (box: Box) =>
+    setBoxes(boxes.includes(box) ? boxes.filter((b) => b !== box) : [...boxes, box]);
   const [savingTask, setSavingTask] = useState(false);
   const { items, error, reload } = useWork();
   // A restored launch remounts the new-chat composer so it reads the draft back.
@@ -449,11 +462,11 @@ export function ProjectOverview({
     setSelected(id);
     setSelectedTask(undefined);
     setEditingTask(false);
-    setOpened(undefined);
+    setBoxes([]);
   };
   const pickTask = (id: string) => {
     setEditingTask(false);
-    setOpened(undefined);
+    setBoxes([]);
     if (selectedTask === id) return setSelectedTask(undefined);
     setSelected(undefined);
     setSelectedTask(id);
@@ -574,13 +587,6 @@ export function ProjectOverview({
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
   });
-  const reading = !!(live || task);
-  const fold = (list: "queued" | "ended") =>
-    reading
-      ? { folded: opened !== list, toggle: () => setOpened(opened === list ? undefined : list) }
-      : undefined;
-  const queuedFold = fold("queued");
-  const endedFold = fold("ended");
   const guideRow =
     slug !== chatsProject &&
     (guide ? (
@@ -629,13 +635,23 @@ export function ProjectOverview({
         <div class="station-main" ref={body}>
           {error && <p role="alert">{error}</p>}
           <div class={`focus${live || task ? " on" : ""}`}>
-            <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} fold={endedFold} />
-            <section
-              class={`box queued${queuedFold?.folded ? " folded" : ""}`}
-              aria-labelledby="overview-queued"
+            <EndedPane
+              chats={chats}
+              slug={slug}
+              selected={live?.id}
+              onPick={pickRunning}
+              open={boxes.includes("ended")}
+              toggle={() => toggleBox("ended")}
+            />
+            <FoldBox
+              id="overview-queued"
+              cls="queued"
+              label="Queued"
+              count={queued.length}
+              open={boxes.includes("queued")}
+              toggle={() => toggleBox("queued")}
             >
-              <FoldHeading id="overview-queued" label="Queued" count={queued.length} fold={queuedFold} />
-              {queuedFold?.folded ? null : queued.length ? (
+              {queued.length ? (
                 queued.map((w) => (
                   <WorkRow
                     key={w.id}
@@ -648,7 +664,7 @@ export function ProjectOverview({
               ) : (
                 <p class="empty">Nothing queued.</p>
               )}
-            </section>
+            </FoldBox>
             <section class="running" aria-labelledby="overview-running">
               <h2 id="overview-running">
                 Running <span class="n">{workers.length}</span>

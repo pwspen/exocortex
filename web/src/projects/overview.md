@@ -4,10 +4,11 @@ The project Overview is one column: Ended and Queued as boxes, then Running, the
 or task, over the command bar. Every section is always shown; an empty one is its heading and a
 one-line note.
 
-While a chat or task is picked, the pane is the last thing above the command bar and fills the
-height, Running keeps its rows up to about eight before it scrolls, and Ended and Queued fold to
-their heading bar with the count. The whole bar toggles: clicking it opens that one list in place,
-and the next pick folds it again. Nothing picked, the column scrolls as one with every list open.
+Ended and Queued are the same box: a heading bar with the count that opens and closes the list
+when clicked anywhere, each remembering its own state for the visit. Picking a chat or task does
+one thing to them: it closes both. The pane is then the last thing above the command bar and fills
+the height; Running keeps its rows up to about eight before it scrolls, and an opened box keeps
+room for its rows. Nothing picked, the column scrolls as one.
 
 ## Running
 

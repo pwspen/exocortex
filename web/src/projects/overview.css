@@ -44,8 +44,8 @@
     margin: 0;
     padding: 6px 0;
   }
-  /* While reading, a list's heading is a bar that folds and unfolds it:
-     the whole bar is the button. */
+  /* A box's heading is a bar that opens and closes it: the whole bar is
+     the button, with the box's controls beside it while open. */
   h2 .fold {
     display: block;
     width: 100%;
@@ -65,7 +65,7 @@
   h2 .fold:hover {
     color: var(--accent);
   }
-  .ended .row h2 {
+  .box .row h2 {
     flex: 1;
     min-width: 0;
   }
