@@ -22,9 +22,10 @@ name. Overview always opens on a new chat with the cursor in its composer, howev
 a picked row lasts only for that visit. Sidebar rows, either **+** and the number keys refocus it
 on repeated use.
 
-Overview shows **Running** chats and **Queued** work for one project, with **Ended** chats in a
-pane beside them. Ended lists recently merged or closed chats by why they ended, with previously
-imported conversations as one bucket. See [work behavior](../tasks/work.md).
+Overview is one column for a project: **Ended** chats, **Queued** work and **Running** chats, then
+the picked chat over the command bar. Ended lists recently merged or closed chats by why they
+ended, with previously imported conversations as one bucket. While a chat is picked, Ended and
+Queued fold to a heading bar that opens them. See [work behavior](../tasks/work.md).
 
 Running is one row per chat. A chat sits at its server-assigned seat until it closes and the next
 chat takes the first free seat. Each row shows the chat's model as its slot icon, its seat, name,

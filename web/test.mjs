@@ -444,7 +444,7 @@ test("a chat row is a picking button for ended and running chats alike, never a 
   assert.ok(row.props.class.includes(" on"));
 });
 
-test("project Overview lists running chats as rows beside the ended pane", () => {
+test("project Overview lists ended, queued and running in one column, running last", () => {
   const a1 = { id: "a1", project: "a", seat: 1, rank: -1, status: "idle", title: "One", slot: "auto", created: 1 };
   snapshot([]);
   const tree = ProjectOverview({
@@ -456,7 +456,9 @@ test("project Overview lists running chats as rows beside the ended pane", () =>
   assert.equal(nodes(tree, (n) => n.props?.class === "seats chat-rows").length, 1);
   assert.deepEqual(nodes(tree, (n) => n.props && "ranges" in n.props && "chat" in n.props).map((n) => n.props.chat.id), ["a1"]);
   assert.equal(nodes(tree, (n) => n.props?.launch).length, 1);
-  assert.equal(nodes(tree, (n) => n.type === "aside").length, 1);
+  // Ended is its own component; the sections follow it in the column.
+  const order = nodes(tree, (n) => n.props && ("fold" in n.props && "chats" in n.props || n.props["aria-labelledby"]));
+  assert.deepEqual(order.map((n) => n.props["aria-labelledby"] ?? "ended"), ["ended", "overview-queued", "overview-running"]);
 });
 
 test("project tabs, fresh composers, and default workspace have distinct routes", () => {

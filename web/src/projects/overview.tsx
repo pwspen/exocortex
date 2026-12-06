@@ -260,7 +260,7 @@ function StartingRow({
 }
 
 // FoldHeading is a list's heading. While a chat or task is picked the list
-// folds to this line and the heading opens it; otherwise it is plain text.
+// folds to this bar, and the whole bar toggles it; otherwise it is plain text.
 function FoldHeading({
   id,
   label,
@@ -321,13 +321,13 @@ function EndedPane({
   };
   if (fold?.folded) {
     return (
-      <section class="ended folded" aria-labelledby="overview-ended">
+      <section class="box ended folded" aria-labelledby="overview-ended">
         <FoldHeading id="overview-ended" label="Ended" count={total} fold={fold} />
       </section>
     );
   }
   return (
-    <section class="ended" aria-labelledby="overview-ended">
+    <section class="box ended" aria-labelledby="overview-ended">
       <div class="row">
         <FoldHeading id="overview-ended" label="Ended" count={query ? rows.length : total} fold={fold} />
         <select
@@ -629,7 +629,27 @@ export function ProjectOverview({
         <div class="station-main" ref={body}>
           {error && <p role="alert">{error}</p>}
           <div class={`focus${live || task ? " on" : ""}`}>
-            <section aria-labelledby="overview-running">
+            <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} fold={endedFold} />
+            <section
+              class={`box queued${queuedFold?.folded ? " folded" : ""}`}
+              aria-labelledby="overview-queued"
+            >
+              <FoldHeading id="overview-queued" label="Queued" count={queued.length} fold={queuedFold} />
+              {queuedFold?.folded ? null : queued.length ? (
+                queued.map((w) => (
+                  <WorkRow
+                    key={w.id}
+                    item={w}
+                    reload={reload}
+                    selected={w.id === task?.id}
+                    onSelect={() => pickTask(w.id)}
+                  />
+                ))
+              ) : (
+                <p class="empty">Nothing queued.</p>
+              )}
+            </section>
+            <section class="running" aria-labelledby="overview-running">
               <h2 id="overview-running">
                 Running <span class="n">{workers.length}</span>
               </h2>
@@ -666,25 +686,6 @@ export function ProjectOverview({
                 </button>
               </div>
             </section>
-            <section
-              class={`box queued${queuedFold?.folded ? " folded" : ""}`}
-              aria-labelledby="overview-queued"
-            >
-              <FoldHeading id="overview-queued" label="Queued" count={queued.length} fold={queuedFold} />
-              {queuedFold?.folded ? null : queued.length ? (
-                queued.map((w) => (
-                  <WorkRow
-                    key={w.id}
-                    item={w}
-                    reload={reload}
-                    selected={w.id === task?.id}
-                    onSelect={() => pickTask(w.id)}
-                  />
-                ))
-              ) : (
-                <p class="empty">Nothing queued.</p>
-              )}
-            </section>
             {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
             {task && (
               <TaskPane
@@ -700,9 +701,6 @@ export function ProjectOverview({
             )}
           </div>
         </div>
-        <aside class={`station-side${endedFold?.folded ? " folded" : ""}`}>
-          <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} fold={endedFold} />
-        </aside>
       </div>
       <CommandBar
         project={project}

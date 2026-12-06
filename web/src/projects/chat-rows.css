@@ -1,4 +1,4 @@
-/* One chat per line, for the Overview's running chats and its ended pane.
+/* One chat per line, for the Overview's running and ended chats.
    Wide, the counts sit in aligned columns after the name; narrow, they drop
    to a second line under it. */
 .chat-rows {

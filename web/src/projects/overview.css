@@ -44,23 +44,32 @@
     margin: 0;
     padding: 6px 0;
   }
-  /* A folded list's heading opens it; the caret says which way it is. */
+  /* While reading, a list's heading is a bar that folds and unfolds it:
+     the whole bar is the button. */
   h2 .fold {
-    padding: 0;
+    display: block;
+    width: 100%;
+    margin: -6px 0;
+    padding: 6px 0;
     border: 0;
     background: none;
     font: inherit;
     color: inherit;
+    text-align: left;
     cursor: pointer;
   }
-  h2 .fold::after {
-    content: " ▸";
-    color: var(--faint);
+  .box.folded {
+    cursor: pointer;
   }
-  h2 .fold[aria-expanded="true"]::after {
-    content: " ▾";
+  .box.folded:hover,
+  h2 .fold:hover {
+    color: var(--accent);
   }
-  /* The main column scrolls on its own, and so does the ended pane beside it. */
+  .ended .row h2 {
+    flex: 1;
+    min-width: 0;
+  }
+  /* The main column scrolls on its own. */
   .station-body {
     flex: 1;
     min-height: 0;
@@ -77,28 +86,8 @@
     flex-direction: column;
     gap: 10px;
   }
-  .station-side {
-    flex: none;
-    width: 26rem;
-    min-height: 0;
-    overflow-y: auto;
-    border-left: 1px solid var(--line);
-    padding: 0 12px 12px;
-  }
-  /* Folded beside the column, the pane is just its heading, stood on end. */
-  .station-side.folded {
-    width: auto;
-    padding: 0 4px;
-  }
-  .station-side.folded h2 {
-    writing-mode: vertical-rl;
-    padding: 10px 2px;
-  }
   .ended .row {
     flex-wrap: wrap;
-  }
-  .ended .row h2 {
-    margin-right: auto;
   }
   .ended .filter {
     font-size: 12px;
@@ -158,8 +147,8 @@
     grid-column: 2;
     white-space: normal;
   }
-  /* Running, Queued, then the picked chat or task. With nothing picked the
-     column scrolls as one. Picked, the pane is the last thing above the
+  /* Ended, Queued, Running, then the picked chat or task. With nothing picked
+     the column scrolls as one. Picked, the pane is the last thing above the
      command bar and fills the height: the lists above it cap and scroll on
      their own, so the latest reply always sits right over the composer. */
   .focus {
@@ -177,15 +166,17 @@
     min-height: 0;
     overflow-y: auto;
   }
-  /* Running keeps its rows, about eight before it scrolls. */
-  .focus.on > section:first-child {
-    flex: none;
+  /* Running keeps its rows, about eight before it scrolls, and yields only
+     when an opened list and the pane can't both have their minimum. */
+  .focus.on > .running {
+    min-height: 8rem;
     max-height: 28rem;
   }
-  .focus.on > .queued {
-    max-height: 30%;
+  .focus.on > .box {
+    min-height: 12rem;
+    max-height: 40%;
   }
-  .focus.on > .queued.folded {
+  .focus.on > .box.folded {
     flex: none;
     min-height: auto;
   }
@@ -248,26 +239,6 @@
   }
   .line-blocks .block i + i {
     background: var(--bad);
-  }
-}
-
-/* Narrow, the ended pane sits above the main column as a capped list, so the
-   picked chat still ends right over the command bar. */
-@container station (max-width: 900px) {
-  .station .station-body {
-    flex-direction: column;
-  }
-  .station .station-side {
-    order: -1;
-    width: auto;
-    max-height: 30%;
-    border-left: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 0 20px 8px;
-  }
-  .station .station-side.folded h2 {
-    writing-mode: horizontal-tb;
-    padding: 6px 0;
   }
 }
 

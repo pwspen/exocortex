@@ -89,7 +89,7 @@ under the messages says what the agent is doing. Errors, tool approvals, proposa
 note when checks failed sit beside the messages in a wide pane, under them in a narrow one. Model,
 effort, cost, exports, Changes, Shelve, Reopen, commits and other notices stay on the chat page.
 
-Previously imported chats remain read-only. Pick them from the project’s Ended pane or open them from search results.
+Previously imported chats remain read-only. Pick them from the project’s Ended list or open them from search results.
 
 Export Markdown and Export JSONL download saved conversation text without tools, attachments, context
 or raw sessions. Review the export before sharing.
