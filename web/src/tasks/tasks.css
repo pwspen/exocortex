@@ -49,6 +49,10 @@
     resize: vertical;
   }
 }
+/* A brief row's title selects rather than expands, so it has no caret. */
+.line-item.work .line > button.t[aria-pressed]::before {
+  content: none;
+}
 /* A selected row is what the Overview composer's note goes with. */
 .line-item.work.on {
   box-shadow: inset 3px 0 0 var(--accent);

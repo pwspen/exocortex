@@ -116,13 +116,21 @@
     border-radius: 9px;
     padding: 4px 12px 10px;
   }
+  .task-pane .line {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+  }
   .task-pane .line > .t {
+    grid-column: 2;
     white-space: normal;
     overflow-wrap: anywhere;
+    color: var(--text);
+    font-weight: 600;
     text-decoration: none;
     cursor: default;
   }
   .task-pane .line > .meta {
+    grid-column: 2;
     white-space: normal;
   }
   /* Running and the picked chat or task: picked, they fill the visible
