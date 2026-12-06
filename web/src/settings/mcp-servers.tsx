@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { MCPServer } from "../shared/api";
+import type { ImportedServer, MCPServer, ServerProbe } from "../shared/api";
 import { api } from "../shared/api";
 import { Switch } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
@@ -8,8 +8,11 @@ import "./mcp-servers.css";
 interface View {
   servers: MCPServer[];
   builtins: MCPServer[];
-  projects: { slug: string; name: string }[];
+  projects: { slug: string; name: string; contained?: boolean }[];
 }
+
+// loopback is a URL on this machine's own loopback, which a container can't reach.
+const loopback = /^https?:\/\/(localhost|127\.|\[::1\])/i;
 
 // ServerDraft is a server as typed: the command as JSON text, the tools as one line.
 export interface ServerDraft {
@@ -66,6 +69,9 @@ export function MCPServerSettings() {
   const [saved, setSaved] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [probes, setProbes] = useState<Record<string, ServerProbe>>({});
+  const [checking, setChecking] = useState("");
+  const [found, setFound] = useState<ImportedServer[] | null>(null);
   const openOnMount = useRef("");
   useEffect(() => {
     api<View>("/api/mcp-servers")
@@ -96,6 +102,46 @@ export function MCPServerSettings() {
     const all = drafts.map((draft) => (draft.name === next.name ? next : draft));
     if (commit) void save(all);
     else setDrafts(all);
+  };
+  // check asks the server for its tools before saving it, so something that isn't
+  // an MCP server is refused, and ticks its read-only tools when none are chosen.
+  const check = async (draft: ServerDraft, all: ServerDraft[]) => {
+    setDrafts(all);
+    let server: MCPServer;
+    try {
+      server = toServer(draft);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (!server.command && !server.url) return;
+    setChecking(draft.name);
+    try {
+      const probe = await api<ServerProbe>("/api/mcp-servers/probe", "POST", server);
+      setProbes((p) => ({ ...p, [draft.name]: probe }));
+      const readOnly = probe.tools.filter((t) => t.read_only).map((t) => t.name);
+      const next =
+        draft.allowed.trim() || !readOnly.length ? draft : { ...draft, allowed: readOnly.join(" ") };
+      await save(all.map((d) => (d.name === draft.name ? next : d)));
+    } catch (e) {
+      setError(
+        `${draft.name} isn't an MCP server exo can reach: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    } finally {
+      setChecking("");
+    }
+  };
+  const editAndCheck = (next: ServerDraft) =>
+    void check(
+      next,
+      drafts.map((draft) => (draft.name === next.name ? next : draft)),
+    );
+  const findImports = () => api<ImportedServer[]>("/api/mcp-servers/import").then(setFound).catch(fail);
+  const addImported = (server: ImportedServer) => {
+    setFound((list) => list?.filter((entry) => entry.name !== server.name) ?? null);
+    const draft = toServerDraft(server);
+    openOnMount.current = draft.name;
+    void check(draft, [...drafts, draft]);
   };
   const restore = view.builtins.filter((b) => !drafts.some((draft) => draft.name === b.name));
   const add = () => {
@@ -158,7 +204,7 @@ export function MCPServerSettings() {
                 placeholder='["command", "arg"]'
                 value={draft.command}
                 onInput={(e) => edit({ ...draft, command: e.currentTarget.value })}
-                onChange={(e) => edit({ ...draft, command: e.currentTarget.value }, true)}
+                onChange={(e) => editAndCheck({ ...draft, command: e.currentTarget.value })}
               />
             </label>
             <label>
@@ -169,15 +215,22 @@ export function MCPServerSettings() {
                 placeholder="http://127.0.0.1:8000/mcp"
                 value={draft.url}
                 onInput={(e) => edit({ ...draft, url: e.currentTarget.value })}
-                onChange={(e) => edit({ ...draft, url: e.currentTarget.value }, true)}
+                onChange={(e) => editAndCheck({ ...draft, url: e.currentTarget.value })}
               />
             </label>
             <Switch
               on={draft.host}
               label="Run on Home and relay it to chats"
               title="exo starts one instance on this machine and fronts it over its own HTTP"
-              toggle={(on) => edit({ ...draft, host: on }, true)}
+              toggle={(on) => editAndCheck({ ...draft, host: on })}
             />
+            {loopback.test(draft.url.trim()) && !draft.host && (
+              <LoopbackWarning
+                projects={view.projects.filter(
+                  (p) => p.contained && (!draft.projects.length || draft.projects.includes(p.slug)),
+                )}
+              />
+            )}
             <label>
               Tools that run without review
               <input
@@ -189,6 +242,13 @@ export function MCPServerSettings() {
                 onChange={(e) => edit({ ...draft, allowed: e.currentTarget.value }, true)}
               />
             </label>
+            <ProbedTools
+              probe={probes[draft.name]}
+              checking={checking === draft.name}
+              allowed={draft.allowed}
+              setAllowed={(allowed) => edit({ ...draft, allowed }, true)}
+              recheck={() => void check(draft, drafts)}
+            />
             {view.projects.length > 0 && (
               <fieldset class="mcp-projects">
                 <legend>Projects (none checked means all)</legend>
@@ -238,6 +298,9 @@ export function MCPServerSettings() {
         <button type="button" class="btn" disabled={!name.trim()} onClick={add}>
           Add server
         </button>
+        <button type="button" class="btn" onClick={findImports}>
+          Import from other apps
+        </button>
         {restore.length > 0 && (
           <select
             class="field"
@@ -257,7 +320,82 @@ export function MCPServerSettings() {
           </select>
         )}
       </div>
+      {found && (
+        <div class="mcp-found">
+          {found.length === 0 && (
+            <p class="sub">No new servers in Claude Code, Claude Desktop, Cursor or Codex.</p>
+          )}
+          {found.map((server) => (
+            <div class="row" key={server.name}>
+              <button type="button" class="btn" onClick={() => addImported(server)}>
+                Add
+              </button>
+              <code>{server.name}</code>
+              <span class="sub">
+                {server.source} · {server.command?.join(" ") ?? server.url}
+                {server.dropped?.length ? ` · its ${server.dropped.join(" and ")} aren't copied` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {error && <p class="notice bad">Not saved: {error}</p>}
     </section>
+  );
+}
+
+// ProbedTools is what the server said it has, each tool ticked when it runs
+// without review.
+function ProbedTools(props: {
+  probe?: ServerProbe;
+  checking: boolean;
+  allowed: string;
+  setAllowed: (allowed: string) => void;
+  recheck: () => void;
+}) {
+  const { probe, checking } = props;
+  const allowed = props.allowed.split(/[\s,]+/).filter(Boolean);
+  return (
+    <div class="mcp-probe">
+      <button type="button" class="btn" disabled={checking} onClick={props.recheck}>
+        {checking ? "Checking…" : probe ? "Check again" : "List its tools"}
+      </button>
+      {probe?.skipped && <p class="sub">{probe.skipped}</p>}
+      {probe && !probe.skipped && (
+        <fieldset class="mcp-tools">
+          <legend>
+            {probe.name} {probe.version} · {probe.tools.length} tools; ticked ones run without review
+          </legend>
+          {probe.tools.map((tool) => (
+            <label key={tool.name} class="row" title={tool.description}>
+              <input
+                type="checkbox"
+                checked={allowed.includes(tool.name)}
+                onChange={(e) =>
+                  props.setAllowed(
+                    (e.currentTarget.checked
+                      ? [...allowed, tool.name]
+                      : allowed.filter((name) => name !== tool.name)
+                    ).join(" "),
+                  )
+                }
+              />
+              <code>{tool.name}</code>
+              {tool.read_only && <span class="sub">read-only</span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+function LoopbackWarning({ projects }: { projects: { name: string }[] }) {
+  if (!projects.length) return null;
+  return (
+    <p class="notice">
+      Chats in {projects.map((p) => p.name).join(", ")} run in a container, which can't reach this machine's
+      loopback. If the app has an MCP command, use that with Run on Home instead.
+    </p>
   );
 }

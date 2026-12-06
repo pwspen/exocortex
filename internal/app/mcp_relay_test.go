@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// fakeMCPServer is a stdio MCP server with one tool, echo, that repeats its
-// arguments, and a crash method that exits without answering.
+// fakeMCPServer is a stdio MCP server with one tool, echo, marked read-only,
+// that repeats its arguments, and a crash method that exits without answering.
 func fakeMCPServer() {
 	sc := bufio.NewScanner(os.Stdin)
 	out := json.NewEncoder(os.Stdout)
@@ -28,7 +28,8 @@ func fakeMCPServer() {
 			reply["result"] = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]any{"name": "fake", "version": "1"}}
 		case "tools/list":
-			reply["result"] = map[string]any{"tools": []map[string]any{{"name": "echo", "inputSchema": map[string]any{"type": "object"}}}}
+			reply["result"] = map[string]any{"tools": []map[string]any{{"name": "echo", "inputSchema": map[string]any{"type": "object"},
+				"annotations": map[string]any{"readOnlyHint": true}}}}
 		case "tools/call":
 			reply["result"] = map[string]any{"content": []map[string]any{{"type": "text", "text": string(m.Params)}}}
 		case "crash":

@@ -406,7 +406,9 @@ servers**: each has a name, a stdio command or a URL, the projects it applies to
 run without review. New chats start them beside the agent, in Claude Code, Codex and pi alike. The
 managed Playwright browser is the built-in entry. To let agents drive another program, such as a CAD
 app with an MCP server, add its command here, for example `["solidcraft-cli", "mcp"]`, and list its
-read-only tools as running without review; every other call shows up for review. A command may use
+read-only tools as running without review; every other call shows up for review. exo checks a
+server before saving it, lists its tools and ticks the ones it marks read-only. **Import from other
+apps** offers servers Claude Code, Claude Desktop, Cursor or Codex already have, without their env. A command may use
 `${dir}` for the project folder and `${chat}` for the chat ID. A command starts where the chat runs,
 so a container chat only runs what its image holds; for a program on this machine, such as a desktop
 app you want to watch the agent drive, turn on **Run on Home**: exo starts one instance here and

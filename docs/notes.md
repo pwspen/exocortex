@@ -64,8 +64,8 @@ answer, on a warm cache. A proposal nobody claims within a day, from a stopped t
 
 ## Managed MCP servers
 
-Allowed tools are typed by hand; exo could start a server once to list its tools and offer them as
-checkboxes. Hiding a tool from agents needs each harness's own switch (Claude Code's disallowed
+A server with a loopback URL only reaches chats on Home; the relay could front HTTP servers too, so
+container chats reach an app that offers a `localhost` URL rather than a command. Hiding a tool from agents needs each harness's own switch (Claude Code's disallowed
 tools, Codex's per-server tool settings) and isn't offered yet. The relay for servers on Home answers
 each client's `initialize` from one handshake and refuses requests from the server; a server that
 needs sampling or elicitation would need the relay to route those to the calling chat.

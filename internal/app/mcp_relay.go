@@ -46,6 +46,8 @@ type relay struct {
 	initErr error
 	// server is the initialize result the process gave exo.
 	server json.RawMessage
+	// stderr, if set, gets the process's; a probe reports its tail.
+	stderr io.Writer
 }
 
 type rpcMessage struct {
@@ -114,6 +116,7 @@ func (r *relay) startLocked(command []string) error {
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = exoHome()
+	cmd.Stderr = r.stderr
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.Contains(strings.SplitN(kv, "=", 2)[0], "_MCP_TOKEN")
 	})

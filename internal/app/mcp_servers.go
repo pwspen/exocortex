@@ -5,6 +5,7 @@ package app
 // mcp_servers.md.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -162,12 +163,17 @@ func (a *App) saveServers(list []MCPServer) error {
 // ServersView is the settings page's: the list, what can be restored, and the
 // projects a server may be limited to.
 type ServersView struct {
-	Servers  []MCPServer `json:"servers"`
-	Builtins []MCPServer `json:"builtins"`
-	Projects []struct {
-		Slug string `json:"slug"`
-		Name string `json:"name"`
-	} `json:"projects"`
+	Servers  []MCPServer     `json:"servers"`
+	Builtins []MCPServer     `json:"builtins"`
+	Projects []ServerProject `json:"projects"`
+}
+
+// ServerProject is a project as the page offers it. Contained says its new
+// chats run in a container, where this machine's loopback isn't reachable.
+type ServerProject struct {
+	Slug      string `json:"slug"`
+	Name      string `json:"name"`
+	Contained bool   `json:"contained,omitempty"`
 }
 
 func (a *App) serversView() ServersView {
@@ -176,10 +182,8 @@ func (a *App) serversView() ServersView {
 	defer a.mu.RUnlock()
 	for _, p := range a.projects {
 		if !p.Archived && p.Slug != chatsProject {
-			view.Projects = append(view.Projects, struct {
-				Slug string `json:"slug"`
-				Name string `json:"name"`
-			}{p.Slug, p.Name})
+			sb, ok := a.sandboxes[cmp.Or(p.Runner, a.cfg.Sandbox, SandboxHost)]
+			view.Projects = append(view.Projects, ServerProject{p.Slug, p.Name, ok && sb.Contained()})
 		}
 	}
 	return view

@@ -42,6 +42,18 @@ export interface MCPServer {
   projects?: string[];
   allowed?: string[];
 }
+// ServerProbe is what a server said about itself when exo asked. See internal/app/mcp_probe.go.
+export interface ServerProbe {
+  name?: string;
+  version?: string;
+  tools: { name: string; title?: string; description?: string; read_only?: boolean }[];
+  skipped?: string;
+}
+// ImportedServer is a server another client on this machine has set up.
+export interface ImportedServer extends MCPServer {
+  source: string;
+  dropped?: string[];
+}
 export interface Project {
   queue_target?: number;
   check_policy?: CheckPolicy;

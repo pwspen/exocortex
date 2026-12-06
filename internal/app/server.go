@@ -267,6 +267,27 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.saveServers(list))
 	})
+	mux.HandleFunc("POST /api/mcp-servers/probe", func(w http.ResponseWriter, r *http.Request) {
+		var s MCPServer
+		if err := readBody(r, &s); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		if err := validateServers([]MCPServer{s}); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		probe, err := probeServer(r.Context(), s)
+		reply(w, probe, err)
+	})
+	mux.HandleFunc("GET /api/mcp-servers/import", func(w http.ResponseWriter, r *http.Request) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, importableServers(home, a.serverList()), nil)
+	})
 	mux.HandleFunc("GET /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.Settings(r.PathValue("id"))
 		reply(w, view, err)

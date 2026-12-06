@@ -38,6 +38,20 @@
     gap: 4px;
   }
 
+  & .mcp-tools {
+    border: 0;
+    padding: 0;
+    margin: 8px 0 0;
+    display: grid;
+    gap: 4px;
+  }
+
+  & .mcp-found {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
   & .mcp-actions {
     flex-wrap: wrap;
     margin-top: 10px;

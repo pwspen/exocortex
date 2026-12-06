@@ -37,5 +37,22 @@ Ask and goes through request review like any unrecognized MCP tool. Names are lo
 `exo`, and unique. Saving changes what chats started from now on get; a running chat keeps the
 servers and rules it began with.
 
-Allowed tools are typed, not discovered: exo doesn't start a server to list its tools. Hiding tools
-from agents is left for later; see [deferred work](../../docs/notes.md).
+## Checking and importing
+
+A changed command, URL or Run on Home is checked before it is saved (`mcp_probe.go`): exo starts the
+command on Home, as a relay would, or posts to the URL over streamable HTTP, and does an agent's
+handshake, then every page of `tools/list`. Something that doesn't answer like an MCP server isn't
+saved, and the page says why: a port that answers without HTTP is named as an app's control port, and
+a command's stderr tail is quoted. The page lists the tools as checkboxes for running without review,
+ticking those the server marks `readOnlyHint` when none are chosen yet. A command using `${chat}`,
+`${dir}` or `${mcp}` isn't started, since only a chat fills those in. A check on Home doesn't prove a
+container can run the command; the page warns when a loopback URL is given for a project whose chats
+run in a container, since those can't reach it.
+
+Import (`mcp_import.go`) reads the servers Claude Code (`~/.claude.json`, user and per-project),
+Claude Desktop, Cursor (`~/.cursor/mcp.json`) and Codex (`~/.codex/config.toml`) have set up on Home,
+leaving out names, commands and URLs exo already has. Names are made valid for exo. A command comes in
+with Run on Home on, since that client ran it here. `env` and headers aren't copied, so no secrets reach
+exo's config, and the page says what was left out. Adding one runs the same check.
+
+Hiding tools from agents is left for later; see [deferred work](../../docs/notes.md).
