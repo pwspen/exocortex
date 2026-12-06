@@ -29,8 +29,9 @@ var hostTools = []gatewayTool{{
 	Description: "Run a shell script on the person's own machine, outside your container, once they approve it in exo. " +
 		"Use it only for what your container can't do: the host's own tools and SDKs (such as swiftc, xcodebuild or " +
 		"codesign on macOS), hardware like the microphone or camera, the keychain, launchd, system permission prompts, " +
-		"or checking how something behaves on the real machine. Never use it for git, builds, tests or anything else " +
-		"that works in your container. Each call stops your turn until the person decides, so put all the work in one " +
+		"checking how something behaves on the real machine, or looking at what your container can't see, such as the " +
+		"project's main checkout or other folders there (git status, git diff, ls, cat). Don't use it for builds, tests " +
+		"or anything else that works in your container. Each call stops your turn until the person decides, so put all the work in one " +
 		"script and write it out in full instead of running a script or Makefile from the worktree, so they can see " +
 		"everything they approve. It runs with their login shell in this chat's project folder, at the same path as in " +
 		"your container, and the result is the exit code and the last 20 KB of output.",

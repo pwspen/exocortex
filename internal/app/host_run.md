@@ -2,8 +2,11 @@
 
 `host_run` lets an agent whose chat runs in a container ask to run a shell script on the person's
 own machine, for what the container can't do: macOS-only toolchains such as `swiftc` or
-`xcodebuild`, hardware like the microphone, the keychain, launchd or system permission prompts.
-Chats that already run on this machine aren't offered it.
+`xcodebuild`, hardware like the microphone, the keychain, launchd or system permission prompts, and
+looking at what the container can't see, like the project's main checkout. The description says so
+and discourages builds and tests, which the container does itself; it doesn't forbid git, since a
+read-only look at the host's checkout is routine and the review stages approve it like any other
+read. Chats that already run on this machine aren't offered it.
 
 ## Every call is reviewed
 
