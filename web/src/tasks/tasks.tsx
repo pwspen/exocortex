@@ -47,14 +47,14 @@ export function workStatus(w: WorkItem) {
 export function approvedBy(w: WorkItem) {
   return w.approval?.source === "guide" ? "guide" : "";
 }
-const actionLabels: Record<string, string> = {
+export const actionLabels: Record<string, string> = {
   approve: "Approve",
   start: "Start",
   "retry-start": "Retry",
   edit: "Edit",
   dismiss: "Dismiss",
 };
-const primaryActions = ["approve", "start", "retry-start"];
+export const primaryActions = ["approve", "start", "retry-start"];
 // Only a fresh Approve or Start carries a note; Retry reuses its approval.
 const notable = (action: string) => action === "approve" || action === "start";
 
@@ -155,7 +155,7 @@ export function nextPin(names: string[], current: string, started = false) {
 
 // WorkSlot is the model work starts or runs on, as an icon only: Overview has
 // no room for model names on every row.
-function WorkSlot({
+export function WorkSlot({
   item,
   disabled,
   onPick,
@@ -195,9 +195,96 @@ function WorkSlot({
   );
 }
 
+// WorkEditForm edits the title and abstract in place; saving revokes approval.
+export function WorkEditForm({
+  item,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  item: WorkItem;
+  saving: boolean;
+  onSave: (title: string, abstract: string) => void;
+  onCancel: () => void;
+}) {
+  const [title, setTitle] = useState(item.title);
+  const [abstract, setAbstract] = useState(item.abstract);
+  return (
+    <form
+      class="more"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(title, abstract);
+      }}
+    >
+      <label>
+        Title
+        <input value={title} maxLength={300} required onInput={(e) => setTitle(e.currentTarget.value)} />
+      </label>
+      <label>
+        Abstract
+        <textarea
+          value={abstract}
+          maxLength={30000}
+          required
+          onInput={(e) => setAbstract(e.currentTarget.value)}
+        />
+      </label>
+      <p class="hint">Saving changes requires a new approval before this work can start.</p>
+      <div class="row">
+        <button type="submit" class="btn primary" disabled={saving}>
+          Save changes
+        </button>
+        <button type="button" class="btn" disabled={saving} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// WorkDetail is the abstract and what came with it. With onChat, chats it
+// names are picked in place; without, they are links.
+export function WorkDetail({ item, onChat }: { item: WorkItem; onChat?: (id: string) => void }) {
+  return (
+    <div class="more">
+      <Markdown text={item.abstract} chatId={item.source_chat} />
+      {item.images_chat && item.images?.length ? (
+        <div class="work-images">
+          {item.images.map((name) => (
+            <a
+              key={name}
+              href={`/api/chats/${item.images_chat}/images/${name}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <img src={`/api/chats/${item.images_chat}/images/${name}`} alt="Attached context" />
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {item.approval && (
+        <p class="hint">
+          Approved {approvedBy(item) && `by ${approvedBy(item)} `}
+          {new Date(item.approval.at).toLocaleString()}
+        </p>
+      )}
+      {item.discussion_chat &&
+        (onChat ? (
+          <button type="button" class="link" onClick={() => onChat(item.discussion_chat ?? "")}>
+            Existing discussion
+          </button>
+        ) : (
+          <a href={`#/c/${item.discussion_chat}`}>Existing discussion</a>
+        ))}
+    </div>
+  );
+}
+
 // WorkRow is one line: title, what it needs, where it came from, and its
-// actions. The title expands the abstract, or selects the row where onSelect
-// is given; Edit opens the form in place. Notes come from the page composer.
+// actions. The title expands the abstract, and Edit opens the form in place.
+// With onSelect the row is brief: the title selects it, and the Overview's
+// pane and command bar carry the detail and actions.
 export function WorkRow({
   item,
   reload,
@@ -210,19 +297,19 @@ export function WorkRow({
   // onStarted takes the new chat instead of opening it.
   onStarted?: (chat: string) => void;
   selected?: boolean;
-  // onSelect makes the title select the row, which also expands it.
   onSelect?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [title, setTitle] = useState(item.title);
-  const [abstract, setAbstract] = useState(item.abstract);
-  const open = onSelect ? !!selected : expanded;
-  const change = async (action: string, slot?: string) => {
+  const brief = !!onSelect;
+  const change = async (
+    action: string,
+    fields: { title?: string; abstract?: string; slot?: string } = {},
+  ) => {
     setSaving(true);
     try {
-      const next = await sendTask(item, action, { title, abstract, slot });
+      const next = await sendTask(item, action, fields);
       setEditing(false);
       await reload();
       showStarted(action, next, onStarted);
@@ -233,31 +320,26 @@ export function WorkRow({
       setSaving(false);
     }
   };
-  const act = (action: string) => {
-    if (action !== "edit") return void change(action);
-    setTitle(item.title);
-    setAbstract(item.abstract);
-    setEditing(true);
-  };
+  const act = (action: string) => (action === "edit" ? setEditing(true) : void change(action));
   const lane = laneOf(item);
   const chip = workChip(item);
-  const actions = taskActions(item);
+  const actions = brief ? [] : taskActions(item);
   const primary = actions.find((a) => primaryActions.includes(a));
   const others = actions.filter((a) => a !== primary);
   // Stalled work nobody can retry still needs a way in: its chat.
-  const openChat = !primary && lane === "stalled" ? item.chat || item.source_chat : "";
+  const openChat = !brief && !primary && lane === "stalled" ? item.chat || item.source_chat : "";
   return (
     <div class={`line-item work ${lane}${selected ? " on" : ""}`}>
       <div class="line">
         <span class="lead">
-          <WorkSlot item={item} disabled={saving} onPick={(slot) => void change("slot", slot)} />
+          <WorkSlot item={item} disabled={saving || brief} onPick={(slot) => void change("slot", { slot })} />
           <span class={`state ${chip.tone}`}>{chip.label}</span>
         </span>
         <button
           type="button"
           class="t"
-          aria-expanded={open}
-          aria-pressed={onSelect ? !!selected : undefined}
+          aria-expanded={brief ? undefined : expanded}
+          aria-pressed={brief ? !!selected : undefined}
           title={item.title}
           onClick={onSelect ?? (() => setExpanded(!expanded))}
         >
@@ -267,13 +349,13 @@ export function WorkRow({
           {/* The chip already says what the lane says; only a closed execution adds to it. */}
           {lane === "stalled" && item.status === "closed" ? `${workStatus(item)} · ` : ""}
           from {workOrigin(item)}
-          {item.source_chat && (
+          {!brief && item.source_chat && (
             <>
               {" "}
               <a href={`#/c/${item.source_chat}`}>chat</a>
             </>
           )}
-          {item.chat && item.chat !== item.source_chat && lane !== "starting" && (
+          {!brief && item.chat && item.chat !== item.source_chat && lane !== "starting" && (
             <>
               {" · "}
               <a href={`#/c/${item.chat}`}>execution</a>
@@ -283,82 +365,35 @@ export function WorkRow({
           {" · "}
           {ago(item.updated)}
         </span>
-        <span class="acts">
-          {primary && (
-            <button type="button" class="btn sm primary" disabled={saving} onClick={() => act(primary)}>
-              {actionLabels[primary]}
-            </button>
-          )}
-          {openChat && (
-            <a class="btn sm primary" href={`#/c/${openChat}`}>
-              Open chat
-            </a>
-          )}
-          {others.map((a) => (
-            <button type="button" key={a} class="btn sm" disabled={saving} onClick={() => act(a)}>
-              {actionLabels[a]}
-            </button>
-          ))}
-        </span>
+        {!brief && (
+          <span class="acts">
+            {primary && (
+              <button type="button" class="btn sm primary" disabled={saving} onClick={() => act(primary)}>
+                {actionLabels[primary]}
+              </button>
+            )}
+            {openChat && (
+              <a class="btn sm primary" href={`#/c/${openChat}`}>
+                Open chat
+              </a>
+            )}
+            {others.map((a) => (
+              <button type="button" key={a} class="btn sm" disabled={saving} onClick={() => act(a)}>
+                {actionLabels[a]}
+              </button>
+            ))}
+          </span>
+        )}
       </div>
       {editing ? (
-        <form
-          class="more"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void change("edit");
-          }}
-        >
-          <label>
-            Title
-            <input value={title} maxLength={300} required onInput={(e) => setTitle(e.currentTarget.value)} />
-          </label>
-          <label>
-            Abstract
-            <textarea
-              value={abstract}
-              maxLength={30000}
-              required
-              onInput={(e) => setAbstract(e.currentTarget.value)}
-            />
-          </label>
-          <p class="hint">Saving changes requires a new approval before this work can start.</p>
-          <div class="row">
-            <button type="submit" class="btn primary" disabled={saving}>
-              Save changes
-            </button>
-            <button type="button" class="btn" disabled={saving} onClick={() => setEditing(false)}>
-              Cancel
-            </button>
-          </div>
-        </form>
+        <WorkEditForm
+          item={item}
+          saving={saving}
+          onSave={(title, abstract) => void change("edit", { title, abstract })}
+          onCancel={() => setEditing(false)}
+        />
       ) : (
-        open && (
-          <div class="more">
-            <Markdown text={item.abstract} chatId={item.source_chat} />
-            {item.images_chat && item.images?.length ? (
-              <div class="work-images">
-                {item.images.map((name) => (
-                  <a
-                    key={name}
-                    href={`/api/chats/${item.images_chat}/images/${name}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <img src={`/api/chats/${item.images_chat}/images/${name}`} alt="Attached context" />
-                  </a>
-                ))}
-              </div>
-            ) : null}
-            {item.approval && (
-              <p class="hint">
-                Approved {approvedBy(item) && `by ${approvedBy(item)} `}
-                {new Date(item.approval.at).toLocaleString()}
-              </p>
-            )}
-            {item.discussion_chat && <a href={`#/c/${item.discussion_chat}`}>Existing discussion</a>}
-          </div>
-        )
+        expanded && !brief && <WorkDetail item={item} />
       )}
       {item.note && <p class="note">{item.note}</p>}
     </div>

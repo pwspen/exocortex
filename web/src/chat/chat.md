@@ -81,14 +81,15 @@ Files, attachments and agent sessions stay with the source; implementation appro
 
 ## Overview pane
 
-A project's Overview shows the picked chat in a pane with no header or chat actions: the full
-conversation from both sides, kept live like the chat page. Each reply's tool calls fold into one
+A project's Overview shows the picked chat, running or ended, in a pane with no header or chat
+actions: the full conversation from both sides, kept live like the chat page. An Open link in the
+pane's corner is the one way to the chat page. Each reply's tool calls fold into one
 line, such as "6 tools · 41s · 1 failed", which expands to the usual list. While a turn runs, one line
 under the messages says what the agent is doing. Errors, tool approvals, proposals and a one-line
 note when checks failed sit beside the messages in a wide pane, under them in a narrow one. Model,
 effort, cost, exports, Changes, Shelve, Reopen, commits and other notices stay on the chat page.
 
-Previously imported chats remain read-only. Open them from the project’s Merged section or from search results.
+Previously imported chats remain read-only. Pick them from the project’s Ended pane or open them from search results.
 
 Export Markdown and Export JSONL download saved conversation text without tools, attachments, context
 or raw sessions. Review the export before sharing.

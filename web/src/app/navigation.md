@@ -35,8 +35,9 @@ Ranges are set in Limits. Once an idle chat has merged every commit and nothing 
 person, the row ends in a **Close** button. With commits waiting and nothing else for the person,
 it is **Merge & close** instead; other rows have neither.
 
-Clicking a row picks it. The picked chat opens in a pane under the rows that fills the rest of the
-view; the lists below follow on scrolling. The pane is only the conversation and what waits on you,
+Clicking a row, running or ended, picks it. The picked chat opens in a pane under the rows that
+fills the rest of the view; the lists below follow on scrolling. Picking is the only in-page action:
+the pane's Open link is the one way to the chat page. The pane is only the conversation and what waits on you,
 since the row is its header: see [the Overview pane](../chat/chat.md#overview-pane). The command
 bar replies to it, with Stop while it works. **New chat** returns it to a new chat in that project.
 In Overview and standalone Chats, **Option+N** focuses the new-chat composer and **Option+W**

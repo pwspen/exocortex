@@ -16,10 +16,19 @@ Overview navigates away.
 
 Seat shortcuts and arrow keys find pick controls by the `data-pick` attribute on the row's button.
 
+## Picking
+
+Every row on the Overview, running or ended, and every chat a task names is picked in place: the
+pane under Running shows the chat and the command bar replies to it. Replying to an ended chat
+reopens it; imported chats show a read-only note instead of a composer. A picked task fills the
+pane instead, with its abstract, its model icon and the chats around it; the command bar's buttons
+are its actions, Enter sends the primary one with the typed note, and Edit opens the form in the
+pane. The pane's Open link in its corner is the one way to the chat page.
+
 ## Ended pane
 
 Every ended chat falls into one bucket in `bucketOf`: merged, work left (closed with commits that
 never landed), no commits, guide, or imported. The pane's chips toggle buckets and show each one's
 count; the shown set is kept in `exo.overview.ended` and starts as merged plus work left. A find box
 filters by title or short name. The list shows the latest 30 of each shown bucket, newest first;
-Search all opens the project's history search for the rest.
+Search all opens the project's history search for the rest. Rows pick like running ones.

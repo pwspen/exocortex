@@ -59,19 +59,23 @@ item's `updated`, so approving a card for an item edited since then is refused.
 Each project’s Overview lists its work as one-line rows beside chats (see
 [navigation](../app/navigation.md)): Decide, Starting, Stalled, Ready and Stale rows, in that order, in the
 Queued box. In-flight work isn't listed, since its execution chat's row already is; Closed work
-isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
-row's filled button, or Open chat for stalled work that can't be retried; Edit and Dismiss are
-plain buttons beside it, never in a menu, and Edit opens the form in place.
-Rows have no text box of their own. On Overview, clicking a title selects the row, clearing any
-selected chat, and a Decide or Ready row takes the bottom composer: its placeholder names the
-action and task, and Enter sends Approve or Start with the typed note, or without one when empty.
-Clicking the title again, picking a chat or ⌥N clears the selection. The note is appended to the
-abstract under "Note from the person when approving" (a guide's has its own heading), so it joins the approved scope the execution chat receives. A note with Start
+isn't listed at all. On Overview the rows are brief: clicking a title selects the row, clearing any
+selected chat, and the task fills the pane under Running with its abstract and the chats it names,
+each picked in place. The bottom composer takes the task: its buttons are the row's actions, with
+Approve, Start or Retry first and Edit and Dismiss after, never in a menu. Its placeholder names
+the primary action and task, and Enter sends it with the typed note, or without one when empty.
+Edit opens the form in the pane. Clicking the title again, picking a chat or ⌥N clears the
+selection. Starting work from the Overview picks its new chat there instead of opening it.
+The note is appended to the abstract under "Note from the person when approving" (a guide's has
+its own heading), so it joins the approved scope the execution chat receives. A note with Start
 re-approves the extended abstract in the same step.
+In a source chat's side panel the same rows carry their own actions: the title expands the
+abstract, Approve, Start or Retry is the filled button, or Open chat for stalled work that can't be
+retried, and Edit opens the form in place.
 Each row starts with the model it will start or runs on, as an icon only (see the roster icons in the
 [guide](../../../docs/guide.md)): a dashed ring for the Worker role's default, a roster slot's
-icon when pinned, or the execution chat's slot once started. On Decide, Ready and Stale rows,
-clicking it cycles Default and then each slot. Started rows cycle the slots alone, except while
+icon when pinned, or the execution chat's slot once started. On Decide, Ready and Stale work,
+clicking it, in the pane on Overview or on the row elsewhere, cycles Default and then each slot. Started rows cycle the slots alone, except while
 starting or mid-turn; a closed execution reopens on the new slot.
 Source chats show their own unstarted and starting items as the same rows.
 Work events refresh these views without invalidating project data; reconnect reloads their state.

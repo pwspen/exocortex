@@ -107,7 +107,25 @@
     padding: 10px 0;
     margin: 0;
   }
-  /* Running and the picked chat: with a chat picked they fill the visible
+  /* A picked task fills the pane's place: its line, then the abstract or the edit form. */
+  .task-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 4px 12px 10px;
+  }
+  .task-pane .line > .t {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+    cursor: default;
+  }
+  .task-pane .line > .meta {
+    white-space: normal;
+  }
+  /* Running and the picked chat or task: picked, they fill the visible
      height, and the lists below follow on scrolling. */
   .focus {
     display: contents;

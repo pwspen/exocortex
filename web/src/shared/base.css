@@ -222,6 +222,15 @@ a.plain {
 .btn.danger {
   color: var(--bad);
 }
+/* A button that reads as a link, for picking something in place. */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
 /* A labeled on/off toggle: button.switch > span.knob, with .on when on. */
 .switch {
   display: inline-flex;

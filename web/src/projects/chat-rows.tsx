@@ -3,7 +3,6 @@ import type { ComponentChildren } from "preact";
 import type { Chat } from "../shared/api";
 import { chatName } from "../shared/chat";
 import { ago, clock, compact, tokenSplit } from "../shared/format";
-import { splitClick } from "../shared/navigation";
 import { ChatSlotIcon } from "../shared/slots";
 
 // A bucket is why an ended chat is in the past: its work landed, it left
@@ -90,16 +89,15 @@ export interface RowProps {
   seat?: number | string;
   selected?: boolean;
   needs?: boolean;
-  // An href makes the row a link that opens the chat; onPick makes it a button that selects it.
-  href?: string;
-  onPick?: () => void;
+  onPick: () => void;
   shortcut?: string;
   strips?: ComponentChildren;
   actions?: ComponentChildren;
 }
 
 // ChatRow is one chat on one line: icon, name, state, then counts in aligned
-// columns and any action at the end. It folds to two lines when narrow.
+// columns and any action at the end. It folds to two lines when narrow. The
+// row is a button that picks the chat; nothing in it navigates.
 export function ChatRow(p: RowProps) {
   const cells = rowCells(p.chat, p.working ?? 0);
   const inner = (
@@ -135,23 +133,17 @@ export function ChatRow(p: RowProps) {
   const cls = `chat-row tone-${p.tone || "idle"}${p.selected ? " on" : ""}${p.needs ? " needs" : ""}`;
   return (
     <div class={cls}>
-      {p.href ? (
-        <a class="pick" href={p.href} title={p.chat.title} onClick={splitClick(p.chat.id)}>
-          {inner}
-        </a>
-      ) : (
-        <button
-          type="button"
-          class="pick"
-          data-pick={p.chat.id}
-          aria-pressed={p.selected}
-          aria-keyshortcuts={p.shortcut}
-          title={p.chat.title}
-          onClick={p.onPick}
-        >
-          {inner}
-        </button>
-      )}
+      <button
+        type="button"
+        class="pick"
+        data-pick={p.chat.id}
+        aria-pressed={p.selected}
+        aria-keyshortcuts={p.shortcut}
+        title={p.chat.title}
+        onClick={p.onPick}
+      >
+        {inner}
+      </button>
       {p.actions && <span class="acts">{p.actions}</span>}
     </div>
   );

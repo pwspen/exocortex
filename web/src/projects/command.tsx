@@ -1,15 +1,32 @@
 import "./command.css";
 import { useState } from "preact/hooks";
-import { workflowActions } from "../chat/chat";
+import { chatReplyable, workflowActions } from "../chat/chat";
 import { Composer } from "../chat/composer";
 import { newChatDraft, type StartChat } from "../chat/start";
 import { newChatItems } from "../chat/tray";
-import type { OpenChat, Project, Slot, WorkItem } from "../shared/api";
+import type { Chat, Project, Slot, WorkItem } from "../shared/api";
 import { post } from "../shared/api";
 import { chatName } from "../shared/chat";
 import { fail } from "../shared/events";
 import { chatsProject } from "../shared/navigation";
-import { noteAction, sendTask, showStarted, taskNotePlaceholder } from "../tasks/tasks";
+import { actionLabels, noteAction, taskActions, taskNotePlaceholder } from "../tasks/tasks";
+
+// TaskTarget is the selected task and what the command bar can do to it.
+export interface TaskTarget {
+  item: WorkItem;
+  // act sends one action with the typed note, or opens the edit form for "edit".
+  act: (action: string, note: string) => Promise<void>;
+}
+
+// replyPlaceholder names what sending does: a reply, a note on a proposal, or
+// reopening an ended chat.
+export function replyPlaceholder(chat: Chat, picks: number) {
+  if (chat.status === "working" || chat.status === "blocked") return "The agent is working";
+  if (picks > 0) return "Add a note (optional)";
+  if (chat.role === "guide") return "Discuss project priorities";
+  const ended = chat.status === "closed" || chat.status === "merged";
+  return `Reply to ${ended ? "reopen " : ""}${chatName(chat)}`;
+}
 
 // CommandBar writes to the selected task or chat, or starts a new chat.
 export function CommandBar({
@@ -25,9 +42,10 @@ export function CommandBar({
 }: {
   project: Project;
   roster: Slot[];
-  chat?: OpenChat;
-  // task takes the composer: what's typed is the note sent with its Approve or Start.
-  task?: { item: WorkItem; reload: () => Promise<void>; onStarted: (chat: string) => void };
+  chat?: Chat;
+  // task takes the composer: its actions are the bar's buttons, Enter sends the
+  // primary one, and what's typed is the note that goes with it.
+  task?: TaskTarget;
   focus?: unknown;
   // revision remounts the new-chat composer after its saved draft changes underneath it.
   revision?: number;
@@ -48,38 +66,33 @@ export function CommandBar({
   }).toString();
   const effort = effortChoice.target === query ? effortChoice.value : "";
   const live = chat && (chat.status === "working" || chat.status === "blocked");
-  const taskAction = task && noteAction(task.item);
+  const primary = task && noteAction(task.item);
   return (
     <div class="command">
-      {task && taskAction ? (
+      {task ? (
         <Composer
           key={`task.${task.item.id}`}
           draft={`task.${task.item.id}`}
-          placeholder={taskNotePlaceholder(task.item)}
+          placeholder={taskNotePlaceholder(task.item) || "Pick an action for this task"}
           // The note is optional, so an empty Enter still approves or starts.
-          picked={1}
+          picked={primary ? 1 : 0}
           focus={focus}
-          onSend={async (text, images) => {
+          actions={taskActions(task.item).map((a) => ({ label: actionLabels[a] ?? a, value: a }))}
+          onSend={async (text, images, _context, action) => {
             if (images.length)
               throw new Error("A task note can't carry images; attach them in a chat instead.");
-            const next = await sendTask(task.item, taskAction, { note: text });
-            await task.reload();
-            showStarted(taskAction, next, task.onStarted);
+            const chosen = action ?? primary;
+            if (!chosen) throw new Error("Pick an action for this task.");
+            await task.act(chosen, text);
           }}
         />
+      ) : chat && !chatReplyable(chat) ? (
+        <p class="hint">Imported chats are read-only.</p>
       ) : chat ? (
         <Composer
           key={chat.id}
           draft={`chat.${chat.id}`}
-          placeholder={
-            live
-              ? "The agent is working"
-              : picks.length > 0
-                ? "Add a note (optional)"
-                : chat.role === "guide"
-                  ? "Discuss project priorities"
-                  : `Reply to ${chatName(chat)}`
-          }
+          placeholder={replyPlaceholder(chat, picks.length)}
           status={live ? chat.status : undefined}
           tray={{ project: project.slug, chat: chat.id, defaults: [] }}
           onStop={() => void post(`/api/chats/${chat.id}/stop`).catch(fail)}

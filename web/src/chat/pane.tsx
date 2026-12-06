@@ -4,7 +4,8 @@ import { useChatSync } from "./sync";
 
 // ChatPane is a chat as the project Overview shows it: the conversation, what
 // it's doing now and what waits on the person, with no header or chat actions.
-// The picked row names the chat; the command bar under the page replies.
+// The picked row names the chat; the command bar under the page replies. Its
+// one link, Open, is the only way off the Overview.
 export function ChatPane({
   id,
   picks,
@@ -23,6 +24,9 @@ export function ChatPane({
   return (
     <section class={`chat-pane${waiting ? " asking" : ""}`} aria-label="Selected conversation">
       <div class="pane-talk">
+        <a class="btn sm pane-open" href={`#/c/${id}`} title="Open the chat page">
+          Open
+        </a>
         <div class="pane-body" ref={body} onScroll={onScroll}>
           <div ref={inner}>
             {shown.map((m, i) => (
@@ -51,11 +55,7 @@ export function ChatPane({
       {chat && waiting && (
         <div class="pane-asks">
           {chat.error && <div class="notice bad">{chat.error}</div>}
-          {failed && (
-            <div class="notice">
-              Checks failed. <a href={`#/c/${id}`}>Open the chat</a> for details.
-            </div>
-          )}
+          {failed && <div class="notice">Checks failed. Open the chat for details.</div>}
           {asks.map((a) => (
             <ToolReviewCard key={a.id} chat={id} call={a} />
           ))}

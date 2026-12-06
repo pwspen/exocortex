@@ -51,6 +51,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
+      export { CommandBar, replyPlaceholder } from "./src/projects/command";
       export { ProjectOverview, projectSeats, stepSeat, queuedWork, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines } from "./src/projects/overview";
       export { ChatRow, bucketOf, bucketCounts, endedRows, rowCells } from "./src/projects/chat-rows";
       export { projectRecap } from "./src/projects/recap";
@@ -73,7 +74,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -170,8 +171,7 @@ const chatState = ({ chat, msgs = [], tab = "chat", diff = "", busy = "", picks 
 const paneState = ({ chat, msgs = [], held = null }) => [chat, msgs, held];
 const projectChecksState = ({ saving = false, open = false } = {}) => [saving, open];
 const effortState = ({ catalog = null, draft = "", saving = false } = {}) => [catalog, draft, saving];
-const workRowState = ({ expanded = false, editing = false, saving = false, title = "", abstract = "" } = {}) =>
-  [expanded, editing, saving, title, abstract];
+const workRowState = ({ expanded = false, editing = false, saving = false } = {}) => [expanded, editing, saving];
 
 test("Markdown renders inline and display TeX without consuming prices or code", () => {
   for (const source of ["The energy is $E=mc^2$.", String.raw`The energy is \(E=mc^2\).`, "$$x^2$$", String.raw`\[x^2\]`]) {
@@ -269,12 +269,14 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   // Every action is its own button; nothing hides in a menu.
   assert.deepEqual(nodes(ready,n=>n.type==="details"),[]);
   assert.deepEqual(nodes(ready,n=>n.props?.class==="btn sm").map(n=>n.props.children),["Edit","Dismiss"]);
-  // A selected row expands without a note box: the page composer carries the note.
-  snapshot(workRowState({ title: "Go" }));
-  const picked = WorkRow({item:{id:"r",title:"Go",project:"p",state:"queued",lane:"ready",abstract:"",updated:Date.now()},reload:async()=>{},selected:true,onSelect:()=>{}});
+  // A selectable row is brief: no actions, links or abstract of its own, since
+  // the Overview's pane and command bar carry them.
+  snapshot(workRowState());
+  const picked = WorkRow({item:{id:"r",title:"Go",project:"p",source_chat:"s",state:"queued",lane:"ready",abstract:"",updated:Date.now()},reload:async()=>{},selected:true,onSelect:()=>{}});
   assert.match(nodes(picked,n=>n.type==="div"&&n.props?.class)[0].props.class,/ on$/);
-  assert.equal(nodes(picked,n=>n.props?.class==="more").length,1);
-  assert.equal(nodes(picked,n=>n.type==="textarea").length,0);
+  assert.equal(nodes(picked,n=>n.props?.class==="more").length,0);
+  assert.deepEqual(nodes(picked,n=>n.type==="a"||n.props?.class?.startsWith("btn")),[]);
+  assert.equal(nodes(picked,n=>n.props?.class==="t")[0].props["aria-pressed"],true);
   assert.equal(taskNotePlaceholder({id:"r",title:"Go",state:"queued",lane:"ready"}),"Note to send with Start of ‘Go’ (optional)");
   assert.equal(taskNotePlaceholder({id:"d",title:"Fix it",state:"pending",lane:"decide"}),"Note to send with Approve of ‘Fix it’ (optional)");
   assert.equal(taskNotePlaceholder({id:"s",title:"Go",state:"active",chat:"c",lane:"stalled",can_retry:true}),"");
@@ -347,7 +349,7 @@ test("project Overview opens on a new chat with the composer focused", () => {
   const bar = nodes(tree, n => n.props && "startChat" in n.props && "focus" in n.props)[0];
   assert.equal(bar.props.chat, undefined);
   assert.ok(bar.props.focus);
-  assert.deepEqual(nodes(tree, n => n.props && "onPick" in n.props).map(n => n.props.selected), [false]);
+  assert.deepEqual(nodes(tree, n => n.props && "onPick" in n.props && "chat" in n.props).map(n => n.props.selected), [false]);
   localStorage.removeItem("exo.overview.target.a");
 });
 
@@ -395,12 +397,38 @@ test("ended chats fall into buckets by why they ended, and the pane filters them
   assert.deepEqual(rowCells({}, 0), { tokens: "", working: "", lines: "", commits: "" });
 });
 
-test("a chat row is a link for an ended chat and a seat-picking button for a running one", () => {
+test("the command bar carries a picked task's actions, and replies reopen an ended chat", async () => {
+  const acted = [];
+  const target = (item) => ({ item, act: async (action, note) => acted.push([action, note]) });
+  snapshot(["auto", "", { target: "", value: "" }]);
+  const ready = CommandBar({ project: { slug: "p", name: "P" }, roster: [], task: target({ id: "r", title: "Go", state: "queued", lane: "ready", updated: 1 }), picks: [], setPicks: () => {}, startChat: () => {} });
+  const composer = nodes(ready, (n) => n.props && "actions" in n.props)[0];
+  assert.deepEqual(composer.props.actions.map((a) => a.label), ["Start", "Edit", "Dismiss"]);
+  assert.equal(composer.props.picked, 1);
+  await composer.props.onSend("note", [], [], undefined);
+  await composer.props.onSend("", [], [], "dismiss");
+  assert.deepEqual(acted, [["start", "note"], ["dismiss", ""]]);
+  // Stalled work nobody can retry has no primary, so Enter alone does nothing.
+  snapshot(["auto", "", { target: "", value: "" }]);
+  const stalled = CommandBar({ project: { slug: "p", name: "P" }, roster: [], task: target({ id: "s", title: "Go", state: "active", chat: "c", lane: "stalled", updated: 1 }), picks: [], setPicks: () => {}, startChat: () => {} });
+  const stuck = nodes(stalled, (n) => n.props && "actions" in n.props)[0];
+  assert.deepEqual(stuck.props.actions.map((a) => a.value), ["dismiss"]);
+  assert.equal(stuck.props.picked, 0);
+  await assert.rejects(stuck.props.onSend("", [], [], undefined));
+  assert.equal(replyPlaceholder({ status: "closed", title: "Old one" }, 0), "Reply to reopen Old one");
+  assert.equal(replyPlaceholder({ status: "idle", title: "Live one" }, 0), "Reply to Live one");
+  assert.equal(replyPlaceholder({ status: "working", title: "x" }, 0), "The agent is working");
+  snapshot(["auto", "", { target: "", value: "" }]);
+  const imported = CommandBar({ project: { slug: "p", name: "P" }, roster: [], chat: { id: "i", status: "imported", title: "x" }, picks: [], setPicks: () => {}, startChat: () => {} });
+  assert.deepEqual(nodes(imported, (n) => n.props && "onSend" in n.props), []);
+});
+
+test("a chat row is a picking button for ended and running chats alike, never a link", () => {
   const chat = { id: "c1", title: "Fix the thing", slot: "auto", tokens: 2_000, commits: [{ sha: "a", adds: 3, dels: 1 }], since: 5 };
-  const link = ChatRow({ chat, chips: [{ label: "Merged", tone: "good" }], when: 5, href: "#/c/c1" });
-  const a = nodes(link, (n) => n.type === "a")[0];
-  assert.equal(a.props.href, "#/c/c1");
-  assert.deepEqual(nodes(link, (n) => n.props?.class?.startsWith("cell ")).map((n) => n.props.children).slice(0, 3), ["2.0K", "", "+3 −1"]);
+  const ended = ChatRow({ chat, chips: [{ label: "Merged", tone: "good" }], when: 5, onPick: () => {} });
+  assert.deepEqual(nodes(ended, (n) => n.type === "a"), []);
+  assert.equal(nodes(ended, (n) => n.type === "button")[0].props["data-pick"], "c1");
+  assert.deepEqual(nodes(ended, (n) => n.props?.class?.startsWith("cell ")).map((n) => n.props.children).slice(0, 3), ["2.0K", "", "+3 −1"]);
   const row = ChatRow({ chat, chips: [{ label: "Running", tone: "working" }], when: 5, onPick: () => {}, selected: true, shortcut: "Shift+2", seat: 2 });
   const button = nodes(row, (n) => n.type === "button")[0];
   assert.equal(button.props["data-pick"], "c1");

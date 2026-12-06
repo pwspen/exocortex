@@ -10,10 +10,11 @@ import { editFills } from "../shared/components";
 import { fail } from "../shared/events";
 import { compact } from "../shared/format";
 import { chatsProject } from "../shared/navigation";
-import { laneOf, useWork, WorkRow } from "../tasks/tasks";
+import { TaskPane } from "../tasks/task-pane";
+import { laneOf, sendTask, showStarted, useWork, WorkRow } from "../tasks/tasks";
 import type { Bucket } from "./chat-rows";
 import { bucketChip, bucketCounts, buckets, ChatRow, defaultBuckets, endedAt, endedRows } from "./chat-rows";
-import { CommandBar } from "./command";
+import { CommandBar, type TaskTarget } from "./command";
 import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
@@ -246,6 +247,7 @@ function StartingRow({
       tone={failed ? "bad" : "working"}
       note={launch.error}
       when={launch.time}
+      onPick={() => {}}
       actions={
         failed && (
           <>
@@ -264,7 +266,17 @@ function StartingRow({
 
 // EndedPane lists the project's past chats by why they ended, with the
 // buckets as toggles and a box to find one by name.
-function EndedPane({ chats, slug }: { chats: Chat[]; slug: string }) {
+function EndedPane({
+  chats,
+  slug,
+  selected,
+  onPick,
+}: {
+  chats: Chat[];
+  slug: string;
+  selected?: string;
+  onPick: (id: string) => void;
+}) {
   const [show, setShow] = useState(savedBuckets);
   const [query, setQuery] = useState("");
   const counts = bucketCounts(chats);
@@ -317,7 +329,8 @@ function EndedPane({ chats, slug }: { chats: Chat[]; slug: string }) {
               chips={[bucketChip(bucket)]}
               when={endedAt(chat)}
               working={chat.active_ms ?? 0}
-              href={`#/c/${chat.id}`}
+              selected={chat.id === selected}
+              onPick={() => onPick(chat.id)}
             />
           ))
         ) : (
@@ -373,8 +386,10 @@ export function ProjectOverview({
   const [selected, setSelected] = useState<string>();
   const [focus, setFocus] = useState<unknown>(() => ({}));
   const [openingGuide, setOpeningGuide] = useState(false);
-  // A selected task takes the composer in place of a chat; picking either clears the other.
+  // A selected task takes the pane and composer in place of a chat; picking either clears the other.
   const [selectedTask, setSelectedTask] = useState<string>();
+  const [editingTask, setEditingTask] = useState(false);
+  const [savingTask, setSavingTask] = useState(false);
   const { items, error, reload } = useWork();
   // A restored launch remounts the new-chat composer so it reads the draft back.
   const [restored, setRestored] = useState(0);
@@ -389,8 +404,10 @@ export function ProjectOverview({
   const pick = (id?: string) => {
     setSelected(id);
     setSelectedTask(undefined);
+    setEditingTask(false);
   };
   const pickTask = (id: string) => {
+    setEditingTask(false);
     if (selectedTask === id) return setSelectedTask(undefined);
     setSelected(undefined);
     setSelectedTask(id);
@@ -409,12 +426,41 @@ export function ProjectOverview({
   const open = state.chats.filter((c) => c.project === slug);
   const guide = open.find((c) => c.role === "guide");
   const workers = open.filter((c) => c !== guide);
-  const live = open.find((c) => c.id === selected);
+  // live is the picked chat, open or ended: both show in the pane and take the command bar.
+  const live = open.find((c) => c.id === selected) ?? chats.find((c) => c.id === selected);
+  const running = open.find((c) => c.id === selected);
   const proposalKey = JSON.stringify(live?.proposal ?? null);
   useLayoutEffect(() => setPicks([]), [live?.id, proposalKey]);
   const pickRunning = (id: string) => {
     pick(id);
     body.current?.scrollTo({ top: 0 });
+  };
+  const queued = queuedWork(items ?? [], slug);
+  const task = queued.find((w) => w.id === selectedTask);
+  // actTask is the one path for every task action: from the command bar's
+  // buttons, Enter, the pane's model icon or its edit form.
+  const actTask = async (
+    action: string,
+    fields: { note?: string; title?: string; abstract?: string; slot?: string },
+  ) => {
+    if (!task) return;
+    if (action === "edit" && fields.title === undefined) return setEditingTask(true);
+    setSavingTask(true);
+    try {
+      const next = await sendTask(task, action, fields);
+      setEditingTask(false);
+      await reload();
+      showStarted(action, next, pickRunning);
+    } catch (err) {
+      fail(err);
+      await reload();
+    } finally {
+      setSavingTask(false);
+    }
+  };
+  const target: TaskTarget | undefined = task && {
+    item: task,
+    act: (action, note) => actTask(action, { note }),
   };
   const newChat = () => {
     pick();
@@ -444,7 +490,7 @@ export function ProjectOverview({
         if (e.shiftKey || e.repeat) return;
         if (e.code === "KeyN") newChat();
         else if (e.code === "KeyG" && slug !== chatsProject) void openGuide();
-        else if (chatShortcut(e) === "close" && live) void closeChat(live.id).catch(fail);
+        else if (chatShortcut(e) === "close" && running) void closeChat(running.id).catch(fail);
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -482,8 +528,6 @@ export function ProjectOverview({
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
   });
-  const queued = queuedWork(items ?? [], slug);
-  const task = queued.find((w) => w.id === selectedTask);
   const guideRow =
     slug !== chatsProject &&
     (guide ? (
@@ -531,7 +575,7 @@ export function ProjectOverview({
       <div class="station-body">
         <div class="station-main" ref={body}>
           {error && <p role="alert">{error}</p>}
-          <div class={`focus${live ? " on" : ""}`}>
+          <div class={`focus${live || task ? " on" : ""}`}>
             <section aria-labelledby="overview-running">
               <h2 id="overview-running">
                 Running <span class="n">{workers.length}</span>
@@ -570,6 +614,18 @@ export function ProjectOverview({
               </div>
             </section>
             {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
+            {task && (
+              <TaskPane
+                key={task.id}
+                item={task}
+                editing={editingTask}
+                saving={savingTask}
+                onChat={pickRunning}
+                onSlot={(slot) => void actTask("slot", { slot })}
+                onSave={(title, abstract) => void actTask("edit", { title, abstract })}
+                onCancel={() => setEditingTask(false)}
+              />
+            )}
           </div>
           <section class="box queued" aria-labelledby="overview-queued">
             <h2 id="overview-queued">
@@ -581,7 +637,6 @@ export function ProjectOverview({
                   key={w.id}
                   item={w}
                   reload={reload}
-                  onStarted={pickRunning}
                   selected={w.id === task?.id}
                   onSelect={() => pickTask(w.id)}
                 />
@@ -593,14 +648,14 @@ export function ProjectOverview({
           {slug !== chatsProject && <ProjectRecap slug={slug} chats={chats} items={items ?? []} />}
         </div>
         <aside class="station-side">
-          <EndedPane chats={chats} slug={slug} />
+          <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} />
         </aside>
       </div>
       <CommandBar
         project={project}
         roster={state.roster}
         chat={live}
-        task={task && { item: task, reload, onStarted: pickRunning }}
+        task={target}
         focus={focus}
         revision={restored}
         // Starting from the Overview stays here with the cursor in the box, so the next one can follow.
