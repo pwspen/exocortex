@@ -35,16 +35,19 @@ func TestCodexNativeApprovals(t *testing.T) {
 func TestCodexMCPProcessPolicy(t *testing.T) {
 	cx := fakeCodex(t)
 	cx.host.(*fakeHost).tools = map[string]bool{"queue": true, "host_run": true, "prompted": false}
-	chat := Chat{Browser: []string{"/path with spaces/exo", "playwright-mcp", "chat"}}
+	chat := Chat{Servers: []ManagedServer{browser("/path with spaces/exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp", Allowed: []string{"measure"}}}}
 	args, env, cleanup, err := cx.processConfig(&codexProc{id: "chat", chat: chat}, hostRun{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	config := args[len(args)-3]
-	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.playwright={command="/path with spaces/exo",args=["playwright-mcp","chat"]`) ||
+	config := args[len(args)-5]
+	if got := args[len(args)-3]; !strings.Contains(got, `mcp_servers.playwright={command="/path with spaces/exo",args=["playwright-mcp","chat"]`) ||
 		!strings.Contains(got, `default_tools_approval_mode="prompt"`) || !strings.Contains(got, `"browser_navigate"={approval_mode="approve"}`) || strings.Contains(got, "browser_run_code_unsafe") {
 		t.Fatalf("bad Playwright server config: %s", got)
+	}
+	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.cad={url="http://127.0.0.1:9000/mcp",`) || !strings.Contains(got, `"measure"={approval_mode="approve"}`) {
+		t.Fatalf("bad URL server config: %s", got)
 	}
 	for _, want := range []string{`mcp_servers.exo={`, `"queue"={approval_mode="approve"}`, `"host_run"={approval_mode="approve"}`, `"prompted"={approval_mode="prompt"}`} {
 		if !strings.Contains(config, want) {
@@ -209,23 +212,23 @@ func TestCodexApprovalIDsCannotCrossRestarts(t *testing.T) {
 	}
 }
 
-func TestCodexManagedBrowserPolicy(t *testing.T) {
+func TestCodexManagedServerPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		server, tool   string
 		managed, allow bool
 	}{
-		{ManagedBrowser, "browser_navigate", true, true},
-		{ManagedBrowser, "browser_click", true, true},
-		{ManagedBrowser, "browser_console_messages", true, true},
-		{ManagedBrowser, "browser_snapshot", true, true},
-		{ManagedBrowser, "browser_evaluate", true, false},
-		{ManagedBrowser, "browser_run_code_unsafe", true, false},
-		{ManagedBrowser, "browser_navigate", false, false},
+		{"playwright", "browser_navigate", true, true},
+		{"playwright", "browser_click", true, true},
+		{"playwright", "browser_console_messages", true, true},
+		{"playwright", "browser_snapshot", true, true},
+		{"playwright", "browser_evaluate", true, false},
+		{"playwright", "browser_run_code_unsafe", true, false},
+		{"playwright", "browser_navigate", false, false},
 		{"other", "browser_navigate", true, false},
 	} {
 		_, p, h, buf := codexApprovalFixture()
 		if tc.managed {
-			p.chat.Browser = []string{"exo", "playwright-mcp"}
+			p.chat.Servers = []ManagedServer{browser("exo", "playwright-mcp")}
 		}
 		p.handle(codexMCPRequest("mcpServer/elicitation/request", tc.server, tc.tool))
 		if len(h.events) != 1 || (h.events[0].Decision == "allow") != tc.allow || (buf.Len() > 0) != tc.allow {

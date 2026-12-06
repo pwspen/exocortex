@@ -56,6 +56,7 @@ const { outputFiles } = await build({
       export { ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince } from "./src/projects/chat-rows";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
+      export { toServer, toServerDraft } from "./src/settings/mcp-servers";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
     resolveDir: import.meta.dirname,
   },
@@ -74,7 +75,7 @@ const { outputFiles } = await build({
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
-  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
+  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -1369,4 +1370,18 @@ test("work cycles its model by icon alone; started work skips Default and waits 
   assert.equal(slotOf({ state: "queued", lane: "ready" }).props.children.props.icon, "default");
   assert.equal(slotOf({ state: "active", lane: "starting", chat: "c" }), null);
   assert.equal(slotOf({ state: "active", lane: "starting", chat: "c", slot: "a" }).type, "span");
+});
+
+test("an MCP server round-trips through its draft and refuses a command that isn't a JSON array", () => {
+  const server = { name: "cad", command: ["solidcraft-cli", "mcp"], projects: ["shop"], allowed: ["measure", "screenshot"] };
+  const draft = toServerDraft(server);
+  assert.equal(draft.command, '["solidcraft-cli","mcp"]');
+  assert.equal(draft.allowed, "measure screenshot");
+  assert.deepEqual(toServer(draft), server);
+  assert.deepEqual(toServer({ name: "docs", command: "", url: " http://127.0.0.1:9000/mcp ", projects: [], allowed: " " }), {
+    name: "docs",
+    url: "http://127.0.0.1:9000/mcp",
+  });
+  assert.throws(() => toServer({ ...draft, command: "solidcraft-cli mcp" }), /JSON array/);
+  assert.throws(() => toServer({ ...draft, command: "[1]" }), /strings/);
 });

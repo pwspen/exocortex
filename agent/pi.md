@@ -5,9 +5,9 @@ Install the pinned version with `npm install -g --ignore-scripts @earendil-works
 Sign in with pi and use `pi --list-models` for provider/model roster entries; custom and local
 providers belong in pi's models.json. Credentials and provider names are not imported from OpenCode.
 
-The embedded extension registers exo and Playwright as direct MCP servers and sends tool calls back
-as extension dialogs. Reads, worktree edits, trusted command prefixes and routine managed Playwright
-calls run without review. Other requests use the attention queue. Shell substitution, most redirection
+The embedded extension registers exo and the chat's managed servers, from `EXO_PI_MCP_SERVERS`, as
+direct MCP servers and sends tool calls back as extension dialogs. Reads, worktree edits, trusted
+command prefixes and a managed server's allowed tools run without review. Other requests use the attention queue. Shell substitution, most redirection
 and commands outside the built-in prefixes require approval. User decisions apply to a single call.
 
 Sessions are pi's JSONL files. Resume and fork use those files; a missing session starts fresh with

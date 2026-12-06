@@ -45,15 +45,7 @@ func (a *App) agentChat(c Chat) agent.Chat {
 		out.Logs = filepath.Join(chatAssetsDir(c.ID), "raw")
 	}
 	if c.Worktree != "" {
-		sb := a.sandbox(c)
-		if self, err := sb.Exo(); err == nil {
-			home := exoHome()
-			if sb.Contained() {
-				home = containerHome
-			}
-			url, _ := (host{a}).MCP(c.ID)
-			out.Browser = []string{self, "playwright-mcp", home, c.ID, out.Dir, url}
-		}
+		out.Servers = a.chatServers(c, out.Dir, a.sandbox(c))
 	}
 	return out
 }

@@ -271,7 +271,7 @@ func TestPiEfforts(t *testing.T) {
 
 func TestPiPolicy(t *testing.T) {
 	wt := t.TempDir()
-	c := Chat{Worktree: wt, Dir: filepath.Join(wt, "sub"), Browser: []string{"exo", "playwright-mcp"}}
+	c := Chat{Worktree: wt, Dir: filepath.Join(wt, "sub"), Servers: []ManagedServer{browser("exo", "playwright-mcp")}}
 	allow := []string{"go", "git status", "tail"}
 	tools := map[string]bool{"propose": true, "sky_gpus": false}
 	in := func(k, v string) json.RawMessage { b, _ := json.Marshal(map[string]string{k: v}); return b }

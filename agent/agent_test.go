@@ -51,6 +51,13 @@ func (h *fakeHost) ClaudeHomes() []string { return nil }
 
 func (h *fakeHost) Settings(string) Settings { return h.settings }
 
+// browser is a managed Playwright server as the core would hand it over, with
+// the routine tools allowed and code execution left to review.
+func browser(command ...string) ManagedServer {
+	return ManagedServer{Name: "playwright", Command: command,
+		Allowed: []string{"browser_navigate", "browser_click", "browser_snapshot", "browser_console_messages"}}
+}
+
 // phases are the phases reported, one string each: kind, then tool if any.
 func (h *fakeHost) phases() []string {
 	h.mu.Lock()

@@ -14,9 +14,9 @@ Native sandbox approval requests reach the attention queue; the exo command allo
 The child process receives per-tool MCP approval modes from `Host.Allowed`, scoped to exo's server.
 Preapproved tools can reach exo without a second harness prompt; this does not approve their effects:
 `host_run` still creates its held approval card, and queue capture still needs human authorization.
-Playwright runs as a separate stdio MCP server. Routine tools on exo's instance use per-tool
-native approvals configured at launch, while browser code tools request review. The process
-configuration refreshes on agent restart and leaves personal Codex settings alone.
+Each managed server in `Chat.Servers`, Playwright among them, is a separate `mcp_servers` entry.
+Its allowed tools get native per-tool approval configured at launch, while the rest request review.
+The process configuration refreshes on agent restart and leaves personal Codex settings alone.
 
 Structured MCP confirmations and supported legacy forms use the attention queue. The latter lack
 a reliable server and tool identity, so they require a single-use decision when emitted. Resolved,

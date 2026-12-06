@@ -360,8 +360,9 @@ default.
 **Tool permissions.** Review cards offer **Allow once** and **Deny**. Native permission
 grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
 Claude Code and pi use exo's built-in shell prefixes. Codex uses its native sandbox, which can
-run commands without sending a request to exo. Routine calls to exo's managed Playwright browser
-run without review. Browser code execution and unrecognized MCP tools follow their approval path.
+run commands without sending a request to exo. On a managed MCP server, the tools you listed as
+running without review are called freely; its other tools, browser code execution among them, and
+unrecognized MCP tools follow their approval path.
 
 **Request review.** Every request that would reach you goes through exo's review stages first:
 shell commands, file edits, web and MCP tools, permission grants, and gateway calls such as
@@ -391,6 +392,15 @@ A Claude Code `Stop` hook sends the agent back to commit once, and after that ex
 message, sharing the auto-fix limit. If an ideating turn commits anyway, through a shell command, the
 commits get the same checks and auto-merge as an implementing turn's. If it leaves changes uncommitted,
 the chat says so and leaves the decision to you. Merge doesn't depend on the mode, and keeps the chat open.
+
+**MCP servers.** Besides its own, exo gives chats the servers under **Settings → Services → MCP
+servers**: each has a name, a stdio command or a URL, the projects it applies to, and the tools that
+run without review. New chats start them beside the agent, in Claude Code, Codex and pi alike. The
+managed Playwright browser is the built-in entry. To let agents drive another program, such as a CAD
+app with an MCP server, add its command here, for example `["solidcraft-cli", "mcp"]`, and list its
+read-only tools as running without review; every other call shows up for review. A command may use
+`${dir}` for the project folder and `${chat}` for the chat ID. Container chats only run what their
+image holds. Details in [MCP servers](../internal/app/mcp_servers.md).
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see

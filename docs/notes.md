@@ -62,6 +62,14 @@ from the tool output when the turn ends. Waiting inside the call would hit each 
 lose the question on an exo restart, and mean switching modes mid-turn. The cost is one extra turn per
 answer, on a warm cache. A proposal nobody claims within a day, from a stopped turn for example, is dropped.
 
+## Managed MCP servers
+
+Allowed tools are typed by hand; exo could start a server once to list its tools and offer them as
+checkboxes. Hiding a tool from agents needs each harness's own switch (Claude Code's disallowed
+tools, Codex's per-server tool settings) and isn't offered yet. A server that must run on this
+machine, such as a desktop app's, is out of reach for container chats until exo relays it through
+its gateway, which would also let exo log and hold its calls like `host_run`.
+
 ## Gateway
 
 Secrets are stored in the owner's private exo home. Host agents share the same Unix account.

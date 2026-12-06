@@ -110,11 +110,11 @@ func newUUID() string {
 // allowlist, and the MCP tools that run without asking. Passing them on the
 // command line leaves the user's and the repo's settings alone.
 // chatSettings takes self, the exo binary where the agent runs, for the hooks.
-func chatSettings(self, worktree string, allow []string, tools map[string]bool, browser bool) (string, error) {
+func chatSettings(self, worktree string, allow []string, tools map[string]bool, servers []ManagedServer) (string, error) {
 	rules := append(claudeAllow(allow), "WebSearch", "WebFetch")
-	if browser {
-		for _, tool := range browserTools {
-			rules = append(rules, "mcp__"+ManagedBrowser+"__"+tool)
+	for _, s := range servers {
+		for _, tool := range s.Allowed {
+			rules = append(rules, "mcp__"+s.Name+"__"+tool)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
@@ -170,12 +170,17 @@ var unusedTools = []string{
 // leanArgs leaves out what a chat inherits from the person's account: claude.ai
 // connectors and synced skills add thousands of tokens to every chat and are
 // rarely about code. The repo's own MCP servers and skills still load, and so
-// does exo's, in place of Claude Code's own question and plan tools.
-func leanArgs(dir, mcp, token string, browser []string) []string {
+// do exo's and the ones it manages, in place of Claude Code's own question and
+// plan tools. A repo server named like one exo manages gives way to exo's.
+func leanArgs(dir, mcp, token string, managed []ManagedServer) []string {
 	servers := map[string]any{MCPServer: map[string]any{"type": "http", "url": mcp,
 		"headers": map[string]string{"Authorization": "Bearer " + token}}}
-	if len(browser) > 0 {
-		servers["playwright"] = map[string]any{"command": browser[0], "args": browser[1:]}
+	for _, s := range managed {
+		if len(s.Command) > 0 {
+			servers[s.Name] = map[string]any{"command": s.Command[0], "args": s.Command[1:]}
+		} else {
+			servers[s.Name] = map[string]any{"type": "http", "url": s.URL}
+		}
 	}
 	exo, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	var configs []string
@@ -187,11 +192,9 @@ func leanArgs(dir, mcp, token string, browser []string) []string {
 		var project struct {
 			Servers map[string]json.RawMessage `json:"mcpServers"`
 		}
-		if json.Unmarshal(data, &project) == nil && (project.Servers[MCPServer] != nil || len(browser) > 0 && project.Servers[ManagedBrowser] != nil) {
-			delete(project.Servers, MCPServer)
-			if len(browser) > 0 {
-				delete(project.Servers, ManagedBrowser)
-			}
+		shadowed := func(name string) bool { _, ok := servers[name]; return ok }
+		if json.Unmarshal(data, &project) == nil && slices.ContainsFunc(slices.Collect(maps.Keys(project.Servers)), shadowed) {
+			maps.DeleteFunc(project.Servers, func(name string, _ json.RawMessage) bool { return shadowed(name) })
 			filtered, _ := json.Marshal(project)
 			configs = append(configs, string(filtered))
 		} else {
@@ -304,7 +307,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		}
 	}
 	allow, tools := cl.host.Allowed()
-	settings, err := chatSettings(self, c.Worktree, allow, tools, len(c.Browser) > 0)
+	settings, err := chatSettings(self, c.Worktree, allow, tools, c.Servers)
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +321,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 		"--permission-mode", mode, "--model", c.Model, "--settings", settings,
 		"--append-system-prompt", prompt}
 	mcp, token := cl.host.MCP(c.ID)
-	args = append(args, leanArgs(c.Dir, mcp, token, c.Browser)...)
+	args = append(args, leanArgs(c.Dir, mcp, token, c.Servers)...)
 	if resume {
 		args = append(args, "--resume", session)
 		if c.Fork {
@@ -327,7 +330,8 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 	} else {
 		args = append(args, "--session-id", session)
 	}
-	if len(c.Browser) > 0 {
+	// A stdio server can take a while to start the first time, Playwright most of all.
+	if len(c.Servers) > 0 {
 		env = append(env, "MCP_TIMEOUT=180000")
 	}
 	env = claudeEffortEnv(env, c.Effort)

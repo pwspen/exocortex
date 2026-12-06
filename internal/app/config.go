@@ -130,6 +130,8 @@ type Config struct {
 	SecondOpinion SecondOpinionConfig `json:"second_opinion"`
 	// Toolchains is the catalog copied to projects on registration or explicit apply.
 	Toolchains []Toolchain `json:"toolchains,omitzero"`
+	// MCPServers are the servers chats get besides exo's own. See mcp_servers.go.
+	MCPServers []MCPServer `json:"mcp_servers,omitzero"`
 }
 
 // Limits are how long exo's own work may take and how much it keeps or shows.
@@ -299,6 +301,9 @@ func readConfigAt(home string) (Config, error) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := validateToolchains(c.Toolchains); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := validateServers(c.MCPServers); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil

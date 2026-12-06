@@ -255,6 +255,17 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, err)
 	})
+	mux.HandleFunc("GET /api/mcp-servers", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, a.serversView(), nil)
+	})
+	mux.HandleFunc("PUT /api/mcp-servers", func(w http.ResponseWriter, r *http.Request) {
+		var list []MCPServer
+		if err := readBody(r, &list); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, a.saveServers(list))
+	})
 	mux.HandleFunc("GET /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.Settings(r.PathValue("id"))
 		reply(w, view, err)

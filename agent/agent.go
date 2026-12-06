@@ -114,8 +114,8 @@ type Chat struct {
 	// agent works.
 	Worktree string
 	Dir      string
-	// Browser is the command and arguments for this chat’s Playwright MCP server.
-	Browser []string
+	// Servers are the MCP servers exo gives this chat besides its own.
+	Servers []ManagedServer
 	// Logs holds the chat's raw transcripts, for a session the agent has lost.
 	Logs string
 	// Fork makes the next run a copy of Session, leaving that one alone.
@@ -342,22 +342,27 @@ type Answer struct {
 
 func (a Answer) Valid() bool { return a.Decision == "allow" || a.Decision == "deny" }
 
-const ManagedBrowser = "playwright"
-
-var browserTools = []string{
-	"browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_click",
-	"browser_type", "browser_fill_form", "browser_hover", "browser_press_key",
-	"browser_select_option", "browser_wait_for", "browser_tabs", "browser_close",
-	"browser_console_messages", "browser_network_requests", "browser_take_screenshot",
-	"browser_resize", "browser_handle_dialog", "browser_drag", "browser_scroll",
+// ManagedServer is an MCP server exo gives a chat besides its own: a stdio command,
+// resolved for where the chat runs, or an HTTP URL. Agents know its tools as
+// mcp__<Name>__<tool>.
+type ManagedServer struct {
+	Name    string
+	Command []string
+	URL     string
+	// Allowed are the tools that run without asking. The rest go to review.
+	Allowed []string
 }
 
+// preapprovedTool says whether a call needs no one's approval: exo's own tools
+// by their policy, and another server's by what the person allowed for it.
 func preapprovedTool(c Chat, tools map[string]bool, server, tool string) bool {
-	switch server {
-	case MCPServer:
+	if server == MCPServer {
 		return tools[tool]
-	case ManagedBrowser:
-		return len(c.Browser) != 0 && slices.Contains(browserTools, tool)
+	}
+	for _, s := range c.Servers {
+		if s.Name == server {
+			return slices.Contains(s.Allowed, tool)
+		}
 	}
 	return false
 }

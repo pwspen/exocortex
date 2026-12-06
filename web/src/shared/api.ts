@@ -33,6 +33,14 @@ export interface Toolchain {
   commands: Partial<Record<ToolchainPhase, string[]>> | null;
 }
 export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback";
+// MCPServer is a server exo gives chats besides its own. See internal/app/mcp_servers.md.
+export interface MCPServer {
+  name: string;
+  command?: string[];
+  url?: string;
+  projects?: string[];
+  allowed?: string[];
+}
 export interface Project {
   queue_target?: number;
   check_policy?: CheckPolicy;

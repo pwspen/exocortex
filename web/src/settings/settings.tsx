@@ -24,6 +24,7 @@ import { ContextSettings } from "./context";
 import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry, VoiceTry } from "./flows";
 import { MachinesSettings } from "./machines";
+import { MCPServerSettings } from "./mcp-servers";
 import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import { ToolPolicies } from "./tools";
@@ -507,6 +508,7 @@ const settingsSections = [
   { id: "toolchains", group: "Rules", label: "Languages & Toolchains", View: ToolchainSettings },
   { id: "machines", group: "Rules", label: "Machines", View: MachinesSettings },
   { id: "remote", group: "Rules", label: "Remote access", View: RemoteSettings },
+  { id: "mcp", group: "Services", label: "MCP servers", View: MCPServerSettings },
   { id: "runpod", group: "Services", label: "SkyPilot", View: RunPodSettings },
 ];
 const groups = [...new Set(settingsSections.map((s) => s.group))];

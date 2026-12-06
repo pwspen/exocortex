@@ -38,16 +38,20 @@ func (cx *Codex) processConfig(p *codexProc, run procRun) ([]string, []string, f
 	// person's approval there. Never change personal configuration or trust
 	// another MCP server as a side effect.
 	args := []string{"app-server", "-c", "features.multi_agent=false", "-c", "web_search=\"disabled\"", "-c", fmt.Sprintf("mcp_servers.exo={url=%q,bearer_token_env_var=\"EXO_CODEX_MCP_TOKEN\",tools={%s}}", url, strings.Join(tools, ","))}
-	if browser := p.chat.Browser; len(browser) > 0 {
-		var argv []string
-		for _, arg := range browser[1:] {
-			argv = append(argv, fmt.Sprintf("%q", arg))
+	for _, s := range p.chat.Servers {
+		where := fmt.Sprintf("url=%q", s.URL)
+		if len(s.Command) > 0 {
+			var argv []string
+			for _, arg := range s.Command[1:] {
+				argv = append(argv, fmt.Sprintf("%q", arg))
+			}
+			where = fmt.Sprintf("command=%q,args=[%s]", s.Command[0], strings.Join(argv, ","))
 		}
 		var rules []string
-		for _, tool := range browserTools {
+		for _, tool := range s.Allowed {
 			rules = append(rules, fmt.Sprintf("%q={approval_mode=\"approve\"}", tool))
 		}
-		args = append(args, "-c", fmt.Sprintf("mcp_servers.%s={command=%q,args=[%s],startup_timeout_sec=180,default_tools_approval_mode=\"prompt\",tools={%s}}", ManagedBrowser, browser[0], strings.Join(argv, ","), strings.Join(rules, ",")))
+		args = append(args, "-c", fmt.Sprintf("mcp_servers.%s={%s,startup_timeout_sec=180,default_tools_approval_mode=\"prompt\",tools={%s}}", s.Name, where, strings.Join(rules, ",")))
 	}
 	return args, []string{"EXO_CODEX_MCP_TOKEN=" + token}, func() {}, nil
 }

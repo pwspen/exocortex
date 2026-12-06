@@ -315,20 +315,43 @@ func TestClaudeRateLimitEvent(t *testing.T) {
 	}
 }
 
-func TestClaudeManagedBrowserRules(t *testing.T) {
-	settings, err := chatSettings("exo", "/work", nil, nil, true)
+func TestClaudeManagedServerRules(t *testing.T) {
+	cad := ManagedServer{Name: "cad", Command: []string{"cad-cli", "mcp"}, Allowed: []string{"measure"}}
+	settings, err := chatSettings("exo", "/work", nil, nil, []ManagedServer{browser("exo", "playwright-mcp"), cad})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{"browser_navigate", "browser_click", "browser_snapshot", "browser_console_messages"} {
-		if !strings.Contains(settings, `"mcp__playwright__`+tool+`"`) {
-			t.Fatalf("missing managed browser rule for %s", tool)
+	for _, rule := range []string{"mcp__playwright__browser_navigate", "mcp__playwright__browser_click", "mcp__playwright__browser_snapshot", "mcp__playwright__browser_console_messages", "mcp__cad__measure"} {
+		if !strings.Contains(settings, `"`+rule+`"`) {
+			t.Fatalf("missing rule %s", rule)
 		}
 	}
-	for _, tool := range []string{"browser_evaluate", "browser_run_code_unsafe"} {
+	for _, tool := range []string{"browser_evaluate", "browser_run_code_unsafe", "extrude"} {
 		if strings.Contains(settings, tool) {
-			t.Fatalf("%s inherited browser approval", tool)
+			t.Fatalf("%s inherited approval", tool)
 		}
+	}
+}
+
+// Managed servers load beside exo's, and a repo server with the same name
+// gives way rather than loading twice.
+func TestClaudeLeanArgsManagedServers(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(`{"mcpServers":{"cad":{"command":"theirs"},"docs":{"command":"docs"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	servers := []ManagedServer{browser("exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp"}}
+	args := leanArgs(dir, "http://127.0.0.1:7777/mcp", "token", servers)
+	configs := slices.DeleteFunc(args[slices.Index(args, "--mcp-config")+1:], func(arg string) bool { return strings.HasPrefix(arg, "--") })
+	if len(configs) != 2 {
+		t.Fatalf("args %q", args)
+	}
+	project, exo := configs[0], configs[1]
+	if !strings.Contains(exo, `"playwright":{"args":["playwright-mcp","chat"],"command":"exo"}`) || !strings.Contains(exo, `"cad":{"type":"http","url":"http://127.0.0.1:9000/mcp"}`) {
+		t.Fatalf("exo config %s", exo)
+	}
+	if strings.Contains(project, "theirs") || !strings.Contains(project, `"docs"`) {
+		t.Fatalf("project config %s", project)
 	}
 }
 

@@ -1,0 +1,49 @@
+.mcp-settings {
+  & .mcp-server {
+    border-top: 1px solid var(--line);
+    padding: 10px 0;
+  }
+
+  & summary {
+    cursor: pointer;
+  }
+
+  & summary .sub {
+    margin-left: 8px;
+  }
+
+  & .mcp-fields {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+    justify-items: start;
+  }
+
+  & .mcp-fields > label {
+    display: grid;
+    gap: 4px;
+    width: 100%;
+  }
+
+  & .mcp-command {
+    font-family: ui-monospace, monospace;
+    min-width: 0;
+  }
+
+  & .mcp-projects {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 4px;
+  }
+
+  & .mcp-actions {
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  & .mcp-actions .field {
+    width: auto;
+  }
+}
