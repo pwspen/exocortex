@@ -616,6 +616,24 @@ export function ProjectOverview({
                 </button>
               </div>
             </section>
+            <section class="box queued" aria-labelledby="overview-queued">
+              <h2 id="overview-queued">
+                Queued <span class="n">{queued.length}</span>
+              </h2>
+              {queued.length ? (
+                queued.map((w) => (
+                  <WorkRow
+                    key={w.id}
+                    item={w}
+                    reload={reload}
+                    selected={w.id === task?.id}
+                    onSelect={() => pickTask(w.id)}
+                  />
+                ))
+              ) : (
+                <p class="empty">Nothing queued.</p>
+              )}
+            </section>
             {live && <ChatPane key={live.id} id={live.id} picks={picks} setPicks={setPicks} />}
             {task && (
               <TaskPane
@@ -630,24 +648,6 @@ export function ProjectOverview({
               />
             )}
           </div>
-          <section class="box queued" aria-labelledby="overview-queued">
-            <h2 id="overview-queued">
-              Queued <span class="n">{queued.length}</span>
-            </h2>
-            {queued.length ? (
-              queued.map((w) => (
-                <WorkRow
-                  key={w.id}
-                  item={w}
-                  reload={reload}
-                  selected={w.id === task?.id}
-                  onSelect={() => pickTask(w.id)}
-                />
-              ))
-            ) : (
-              <p class="empty">Nothing queued.</p>
-            )}
-          </section>
         </div>
         <aside class="station-side">
           <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} />

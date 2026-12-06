@@ -133,18 +133,32 @@
     grid-column: 2;
     white-space: normal;
   }
-  /* Running and the picked chat or task: picked, they fill the visible
-     height, and the lists below follow on scrolling. */
+  /* Running, Queued, then the picked chat or task. With nothing picked the
+     column scrolls as one. Picked, the pane is the last thing above the
+     command bar and fills the height: the lists above it cap and scroll on
+     their own, so the latest reply always sits right over the composer. */
   .focus {
     display: contents;
   }
   .focus.on {
-    flex: none;
-    height: 100%;
-    min-height: 24rem;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+  .focus.on > section {
+    flex: none;
+    max-height: 34%;
+    overflow-y: auto;
+  }
+  .focus.on > .queued {
+    max-height: 22%;
+  }
+  .focus.on > .chat-pane,
+  .focus.on > .task-pane {
+    flex: 1;
+    min-height: 12rem;
   }
   /* Running: one row per chat, the guide first and New chat last. */
   .seats {
@@ -203,21 +217,19 @@
   }
 }
 
-/* Narrow, the ended pane follows the main column and the whole body scrolls. */
+/* Narrow, the ended pane sits above the main column as a capped list, so the
+   picked chat still ends right over the command bar. */
 @container station (max-width: 900px) {
   .station .station-body {
     flex-direction: column;
-    overflow-y: auto;
-  }
-  .station .station-main {
-    flex: none;
-    overflow: visible;
   }
   .station .station-side {
+    order: -1;
     width: auto;
+    max-height: 30%;
     border-left: 0;
-    border-top: 1px solid var(--line);
-    padding: 0 20px 12px;
+    border-bottom: 1px solid var(--line);
+    padding: 0 20px 8px;
   }
 }
 
