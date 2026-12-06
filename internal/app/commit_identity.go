@@ -76,9 +76,14 @@ func refuseMismatch(dir string) error {
 func writeIdentity(dir string, r CommitRules) error {
 	// Per-worktree config needs the extension on in the common config. Git
 	// turns it on itself from 2.46 when --worktree is used; older versions
-	// refuse, so set it first.
-	if _, err := git(dir, "config", "extensions.worktreeConfig", "true"); err != nil {
-		return err
+	// refuse, so set it first. Every write below is skipped when the value is
+	// already there: git replaces the config file to write it, and Podman's VM
+	// can't mount a file for several seconds after it was replaced (statfs: no
+	// such file or directory), which failed the container that starts next.
+	if on, _ := gitLine(dir, "config", "--type=bool", "extensions.worktreeConfig"); on != "true" {
+		if _, err := git(dir, "config", "extensions.worktreeConfig", "true"); err != nil {
+			return err
+		}
 	}
 	path, err := gitLine(dir, "rev-parse", "--path-format=absolute", "--git-path", identityFile)
 	if err != nil {
@@ -93,6 +98,9 @@ func writeIdentity(dir string, r CommitRules) error {
 	}
 	for key, value := range map[string]string{"user.name": r.AuthorName, "user.email": r.AuthorEmail} {
 		var err error
+		if now, _ := gitLine(dir, "config", "--worktree", "--get", key); now == value {
+			continue
+		}
 		if value == "" {
 			_, err = git(dir, "config", "--worktree", "--unset-all", key)
 			if err != nil && strings.Contains(err.Error(), "exit status 5") {

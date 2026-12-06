@@ -278,8 +278,17 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 	if err != nil {
 		return err
 	}
-	_, err = o.run(args...)
-	return err
+	// A file git has just replaced (a first worktree turns on worktreeConfig,
+	// a rule change rewrites config.worktree) can be missing in Podman's VM for
+	// several seconds, so wait for the VM's share to catch up.
+	for try := 0; ; try++ {
+		_, err = o.run(args...)
+		if err == nil || try == 6 || !strings.Contains(err.Error(), "statfs") || !strings.Contains(err.Error(), "no such file") {
+			return err
+		}
+		_, _ = o.run("rm", "-f", name)
+		time.Sleep(3 * time.Second)
+	}
 }
 
 // Reused containers predate image updates. Refresh these exo-owned hooks along
