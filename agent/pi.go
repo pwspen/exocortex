@@ -680,7 +680,7 @@ func (p *piProc) dialog(m piLine) {
 		Input json.RawMessage `json:"input"`
 	}
 	_ = json.Unmarshal([]byte(payload), &call)
-	allow, tools := p.owner.host.Allowed()
+	allow, tools := p.owner.host.Allowed(p.id)
 	verdict, ask := piPolicy(p.chat, allow, tools, call.Tool, call.Input)
 	if ask != nil {
 		ask.ID, ask.CallID, ask.Cwd = m.ID, call.ID, p.chat.Dir

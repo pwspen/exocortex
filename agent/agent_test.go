@@ -35,7 +35,7 @@ func (h *fakeHost) Sandbox(string) (Sandbox, error) {
 
 func (h *fakeHost) Prompt(Chat, string, bool) (string, error) { return "prompt", nil }
 
-func (h *fakeHost) Allowed() ([]string, map[string]bool) { return h.allow, h.tools }
+func (h *fakeHost) Allowed(string) ([]string, map[string]bool) { return h.allow, h.tools }
 
 func (h *fakeHost) MCP(string) (string, string) { return "http://127.0.0.1:7777/mcp", "token" }
 

@@ -133,9 +133,9 @@ type Host interface {
 	// Prompt is the system prompt for a chat, fixed when it first starts so
 	// resuming keeps the cached history.
 	Prompt(chat Chat, session string, resume bool) (string, error)
-	// Allowed is the shell commands agents run without asking, and exo's MCP
-	// tools by whether they do.
-	Allowed() ([]string, map[string]bool)
+	// Allowed is the shell command prefixes the chat runs without asking, exo's
+	// own and its project's, and exo's MCP tools by whether they do.
+	Allowed(chat string) ([]string, map[string]bool)
 	// MCP is exo's MCP server as a chat sees it, and the chat's token. Chat ""
 	// is for an agent every chat shares.
 	MCP(chat string) (url, token string)

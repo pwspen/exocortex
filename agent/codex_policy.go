@@ -25,7 +25,7 @@ func (cx *Codex) processConfig(p *codexProc, run procRun) ([]string, []string, f
 		return nil, nil, nil, fmt.Errorf("unsupported Codex version %q: install Codex CLI 0.167 or newer", strings.TrimSpace(string(out)))
 	}
 	url, token := cx.host.MCP(p.id)
-	_, allowed := cx.host.Allowed()
+	_, allowed := cx.host.Allowed(p.id)
 	var tools []string
 	for _, name := range slices.Sorted(maps.Keys(allowed)) {
 		mode := "prompt"
@@ -145,7 +145,7 @@ func (p *codexProc) requestMCP(m codexRPC) bool {
 	id := p.askID(m.ID)
 	ask := NewAsk(id, tool, v.Meta.Args)
 	ask.Kind, ask.Server, ask.CallID, ask.Cwd, ask.Detail = "mcp", v.ServerName, v.ItemID, p.chat.Dir, strings.TrimSpace(detail)
-	_, allowed := p.owner.host.Allowed()
+	_, allowed := p.owner.host.Allowed(p.id)
 	if m.Method == "mcpServer/elicitation/request" && preapprovedTool(p.chat, allowed, v.ServerName, v.Meta.Tool) {
 		if err := p.write(map[string]any{"id": m.ID, "result": q.response(true)}); err == nil {
 			p.owner.host.Event(p.id, Event{Kind: "ask", Ask: &ask, Decision: "allow"})

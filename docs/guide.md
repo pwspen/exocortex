@@ -225,9 +225,14 @@ HTML and CSS by default. Repos extend it in `exo.json`:
 {
   "exempt": ["*.zig", "experiments/"],
   "allow_deps": [{ "name": "left-pad", "version": "9.9.9", "reason": "CVE fix, can't wait" }],
+  "allow": ["solidcraft-cli", "pnpm test"],
   "site": "site"
 }
 ```
+
+`allow` adds shell command prefixes agents run without asking, on top of exo's own. exo reads it from
+the project's main checkout, so a prefix takes effect once the change lands, not when an agent edits
+the file in its worktree.
 
 Check commands do not create the managed Chats workspace or install Git hooks. The workspace is
 provisioned when the server starts; its initial commit skips hooks. Pre-commit checks use the caller's
@@ -359,8 +364,8 @@ default.
 
 **Tool permissions.** Review cards offer **Allow once** and **Deny**. Native permission
 grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
-Claude Code and pi use exo's built-in shell prefixes. Codex uses its native sandbox, which can
-run commands without sending a request to exo. On a managed MCP server, the tools you listed as
+Claude Code and pi use exo's built-in shell prefixes plus the project's own from `allow` in
+`exo.json`. Codex uses its native sandbox, which can run commands without sending a request to exo. On a managed MCP server, the tools you listed as
 running without review are called freely; its other tools, browser code execution among them, and
 unrecognized MCP tools follow their approval path.
 

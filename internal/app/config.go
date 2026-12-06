@@ -238,6 +238,9 @@ type RepoConfig struct {
 	Preview string `json:"preview"`
 	// ReadmeMaxLines overrides the limit for repos with a long public README.
 	ReadmeMaxLines int `json:"readme_max_lines"`
+	// Allow adds command prefixes agents run without asking, on top of exo's
+	// own. Read from the main checkout; see allowlist.go.
+	Allow []string `json:"allow"`
 }
 
 func exoHome() string {

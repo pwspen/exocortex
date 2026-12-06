@@ -97,7 +97,13 @@ func (h host) Prompt(chat agent.Chat, session string, resume bool) (string, erro
 	return prompt, nil
 }
 
-func (h host) Allowed() ([]string, map[string]bool) { return defaultAllowlist, h.a.harnessAllowed() }
+func (h host) Allowed(id string) ([]string, map[string]bool) {
+	allow := defaultAllowlist
+	if _, p, err := h.chat(id); err == nil {
+		allow = projectAllowlist(p)
+	}
+	return allow, h.a.harnessAllowed()
+}
 
 func (h host) MCP(id string) (string, string) {
 	h.a.mu.RLock()

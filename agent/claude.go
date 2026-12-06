@@ -310,7 +310,7 @@ func (cl *Claude) start(c Chat, session string, resume bool) (*claudeProc, error
 			return nil, ErrSubscriptionRequired
 		}
 	}
-	allow, tools := cl.host.Allowed()
+	allow, tools := cl.host.Allowed(c.ID)
 	settings, err := chatSettings(self, c.Worktree, allow, tools, c.Servers)
 	if err != nil {
 		return nil, err
