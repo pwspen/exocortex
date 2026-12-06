@@ -4,7 +4,7 @@ import { useChatSync } from "./sync";
 
 // ChatPane is a chat as the project Overview shows it: the conversation, what
 // it's doing now and what waits on the person, with no header or chat actions.
-// The picked tile names the chat; the command bar under the page replies.
+// The picked row names the chat; the command bar under the page replies.
 export function ChatPane({
   id,
   picks,

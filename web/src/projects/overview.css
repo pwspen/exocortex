@@ -26,16 +26,8 @@
     flex-wrap: wrap;
   }
   .station-head .sub {
-    margin: 0 0 0 auto;
+    margin: 0 auto 0 0;
     font-size: 12px;
-  }
-  /* Tiles or List for Running, apart from the section toggles. */
-  .station-head .layouts {
-    display: flex;
-    gap: 2px;
-    margin-left: 8px;
-    padding-left: 8px;
-    border-left: 1px solid var(--line);
   }
   .toggle[aria-pressed="false"] {
     opacity: 0.55;
@@ -128,17 +120,8 @@
     flex-direction: column;
     gap: 10px;
   }
+  /* Running: one row per chat, the guide first and New chat last. */
   .seats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 3px;
-  }
-  /* The list layout: one row per chat, the guide first and New chat last. */
-  .seats.chat-rows {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    gap: 0;
     border-top: 1px solid var(--line);
   }
   .chat-row.guide-open,
@@ -159,112 +142,13 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  /* Every tile is the same size whatever it says. A running tile's body is
-     its pick button, with a Close bar under it once everything merged. */
-  .tile {
-    --tone: var(--line);
-    flex: none;
-    width: min(13rem, 100%);
-    height: 5.5rem;
-    display: flex;
-    flex-direction: column;
-    font: inherit;
-    color: inherit;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-left: 3px solid var(--tone);
-    border-radius: 7px;
-    cursor: pointer;
-    overflow: hidden;
-  }
-  .tile .pick {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-rows: auto auto 1fr;
-    gap: 1px;
-    padding: 6px 8px;
-    text-align: left;
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: 0;
-    cursor: pointer;
-  }
-  .tile .pick:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  /* A tile's one action, under its body: Close once everything merged,
-     Merge while commits wait with auto-merge off. */
-  .tile .tile-bar {
-    --bar: var(--good);
-    flex: none;
-    height: 1.375rem;
-    border: 0;
-    border-top: 1px solid color-mix(in srgb, var(--bar) 35%, var(--line));
-    background: color-mix(in srgb, var(--bar) 14%, var(--raised));
-    color: var(--bar);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .tile .merge-bar {
-    --bar: var(--accent);
-  }
-  .tile .tile-bar:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--bar) 26%, var(--raised));
-  }
-  .tile.tone-warn {
-    --tone: var(--warn);
-  }
-  .tile.tone-bad {
-    --tone: var(--bad);
-  }
-  .tile.tone-good {
-    --tone: var(--good);
-  }
-  .tile.tone-working {
-    --tone: var(--working);
-  }
-  .tile.needs {
-    background: color-mix(in srgb, var(--tone) 8%, var(--raised));
-  }
-  .tile.on {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .tile .top {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .tile .top .state.sm {
-    margin-right: 0;
-  }
-  .tile .seat {
-    color: var(--faint);
-    font-variant-numeric: tabular-nums;
-    min-width: 1.2em;
-  }
-  .tile .tokens {
-    margin-left: auto;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Rows of blocks above any action bar, one block per power of ten over the
-     ranges in Limits, with a wider gap wherever a comma goes. Each row fills
-     the tile's width, groups growing with their block count. */
+  /* Rows of blocks, one block per power of ten over the ranges in Limits,
+     with a wider gap wherever a comma goes. Groups grow with their block count. */
   .blocks {
     flex: none;
     display: flex;
     gap: 6px;
     height: 4px;
-    padding: 0 8px 3px;
     box-sizing: content-box;
   }
   .block-group {
@@ -290,87 +174,6 @@
   }
   .line-blocks .block i + i {
     background: var(--bad);
-  }
-  /* One block row tall, held for the line row until the first commit. */
-  .tile .line-space {
-    flex: none;
-    height: 7px;
-  }
-  .tile .act {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tile .name {
-    font-weight: 600;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
-  /* Two lines for the name when nothing needs saying under it. */
-  .tile .name:last-child {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-  .tile .act {
-    color: var(--muted);
-    font-size: 12px;
-  }
-  /* A chat sent from here, until the server has it; a failed one keeps its message. */
-  .tile.starting {
-    cursor: default;
-  }
-  .tile.starting .pick {
-    cursor: default;
-  }
-  .tile .restore-bar {
-    --bar: var(--bad);
-  }
-  .tile .dismiss {
-    margin-left: auto;
-    padding: 0 4px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .tile .dismiss:hover {
-    color: var(--text);
-  }
-  .tile.hole {
-    background: none;
-    border: 1px dashed var(--line);
-    cursor: default;
-  }
-  .tile.add {
-    width: 2.5rem;
-    place-items: center;
-    display: grid;
-    grid-template-rows: none;
-    background: none;
-    border: 1px dashed var(--faint);
-    color: var(--muted);
-    font-size: 18px;
-  }
-  /* The guide sits first, apart from the seated workers. */
-  .tile.guide-open {
-    place-items: center;
-    display: grid;
-    background: none;
-    border: 1px dashed var(--faint);
-    color: var(--muted);
-  }
-  .guide-rule {
-    align-self: stretch;
-    width: 1px;
-    margin: 0 4px;
-    background: var(--line);
   }
 }
 

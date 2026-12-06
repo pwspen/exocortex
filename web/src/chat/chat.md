@@ -31,8 +31,8 @@ including wrapped lines, up to half the viewport height. Longer drafts scroll in
 removing text or sending shrinks it again. Resizing the pane recalculates wrapping and height.
 
 Starting a chat from a project's or Chats' Overview stays there: the composer clears and keeps the
-cursor so the next chat can follow, and a Starting tile holds the chat's place in Running until the
-server has it. A failed start's tile keeps the error, with Restore to composer (when its draft is
+cursor so the next chat can follow, and a Starting row holds the chat's place in Running until the
+server has it. A failed start's row keeps the error, with Restore to composer (when its draft is
 empty) and dismiss.
 
 Starting a chat from elsewhere opens its first message immediately. Starting workspace
@@ -64,7 +64,7 @@ Option+Q appends the text to the reply as a `>` blockquote and focuses the compo
 button once the highlight collapses, and offer neither on read-only chats.
 Merge counts the commits it would land when there are several, and turns into a green, disabled
 ✓ Merged once all have landed. Each commit in the side column and sidebar shows a green tick once
-it's on the base and an amber ring before; Overview tiles and sidebar lines sum that up per chat.
+it's on the base and an amber ring before; Overview rows and sidebar lines sum that up per chat.
 Opening a commit from the project recap highlights it in the chat's commit list.
 Close reads **Merge & close**, with the count, whenever Merge is enabled, and is the primary button
 then; a **Shelve** button appears while the chat has commits it hasn't landed. Whether turns merge

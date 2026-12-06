@@ -58,7 +58,7 @@ item's `updated`, so approving a card for an item edited since then is refused.
 
 Each project’s Overview lists its work as one-line rows beside chats (see
 [navigation](../app/navigation.md)): Decide, Starting, Stalled, Ready and Stale rows, in that order, in the
-Queued box. In-flight work isn't listed, since its execution chat's tile already is; Closed work
+Queued box. In-flight work isn't listed, since its execution chat's row already is; Closed work
 isn't listed at all. Starting work from a project’s Overview picks its new chat there instead of opening it. Clicking a title expands the abstract. Approve, Start or Retry is the
 row's filled button, or Open chat for stalled work that can't be retried; Edit and Dismiss are
 plain buttons beside it, never in a menu, and Edit opens the form in place.

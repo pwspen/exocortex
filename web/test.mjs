@@ -51,7 +51,7 @@ const { outputFiles } = await build({
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
       export { sectionValues } from "./src/settings/fields";
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
-      export { ProjectOverview, projectSeats, stepSeat, queuedWork, hiddenSections, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines } from "./src/projects/overview";
+      export { ProjectOverview, projectSeats, stepSeat, queuedWork, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines } from "./src/projects/overview";
       export { ChatRow, bucketOf, bucketCounts, endedRows, rowCells } from "./src/projects/chat-rows";
       export { projectRecap } from "./src/projects/recap";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
@@ -73,7 +73,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, hiddenSections, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -284,7 +284,7 @@ test("work actions keep approval explicit and never redispatch a linked chat", (
   assert.deepEqual(nodes(starting,n=>n.type==="a" || n.props?.class==="btn sm primary"),[]);
 });
 
-test("a running tile offers Close once its idle chat merged everything, and Merge & close while commits wait", () => {
+test("a running row offers Close once its idle chat merged everything, and Merge & close while commits wait", () => {
   const commits = [{ sha: "a" }, { sha: "b" }];
   const merged = { status: "idle", commits, landed: 2 };
   assert.equal(closable(merged), true);
@@ -306,8 +306,8 @@ test("a running tile offers Close once its idle chat merged everything, and Merg
   assert.equal(closeLabel({ ...pending, role: "guide" }), "Close ⌥W");
   for (const status of ["idle", "closed", "merged"]) assert.equal(chatReplyable({ status }), true, status);
   assert.equal(chatReplyable({ status: "imported" }), false);
-  assert.equal(tileNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
-  assert.equal(tileNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
+  assert.equal(rowNote({ rank: 0, reason: "Waiting on your approval", activity: "Read x" }), "Waiting on your approval");
+  assert.equal(rowNote({ rank: -1, reason: "", activity: "Editing chat.go" }), "");
 });
 
 test("project Overview scopes fixed seats and queued work", () => {
@@ -351,7 +351,7 @@ test("project Overview opens on a new chat with the composer focused", () => {
   localStorage.removeItem("exo.overview.target.a");
 });
 
-test("project Overview starts chats in the background and holds a tile for each", async () => {
+test("project Overview starts chats in the background and holds a row for each", async () => {
   const request = (project, text) => ({ project, slot: "auto", text, images: [], context: [] });
   const started = [];
   const launches = {
@@ -393,9 +393,6 @@ test("ended chats fall into buckets by why they ended, and the pane filters them
   assert.deepEqual(endedRows(all, ["talk", "merged", "imported"], "chat 1").map((r) => r.chat.id), ["19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "1"]);
   assert.deepEqual(rowCells({ tokens: 12_500, commits }, 65_000), { tokens: "12.5K", working: "1m 05s", lines: "+15 −2", commits: "2 commits" });
   assert.deepEqual(rowCells({}, 0), { tokens: "", working: "", lines: "", commits: "" });
-  localStorage.setItem("exo.overview.hidden", JSON.stringify(["merged", "recap"]));
-  assert.deepEqual(hiddenSections(), ["ended", "recap"]);
-  localStorage.removeItem("exo.overview.hidden");
 });
 
 test("a chat row is a link for an ended chat and a seat-picking button for a running one", () => {
@@ -412,8 +409,7 @@ test("a chat row is a link for an ended chat and a seat-picking button for a run
   assert.ok(row.props.class.includes(" on"));
 });
 
-test("project Overview lists running chats as rows when the layout is List", () => {
-  localStorage.setItem("exo.overview.layout", "list");
+test("project Overview lists running chats as rows beside the ended pane", () => {
   const a1 = { id: "a1", project: "a", seat: 1, rank: -1, status: "idle", title: "One", slot: "auto", created: 1 };
   snapshot([]);
   const tree = ProjectOverview({
@@ -426,7 +422,6 @@ test("project Overview lists running chats as rows when the layout is List", () 
   assert.deepEqual(nodes(tree, (n) => n.props && "ranges" in n.props && "chat" in n.props).map((n) => n.props.chat.id), ["a1"]);
   assert.equal(nodes(tree, (n) => n.props?.launch).length, 1);
   assert.equal(nodes(tree, (n) => n.type === "aside").length, 1);
-  localStorage.removeItem("exo.overview.layout");
 });
 
 test("project recap uses merge time, keeps failed attempts and carries approved motivation", () => {

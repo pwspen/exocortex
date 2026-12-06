@@ -1,6 +1,6 @@
-/* One chat per line, for ended chats in the Overview's side pane and running
-   chats in its list layout. Wide, the counts sit in aligned columns after the
-   name; narrow, they drop to a second line under it. */
+/* One chat per line, for the Overview's running chats and its ended pane.
+   Wide, the counts sit in aligned columns after the name; narrow, they drop
+   to a second line under it. */
 .chat-rows {
   container-type: inline-size;
   display: flex;

@@ -75,11 +75,6 @@ export function ProjectView({
               Open site
             </a>
           )}
-          {standalone && (
-            <a class="btn sm" href={`#/search/${slug}`}>
-              Search ended chats
-            </a>
-          )}
         </div>
         {!standalone && (
           <nav class="project-tabs row" aria-label="Project">

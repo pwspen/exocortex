@@ -148,9 +148,6 @@ export function ChatRow(p: RowProps) {
           aria-keyshortcuts={p.shortcut}
           title={p.chat.title}
           onClick={p.onPick}
-          onDblClick={() => {
-            location.hash = `#/c/${p.chat.id}`;
-          }}
         >
           {inner}
         </button>

@@ -19,41 +19,37 @@ links and support browser Back and Forward.
 Chats sits above Projects and uses the same workspace layout for standalone conversations.
 It does not occupy a numbered project shortcut. Like a project's row, its row has a **+** beside the
 name. Overview always opens on a new chat with the cursor in its composer, however it is reached;
-a picked tile lasts only for that visit. Sidebar rows, either **+** and the number keys refocus it
+a picked row lasts only for that visit. Sidebar rows, either **+** and the number keys refocus it
 on repeated use.
 
-Overview shows **Queued** work, **Running** chats and **Merged** conversations for one project.
-Merged lists up to 30 recently merged or closed chats, followed by previously imported
-conversations. Each section toggles from the head and stays hidden per browser. Queued and Merged
-scroll inside fixed-height boxes. See [work behavior](../tasks/work.md).
+Overview shows **Running** chats, **Queued** work and **Recap** for one project, with **Ended**
+chats in a pane beside them. Ended lists recently merged or closed chats by why they ended, with
+previously imported conversations as one bucket. See [work behavior](../tasks/work.md).
 
-Running shows one horizontal strip of tiles. A chat sits at its server-assigned seat until it
-closes. Empty seats stay as dashed holes and the next chat fills the first hole. Tiles keep a
-fixed size and show the chat's model as its slot icon, the chat state, merge state, token count, name and
-latest activity or attention reason. Under that, two rows of blocks fill one per power of ten,
-like commit edit bars: tokens from 1K to 1B (hover adds working time), then lines the chat's
-commits changed from 1 to 10,000, green for the share added and red for the share deleted. Ranges
-are set in Limits. Each row spans the tile, with a wider gap wherever a comma goes. The line row's
-space stays empty until the first commit, so the tile doesn't move when it lands. Once an idle chat has merged every commit and nothing waits
-on the person, the activity line becomes a full-width **Close** bar. With commits waiting and
-nothing else for the person, it becomes a **Merge & close** bar instead; other tiles have neither.
+Running is one row per chat. A chat sits at its server-assigned seat until it closes and the next
+chat takes the first free seat. Each row shows the chat's model as its slot icon, its seat, name,
+state, merge state and attention reason, then tokens, working time and lines changed. Two block
+strips fill one block per power of ten, like commit edit bars: tokens from 1K to 1B, then lines the
+chat's commits changed from 1 to 10,000, green for the share added and red for the share deleted.
+Ranges are set in Limits. Once an idle chat has merged every commit and nothing waits on the
+person, the row ends in a **Close** button. With commits waiting and nothing else for the person,
+it is **Merge & close** instead; other rows have neither.
 
-Clicking a tile picks it and double-clicking opens the chat. The picked chat opens in a pane under
-the tiles that fills the rest of the view; the lists below follow on scrolling. The pane is only the
-conversation and what waits on you, since the tile is its header: see
-[the Overview pane](../chat/chat.md#overview-pane). The command bar replies to it, with Stop while
-it works. **+** returns it to a new chat in that project.
-In Overview and standalone Chats, **Option+N** focuses the new-chat composer, **Option+W**
-closes the selected chat and **Option+M** merges it when it has commits to land. Outside text fields, **Left** and
-**Right** move between tiles, **Shift+1–9** selects the chat in that numbered seat, **Enter**
-focuses the composer and **1–9** pick proposal options. **Escape** leaves the composer.
+Clicking a row picks it. The picked chat opens in a pane under the rows that fills the rest of the
+view; the lists below follow on scrolling. The pane is only the conversation and what waits on you,
+since the row is its header: see [the Overview pane](../chat/chat.md#overview-pane). The command
+bar replies to it, with Stop while it works. **New chat** returns it to a new chat in that project.
+In Overview and standalone Chats, **Option+N** focuses the new-chat composer and **Option+W**
+closes the selected chat, merging its commits first when it has any to land. Outside text fields,
+**Left** and **Right** move between rows, **Shift+1–9** selects the chat in that numbered seat,
+**Enter** focuses the composer and **1–9** pick proposal options. **Escape** leaves the composer.
 
-The project's guide holds no seat: its tile sits first in Running, split from the workers by a rule,
-and isn't counted or reached by Left, Right or Shift+1–9. With no guide open the tile reads
-**Guide**. Clicking it or pressing **Option+G** selects the guide in the command bar, reopening its
-conversation if it was closed. Discuss priorities there. The guide sees recent base commits and open queue
-titles and can file independent tasks for approval. Guide turns stay in Think. Approved tasks
-start in separate worker chats through Start or opt-in [automatic dispatch](../tasks/work.md#automatic-dispatch).
+The project's guide holds no seat: its row sits first in Running and isn't counted or reached by
+Left, Right or Shift+1–9. With no guide open the row reads **Guide**. Clicking it or pressing
+**Option+G** selects the guide in the command bar, reopening its conversation if it was closed.
+Discuss priorities there. The guide sees recent base commits and open queue titles and can file
+independent tasks for approval. Guide turns stay in Think. Approved tasks start in separate worker
+chats through Start or opt-in [automatic dispatch](../tasks/work.md#automatic-dispatch).
 
 **Recap** shows changes since the last review, including merges in chats that are still open
 and attempted work that closed, paused or needs help. Expand a row for the approved scope
