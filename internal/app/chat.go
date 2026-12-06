@@ -216,13 +216,15 @@ type App struct {
 	startingWork map[string]bool
 
 	previewMode bool
-	finishing   sync.Map // chats whose end-of-turn checks are still running
-	cleanups    sync.Map // chat id -> completion channel for asynchronous teardown
-	cfg         Config
-	mu          sync.RWMutex
-	projects    []Project
-	chats       map[string]*Chat
-	msgs        map[string][]Msg
+	// relays are the MCP servers running on Home, by name. See mcp_relay.go.
+	relays    sync.Map
+	finishing sync.Map // chats whose end-of-turn checks are still running
+	cleanups  sync.Map // chat id -> completion channel for asynchronous teardown
+	cfg       Config
+	mu        sync.RWMutex
+	projects  []Project
+	chats     map[string]*Chat
+	msgs      map[string][]Msg
 	// usagePending contains only unwritten turns, retained for persistence retries.
 	usagePending map[string][]Turn
 	pacing       quotaPacing

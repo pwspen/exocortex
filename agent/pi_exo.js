@@ -12,6 +12,7 @@ export default function (pi) {
 			exposure: "direct",
 		});
 	}
+	const token = { Authorization: `Bearer ${process.env.EXO_PI_MCP_TOKEN}` };
 	for (const server of JSON.parse(process.env.EXO_PI_MCP_SERVERS || "[]")) {
 		pi.registerMcpServer(
 			server.name,
@@ -22,7 +23,11 @@ export default function (pi) {
 						exposure: "direct",
 						timeout: 180,
 					}
-				: { url: server.url, exposure: "direct" },
+				: {
+						url: server.url,
+						headers: server.token ? token : undefined,
+						exposure: "direct",
+					},
 		);
 	}
 	pi.on("tool_call", async (event, ctx) => {

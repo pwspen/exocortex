@@ -399,8 +399,11 @@ run without review. New chats start them beside the agent, in Claude Code, Codex
 managed Playwright browser is the built-in entry. To let agents drive another program, such as a CAD
 app with an MCP server, add its command here, for example `["solidcraft-cli", "mcp"]`, and list its
 read-only tools as running without review; every other call shows up for review. A command may use
-`${dir}` for the project folder and `${chat}` for the chat ID. Container chats only run what their
-image holds. Details in [MCP servers](../internal/app/mcp_servers.md).
+`${dir}` for the project folder and `${chat}` for the chat ID. A command starts where the chat runs,
+so a container chat only runs what its image holds; for a program on this machine, such as a desktop
+app you want to watch the agent drive, turn on **Run on Home**: exo starts one instance here and
+relays it to every chat through its own `/mcp`, so container chats reach it too. Details in
+[MCP servers](../internal/app/mcp_servers.md).
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in
 `~/.exo/secrets.json`, makes the calls itself, and redacts the keys from logs, so agents never see

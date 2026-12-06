@@ -21,6 +21,11 @@ func TestMain(m *testing.M) {
 		Main()
 		os.Exit(0)
 	}
+	// Relay tests run this binary as a stdio MCP server; see mcp_relay_test.go.
+	if os.Getenv("EXO_TEST_MCP") == "1" {
+		fakeMCPServer()
+		os.Exit(0)
+	}
 	flag.Parse()
 	if flag.NArg() != 0 {
 		fmt.Fprintln(os.Stderr, "refusing CLI arguments in app test binary; CLI tests must set EXO_TEST_CLI=1")

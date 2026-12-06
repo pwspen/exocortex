@@ -340,14 +340,14 @@ func TestClaudeLeanArgsManagedServers(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(`{"mcpServers":{"cad":{"command":"theirs"},"docs":{"command":"docs"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	servers := []ManagedServer{browser("exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp"}}
+	servers := []ManagedServer{browser("exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp", Token: true}}
 	args := leanArgs(dir, "http://127.0.0.1:7777/mcp", "token", servers)
 	configs := slices.DeleteFunc(args[slices.Index(args, "--mcp-config")+1:], func(arg string) bool { return strings.HasPrefix(arg, "--") })
 	if len(configs) != 2 {
 		t.Fatalf("args %q", args)
 	}
 	project, exo := configs[0], configs[1]
-	if !strings.Contains(exo, `"playwright":{"args":["playwright-mcp","chat"],"command":"exo"}`) || !strings.Contains(exo, `"cad":{"type":"http","url":"http://127.0.0.1:9000/mcp"}`) {
+	if !strings.Contains(exo, `"playwright":{"args":["playwright-mcp","chat"],"command":"exo"}`) || !strings.Contains(exo, `"cad":{"headers":{"Authorization":"Bearer token"},"type":"http","url":"http://127.0.0.1:9000/mcp"}`) {
 		t.Fatalf("exo config %s", exo)
 	}
 	if strings.Contains(project, "theirs") || !strings.Contains(project, `"docs"`) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { MCPServer } from "../shared/api";
 import { api } from "../shared/api";
+import { Switch } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
 import "./mcp-servers.css";
 
@@ -15,6 +16,7 @@ export interface ServerDraft {
   name: string;
   command: string;
   url: string;
+  host: boolean;
   projects: string[];
   allowed: string;
 }
@@ -24,6 +26,7 @@ export function toServerDraft(server: MCPServer): ServerDraft {
     name: server.name,
     command: server.command?.length ? JSON.stringify(server.command) : "",
     url: server.url ?? "",
+    host: server.host ?? false,
     projects: server.projects ?? [],
     allowed: (server.allowed ?? []).join(" "),
   };
@@ -45,6 +48,7 @@ export function toServer(draft: ServerDraft): MCPServer {
     server.command = args;
   }
   if (draft.url.trim()) server.url = draft.url.trim();
+  if (draft.host) server.host = true;
   if (draft.projects.length) server.projects = draft.projects;
   const allowed = draft.allowed
     .trim()
@@ -105,7 +109,7 @@ export function MCPServerSettings() {
       return;
     }
     openOnMount.current = id;
-    setDrafts([...drafts, { name: id, command: "", url: "", projects: [], allowed: "" }]);
+    setDrafts([...drafts, { name: id, command: "", url: "", host: false, projects: [], allowed: "" }]);
     setName("");
   };
 
@@ -121,8 +125,10 @@ export function MCPServerSettings() {
         Enter the command as a JSON array, for example <code>["solidcraft-cli", "mcp"]</code>, or give the URL
         of a server that is already running. A command may use <code>{"$" + "{dir}"}</code> for the project
         folder, <code>{"$" + "{chat}"}</code> for the chat ID, and <code>{"$" + "{exo}"}</code>,{" "}
-        <code>{"$" + "{home}"}</code> and <code>{"$" + "{mcp}"}</code> for exo's binary, folder and MCP URL.
-        Container chats can only run commands that exist in the image.
+        <code>{"$" + "{home}"}</code> and <code>{"$" + "{mcp}"}</code> for exo's binary, folder and MCP URL. A
+        command normally starts where the chat runs, so a container chat can only run what its image holds.
+        Turn on <em>Run on Home</em> for a program on this machine, such as a desktop app: exo starts one
+        instance here and relays it to every chat, wherever the chat runs.
       </p>
       {drafts.map((draft) => (
         <details
@@ -139,6 +145,7 @@ export function MCPServerSettings() {
             <code>{draft.name}</code>{" "}
             <span class="sub">
               {draft.command || draft.url || "not set up yet"}
+              {draft.host && " · on Home"}
               {draft.projects.length > 0 && ` · ${draft.projects.join(", ")}`}
             </span>
           </summary>
@@ -165,6 +172,12 @@ export function MCPServerSettings() {
                 onChange={(e) => edit({ ...draft, url: e.currentTarget.value }, true)}
               />
             </label>
+            <Switch
+              on={draft.host}
+              label="Run on Home and relay it to chats"
+              title="exo starts one instance on this machine and fronts it over its own HTTP"
+              toggle={(on) => edit({ ...draft, host: on }, true)}
+            />
             <label>
               Tools that run without review
               <input

@@ -24,6 +24,10 @@ type MCPServer struct {
 	// other. Command may use ${exo}, ${home}, ${chat}, ${dir} and ${mcp}.
 	Command []string `json:"command,omitempty"`
 	URL     string   `json:"url,omitempty"`
+	// Host runs the command on Home, exo's own machine, and relays it to the
+	// chat through exo's HTTP, so a program on this desktop is reachable from
+	// any runner. One process is shared by every chat. See mcp_relay.go.
+	Host bool `json:"host,omitempty"`
 	// Projects are the slugs whose chats get it. None means every project.
 	Projects []string `json:"projects,omitempty"`
 	// Allowed are the tools that run without review. The rest follow the
@@ -79,9 +83,15 @@ func validateServers(list []MCPServer) error {
 				return fmt.Errorf("MCP server %q needs an http or https URL", s.Name)
 			}
 		}
+		if s.Host && len(s.Command) == 0 {
+			return fmt.Errorf("MCP server %q runs on Home, so it needs a command", s.Name)
+		}
 		for _, arg := range s.Command {
 			if arg == "" {
 				return fmt.Errorf("MCP server %q has an empty argument", s.Name)
+			}
+			if s.Host && strings.ContainsAny(arg, "$") && strings.Contains(arg, "${") && !strings.Contains(arg, "${exo}") && !strings.Contains(arg, "${home}") {
+				return fmt.Errorf("MCP server %q is shared by chats on Home, so its command can only use ${exo} and ${home}", s.Name)
 			}
 		}
 		for _, tool := range s.Allowed {
@@ -110,6 +120,10 @@ func (a *App) chatServers(c Chat, dir string, sb Sandbox) []agent.ManagedServer 
 	var out []agent.ManagedServer
 	for _, s := range a.serverList() {
 		if len(s.Projects) > 0 && !slices.Contains(s.Projects, c.Project) {
+			continue
+		}
+		if s.Host {
+			out = append(out, agent.ManagedServer{Name: s.Name, URL: mcp + "/servers/" + s.Name, Token: true, Allowed: slices.Clone(s.Allowed)})
 			continue
 		}
 		var command []string

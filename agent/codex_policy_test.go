@@ -35,7 +35,7 @@ func TestCodexNativeApprovals(t *testing.T) {
 func TestCodexMCPProcessPolicy(t *testing.T) {
 	cx := fakeCodex(t)
 	cx.host.(*fakeHost).tools = map[string]bool{"queue": true, "host_run": true, "prompted": false}
-	chat := Chat{Servers: []ManagedServer{browser("/path with spaces/exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp", Allowed: []string{"measure"}}}}
+	chat := Chat{Servers: []ManagedServer{browser("/path with spaces/exo", "playwright-mcp", "chat"), {Name: "cad", URL: "http://127.0.0.1:9000/mcp", Token: true, Allowed: []string{"measure"}}}}
 	args, env, cleanup, err := cx.processConfig(&codexProc{id: "chat", chat: chat}, hostRun{})
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestCodexMCPProcessPolicy(t *testing.T) {
 		!strings.Contains(got, `default_tools_approval_mode="prompt"`) || !strings.Contains(got, `"browser_navigate"={approval_mode="approve"}`) || strings.Contains(got, "browser_run_code_unsafe") {
 		t.Fatalf("bad Playwright server config: %s", got)
 	}
-	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.cad={url="http://127.0.0.1:9000/mcp",`) || !strings.Contains(got, `"measure"={approval_mode="approve"}`) {
+	if got := args[len(args)-1]; !strings.Contains(got, `mcp_servers.cad={url="http://127.0.0.1:9000/mcp",bearer_token_env_var="EXO_CODEX_MCP_TOKEN",`) || !strings.Contains(got, `"measure"={approval_mode="approve"}`) || strings.Contains(got, "token\"") {
 		t.Fatalf("bad URL server config: %s", got)
 	}
 	for _, want := range []string{`mcp_servers.exo={`, `"queue"={approval_mode="approve"}`, `"host_run"={approval_mode="approve"}`, `"prompted"={approval_mode="prompt"}`} {

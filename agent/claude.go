@@ -179,7 +179,11 @@ func leanArgs(dir, mcp, token string, managed []ManagedServer) []string {
 		if len(s.Command) > 0 {
 			servers[s.Name] = map[string]any{"command": s.Command[0], "args": s.Command[1:]}
 		} else {
-			servers[s.Name] = map[string]any{"type": "http", "url": s.URL}
+			server := map[string]any{"type": "http", "url": s.URL}
+			if s.Token {
+				server["headers"] = map[string]string{"Authorization": "Bearer " + token}
+			}
+			servers[s.Name] = server
 		}
 	}
 	exo, _ := json.Marshal(map[string]any{"mcpServers": servers})

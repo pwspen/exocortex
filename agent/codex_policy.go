@@ -40,6 +40,9 @@ func (cx *Codex) processConfig(p *codexProc, run procRun) ([]string, []string, f
 	args := []string{"app-server", "-c", "features.multi_agent=false", "-c", "web_search=\"disabled\"", "-c", fmt.Sprintf("mcp_servers.exo={url=%q,bearer_token_env_var=\"EXO_CODEX_MCP_TOKEN\",tools={%s}}", url, strings.Join(tools, ","))}
 	for _, s := range p.chat.Servers {
 		where := fmt.Sprintf("url=%q", s.URL)
+		if s.Token {
+			where += ",bearer_token_env_var=\"EXO_CODEX_MCP_TOKEN\""
+		}
 		if len(s.Command) > 0 {
 			var argv []string
 			for _, arg := range s.Command[1:] {

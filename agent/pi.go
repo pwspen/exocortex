@@ -287,7 +287,7 @@ func (pi *Pi) prepare(p *piProc, run procRun, env *[]string) (string, error) {
 	if len(p.chat.Servers) > 0 {
 		var servers []map[string]any
 		for _, s := range p.chat.Servers {
-			server := map[string]any{"name": s.Name, "url": s.URL}
+			server := map[string]any{"name": s.Name, "url": s.URL, "token": s.Token}
 			if len(s.Command) > 0 {
 				server["command"], server["args"] = s.Command[0], s.Command[1:]
 			}

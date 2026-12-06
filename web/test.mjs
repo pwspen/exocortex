@@ -1381,6 +1381,7 @@ test("an MCP server round-trips through its draft and refuses a command that isn
   assert.equal(draft.command, '["solidcraft-cli","mcp"]');
   assert.equal(draft.allowed, "measure screenshot");
   assert.deepEqual(toServer(draft), server);
+  assert.deepEqual(toServer({ ...draft, host: true }), { ...server, host: true });
   assert.deepEqual(toServer({ name: "docs", command: "", url: " http://127.0.0.1:9000/mcp ", projects: [], allowed: " " }), {
     name: "docs",
     url: "http://127.0.0.1:9000/mcp",

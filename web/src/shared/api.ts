@@ -38,6 +38,7 @@ export interface MCPServer {
   name: string;
   command?: string[];
   url?: string;
+  host?: boolean;
   projects?: string[];
   allowed?: string[];
 }

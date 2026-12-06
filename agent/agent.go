@@ -349,6 +349,9 @@ type ManagedServer struct {
 	Name    string
 	Command []string
 	URL     string
+	// Token sends the chat's exo token with each request, for a server exo
+	// relays through its own HTTP.
+	Token bool
 	// Allowed are the tools that run without asking. The rest go to review.
 	Allowed []string
 }

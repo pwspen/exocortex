@@ -66,9 +66,9 @@ answer, on a warm cache. A proposal nobody claims within a day, from a stopped t
 
 Allowed tools are typed by hand; exo could start a server once to list its tools and offer them as
 checkboxes. Hiding a tool from agents needs each harness's own switch (Claude Code's disallowed
-tools, Codex's per-server tool settings) and isn't offered yet. A server that must run on this
-machine, such as a desktop app's, is out of reach for container chats until exo relays it through
-its gateway, which would also let exo log and hold its calls like `host_run`.
+tools, Codex's per-server tool settings) and isn't offered yet. The relay for servers on Home answers
+each client's `initialize` from one handshake and refuses requests from the server; a server that
+needs sampling or elicitation would need the relay to route those to the calling chat.
 
 ## Gateway
 

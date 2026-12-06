@@ -196,6 +196,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state(), nil) })
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("/mcp", a.serveMCP)
+	mux.HandleFunc("POST /mcp/servers/{name}", a.serveRelay)
 	mux.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) { reply(w, a.models(), nil) })
 	mux.HandleFunc("GET /api/effort", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -885,8 +886,10 @@ func (a *App) guard(app http.Handler) http.Handler {
 			a.serveSite(w, r, slug)
 			return
 		}
-		// Agents in containers reach exo by their gateway's name, and only for MCP.
-		if containerHosts[host] && r.URL.Path != "/mcp" {
+		// Agents in containers reach exo by their gateway's name, and only for MCP:
+		// exo's own server and the servers it relays from Home.
+		mcp := r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/")
+		if containerHosts[host] && !mcp {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -901,7 +904,7 @@ func (a *App) guard(app http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		// Agents' MCP clients send no Origin and browsers always do, so no web
 		// page can call the gateway, whose tools spend money.
-		if r.URL.Path == "/mcp" && r.Header.Get("Origin") != "" {
+		if mcp && r.Header.Get("Origin") != "" {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return
 		}
@@ -918,10 +921,10 @@ func (a *App) guard(app http.Handler) http.Handler {
 			_, _ = w.Write([]byte(`{"error":"signed out","signed_out":true}` + "\n"))
 			return
 		}
-		if !strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/mcp" && signIn(w, r) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") && !mcp && signIn(w, r) {
 			return
 		}
-		if a.previewMode && (r.URL.Path == "/mcp" || (r.Method != "GET" && r.Method != "HEAD")) {
+		if a.previewMode && (mcp || (r.Method != "GET" && r.Method != "HEAD")) {
 			http.Error(w, "snapshot preview is read-only", http.StatusForbidden)
 			return
 		}
