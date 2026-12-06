@@ -633,7 +633,43 @@ export function chatShortcut(
   e: Pick<KeyboardEvent, "altKey" | "metaKey" | "ctrlKey" | "shiftKey" | "repeat" | "isComposing" | "code">,
 ) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.repeat || e.isComposing) return;
-  return ({ KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff" } as Record<string, string>)[e.code];
+  return (
+    { KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff", KeyQ: "quote" } as Record<string, string>
+  )[e.code];
+}
+
+// quoteText appends the highlighted text to the draft as a markdown blockquote,
+// or returns the draft unchanged when nothing is selected.
+export function quoteText(selected: string, draft: string): string {
+  const lines = selected.replace(/\r/g, "").trim();
+  if (!lines) return draft;
+  const head = draft.trimEnd();
+  const quote = lines
+    .split("\n")
+    .map((l) => (l.trim() ? `> ${l.trimEnd()}` : ">"))
+    .join("\n");
+  return `${head ? `${head}\n\n` : ""}${quote}\n\n`;
+}
+
+// selectedIn returns the text highlighted inside el, or "" when the selection
+// is empty or reaches outside it.
+function selectedIn(el: HTMLElement | null): { text: string; range: Range } | null {
+  const sel = getSelection();
+  if (!el || !sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  if (!el.contains(sel.anchorNode) || !el.contains(sel.focusNode)) return null;
+  const text = sel.toString();
+  return text.trim() ? { text, range: sel.getRangeAt(0) } : null;
+}
+
+// insertQuote puts the quote in the pane's composer the way typing would, so
+// the draft is saved and the box grows, then focuses it with the caret at the end.
+function insertQuote(pane: Element | null | undefined, text: string) {
+  const box = pane?.querySelector<HTMLTextAreaElement>(".chat-foot textarea");
+  if (!box) return;
+  box.value = quoteText(text, box.value);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.setSelectionRange(box.value.length, box.value.length);
+  box.focus({ preventScroll: true });
 }
 
 export function ChatView({
@@ -673,7 +709,13 @@ export function ChatView({
         panes[0];
       if (!action || target?.getAttribute("data-chat-pane") !== id || !chat || busy) return;
       const open = !["merged", "closed", "imported"].includes(chat.status);
-      if (action === "diff") {
+      if (action === "quote") {
+        const picked = selectedIn(body.current);
+        if (picked) {
+          e.preventDefault();
+          insertQuote(target, picked.text);
+        }
+      } else if (action === "diff") {
         e.preventDefault();
         if (tab === "chat") void showDiff().catch(fail);
         else setTab("chat");
@@ -689,6 +731,23 @@ export function ChatView({
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   });
+  // A Quote button floats above text highlighted in the messages and goes away
+  // when the highlight does. It sits inside the scrolling column, so scrolling
+  // carries it along without re-measuring. A highlight starting at the top of
+  // the column has no room above it, so the button drops below instead.
+  const [quoteAt, setQuoteAt] = useState<{ x: number; y: number; below: boolean } | null>(null);
+  useEffect(() => {
+    const track = () => {
+      const picked = tab === "chat" ? selectedIn(body.current) : null;
+      const host = inner.current?.getBoundingClientRect();
+      if (!picked || !host) return setQuoteAt(null);
+      const r = picked.range.getBoundingClientRect();
+      const below = r.top - host.top < 36;
+      setQuoteAt({ x: r.left + r.width / 2 - host.left, y: (below ? r.bottom : r.top) - host.top, below });
+    };
+    document.addEventListener("selectionchange", track);
+    return () => document.removeEventListener("selectionchange", track);
+  }, [tab, body, inner]);
   if (!chat) return null;
   const live = chat.status === "working" || chat.status === "blocked";
   const open = !["merged", "closed", "imported"].includes(chat.status);
@@ -878,6 +937,22 @@ export function ChatView({
                     lead={m.role === "assistant" && !m.auto && shown[i - 1]?.role === "user"}
                   />
                 ))
+              )}
+              {quoteAt && replyable && (
+                <button
+                  type="button"
+                  class={`btn quote-selection${quoteAt.below ? " below" : ""}`}
+                  style={{ left: `${quoteAt.x}px`, top: `${quoteAt.y}px` }}
+                  title="Quote in reply (Option+Q)"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    const picked = selectedIn(body.current);
+                    if (picked) insertQuote(e.currentTarget.closest("[data-chat-pane]"), picked.text);
+                    setQuoteAt(null);
+                  }}
+                >
+                  Quote
+                </button>
               )}
             </div>
           </div>

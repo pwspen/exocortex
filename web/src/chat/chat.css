@@ -207,6 +207,22 @@
   max-width: 820px;
   margin: 0 auto;
 }
+.chat-body .chat-inner {
+  position: relative;
+}
+/* Floats above highlighted message text; the offset lifts it clear of the selection. */
+.chat-body .quote-selection {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 6px));
+  padding: 3px 9px;
+  font-size: 12px;
+  background: var(--bg);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow) 15%, transparent);
+  z-index: 1;
+}
+.chat-body .quote-selection.below {
+  transform: translate(-50%, 6px);
+}
 .msg {
   position: relative;
   margin-bottom: 18px;

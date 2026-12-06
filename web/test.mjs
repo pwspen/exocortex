@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, runState, sentAt, userWho, toolSummary, StageReview } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, quoteText, runState, sentAt, userWho, toolSummary, StageReview } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { plotData } from "./src/chat/plot";
@@ -72,7 +72,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, hiddenSections, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, tileNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -1089,12 +1089,18 @@ test("quota durations match across agents", () => {
 });
 
 test("chat action shortcuts work while typing and reject repeats and extra modifiers", () => {
-  for (const [code, action] of Object.entries({KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff"})) {
+  for (const [code, action] of Object.entries({KeyM: "merge", KeyW: "close", KeyR: "reopen", KeyD: "diff", KeyQ: "quote"})) {
     const event = {altKey: true, code};
     assert.equal(chatShortcut(event), action);
     for (const flag of ["repeat", "metaKey", "ctrlKey", "shiftKey", "isComposing"]) assert.equal(chatShortcut({...event, [flag]: true}), undefined);
     assert.equal(chatShortcut({...event, altKey: false}), undefined);
   }
+});
+
+test("quoting a selection appends a blockquote to the draft and leaves an empty selection alone", () => {
+  assert.equal(quoteText("one\n\ntwo  \r\n", ""), "> one\n>\n> two\n\n");
+  assert.equal(quoteText("  reply  ", "note \n"), "note\n\n> reply\n\n");
+  assert.equal(quoteText(" \n ", "keep"), "keep");
 });
 
 test("a stage's summary gets its own line on the request card", () => {
