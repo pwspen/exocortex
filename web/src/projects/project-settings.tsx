@@ -220,6 +220,8 @@ export function ProjectSettings({
       <h2>Commits</h2>
       <FieldsSection id={`${slug}-commits`} path={`/api/projects/${slug}/commit-rules`} />
       <ProjectToolchains project={d.project} />
+      <h2>Container chats</h2>
+      <FieldsSection id={`${slug}-container`} path={`/api/projects/${slug}/container`} />
       <h2>Goal</h2>
       <FieldsSection id={`${slug}-goal`} path={`/api/projects/${slug}/goal`} />
       <h2>Context</h2>

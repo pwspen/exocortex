@@ -323,15 +323,25 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	if err := os.MkdirAll(preview, 0o700); err != nil {
 		return nil, err
 	}
-	args := []string{"run", "-d", "--name", containerName(c.ID), "--label", "exo.chat=" + c.ID, "--hostname", "exo-sandbox",
-		"-v", rw(c.Worktree), "-v", ro(filepath.Join(c.Worktree, ".git")),
-		"-v", exo + ":/opt/exo/bin:ro",
-		"-v", ro(preview),
-		"-v", home + ":" + containerHome,
-		"-v", readmes + ":/exo-home/cache/readmes",
-		"-v", cacheVolume + ":/cache",
-		"--tmpfs", "/tmp:rw,mode=1777",
+	mounts, err := containerMounts(p)
+	if err != nil {
+		return nil, err
 	}
+	args := []string{"run", "-d", "--name", containerName(c.ID), "--label", "exo.chat=" + c.ID, "--hostname", "exo-sandbox"}
+	// What the chat may look at but not change comes first: Podman applies the
+	// worktree and git mounts under the main checkout after it, so they stay writable.
+	for _, m := range mounts {
+		args = append(args, "-v", ro(m))
+	}
+	args = append(args,
+		"-v", rw(c.Worktree), "-v", ro(filepath.Join(c.Worktree, ".git")),
+		"-v", exo+":/opt/exo/bin:ro",
+		"-v", ro(preview),
+		"-v", home+":"+containerHome,
+		"-v", readmes+":/exo-home/cache/readmes",
+		"-v", cacheVolume+":/cache",
+		"--tmpfs", "/tmp:rw,mode=1777",
+	)
 	args = append(args, git...)
 	// Rootless Podman on Linux runs containers in your own user namespace, so
 	// files the agent writes stay yours. In a VM, the VM's share maps them.

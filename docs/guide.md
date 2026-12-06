@@ -507,7 +507,9 @@ speak others. macOS Shortcuts has the same actions, and `say` speaks from a term
 pi chats get; a project's **Run new chats** setting and the new-chat composer can override it, and each
 chat shows its runner beside its model. See [what runs where](machines.md) for the model. On
 this machine, as before, an agent can read anything your account can. In a Podman container, each
-chat gets `exo-<chat id>`, which sees its worktree, the repo's git folder, and nothing else.
+chat gets `exo-<chat id>`, which sees its worktree, the repo's git folder, the project's main
+checkout read-only at its own path, and, read-only too, the folders you list under the project's
+**Container chats** setting; nothing else. Nothing under `~/.exo` can be listed.
 The git folder is writable, so agents can delete refs and finish rebases, but its config, hooks,
 `info`, submodule folders, other chats' git folders and the files that point git elsewhere are
 mounted read-only, so an agent can't plant something that runs when exo runs git out here, and exo's
