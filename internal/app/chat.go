@@ -139,6 +139,9 @@ type Chat struct {
 	// ActiveMS sums time spent working, excluding time blocked on the person.
 	ActiveMS int64 `json:"active_ms,omitempty"`
 	Asks     []Ask `json:"asks,omitempty"`
+	// Allowed are command prefixes the person allowed for the rest of this
+	// chat from a review card. See allowlist.go.
+	Allowed []string `json:"allowed,omitempty"`
 	// reviewing are asks the review stages have yet to answer, and
 	// reviewingCalls held gateway calls. See review.go.
 	reviewing      []Ask
@@ -723,6 +726,19 @@ func (a *App) event(id string, e Event) {
 			return
 		}
 		a.toolContext(id, e.Ask)
+		if e.Ask.Kind == "shell" {
+			var args struct{ Command string }
+			_ = json.Unmarshal(e.Ask.Args, &args)
+			e.Ask.Prefix = commandPrefix(args.Command)
+		}
+		if c, ok := a.chat(id); ok && a.chatAllows(c, *e.Ask) {
+			a.recordTool(id, *e.Ask, "policy")
+			a.decideTool(id, *e.Ask, "allow", "chat")
+			if err := a.runners[c.Agent].Answer(a.agentChat(c), e.Ask.ID, Answer{Decision: "allow"}); err != nil {
+				log.Printf("chat rule %s: %v", id, err)
+			}
+			return
+		}
 		a.recordTool(id, *e.Ask, "review")
 		if a.startAskReview(id, *e.Ask) {
 			return

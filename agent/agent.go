@@ -312,6 +312,9 @@ type Ask struct {
 	Boundary string          `json:"boundary,omitempty"`
 	Scope    string          `json:"scope,omitempty"`
 	DenyOnly bool            `json:"deny_only,omitempty"`
+	// Prefix is what allowing a shell command for the rest of the chat would
+	// allow; the core fills it in.
+	Prefix string `json:"prefix,omitempty"`
 
 	ModelReviews Reviews `json:"model_reviews,omitempty"`
 }

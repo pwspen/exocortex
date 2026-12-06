@@ -11,7 +11,9 @@ pin what the card showed, as `approve` pins the work item's version for guide ap
 - Only `deliverAsk` and `deliverCall` add to a chat's asks or held calls, and only after the
   stages finish. `TestOnlyDeliveryAddsRequests` enforces this on the source.
 - Review is the default. A request skips it only by a reason in `reviewExempt`; today that is a
-  Codex request the harness lets exo decline but not accept.
+  Codex request the harness lets exo decline but not accept. A shell ask matching a prefix the
+  person allowed for the chat from an earlier card is answered before review and logged with
+  source `chat`; that is the person's own earlier decision, not a stage. See `allowlist.go`.
 - Stages run in order, each seeing the earlier stages' reviews. The first to allow ends the review
   and answers for the person. Stages never deny, and a stage that fails returns "unavailable", with
   the error as its reason, and passes the request on. The person is always the final stage.

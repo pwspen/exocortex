@@ -95,8 +95,8 @@ export function StageReview({ review }: { review: ModelReview }) {
 }
 
 export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview }) {
-  const decide = (decision: "allow" | "deny") =>
-    post(`/api/chats/${chat}/answer`, { call: call.id, decision }).catch(fail);
+  const decide = (decision: "allow" | "deny", remember = false) =>
+    post(`/api/chats/${chat}/answer`, { call: call.id, decision, remember }).catch(fail);
   const { command, ...payload } = call.args ?? {};
   const other = Object.fromEntries(Object.entries(payload).filter(([, value]) => value != null));
   return (
@@ -120,6 +120,16 @@ export function ToolReviewCard({ chat, call }: { chat: string; call: ToolReview 
           {!call.deny_only && (
             <button type="button" class="btn primary" onClick={() => decide("allow")}>
               {call.scope === "turn" ? "Allow for this turn" : "Allow once"}
+            </button>
+          )}
+          {!call.deny_only && call.prefix && (
+            <button
+              type="button"
+              class="btn"
+              title={`Run commands starting with ${call.prefix} without asking again until this chat closes`}
+              onClick={() => decide("allow", true)}
+            >
+              Allow <code>{call.prefix}</code> for this chat
             </button>
           )}
           <button type="button" class="btn danger" onClick={() => decide("deny")}>

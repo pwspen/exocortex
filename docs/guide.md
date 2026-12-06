@@ -362,8 +362,11 @@ a check step, a GitHub clone, how long unclaimed proposals and held calls
 are kept, and how many chats the Usage page lists. The default and largest GPU disks and the boot deadline sit with SkyPilot's other limits. A limit left at 0 in `config.json` uses the
 default.
 
-**Tool permissions.** Review cards offer **Allow once** and **Deny**. Native permission
-grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
+**Tool permissions.** Review cards offer **Allow once** and **Deny**, and a shell command's card
+also **Allow `<prefix>` for this chat**: the command's program, with its subcommand for tools like
+`git` or `npm`, is allowed for the rest of the chat without another review. A line that chains
+commands or uses substitution has no prefix to allow.
+Native permission grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
 Claude Code and pi use exo's built-in shell prefixes plus the project's own from `allow` in
 `exo.json`. Codex uses its native sandbox, which can run commands without sending a request to exo. On a managed MCP server, the tools you listed as
 running without review are called freely; its other tools, browser code execution among them, and

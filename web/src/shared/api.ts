@@ -125,6 +125,8 @@ export interface ModelReview {
 }
 export interface ToolReview {
   model_reviews?: ModelReview[];
+  // prefix is what Allow for this chat would allow, for a shell command.
+  prefix?: string;
   id: string;
   kind: string;
   tool: string;

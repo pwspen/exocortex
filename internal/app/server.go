@@ -842,10 +842,15 @@ func (a *App) routes() http.Handler {
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Call string `json:"call"`
+			// Remember allows the command's prefix for the rest of the chat.
+			Remember bool `json:"remember"`
 			Answer
 		}
 		if err := readBody(r, &b); err != nil {
 			return nil, err
+		}
+		if b.Remember && b.Decision == "allow" {
+			return nil, a.AllowForChat(id, b.Call)
 		}
 		return nil, a.Answer(id, b.Call, b.Answer)
 	})
