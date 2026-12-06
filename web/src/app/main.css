@@ -11,6 +11,7 @@ aside {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 .brand {
@@ -237,6 +238,8 @@ aside {
   padding-left: 82px;
   font-size: 11px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--faint);
 }
 .nav-meter .meter-over {
