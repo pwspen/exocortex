@@ -15,8 +15,9 @@ export const buckets: [Bucket, string, string][] = [
   ["guide", "Guide", "The project's guide chats"],
   ["imported", "Imported", "Read-only history from the importer"],
 ];
-export const defaultBuckets: Bucket[] = ["merged", "abandoned"];
 const perBucket = 30;
+// The first review covers a week, like the recap it replaces.
+const firstReviewWindow = 7 * 86_400_000;
 
 export function bucketOf(c: Chat): Bucket | undefined {
   if (c.status === "imported") return "imported";
@@ -27,7 +28,7 @@ export function bucketOf(c: Chat): Bucket | undefined {
   return total > 0 ? "abandoned" : "talk";
 }
 
-export const endedAt = (c: Chat) => c.since || c.updated;
+export const endedAt = (c: Chat) => c.since || c.updated || 0;
 
 export function bucketCounts(chats: Chat[]): Record<Bucket, number> {
   const counts: Record<Bucket, number> = { merged: 0, abandoned: 0, talk: 0, guide: 0, imported: 0 };
@@ -38,15 +39,27 @@ export function bucketCounts(chats: Chat[]): Record<Bucket, number> {
   return counts;
 }
 
-// endedRows lists the ended chats in the shown buckets whose name has the
-// query, newest first, keeping the latest 30 of each bucket.
-export function endedRows(chats: Chat[], show: Bucket[], query = ""): { chat: Chat; bucket: Bucket }[] {
+// reviewedKey holds, per project and browser, when the person last marked
+// the ended pane reviewed: the one preference the Overview keeps.
+export const reviewedKey = (slug: string) => `exo.overview.reviewed.${slug}`;
+export const reviewedSince = (slug: string) =>
+  Number(localStorage.getItem(reviewedKey(slug))) || Date.now() - firstReviewWindow;
+
+// endedRows lists the ended chats in one bucket, or all of them, whose name
+// has the query, newest first, keeping the latest 30 of each bucket. A row
+// is fresh when its chat ended after the last review.
+export function endedRows(
+  chats: Chat[],
+  show: Bucket | "",
+  query = "",
+  since = 0,
+): { chat: Chat; bucket: Bucket; fresh: boolean }[] {
   const q = query.trim().toLowerCase();
   const rows = chats.flatMap((chat) => {
     const bucket = bucketOf(chat);
-    if (!bucket || !show.includes(bucket)) return [];
+    if (!bucket || (show && bucket !== show)) return [];
     if (q && !`${chat.title} ${chat.short ?? ""}`.toLowerCase().includes(q)) return [];
-    return [{ chat, bucket }];
+    return [{ chat, bucket, fresh: endedAt(chat) > since }];
   });
   rows.sort((a, b) => endedAt(b.chat) - endedAt(a.chat) || a.chat.id.localeCompare(b.chat.id));
   const seen: Partial<Record<Bucket, number>> = {};
@@ -89,6 +102,8 @@ export interface RowProps {
   seat?: number | string;
   selected?: boolean;
   needs?: boolean;
+  // fresh marks a chat that ended since the person last marked the pane reviewed.
+  fresh?: boolean;
   onPick: () => void;
   shortcut?: string;
   strips?: ComponentChildren;
@@ -105,7 +120,10 @@ export function ChatRow(p: RowProps) {
       <ChatSlotIcon name={p.chat.slot} />
       {p.seat !== undefined && <span class="seat">{p.seat}</span>}
       <span class="main">
-        <span class="name">{chatName(p.chat)}</span>
+        <span class="name">
+          {p.fresh && <i class="dot fresh" title="Ended since your last review" />}
+          {chatName(p.chat)}
+        </span>
         {p.note && <span class="note">{p.note}</span>}
       </span>
       <span class="chips">

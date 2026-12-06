@@ -65,7 +65,7 @@ button once the highlight collapses, and offer neither on read-only chats.
 Merge counts the commits it would land when there are several, and turns into a green, disabled
 ✓ Merged once all have landed. Each commit in the side column and sidebar shows a green tick once
 it's on the base and an amber ring before; Overview rows and sidebar lines sum that up per chat.
-Opening a commit from the project recap highlights it in the chat's commit list.
+Opening a chat at a commit (`#/c/<id>/commit/<sha>`) highlights it in the chat's commit list.
 Close reads **Merge & close**, with the count, whenever Merge is enabled, and is the primary button
 then; a **Shelve** button appears while the chat has commits it hasn't landed. Whether turns merge
 on their own is a project setting, not a chat one.

@@ -53,8 +53,7 @@ const { outputFiles } = await build({
       export { taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder } from "./src/tasks/tasks";
       export { CommandBar, replyPlaceholder } from "./src/projects/command";
       export { ProjectOverview, projectSeats, stepSeat, queuedWork, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines } from "./src/projects/overview";
-      export { ChatRow, bucketOf, bucketCounts, endedRows, rowCells } from "./src/projects/chat-rows";
-      export { projectRecap } from "./src/projects/recap";
+      export { ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince } from "./src/projects/chat-rows";
       export { stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice } from "./src/shared/slots";
       export { wear, unused } from "./src/settings/settings";
       export { snapshot, captureEffects, mountEffects } from "preact/hooks";`,
@@ -74,7 +73,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, projectRecap, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -388,11 +387,18 @@ test("ended chats fall into buckets by why they ended, and the pane filters them
   const closed = Array.from({ length: 35 }, (_, since) => ({ id: String(since), title: `Chat ${since}`, status: "closed", since, updated: since }));
   const all = [...closed, { id: "m", title: "Landed it", status: "merged", updated: 100 }, { id: "import", title: "Old", status: "imported" }, { id: "new", title: "Chat 1", status: "working" }];
   assert.deepEqual(bucketCounts(all), { merged: 1, abandoned: 0, talk: 35, guide: 0, imported: 1 });
-  const rows = endedRows(all, ["talk", "merged"]);
-  assert.equal(rows.length, 31);
+  const rows = endedRows(all, "", "", 20);
+  assert.equal(rows.length, 32);
   assert.deepEqual([rows[0].chat.id, rows[0].bucket, rows[1].chat.id, rows[30].chat.id], ["m", "merged", "34", "5"]);
-  assert.deepEqual(endedRows(all, ["merged"]).map((r) => r.chat.id), ["m"]);
-  assert.deepEqual(endedRows(all, ["talk", "merged", "imported"], "chat 1").map((r) => r.chat.id), ["19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "1"]);
+  // Fresh rows ended after the last review; the imported chat has no end time.
+  assert.deepEqual(rows.filter((r) => r.fresh).map((r) => r.chat.id).slice(-2), ["22", "21"]);
+  assert.equal(rows.at(-1).fresh, false);
+  assert.deepEqual(endedRows(all, "merged").map((r) => r.chat.id), ["m"]);
+  assert.deepEqual(endedRows(all, "", "chat 1").map((r) => r.chat.id), ["19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "1"]);
+  localStorage.setItem("exo.overview.reviewed.p", "1234");
+  assert.equal(reviewedSince("p"), 1234);
+  localStorage.removeItem("exo.overview.reviewed.p");
+  assert.ok(Date.now() - reviewedSince("p") >= 7 * 86_400_000);
   assert.deepEqual(rowCells({ tokens: 12_500, commits }, 65_000), { tokens: "12.5K", working: "1m 05s", lines: "+15 −2", commits: "2 commits" });
   assert.deepEqual(rowCells({}, 0), { tokens: "", working: "", lines: "", commits: "" });
 });
@@ -450,24 +456,6 @@ test("project Overview lists running chats as rows beside the ended pane", () =>
   assert.deepEqual(nodes(tree, (n) => n.props && "ranges" in n.props && "chat" in n.props).map((n) => n.props.chat.id), ["a1"]);
   assert.equal(nodes(tree, (n) => n.props?.launch).length, 1);
   assert.equal(nodes(tree, (n) => n.type === "aside").length, 1);
-});
-
-test("project recap uses merge time, keeps failed attempts and carries approved motivation", () => {
-  const chats = [
-    {id: "open", status: "idle", updated: 110, queue_task: "task", landed: 2, commits: [
-      {sha: "old", time: 5, landed_at: 80},
-      {sha: "landed", time: 10, landed_at: 110},
-      {sha: "pending", time: 105},
-    ]},
-    {id: "limited", status: "failed", limited: true, updated: 115, tokens: 400},
-    {id: "old", status: "closed", updated: 99, tokens: 800},
-  ];
-  const rows = projectRecap(chats, [{id: "task", abstract: "Explain why the work mattered."}], 100);
-  assert.deepEqual(rows.map((r) => r.chat.id), ["limited", "open"]);
-  assert.equal(rows[0].label, "Out of quota");
-  assert.deepEqual(rows[1].commits.map((c) => c.sha), ["landed"]);
-  assert.equal(rows[1].motivation, "Explain why the work mattered.");
-  assert.deepEqual(projectRecap(chats, [], rows[0].at), []);
 });
 
 test("project tabs, fresh composers, and default workspace have distinct routes", () => {

@@ -22,9 +22,9 @@ name. Overview always opens on a new chat with the cursor in its composer, howev
 a picked row lasts only for that visit. Sidebar rows, either **+** and the number keys refocus it
 on repeated use.
 
-Overview shows **Running** chats, **Queued** work and **Recap** for one project, with **Ended**
-chats in a pane beside them. Ended lists recently merged or closed chats by why they ended, with
-previously imported conversations as one bucket. See [work behavior](../tasks/work.md).
+Overview shows **Running** chats and **Queued** work for one project, with **Ended** chats in a
+pane beside them. Ended lists recently merged or closed chats by why they ended, with previously
+imported conversations as one bucket. See [work behavior](../tasks/work.md).
 
 Running is one row per chat. A chat sits at its server-assigned seat until it closes and the next
 chat takes the first free seat. Each row shows the chat's model as its slot icon, its seat, name,
@@ -52,9 +52,7 @@ Discuss priorities there. The guide sees recent base commits and open queue titl
 independent tasks for approval. Guide turns stay in Think. Approved tasks start in separate worker
 chats through Start or opt-in [automatic dispatch](../tasks/work.md#automatic-dispatch).
 
-**Recap** shows changes since the last review, including merges in chats that are still open
-and attempted work that closed, paused or needs help. Expand a row for the approved scope
-and links to the chat and landed commits. Runtime and tokens are chat totals. Runtime counts
-working time and excludes waits on the person. Older chats may have no runtime recording.
-The first recap covers seven days. **Mark reviewed** remembers the latest displayed activity
-for that project in this browser.
+**Ended** lists the project's past chats newest first, one select narrowing them to merged, work
+left, no commits, guide or imported, and one box that filters by name as you type and searches all
+history on Enter. A chat that ended since the last review carries a dot; **Mark reviewed** clears
+them and remembers the moment for that project in this browser. The first review covers seven days.

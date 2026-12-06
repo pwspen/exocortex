@@ -7,6 +7,12 @@ import "./search.css";
 // The query outlives the page, so going back to search from a result finds it.
 let lastQuery = "";
 
+// primeSearch sets the query the search page opens with, for the Overview's
+// ended pane to hand over what was typed there.
+export function primeSearch(q: string) {
+  lastQuery = q;
+}
+
 const hitLink = (h: SearchHit) => (h.msg ? `#/c/${h.chat}/${h.msg}` : `#/c/${h.chat}`);
 
 // SearchPage ranks ended chats by keyword as you type, in one project or all.

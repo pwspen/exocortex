@@ -72,11 +72,11 @@
   .ended .row {
     flex-wrap: wrap;
   }
-  .ended .buckets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 2px 0 6px;
+  .ended .row h2 {
+    margin-right: auto;
+  }
+  .ended .filter {
+    font-size: 12px;
   }
   .ended .find {
     width: 100%;

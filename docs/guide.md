@@ -161,7 +161,7 @@ The **Guide** and **Worker** roles each accept an ordered list of roster slots u
 An empty list uses Auto. Exo tries configured slots in order, skipping harnesses with a known
 exhausted quota. Guide selects the model when a project's guide is first created. Worker selects
 the model when approved work starts from the queue. See [project Overview](../web/src/app/navigation.md)
-for the guide and progress recap.
+for the guide.
 
 **Context**, under Rules, shows everything exo tells agents, case by case: each role's system
 prompt, what a turn carries before your words, the hooks, exo's tool descriptions and the prompts

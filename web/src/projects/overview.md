@@ -1,7 +1,7 @@
 # Overview layout
 
 The project Overview is a main column beside an ended-chat pane. The main column holds Running,
-the picked chat, Queued and Recap; the pane on the right lists the project's past chats. Below a
+the picked chat or task, and Queued; the pane on the right lists the project's past chats. Below a
 900px station width the pane follows the main column and the whole body scrolls as one. Every
 section is always shown; an empty one is its heading and a one-line note.
 
@@ -28,7 +28,12 @@ pane. The pane's Open link in its corner is the one way to the chat page.
 ## Ended pane
 
 Every ended chat falls into one bucket in `bucketOf`: merged, work left (closed with commits that
-never landed), no commits, guide, or imported. The pane's chips toggle buckets and show each one's
-count; the shown set is kept in `exo.overview.ended` and starts as merged plus work left. A find box
-filters by title or short name. The list shows the latest 30 of each shown bucket, newest first;
-Search all opens the project's history search for the rest. Rows pick like running ones.
+never landed), no commits, guide, or imported. The pane lists them newest first, keeping the latest
+30 of each bucket, and one select narrows the list to a bucket for the visit. One box filters the
+loaded rows by title or short name as you type; Enter hands the text to the project's history
+search for the rest. Rows pick like running ones.
+
+A chat that ended after the person last marked the pane reviewed carries a dot before its name.
+Mark reviewed, with the count of fresh rows, moves the marker to the latest of them, kept per
+project in `exo.overview.reviewed.<slug>`: the one preference the Overview stores. The first review
+covers seven days.

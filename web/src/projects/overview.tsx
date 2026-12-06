@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
 import type { Launch, Launches } from "../chat/start";
+import { primeSearch } from "../search/search";
 import type { AppState, Chat, Commit, Goal, OpenChat, Project, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, mergeState } from "../shared/chat";
@@ -13,9 +14,17 @@ import { chatsProject } from "../shared/navigation";
 import { TaskPane } from "../tasks/task-pane";
 import { laneOf, sendTask, showStarted, useWork, WorkRow } from "../tasks/tasks";
 import type { Bucket } from "./chat-rows";
-import { bucketChip, bucketCounts, buckets, ChatRow, defaultBuckets, endedAt, endedRows } from "./chat-rows";
+import {
+  bucketChip,
+  bucketCounts,
+  buckets,
+  ChatRow,
+  endedAt,
+  endedRows,
+  reviewedKey,
+  reviewedSince,
+} from "./chat-rows";
 import { CommandBar, type TaskTarget } from "./command";
-import { ProjectRecap } from "./recap";
 
 export const notifyPermission = () =>
   typeof Notification === "undefined" ? "denied" : Notification.permission;
@@ -48,20 +57,6 @@ export function queuedWork(items: WorkItem[], slug: string) {
     .filter((w) => w.project === slug && laneOrder.includes(laneOf(w)))
     .sort((a, b) => laneOrder.indexOf(laneOf(a)) - laneOrder.indexOf(laneOf(b)) || a.id.localeCompare(b.id));
 }
-
-// The ended pane's shown buckets outlast the visit.
-const bucketsKey = "exo.overview.ended";
-
-function savedList<T>(key: string, fallback: T[]): T[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(saved) ? saved : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-const savedBuckets = () => savedList<Bucket>(bucketsKey, defaultBuckets);
 
 // closable is a chat whose work all landed with nothing left for the person:
 // the one time its row offers Close.
@@ -264,8 +259,10 @@ function StartingRow({
   );
 }
 
-// EndedPane lists the project's past chats by why they ended, with the
-// buckets as toggles and a box to find one by name.
+// EndedPane lists the project's past chats, newest first, with one filter
+// for why they ended and one box that narrows the list as you type and
+// searches all history on Enter. Chats ended since the last review carry a
+// dot; Mark reviewed clears them.
 function EndedPane({
   chats,
   slug,
@@ -277,64 +274,70 @@ function EndedPane({
   selected?: string;
   onPick: (id: string) => void;
 }) {
-  const [show, setShow] = useState(savedBuckets);
+  const [show, setShow] = useState<Bucket | "">("");
   const [query, setQuery] = useState("");
+  const [since, setSince] = useState(() => reviewedSince(slug));
   const counts = bucketCounts(chats);
-  const rows = endedRows(chats, show, query);
-  // The heading counts every match; the list keeps the latest of each bucket.
-  const matching = query ? rows.length : show.reduce((n, b) => n + counts[b], 0);
-  const toggle = (b: Bucket) => {
-    const next = show.includes(b) ? show.filter((x) => x !== b) : [...show, b];
-    setShow(next);
-    localStorage.setItem(bucketsKey, JSON.stringify(next));
+  const rows = endedRows(chats, show, query, since);
+  const total = show ? counts[show] : Object.values(counts).reduce((n, c) => n + c, 0);
+  const fresh = rows.filter((r) => r.fresh).length;
+  const markReviewed = () => {
+    const at = Math.max(...rows.map((r) => endedAt(r.chat)), Date.now());
+    localStorage.setItem(reviewedKey(slug), String(at));
+    setSince(at);
   };
   return (
     <section class="ended" aria-labelledby="overview-ended">
       <div class="row">
         <h2 id="overview-ended">
-          Ended <span class="n">{matching}</span>
+          Ended <span class="n">{query ? rows.length : total}</span>
         </h2>
-        <a class="btn sm" href={`#/search/${slug}`}>
-          Search all
-        </a>
-      </div>
-      <div class="buckets">
-        {buckets.map(([b, label, title]) => (
-          <button
-            type="button"
-            key={b}
-            class="btn sm toggle"
-            title={title}
-            aria-pressed={show.includes(b)}
-            onClick={() => toggle(b)}
-          >
-            {label} <span class="n">{counts[b]}</span>
-          </button>
-        ))}
+        <select
+          class="filter"
+          aria-label="Show ended chats by why they ended"
+          value={show}
+          onChange={(e) => setShow(e.currentTarget.value as Bucket | "")}
+        >
+          <option value="">All</option>
+          {buckets.map(([b, label, title]) => (
+            <option key={b} value={b} title={title}>
+              {label} ({counts[b]})
+            </option>
+          ))}
+        </select>
+        <button type="button" class="btn sm" disabled={!fresh} onClick={markReviewed}>
+          Mark reviewed{fresh ? ` (${fresh})` : ""}
+        </button>
       </div>
       <input
         type="search"
         class="find"
-        placeholder="Find by name"
-        aria-label="Find an ended chat by name"
+        placeholder="Filter by name, Enter to search everything"
+        aria-label="Filter ended chats by name; Enter searches all history"
         value={query}
         onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          primeSearch(query);
+          location.hash = `#/search/${slug}`;
+        }}
       />
       <div class="chat-rows">
         {rows.length ? (
-          rows.map(({ chat, bucket }) => (
+          rows.map(({ chat, bucket, fresh }) => (
             <ChatRow
               key={chat.id}
               chat={chat}
               chips={[bucketChip(bucket)]}
               when={endedAt(chat)}
               working={chat.active_ms ?? 0}
+              fresh={fresh}
               selected={chat.id === selected}
               onPick={() => onPick(chat.id)}
             />
           ))
         ) : (
-          <p class="empty">{query ? "No ended chat has that name." : "Nothing ended in these buckets."}</p>
+          <p class="empty">{query ? "No ended chat has that name." : "Nothing has ended yet."}</p>
         )}
       </div>
     </section>
@@ -645,7 +648,6 @@ export function ProjectOverview({
               <p class="empty">Nothing queued.</p>
             )}
           </section>
-          {slug !== chatsProject && <ProjectRecap slug={slug} chats={chats} items={items ?? []} />}
         </div>
         <aside class="station-side">
           <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} />

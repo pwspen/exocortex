@@ -78,6 +78,14 @@
 .chat-row .pick:hover .name {
   color: var(--accent);
 }
+/* Ended since the last review: a dot before the name, cleared by Mark reviewed. */
+.chat-row .name .dot.fresh {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  background: var(--accent);
+}
 .chat-row .note {
   color: var(--muted);
   font-size: 12px;
