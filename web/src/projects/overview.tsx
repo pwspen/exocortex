@@ -259,6 +259,37 @@ function StartingRow({
   );
 }
 
+// FoldHeading is a list's heading. While a chat or task is picked the list
+// folds to this line and the heading opens it; otherwise it is plain text.
+function FoldHeading({
+  id,
+  label,
+  count,
+  fold,
+}: {
+  id: string;
+  label: string;
+  count: number;
+  fold?: { folded: boolean; toggle: () => void };
+}) {
+  const text = (
+    <>
+      {label} <span class="n">{count}</span>
+    </>
+  );
+  return (
+    <h2 id={id}>
+      {fold ? (
+        <button type="button" class="fold" aria-expanded={!fold.folded} onClick={fold.toggle}>
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </h2>
+  );
+}
+
 // EndedPane lists the project's past chats, newest first, with one filter
 // for why they ended and one box that narrows the list as you type and
 // searches all history on Enter. Chats ended since the last review carry a
@@ -268,11 +299,13 @@ function EndedPane({
   slug,
   selected,
   onPick,
+  fold,
 }: {
   chats: Chat[];
   slug: string;
   selected?: string;
   onPick: (id: string) => void;
+  fold?: { folded: boolean; toggle: () => void };
 }) {
   const [show, setShow] = useState<Bucket | "">("");
   const [query, setQuery] = useState("");
@@ -286,12 +319,17 @@ function EndedPane({
     localStorage.setItem(reviewedKey(slug), String(at));
     setSince(at);
   };
+  if (fold?.folded) {
+    return (
+      <section class="ended folded" aria-labelledby="overview-ended">
+        <FoldHeading id="overview-ended" label="Ended" count={total} fold={fold} />
+      </section>
+    );
+  }
   return (
     <section class="ended" aria-labelledby="overview-ended">
       <div class="row">
-        <h2 id="overview-ended">
-          Ended <span class="n">{query ? rows.length : total}</span>
-        </h2>
+        <FoldHeading id="overview-ended" label="Ended" count={query ? rows.length : total} fold={fold} />
         <select
           class="filter"
           aria-label="Show ended chats by why they ended"
@@ -392,6 +430,9 @@ export function ProjectOverview({
   // A selected task takes the pane and composer in place of a chat; picking either clears the other.
   const [selectedTask, setSelectedTask] = useState<string>();
   const [editingTask, setEditingTask] = useState(false);
+  // While reading, Queued and Ended fold to their headings; opened is the one
+  // list the person unfolded, and any pick folds it again.
+  const [opened, setOpened] = useState<"queued" | "ended">();
   const [savingTask, setSavingTask] = useState(false);
   const { items, error, reload } = useWork();
   // A restored launch remounts the new-chat composer so it reads the draft back.
@@ -408,9 +449,11 @@ export function ProjectOverview({
     setSelected(id);
     setSelectedTask(undefined);
     setEditingTask(false);
+    setOpened(undefined);
   };
   const pickTask = (id: string) => {
     setEditingTask(false);
+    setOpened(undefined);
     if (selectedTask === id) return setSelectedTask(undefined);
     setSelected(undefined);
     setSelectedTask(id);
@@ -531,6 +574,13 @@ export function ProjectOverview({
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
   });
+  const reading = !!(live || task);
+  const fold = (list: "queued" | "ended") =>
+    reading
+      ? { folded: opened !== list, toggle: () => setOpened(opened === list ? undefined : list) }
+      : undefined;
+  const queuedFold = fold("queued");
+  const endedFold = fold("ended");
   const guideRow =
     slug !== chatsProject &&
     (guide ? (
@@ -616,11 +666,12 @@ export function ProjectOverview({
                 </button>
               </div>
             </section>
-            <section class="box queued" aria-labelledby="overview-queued">
-              <h2 id="overview-queued">
-                Queued <span class="n">{queued.length}</span>
-              </h2>
-              {queued.length ? (
+            <section
+              class={`box queued${queuedFold?.folded ? " folded" : ""}`}
+              aria-labelledby="overview-queued"
+            >
+              <FoldHeading id="overview-queued" label="Queued" count={queued.length} fold={queuedFold} />
+              {queuedFold?.folded ? null : queued.length ? (
                 queued.map((w) => (
                   <WorkRow
                     key={w.id}
@@ -649,8 +700,8 @@ export function ProjectOverview({
             )}
           </div>
         </div>
-        <aside class="station-side">
-          <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} />
+        <aside class={`station-side${endedFold?.folded ? " folded" : ""}`}>
+          <EndedPane chats={chats} slug={slug} selected={live?.id} onPick={pickRunning} fold={endedFold} />
         </aside>
       </div>
       <CommandBar

@@ -44,6 +44,22 @@
     margin: 0;
     padding: 6px 0;
   }
+  /* A folded list's heading opens it; the caret says which way it is. */
+  h2 .fold {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  h2 .fold::after {
+    content: " ▸";
+    color: var(--faint);
+  }
+  h2 .fold[aria-expanded="true"]::after {
+    content: " ▾";
+  }
   /* The main column scrolls on its own, and so does the ended pane beside it. */
   .station-body {
     flex: 1;
@@ -68,6 +84,15 @@
     overflow-y: auto;
     border-left: 1px solid var(--line);
     padding: 0 12px 12px;
+  }
+  /* Folded beside the column, the pane is just its heading, stood on end. */
+  .station-side.folded {
+    width: auto;
+    padding: 0 4px;
+  }
+  .station-side.folded h2 {
+    writing-mode: vertical-rl;
+    padding: 10px 2px;
   }
   .ended .row {
     flex-wrap: wrap;
@@ -148,12 +173,21 @@
     gap: 10px;
   }
   .focus.on > section {
-    flex: none;
-    max-height: 34%;
+    flex: 0 1 auto;
+    min-height: 0;
     overflow-y: auto;
   }
+  /* Running keeps its rows, about eight before it scrolls. */
+  .focus.on > section:first-child {
+    flex: none;
+    max-height: 28rem;
+  }
   .focus.on > .queued {
-    max-height: 22%;
+    max-height: 30%;
+  }
+  .focus.on > .queued.folded {
+    flex: none;
+    min-height: auto;
   }
   .focus.on > .chat-pane,
   .focus.on > .task-pane {
@@ -230,6 +264,10 @@
     border-left: 0;
     border-bottom: 1px solid var(--line);
     padding: 0 20px 8px;
+  }
+  .station .station-side.folded h2 {
+    writing-mode: horizontal-tb;
+    padding: 6px 0;
   }
 }
 

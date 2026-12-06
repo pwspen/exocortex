@@ -2,8 +2,13 @@
 
 The project Overview is a main column beside an ended-chat pane. The main column holds Running,
 the picked chat or task, and Queued; the pane on the right lists the project's past chats. Below a
-900px station width the pane follows the main column and the whole body scrolls as one. Every
-section is always shown; an empty one is its heading and a one-line note.
+900px station width the pane sits above the main column instead. Every section is always shown;
+an empty one is its heading and a one-line note.
+
+While a chat or task is picked, the pane is the last thing above the command bar and fills the
+height, Running keeps its rows up to about eight before it scrolls, and Queued and Ended fold to
+their heading with the count. Clicking a folded heading opens that one list in place; the next
+pick folds it again. Nothing picked, the column scrolls as one with every list open.
 
 ## Running
 
