@@ -442,8 +442,8 @@ export function ProjectOverview({
   // A selected task takes the pane and composer in place of a chat; picking either clears the other.
   const [selectedTask, setSelectedTask] = useState<string>();
   const [editingTask, setEditingTask] = useState(false);
-  // Ended and Queued open and close from their heading bars; a pick closes both.
-  const [boxes, setBoxes] = useState<Box[]>(["ended", "queued"]);
+  // Ended and Queued start closed and open from their heading bars; a pick closes both.
+  const [boxes, setBoxes] = useState<Box[]>([]);
   const toggleBox = (box: Box) =>
     setBoxes(boxes.includes(box) ? boxes.filter((b) => b !== box) : [...boxes, box]);
   const [savingTask, setSavingTask] = useState(false);

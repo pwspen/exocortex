@@ -459,7 +459,7 @@ test("project Overview lists ended, queued and running in one column, running la
   // Ended and Queued are boxes with a toggling heading; Running follows them as a plain section.
   const order = nodes(tree, (n) => n.props && ("toggle" in n.props || n.props["aria-labelledby"]));
   assert.deepEqual(order.map((n) => n.props["aria-labelledby"] ?? n.props.id ?? "ended"), ["ended", "overview-queued", "overview-running"]);
-  assert.deepEqual(order.slice(0, 2).map((n) => n.props.open), [true, true]);
+  assert.deepEqual(order.slice(0, 2).map((n) => n.props.open), [false, false]);
 });
 
 test("project tabs, fresh composers, and default workspace have distinct routes", () => {
