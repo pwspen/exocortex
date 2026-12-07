@@ -10,6 +10,7 @@ import { ago } from "../shared/format";
 import { runnerList } from "../shared/runners";
 import { ProjectChecks } from "./checks";
 import { ProjectDispatch } from "./dispatch";
+import { ProjectPublish } from "./publish";
 import { ProjectToolchains } from "./toolchains";
 
 export function syncLabel(s: SyncState | undefined): string {
@@ -123,6 +124,17 @@ export function ProjectSettings({
             {pushing ? "Pushing" : `Push ${d.sync.ahead} to GitHub`}
           </button>
         </div>
+      )}
+      {d.no_origin && (
+        <ProjectPublish
+          project={d.project}
+          onPublished={() =>
+            setD(
+              (current) =>
+                current && { ...current, project: { ...current.project, sync: true }, no_origin: false },
+            )
+          }
+        />
       )}
       <div class="fields">
         <Switch

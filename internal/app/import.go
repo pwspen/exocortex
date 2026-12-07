@@ -128,7 +128,7 @@ func (a *App) CreateProject(name string, github bool) (Project, error) {
 		}
 	}
 	if err == nil && github {
-		err = a.createGithubRepo(dest, name)
+		err = a.createGithubRepo(dest, name, false, true)
 	}
 	if err != nil {
 		// Leave nothing behind, so a retry with the same name works.
@@ -147,10 +147,19 @@ func (a *App) CreateProject(name string, github bool) (Project, error) {
 	return p, nil
 }
 
-func (a *App) createGithubRepo(dir, name string) error {
+// createGithubRepo makes <you>/<name> with dir's repo as its origin, pushing
+// the current branch when push is set.
+func (a *App) createGithubRepo(dir, name string, public, push bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.limits().CloneMinutes)*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "repo", "create", name, "--private", "--source", dir, "--remote", "origin", "--push")
+	args := []string{"repo", "create", name, "--private", "--source", dir, "--remote", "origin"}
+	if public {
+		args[3] = "--public"
+	}
+	if push {
+		args = append(args, "--push")
+	}
+	cmd := exec.CommandContext(ctx, "gh", args...)
 	cmd.Dir, cmd.Env = dir, agent.Env()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("create the GitHub repo: %w: %s", err, tail(string(out), cmdTail))

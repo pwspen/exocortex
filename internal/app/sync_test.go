@@ -123,7 +123,7 @@ case "$1 $2" in
 "repo create")
 	git -C "$6" remote add origin "https://github.com/me/$3" &&
 	git -C "$6" config "url.` + bare + `.insteadOf" "https://github.com/me/$3" &&
-	git -C "$6" push -q origin HEAD:main ;;
+	case " $* " in *" --push "*) git -C "$6" push -q origin HEAD:main ;; esac ;;
 *) exit 2 ;;
 esac
 `
@@ -198,6 +198,40 @@ func TestCreateProjectOnGithub(t *testing.T) {
 	}
 	if got, want := gitRun(t, bare, "rev-parse", "main"), gitRun(t, p.Repo, "rev-parse", "main"); got != want {
 		t.Fatalf("GitHub has %s, local %s", got, want)
+	}
+}
+
+func TestPublishExistingProject(t *testing.T) {
+	a := taskTestApp(t)
+	bare := t.TempDir()
+	gitRun(t, bare, "init", "-q", "--bare", "-b", "main")
+	fakeGh(t, bare, "")
+	repo := t.TempDir()
+	gitInit(t, repo)
+	write(t, repo, "f.txt", "one\n")
+	commitAll(t, repo, "one")
+	p := Project{Slug: "p", Repo: repo, Base: "main"}
+	a.projects = []Project{p}
+	for name, want := range map[string]string{"taken": "already exists", "-bad": "use letters"} {
+		if _, err := a.Publish("p", name, false); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+	if _, err := a.Publish("p", "new1", true); err == nil || !strings.Contains(err.Error(), "author email") {
+		t.Fatalf("public without an author email: %v", err)
+	}
+	if hasOrigin(repo) {
+		t.Fatal("a refused publish left an origin behind")
+	}
+	got, err := a.Publish("p", "new1", false)
+	if err != nil || !got.Sync || !a.projects[0].Sync {
+		t.Fatalf("publish: %+v %v", got, err)
+	}
+	if gitRun(t, bare, "rev-parse", "main") != gitRun(t, repo, "rev-parse", "main") {
+		t.Fatal("the base wasn't pushed")
+	}
+	if _, err := a.Publish("p", "new2", false); err == nil || !strings.Contains(err.Error(), "already has an origin") {
+		t.Fatalf("second publish: %v", err)
 	}
 }
 

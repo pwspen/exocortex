@@ -41,6 +41,12 @@ folder, with a README on `main` as its first commit, and adds it. Tick **Also cr
 repo** (or pass `--github`) and `gh` creates `<you>/<name>`, pushes the first commit and turns sync on.
 The tick is remembered in that browser.
 
+**Publishing.** A project whose repo has no `origin` shows **Publish to GitHub** on its page, with a
+name that defaults to the repo folder's (or run `exo publish <project> [name] [--public]`). `gh`
+creates `<you>/<name>`, private unless **Public** is on, exo pushes the base and turns sync on. Public
+follows Push's rule: it needs an author email under **Commits** and refuses while any base commit is
+by another email. If the first push fails the repo still exists and sync shows what's left to send.
+
 **GitHub sync.** The **Sync** switch on a project page keeps its base branch in step with `origin`. It
 only turns on when `gh` reports origin as a repo owned by the signed-in account; it applies to
 every project in that repo. Every five minutes, before a new chat starts and before a merge, exo

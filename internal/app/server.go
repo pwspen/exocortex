@@ -429,6 +429,21 @@ func (a *App) routes() http.Handler {
 		}
 		reply(w, nil, a.SetSync(r.PathValue("slug"), b.On))
 	})
+	mux.HandleFunc("POST /api/projects/{slug}/publish", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name   string `json:"name"`
+			Public bool   `json:"public"`
+		}
+		if err := readBody(r, &b); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		p, err := a.Publish(r.PathValue("slug"), b.Name, b.Public)
+		if err == nil && !b.Public {
+			go a.syncProject(p, syncTimeout, false)
+		}
+		reply(w, p, err)
+	})
 	mux.HandleFunc("POST /api/projects/{slug}/push", func(w http.ResponseWriter, r *http.Request) {
 		st, err := a.Push(r.PathValue("slug"))
 		reply(w, st, err)
@@ -582,6 +597,9 @@ func (a *App) routes() http.Handler {
 		out := map[string]any{"project": p, "chats": a.chatsFor(p.Slug), "site": a.siteURL(r, p)}
 		if p.Slug != chatsProject {
 			out["goal"] = projectGoal(p)
+			if !hasOrigin(p.Repo) {
+				out["no_origin"] = true
+			}
 		}
 		if r.URL.Query().Get("loc") != "false" {
 			// A LOC failure shouldn't take the rest of the project page with it.

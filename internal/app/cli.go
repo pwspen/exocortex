@@ -48,6 +48,9 @@ const usage = `exo: run coding agents across your repos from a local website
   exo add <path>                add a repo, or a folder inside one
   exo new <name> [--github]     start an empty repo in the first scan folder and add it,
                                 optionally as a private GitHub repo that syncs
+  exo publish <project> [name] [--public]
+                                create a GitHub repo of yours from a project whose
+                                repo has no origin, private unless --public, and sync it
   exo projects                  list projects
   exo check [--format]          run the checks for the current directory
   exo plot                      draw loc.svg for the current project
@@ -185,6 +188,16 @@ func Main() {
 		var p Project
 		if p, err = a.CreateProject(args[0], slices.Contains(args, "--github")); err == nil {
 			fmt.Printf("%s\t%s\n", p.Slug, p.Dir())
+		}
+	case "publish":
+		names := slices.DeleteFunc(slices.Clone(args), func(s string) bool { return strings.HasPrefix(s, "--") })
+		if len(names) == 0 || len(names) > 2 {
+			log.Fatal("usage: exo publish <project> [name] [--public]")
+		}
+		names = append(names, "")
+		var p Project
+		if p, err = a.Publish(names[0], names[1], slices.Contains(args, "--public")); err == nil {
+			fmt.Printf("%s\tsyncing with GitHub\n", p.Slug)
 		}
 	case "open":
 		if slices.Contains(args, "--remote") {

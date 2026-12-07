@@ -608,6 +608,8 @@ export interface ProjectDetail {
   usage_error?: string;
   loc_start?: string;
   project: Project;
+  // no_origin is a repo exo can publish to GitHub.
+  no_origin?: boolean;
   chats: Chat[];
   loc?: LOCPoint[];
   // loc_pending is how many commits are still being counted.
