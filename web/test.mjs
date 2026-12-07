@@ -27,7 +27,7 @@ const hooks = `
 const { outputFiles } = await build({
   stdin: {
      contents: `export { Composer, canSend, restoreDraft } from "./src/chat/composer";
-      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, quoteText, runState, sentAt, userWho, toolSummary, StageReview } from "./src/chat/chat";
+      export { ChatView, Message, ProposalCard, workflowActions, canMerge, mergeLabel, closeLabel, chatReplyable, chatShortcut, quoteText, runState, sentAt, userWho, toolSummary, autoLabel, StageReview } from "./src/chat/chat";
       export { ChatPane } from "./src/chat/pane";
       export { markdownHTML, imageSource } from "./src/chat/markdown";
       export { plotData } from "./src/chat/plot";
@@ -73,7 +73,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
+const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, autoLabel, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
@@ -642,6 +642,12 @@ test("the Overview pane shows both sides of the chat and folds each reply's tool
   const asking = ChatPane({ id: "c", picks: [], setPicks() {} });
   assert.equal(asking.props.class, "chat-pane asking");
   assert.equal(nodes(asking, n => n.props?.class === "notice").length, 1);
+});
+
+test("autoLabel says why exo sent a message", () => {
+  assert.equal(autoLabel({ role: "user", text: "", time: 0, auto: true, why: "calls" }), "exo sent the command results to the agent");
+  assert.equal(autoLabel({ role: "user", text: "", time: 0, auto: true, why: "checks" }), "exo sent the failed checks back to the agent");
+  assert.equal(autoLabel({ role: "user", text: "", time: 0, auto: true }), "exo sent this to the agent");
 });
 
 test("chat events apply in seq order, and a missed one asks for a refetch", () => {

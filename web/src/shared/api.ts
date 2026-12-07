@@ -262,6 +262,8 @@ export interface Msg {
   time: number;
   model?: string;
   auto?: boolean;
+  // Why exo sent an auto message, like "checks" or "calls".
+  why?: string;
   images?: string[];
   tools?: Tool[];
   context?: ContextItem[];

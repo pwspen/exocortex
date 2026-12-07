@@ -323,7 +323,7 @@ func (a *App) finishCalls(id string, calls []Call) {
 		}
 	}
 	a.mu.Unlock()
-	if _, err := a.send(id, Reply{Text: strings.TrimSpace(b.String())}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: strings.TrimSpace(b.String())}, whyCalls); err != nil {
 		log.Printf("report calls to %s: %v", id, err)
 		a.publish(id)
 	}

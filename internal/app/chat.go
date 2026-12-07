@@ -491,6 +491,16 @@ func (a *App) taskName(ctx context.Context, provider, text string) (string, Turn
 	return line, t, nil
 }
 
+// msgWhy values say why exo sent a message itself; the UI labels them.
+const (
+	whyChecks   = "checks"
+	whyCalls    = "calls"
+	whyMerge    = "merge"
+	whyCommit   = "commit"
+	whyQuota    = "quota"
+	whyDispatch = "dispatch"
+)
+
 // Send is a message from the person. Replying to a closed or merged chat
 // reopens it first, so the conversation simply carries on.
 func (a *App) Send(id string, r Reply) (Chat, error) {
@@ -499,10 +509,13 @@ func (a *App) Send(id string, r Reply) (Chat, error) {
 			return c, err
 		}
 	}
-	return a.send(id, r, false)
+	return a.send(id, r, "")
 }
 
-func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
+// send delivers r to the agent. A non-empty why marks a message exo sent on its
+// own and says why, as a msgWhy value.
+func (a *App) send(id string, r Reply, why string) (Chat, error) {
+	auto := why != ""
 	chatLock := repoLock("chat:" + id)
 	chatLock.Lock()
 	defer chatLock.Unlock()
@@ -575,7 +588,7 @@ func (a *App) send(id string, r Reply, auto bool) (Chat, error) {
 	if r.Action == "propose" {
 		r.Text = a.rolePrompt(p, promptProposeRequest) + "\n\n" + r.Text
 	}
-	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Codeword: r.Codeword, Voice: r.Voice}
+	m := Msg{Role: "user", Text: r.Text, Time: nowMs(), Auto: auto, Why: why, Codeword: r.Codeword, Voice: r.Voice}
 	attached := ""
 	if len(r.Context) > 0 {
 		attached, m.Context = renderContext(c.Worktree, p.Path, r.Context)
@@ -998,7 +1011,7 @@ func (a *App) autoFix(id string, result CheckResult) {
 	}
 	live.AutoFixes++
 	a.mu.Unlock()
-	if _, err := a.send(id, Reply{Text: checkFailures("exo's checks failed after your last turn.", result)}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: checkFailures("exo's checks failed after your last turn.", result)}, whyChecks); err != nil {
 		log.Printf("auto-fix %s: %v", id, err)
 	}
 }
@@ -1020,7 +1033,7 @@ func (a *App) mergeFix(id, text string) {
 		live.recordApproval(approval("merge-repair", text))
 	}
 	a.mu.Unlock()
-	if _, err := a.send(id, Reply{Text: text}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: text}, whyMerge); err != nil {
 		log.Printf("merge fix %s: %v", id, err)
 	}
 }

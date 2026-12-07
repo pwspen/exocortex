@@ -296,7 +296,7 @@ func TestSendReopensClosedChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.waitCleanup(c.ID)
-	if _, err := a.send(c.ID, Reply{Text: "auto"}, true); err == nil {
+	if _, err := a.send(c.ID, Reply{Text: "auto"}, whyChecks); err == nil {
 		t.Fatal("an automatic send shouldn't reopen a closed chat")
 	}
 	if _, err := a.Send(c.ID, Reply{Text: "Follow up"}); err != nil {

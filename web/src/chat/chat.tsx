@@ -490,6 +490,20 @@ export function toolSummary(tools: Tool[], now: number): string {
     .join(" · ");
 }
 
+const autoLabels: Record<string, string> = {
+  checks: "exo sent the failed checks back to the agent",
+  calls: "exo sent the command results to the agent",
+  merge: "exo sent the merge failure back to the agent",
+  commit: "exo reminded the agent to commit",
+  quota: "exo handed the chat to another agent",
+  dispatch: "exo started the agent on its task",
+};
+
+// autoLabel names a message exo sent itself; older ones carry no reason.
+export function autoLabel(m: Msg): string {
+  return autoLabels[m.why ?? ""] ?? "exo sent this to the agent";
+}
+
 // Message renders one message. Lead marks the agent's first message after the
 // person's, which gets the "Agent" label that opens its reply. Fold puts the
 // reply's tool calls behind one summary line.
@@ -509,7 +523,7 @@ export function Message({
     return (
       <div class="msg" data-time={m.time}>
         <details class="tool">
-          <summary>exo sent the failed checks back to the agent</summary>
+          <summary>{autoLabel(m)}</summary>
           <pre>{m.text}</pre>
         </details>
       </div>

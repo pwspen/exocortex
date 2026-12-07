@@ -272,6 +272,9 @@ type Msg struct {
 	Tools  []Tool   `json:"tools,omitempty"`
 	// Auto marks a message exo sent, not the person.
 	Auto bool `json:"auto,omitempty"`
+	// Why says what an Auto message is for, like "checks" or "calls", so the
+	// UI can label it. Messages from before it was recorded have none.
+	Why string `json:"why,omitempty"`
 	// Context is what was attached from the tray. The agent got it before Text.
 	Context []ContextItem `json:"context,omitempty"`
 	// Picked is the options the person chose from the agent's proposal. The

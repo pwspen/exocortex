@@ -302,7 +302,7 @@ func (a *App) launchDispatch(j dispatchJob) error {
 			r.Images = images
 		}
 	}
-	_, err := a.send(j.chat.ID, r, true)
+	_, err := a.send(j.chat.ID, r, whyDispatch)
 	return err
 }
 

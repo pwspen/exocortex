@@ -102,7 +102,7 @@ func (a *App) nudgeCommit(id string) bool {
 	slug := live.Project
 	a.mu.Unlock()
 	p, _ := a.project(slug)
-	if _, err := a.send(id, Reply{Text: a.commitNudge(p)}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: a.commitNudge(p)}, whyCommit); err != nil {
 		log.Printf("commit nudge %s: %v", id, err)
 		return false
 	}

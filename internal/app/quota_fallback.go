@@ -47,7 +47,7 @@ func (a *App) quotaFallback(id string) bool {
 	text := fmt.Sprintf("The previous agent (%s) ran out of quota partway through the last turn, so you (%s) are continuing this chat. "+
 		"The conversation so far is above; its tool output is not. Check `git status` and `git log` in the worktree for what it left, "+
 		"then carry on with the last request.", from.Model, to.Model)
-	if _, err := a.send(id, Reply{Text: text}, true); err != nil {
+	if _, err := a.send(id, Reply{Text: text}, whyQuota); err != nil {
 		log.Printf("quota fallback %s: %v", id, err)
 	}
 	return true
