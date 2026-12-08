@@ -20,6 +20,15 @@ func guideApproveApp(t *testing.T) (*App, sendRunner, WorkItem) {
 		}}
 	a.cfg.Approval.Threshold = 0
 	t.Cleanup(a.closeHistory)
+	// A turn's end runs afterTurn in the background, which writes history into
+	// the temporary home; let it finish before that home is removed.
+	t.Cleanup(func() {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			if _, busy := a.finishing.Load("g"); !busy {
+				return
+			}
+		}
+	})
 	w, err := a.proposeWork("w", "Add x", "Implement x.")
 	if err != nil {
 		t.Fatal(err)

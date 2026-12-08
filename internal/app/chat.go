@@ -254,7 +254,10 @@ type App struct {
 	visible   sync.Map // repo -> repoVisibility; see sync.go
 	historyMu sync.Mutex
 	history   *history.Store
-	boot      int64
+	// historyHome pins reopening to the home history first opened in, so
+	// background work outliving a test can't open the next test's history.
+	historyHome string
+	boot        int64
 
 	// role is home or idle, and homeAt is Home's tailnet name when idle. See tailnet.go.
 	role, homeAt string

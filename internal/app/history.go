@@ -29,7 +29,10 @@ func (a *App) historyDB() (*history.Store, error) {
 	a.historyMu.Lock()
 	defer a.historyMu.Unlock()
 	if a.history == nil {
-		s, err := history.Open(filepath.Join(exoHome(), "history", "history.sqlite"))
+		if a.historyHome == "" {
+			a.historyHome = exoHome()
+		}
+		s, err := history.Open(filepath.Join(a.historyHome, "history", "history.sqlite"))
 		if err != nil {
 			return nil, err
 		}

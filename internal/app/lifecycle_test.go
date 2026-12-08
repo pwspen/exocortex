@@ -226,6 +226,7 @@ func TestIdeatingTurnThatCommittedLands(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a, c, _, repo := mergeSetup(t)
 	mergeToolchain(t, a, nil)
+	a.projects[0].MergeTurns = true
 	// mergeSetup's commit happened before this ideating turn began.
 	a.turnStart.Store("c", worktreeState(c.Worktree))
 	a.afterTurn("c")
