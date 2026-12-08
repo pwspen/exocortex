@@ -37,6 +37,18 @@ func TestContainerMountsResolveAndRefuseExoHome(t *testing.T) {
 	}
 }
 
+// The Chats workspace sits under exo's own folder, so it must not be refused.
+func TestContainerMountsSkipTheChatsCheckout(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	p, err := ensureChatsProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := containerMounts(p); err != nil || len(got) != 0 {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
 // The main checkout and listed folders mount read-only before the worktree
 // and git mounts under them, which Podman then applies on top.
 func TestContainerSeesTheMainCheckoutReadOnly(t *testing.T) {

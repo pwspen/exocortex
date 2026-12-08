@@ -17,9 +17,13 @@ import (
 
 // containerMounts resolves a project's read-only folders for a new container.
 // Symlinks are resolved so a mount under another, like the git folder under
-// the checkout, nests the way Podman orders them.
+// the checkout, nests the way Podman orders them. The Chats workspace lives
+// under exo's own folder and holds only its README, so it shows no checkout.
 func containerMounts(p Project) ([]string, error) {
-	paths := []string{p.Repo}
+	var paths []string
+	if p.Slug != chatsProject {
+		paths = append(paths, p.Repo)
+	}
 	for _, line := range strings.Split(p.ContainerMounts, "\n") {
 		if t := strings.TrimSpace(line); t != "" {
 			paths = append(paths, t)
