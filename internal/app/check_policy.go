@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
+var checkNames = []string{"format", "lint", "types", "tests", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -156,6 +156,9 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 		text += " Skipped: " + strings.Join(disabled, ", ") + "."
 	}
 	text += " Enabled checks run after turns, on commits and before merges."
+	if policy.enabled("tests") {
+		text += " The tests check runs the project's tests where test files exist and records coverage, so keep tests passing and fast."
+	}
 	if policy.enabled("language") {
 		var allowed []string
 		for _, t := range effectiveToolchains(p.Toolchains) {

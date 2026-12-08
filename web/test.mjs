@@ -39,7 +39,7 @@ const { outputFiles } = await build({
       export { historyRows, CommitRow, langLines, langCount, historyPositions, historyNearest } from "./src/projects/history";
       export { syncLabel, canPush } from "./src/projects/project-settings";
       export { briefingURL, promptsURL, caseTokens } from "./src/settings/context";
-      export { packCode } from "./src/projects/code-map";
+      export { packCode, foldCoverage, coverageColor } from "./src/projects/code-map";
       export { expandFrames, layoutFrames, tweenLayout, frameAt } from "./src/projects/code-layout";
       export { activeProjects, archivedProjects, parseRoute, homePath } from "./src/shared/navigation";
       export { presetName, hex, builtinPresets } from "./src/app/theme";
@@ -74,7 +74,7 @@ const { outputFiles } = await build({
   }],
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, autoLabel, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
-  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
+  taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, foldCoverage, coverageColor, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
@@ -98,6 +98,15 @@ test("code pack sums folders and preserves file area across depths", () => {
     assert.ok(Math.hypot(node.x - node.parent.x, node.y - node.parent.y) + node.r <= node.parent.r + 1e-9);
   }
   assert.equal(packCode({}).value, 0);
+});
+test("coverage folds into every folder and colours by share covered", () => {
+  const folded = foldCoverage({ "main.go": { covered: 1, total: 4 }, "web/app.ts": { covered: 3, total: 4 }, "web/shared/api.ts": { covered: 0, total: 2 } });
+  assert.deepEqual(folded.get(""), { covered: 4, total: 10 });
+  assert.deepEqual(folded.get("web"), { covered: 3, total: 6 });
+  assert.deepEqual(folded.get("web/shared"), { covered: 0, total: 2 });
+  assert.equal(folded.get("web/app.ts").covered, 3);
+  assert.match(coverageColor({ covered: 3, total: 4 }), /--good\) 75%/);
+  assert.match(coverageColor({ covered: 0, total: 0 }), /--good\) 0%/);
 });
 const overlaps = layout => {
   const byParent = new Map();
@@ -1246,7 +1255,7 @@ test("project checks default on, preserve independent choices and mark skipped r
   snapshot(projectChecksState());
   const view = ProjectChecks(props);
   const toggles = nodes(view, n => n.type === "input" && n.props.type === "checkbox");
-  assert.equal(toggles.length, 11);
+  assert.equal(toggles.length, 12);
   assert.ok(toggles.every(n => n.props.checked));
   assert.equal(nodes(view, n => n.type === "input" && n.props.type !== "checkbox").length, 0);
   assert.equal(nodes(view, n => n.type === "select").length, 0);
@@ -1256,12 +1265,12 @@ test("project checks default on, preserve independent choices and mark skipped r
   snapshot(projectChecksState());
   const modified = ProjectChecks({ ...props, project: { ...props.project, check_policy: original } });
   const checks = nodes(modified, n => n.type === "input" && n.props.type === "checkbox");
-  assert.equal(checks[4].props.checked, false);
-  assert.equal(checks[5].props.checked, true);
+  assert.equal(checks[5].props.checked, false);
+  assert.equal(checks[6].props.checked, true);
   // Unchecked checks dim instead of adding text, so the strip keeps its size.
   const labels = nodes(modified, n => n.type === "label");
-  assert.equal(labels[4].props.class, "off");
-  assert.equal(nodes(labels[4], n => n.props?.class === "sub").length, 0);
+  assert.equal(labels[5].props.class, "off");
+  assert.equal(nodes(labels[5], n => n.props?.class === "sub").length, 0);
 
   const failed = { ok: false, steps: [{ step: "lint", ok: false, output: "bad" }] };
   snapshot(projectChecksState());

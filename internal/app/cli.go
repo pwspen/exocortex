@@ -30,6 +30,7 @@ func newApp() (*App, error) {
 	state := loadQuota()
 	a.quota, a.pacing = state.Quota, state.Pacing
 	a.loc = newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"), a.ensureSCC)
+	a.coverage = newCoverageIndex(filepath.Join(exoHome(), "cache", "coverage.json"))
 	a.sandboxes = newSandboxes()
 	a.runners = agent.New(host{a})
 	return a, nil
@@ -303,6 +304,7 @@ func (a *App) checkCommand(format, hook bool, index string) error {
 			stagedIndex = &index
 		}
 		res := a.runProjectChecks(p, filepath.Join(top, p.Path), format, false, stagedIndex)
+		a.keepCoverage(p, filepath.Join(top, p.Path), stagedIndex, &res)
 		for _, s := range res.Steps {
 			if !s.OK {
 				failed = true

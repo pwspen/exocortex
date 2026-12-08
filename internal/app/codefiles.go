@@ -23,7 +23,7 @@ var (
 		"__pycache__", ".venv", "venv", ".next", ".nuxt", "coverage", "bower_components", "site-packages", "Pods"}
 	generatedFile = regexp.MustCompile(`(\.min\.(js|css)$|\.pb\.go$|_pb2(_grpc)?\.pyi?$|\.generated\.|\.gen\.(go|ts)$|_generated\.go$|\.d\.ts$)`)
 	testDirs      = []string{"test", "tests", "__tests__", "__test__", "spec", "specs", "testdata", "fixtures", "e2e"}
-	testFile      = regexp.MustCompile(`(_test\.(go|py|rs|c|cc|cpp)$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|(^|/)conftest\.py$|Tests?\.(java|kt|swift)$)`)
+	testFile      = regexp.MustCompile(`(_test\.(go|py|rs|c|cc|cpp)$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test\.[cm]?js$|(^|/)test_[^/]*\.py$|(^|/)conftest\.py$|Tests?\.(java|kt|swift)$)`)
 )
 
 func hasDir(path string, dirs []string) bool {

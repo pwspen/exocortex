@@ -238,12 +238,14 @@ type App struct {
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
 	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
-	sent    sentChats
-	loc     *LOCIndex
-	deps    *deps.Index
-	checks  map[string]*CheckResult
-	reports map[string]*CheckResult // import reports by folder
-	setups  sync.Map                // chat id -> *worktreeSetup
+	sent sentChats
+	loc  *LOCIndex
+	// coverage is test coverage by tree, from passing tests steps. See coverage.go.
+	coverage *coverageIndex
+	deps     *deps.Index
+	checks   map[string]*CheckResult
+	reports  map[string]*CheckResult // import reports by folder
+	setups   sync.Map                // chat id -> *worktreeSetup
 	// turnStart holds worktreeState at the start of an ideating turn.
 	turnStart sync.Map
 	// proposed holds options from exo's tools until their turn ends.

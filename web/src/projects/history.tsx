@@ -5,7 +5,7 @@ import type { Commit, LOCPoint, ProjectDetail } from "../shared/api";
 import { api } from "../shared/api";
 import { EditBars } from "../shared/components";
 import { ActivityPlot } from "./activity-plot";
-import { CodeMap } from "./code-map";
+import { CodeMap, coveragePct } from "./code-map";
 import { CodeTimeline } from "./code-timeline";
 import { FrictionPanel } from "./friction";
 import { dayMs, type HistoryRange, RangeControls } from "./history-range";
@@ -133,6 +133,12 @@ function LOCChart({
   const steps = Math.max(0, Math.min(subdivisions, domainSteps));
   const shown = hover === null ? null : (points[hover] ?? null);
   const shownX = hover === null ? 0 : x(hover);
+  // Coverage shares the plot on its own 0–100% scale, drawn only through the commits whose tests ran.
+  const yCov = (c: { covered: number; total: number }) => H - B - (c.covered / c.total) * (H - B - 10);
+  const coverage = points
+    .map((p, i) => (p.coverage?.total ? `${x(i).toFixed(1)} ${yCov(p.coverage).toFixed(1)}` : ""))
+    .filter(Boolean);
+  const coveragePath = coverage.length ? `M${coverage.join("L")}` : "";
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: The commit list also exposes hover through keyboard focus.
     <div
@@ -195,6 +201,14 @@ function LOCChart({
           />
         ))}
         <path class="line" d={path((p) => p.total)} vector-effect="non-scaling-stroke" />
+        {coveragePath && (
+          <>
+            <path class="coverage" d={coveragePath} vector-effect="non-scaling-stroke" />
+            <text class="axis" x={W - 12} y={yCov({ covered: 1, total: 1 }) + 10} text-anchor="end">
+              100% covered
+            </text>
+          </>
+        )}
         {points.length === 1 && <circle class="mark" cx={x(0)} cy={y(points[0]?.total ?? 0)} r={3} />}
         {shown && (
           <>
@@ -213,6 +227,12 @@ function LOCChart({
               {l} <b>{langCount(shown, l, langs).toLocaleString()}</b>
             </div>
           ))}
+          {shown.coverage?.total ? (
+            <div class="tip-lang">
+              <i class="loc-swatch coverage-swatch" />
+              Coverage <b>{coveragePct(shown.coverage)}</b>
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -283,6 +303,7 @@ function History({
   if (pending || !last || !first)
     return <p class="sub">{pending ? `Counting ${pending} commits…` : "No line counts available."}</p>;
   const signed = (n: number) => n.toLocaleString(undefined, { signDisplay: "exceptZero" });
+  const measured = points.findLast((p) => p.coverage?.total);
   const lines = points.length > 1 ? langLines(points) : [];
   const langs = lines.length
     ? lines.map((l) => [l, langCount(last, l, lines)] as const)
@@ -295,6 +316,12 @@ function History({
         <strong class="stat">{last.total.toLocaleString()}</strong>
         <span>lines of code</span>
         <small style={{ color: "var(--muted)" }}>{signed(last.total - first.total)} in range</small>
+        {measured && (
+          <small style={{ color: "var(--muted)" }}>
+            <i class="loc-swatch coverage-swatch" />
+            {coveragePct(measured.coverage)} covered
+          </small>
+        )}
         <button
           type="button"
           class="btn sm"
@@ -477,7 +504,7 @@ export function ProjectHistory({
             {
               id: "files",
               label: "Code by folder and file",
-              content: <CodeMap snapshot={d.loc_snapshot} rootName={d.project.name} />,
+              content: <CodeMap snapshot={d.loc_snapshot} coverage={d.coverage} rootName={d.project.name} />,
             },
             {
               id: "timeline",

@@ -32,12 +32,18 @@ type CheckResult struct {
 	Time     int64       `json:"time"`
 	Steps    []CheckStep `json:"steps"`
 	Warnings []string    `json:"warnings,omitempty"`
+	// Coverage is what passing tests steps measured, by project-relative file.
+	// It travels out of a sandbox with the result and is kept by tree, not
+	// with the chat. See coverage.go.
+	Coverage map[string]FileCoverage `json:"coverage,omitempty"`
 }
 
 type command struct {
 	step string
 	dir  string
 	args []string
+	// coverage is the file a tests step writes its coverage to, if it does.
+	coverage string
 }
 
 func markerDirs(files []string, name string) []string {
@@ -176,8 +182,11 @@ func (a *App) runChecks(p Project, dir string, format bool) CheckResult {
 
 // formatOnly prepares a merge without repeating lint, types and policy checks.
 // The complete read-only pipeline still validates the final rebased tree.
+// This runs on this machine, so it keeps the run's coverage here.
 func (a *App) runCheckSteps(p Project, dir string, format, formatOnly bool) CheckResult {
-	return a.runProjectChecks(p, dir, format, formatOnly, nil)
+	res := a.runProjectChecks(p, dir, format, formatOnly, nil)
+	a.keepCoverage(p, dir, nil, &res)
+	return res
 }
 
 func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, index *string) CheckResult {
@@ -253,8 +262,18 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 			}
 			started := time.Now()
 			ok, out := runStep(dir, c, timeout)
-			if rel, err := filepath.Rel(dir, c.dir); err == nil && rel != "." {
+			rel, err := filepath.Rel(dir, c.dir)
+			if err == nil && rel != "." {
 				out = strings.TrimSpace(rel + "\n" + out)
+			}
+			if c.coverage != "" {
+				if files, cerr := readCoverage(t.ID, c.dir, c.coverage); ok && cerr == nil && err == nil {
+					if res.Coverage == nil {
+						res.Coverage = map[string]FileCoverage{}
+					}
+					mergeCoverage(res.Coverage, rel, files)
+				}
+				_ = os.Remove(c.coverage)
 			}
 			log.Printf("timing operation=checks language=%s phase=%s elapsed=%s", t.Name, c.step, time.Since(started).Round(time.Millisecond))
 			add(CheckStep{Lang: t.Name, Step: c.step, OK: ok, Output: out})

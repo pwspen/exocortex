@@ -29,8 +29,9 @@ const (
 	sccModule  = "github.com/boyter/scc/v3"
 	sccVersion = "v3.7.0"
 	// locRules is part of the cache key: bump it when the counting rules change.
-	// 3 began keeping each tree's file counts beside the cache.
-	locRules = 3
+	// 3 began keeping each tree's file counts beside the cache; 4 stopped
+	// counting node's test.js files.
+	locRules = 4
 	// locMaxPoints bounds the commits a history counts. A plot can't show more.
 	locMaxPoints    = 400
 	commitChartDays = 30
@@ -78,7 +79,9 @@ type LOCPoint struct {
 	Time   int64          `json:"time"`
 	Total  int            `json:"total"`
 	ByLang map[string]int `json:"by_lang"`
-	tree   string
+	// Coverage is the tree's test coverage, when its tests ran. See coverage.go.
+	Coverage *FileCoverage `json:"coverage,omitempty"`
+	tree     string
 }
 
 type locCount struct {

@@ -18,7 +18,11 @@ folder. SCC supplies each file's code lines using the same filters as LOC histor
 proportional to code lines. Folder circles enclose their children and show the sum of their lines.
 Hover a circle to see its path and count, and click a folder or use the list to zoom. The breadcrumb
 returns to an enclosing folder. Exo stores each counted tree's lines by file beside the LOC cache,
-one JSON file per tree, so both the current map and its history read from disk.
+one JSON file per tree, so both the current map and its history read from disk. When the tests
+check has recorded coverage, files and folders are tinted from red to green by their covered share,
+counts show the percentage, and the title says which commit was measured if the base tree wasn't.
+The Lines of code chart draws coverage as a dashed line on its own 0–100% scale through the
+commits whose tests ran, with the latest percentage in its header and in the hover tip.
 
 Code over time replays the same map across the sampled commits of the selected range. The
 code-frames route sends each sampled commit's file counts as changes from the one before, and

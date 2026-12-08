@@ -8,6 +8,11 @@ const checkOptions = [
   ["format", "Format", "Run formatters, including automatic formatting after turns."],
   ["lint", "Lint", "Run the language’s linter."],
   ["types", "Types", "Build or type-check supported languages."],
+  [
+    "tests",
+    "Tests",
+    "Run the tests where test files exist; passing runs record coverage for the History tab.",
+  ],
   ["language", "Files", "Require an enabled language or an exemption for changed text files."],
   ["readme", "READMEs", "Require a nonempty README.md in folders holding files."],
   ["readme_length", "README length", "Enforce the README line limit."],

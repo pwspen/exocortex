@@ -5,6 +5,7 @@ const phases: ReadonlyArray<readonly [ToolchainPhase, string]> = [
   ["format_write", "Autoformat"],
   ["lint", "Lint"],
   ["types", "Types"],
+  ["tests", "Tests"],
   ["types_fallback", "Types without tsconfig.json"],
 ];
 

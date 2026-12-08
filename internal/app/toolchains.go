@@ -31,24 +31,34 @@ var builtinToolchains = []Toolchain{
 	{"go", "Go", []string{".go"}, map[string][]string{
 		formatCheck: {"gofmt", "-l", "."}, formatWrite: {"gofmt", "-w", "."},
 		"lint": {"go", "vet", "./..."}, "types": {"go", "build", "-o", "${null}", "./..."},
+		"tests": {"go", "test", "-coverpkg=./...", "-coverprofile=${coverage}", "./..."},
 	}},
 	{"python", "Python", []string{".py", ".pyi"}, map[string][]string{
 		formatCheck: {"uvx", "--exclude-newer", "${cutoff}", "ruff", "format", "--check", "."},
 		formatWrite: {"uvx", "--exclude-newer", "${cutoff}", "ruff", "format", "."},
 		"lint":      {"uvx", "--exclude-newer", "${cutoff}", "ruff", "check", "."},
 		"types":     {"uvx", "--exclude-newer", "${cutoff}", "pyright", "."},
+		"tests": {"uv", "run", "--exclude-newer", "${cutoff}", "--with", "pytest", "--with", "pytest-cov",
+			"pytest", "-q", "--cov=.", "--cov-report=lcov:${coverage}"},
 	}},
 	{"typescript", "JavaScript / TypeScript", []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}, map[string][]string{
 		formatCheck: {"biome", "format", "${files}"}, formatWrite: {"biome", "format", "--write", "${files}"},
 		"lint": {"biome", "lint", "${files}"}, "types": {"tsc", "--noEmit", "-p", "."},
 		typesFallback: {"tsc", "--noEmit", "--strict", "--allowJs", "--checkJs", "--skipLibCheck",
 			"--target", "esnext", "--module", "esnext", "--moduleResolution", "bundler", "${files}"},
+		"tests": {"node", "--test", "--experimental-test-coverage", "--test-reporter=spec", "--test-reporter-destination=stdout",
+			"--test-reporter=lcov", "--test-reporter-destination=${coverage}"},
 	}},
 	{"rust", "Rust", []string{".rs"}, map[string][]string{
 		formatCheck: {"cargo", "fmt", "--check"}, formatWrite: {"cargo", "fmt"},
 		"lint": {"cargo", "clippy", "--", "-D", "warnings"}, "types": {"cargo", "check"},
+		"tests": {"cargo", "test", "-q"},
 	}},
 }
+
+// coveragePath is where a tests step writes coverage, in place of ${coverage}.
+// A step that writes nothing there simply records no coverage.
+func coveragePath() string { return filepath.Join(os.TempDir(), "exo-coverage-"+newID()+".out") }
 
 // A nil catalog is an existing project's built-ins. An empty catalog is an explicit choice.
 func effectiveToolchains(catalog []Toolchain) []Toolchain {
@@ -80,7 +90,7 @@ func validateToolchains(catalog []Toolchain) error {
 		}
 		for phase, args := range chain.Commands {
 			switch phase {
-			case formatCheck, formatWrite, "lint", "types":
+			case formatCheck, formatWrite, "lint", "types", "tests":
 			case typesFallback:
 				if chain.ID == "typescript" {
 					break
@@ -127,7 +137,12 @@ func (t Toolchain) plan(root string, files, sources []string, format bool) []com
 		if len(template) == 0 {
 			return
 		}
-		args := make([]string, 0, len(template))
+		// Tests run only where test files are, so pytest's "no tests" exit
+		// and the build they'd need don't fail a language that has none.
+		if step == "tests" && !slices.ContainsFunc(sources, isTest) {
+			return
+		}
+		c := command{step: step, dir: filepath.Join(root, dir)}
 		for _, arg := range template {
 			switch arg {
 			case "${files}":
@@ -135,17 +150,23 @@ func (t Toolchain) plan(root string, files, sources []string, format bool) []com
 					if strings.HasPrefix(file, "-") {
 						file = "./" + file
 					}
-					args = append(args, file)
+					c.args = append(c.args, file)
 				}
 			case "${cutoff}":
-				args = append(args, time.Now().AddDate(0, 0, -deps.MinAgeDays).UTC().Format(time.RFC3339))
+				c.args = append(c.args, time.Now().AddDate(0, 0, -deps.MinAgeDays).UTC().Format(time.RFC3339))
 			case "${null}":
-				args = append(args, os.DevNull)
+				c.args = append(c.args, os.DevNull)
 			default:
-				args = append(args, arg)
+				if strings.Contains(arg, "${coverage}") {
+					if c.coverage == "" {
+						c.coverage = coveragePath()
+					}
+					arg = strings.ReplaceAll(arg, "${coverage}", c.coverage)
+				}
+				c.args = append(c.args, arg)
 			}
 		}
-		steps = append(steps, command{step, filepath.Join(root, dir), args})
+		steps = append(steps, c)
 	}
 	formatPhase := formatCheck
 	if format && len(t.Commands[formatWrite]) > 0 {
@@ -172,21 +193,48 @@ func (t Toolchain) plan(root string, files, sources []string, format bool) []com
 		for _, dir := range configs {
 			add("types", "types", dir, filesWithin(dir, sources))
 		}
+		// node finds tests below the package it runs in.
+		packages := markerDirs(files, "package.json")
+		if len(packages) == 0 {
+			packages = []string{"."}
+		}
+		for _, dir := range packages {
+			add("tests", "tests", dir, ownFiles(dir, packages, filesWithin(dir, sources)))
+		}
 	case "go", "rust":
 		marker := "go.mod"
 		if t.ID == "rust" {
 			marker = "Cargo.toml"
 		}
-		for _, dir := range markerDirs(files, marker) {
+		modules := markerDirs(files, marker)
+		for _, dir := range modules {
 			relative := filesWithin(dir, sources)
 			formatAndLint(dir, relative)
 			add("types", "types", dir, relative)
+			add("tests", "tests", dir, ownFiles(dir, modules, relative))
 		}
 	default:
 		formatAndLint(".", sources)
 		add("types", "types", ".", sources)
+		add("tests", "tests", ".", sources)
 	}
 	return steps
+}
+
+// ownFiles leaves out the files of a module nested under dir, which runs its
+// own tests; relative is dir's files relative to it.
+func ownFiles(dir string, modules, relative []string) []string {
+	var out []string
+	for _, f := range relative {
+		nested := slices.ContainsFunc(modules, func(m string) bool {
+			rel, err := filepath.Rel(dir, m)
+			return err == nil && rel != "." && !strings.HasPrefix(rel, "..") && strings.HasPrefix(f, rel+"/")
+		})
+		if !nested {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func filesWithin(dir string, files []string) []string {

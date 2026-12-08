@@ -239,6 +239,7 @@ func (a *App) chatCheckSteps(c Chat, p Project, dir string, format, formatOnly b
 	if jerr := json.Unmarshal(out, &res); jerr != nil {
 		return fail(fmt.Errorf("checks in the sandbox failed: %v %s", err, tail(stderr.String(), 2000)))
 	}
+	a.keepCoverage(p, dir, nil, &res)
 	return res
 }
 
@@ -257,7 +258,8 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 func (l *limitedBuffer) String() string { return string(l.b) }
 
 // sandboxCheckCommand is `exo sandbox-check <dir> [--format]`, run inside a
-// sandbox. It prints the result as JSON for the exo outside.
+// sandbox. It prints the result as JSON for the exo outside, coverage
+// included, since only the exo outside keeps it.
 func (a *App) sandboxCheckCommand(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: exo sandbox-check <dir> [--format] [--head <sha> [--clean]]")
@@ -275,7 +277,7 @@ func (a *App) sandboxCheckCommand(args []string) error {
 	if i := slices.Index(args, "--head"); i >= 0 && i+1 < len(args) {
 		awaitHead(args[0], args[i+1], slices.Contains(args, "--clean"))
 	}
-	return json.NewEncoder(os.Stdout).Encode(a.runCheckSteps(p, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only")))
+	return json.NewEncoder(os.Stdout).Encode(a.runProjectChecks(p, args[0], slices.Contains(args, "--format") || slices.Contains(args, "--format-only"), slices.Contains(args, "--format-only"), nil))
 }
 
 // headWait bounds how long checks in a container wait to see the worktree as

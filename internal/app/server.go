@@ -636,6 +636,12 @@ func (a *App) routes() http.Handler {
 					out["loc_start"] = time.UnixMilli(h.start).UTC().Format(time.DateOnly)
 				}
 				out["loc_snapshot"] = a.loc.snapshot(p, h.tree)
+				if a.coverage != nil {
+					a.coverage.decorate(h.points)
+					if s := a.coverage.snapshot(h.tree, h.points); s != nil {
+						out["coverage"] = s
+					}
+				}
 				if msg := a.locError(p); msg != "" {
 					out["loc_error"] = msg
 				}

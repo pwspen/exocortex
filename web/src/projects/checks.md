@@ -1,10 +1,11 @@
 # Project checks and requirements
 
 The project’s **Settings** tab shows the checks strip with the other project controls.
-Each check saves independently and starts enabled: formatting, linting, types, supported files,
+Each check saves independently and starts enabled: formatting, linting, types, tests, supported files,
 folder READMEs, README length, dependency age, commit size, commit messages, commit author and secrets. Unchecked checks dim without changing the strip's
 height. A disabled check runs no commands and appears as skipped in results, including CLI output.
-Folder README presence and README length are independent requirements.
+Folder README presence and README length are independent requirements. Tests run where a language
+has test files; a passing run's coverage is kept by tree for the History tab and never blocks anything.
 
 Policies live in exo's project settings, not the repository or a chat branch. They apply to existing
 and new chats, manual checks, commit hooks and merge validation, including the merge's formatting

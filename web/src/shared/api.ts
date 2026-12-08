@@ -32,7 +32,7 @@ export interface Toolchain {
   extensions: string[];
   commands: Partial<Record<ToolchainPhase, string[]>> | null;
 }
-export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback";
+export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback" | "tests";
 // MCPServer is a server exo gives chats besides its own. See internal/app/mcp_servers.md.
 export interface MCPServer {
   name: string;
@@ -550,6 +550,20 @@ export interface LOCPoint {
   time: number;
   total: number;
   by_lang: Record<string, number>;
+  // coverage is the tree's test coverage, when its tests ran.
+  coverage?: FileCoverage;
+}
+// FileCoverage counts the units a test run saw: statements for Go, lines otherwise.
+export interface FileCoverage {
+  covered: number;
+  total: number;
+}
+// A coverage snapshot colours the code map: the base tree's, or the newest
+// sampled commit's that has any, named in commit.
+export interface CoverageSnapshot {
+  commit?: string;
+  total: FileCoverage;
+  files: Record<string, FileCoverage>;
 }
 export interface LOCSnapshot {
   tree: string;
@@ -617,6 +631,7 @@ export interface ProjectDetail {
   // loc_pending is how many commits are still being counted.
   loc_pending?: number;
   loc_snapshot?: LOCSnapshot;
+  coverage?: CoverageSnapshot;
   commits_per_day?: CommitDay[];
   checks?: CheckResult;
   site?: string;

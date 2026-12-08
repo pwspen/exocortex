@@ -204,18 +204,23 @@ against the same descriptors, so the page and the server can't disagree. See `fi
 finished work you haven't seen. Press `1`–`9` to jump to a project page, `0` for the queue, `n` for the next chat that
 needs you, and `⌥1`–`⌥9` to start a chat in that project.
 
-**Languages.** Every language needs a formatter, a linter and a type checker. exo picks them:
+**Languages.** Every language needs a formatter, a linter, a type checker and a test runner. exo picks them:
 
-| language | format | lint | types |
-|---|---|---|---|
-| Go | gofmt | go vet | go build |
-| Python | ruff | ruff | pyright |
-| TypeScript, JavaScript | Biome | Biome | tsc |
-| Rust | rustfmt | clippy | cargo check |
+| language | format | lint | types | tests |
+|---|---|---|---|---|
+| Go | gofmt | go vet | go build | go test with a coverage profile |
+| Python | ruff | ruff | pyright | pytest with pytest-cov, under uv |
+| TypeScript, JavaScript | Biome | Biome | tsc | node --test with coverage |
+| Rust | rustfmt | clippy | cargo check | cargo test |
 
 By default they run after every agent turn, in a pre-commit hook and before every merge.
+Tests run only in modules or packages that hold test files, under the same time limit as the other
+steps (**Settings → Limits**). A `${coverage}` argument names a file the command writes coverage to,
+as Go's profile in a Go module and lcov elsewhere; a passing run records it per file against the tree it
+tested, for the History tab. Rust records none by default; set its tests command to
+`cargo llvm-cov --lcov --output-path ${coverage}` to add it.
 The **Checks & requirements** panel at the top of each project page toggles formatting, linting,
-type checks, supported-file enforcement, folder READMEs, README length, dependency age, commit size,
+type checks, tests, supported-file enforcement, folder READMEs, README length, dependency age, commit size,
 commit messages, commit author and secrets. Its **Commits** section sets message rules and who commits.
 Changes save in exo's project settings and apply to existing chats too. Disabled checks appear as
 skipped. The commit identity is written into each chat worktree's own git config, so every git
@@ -292,6 +297,13 @@ treats as code you wrote count, so tests, vendored and generated code, prose, co
 don't, and scc leaves out comments and blank lines. Counts are cached by tree, so a commit that didn't
 touch a project costs nothing. The project page backfills history in the background and says how many
 commits are still being counted.
+
+**Coverage.** Each passing tests check keeps the coverage its run wrote, by file, against the tree it
+tested, in `~/.exo/cache/coverage.json` and a file per tree beside it. Only the code exo counts as yours is
+kept, so test files and vendored code don't dilute it. Nothing is computed for old commits: coverage
+starts with the first run after this check exists. The code map colours files and folders from red to
+green by their covered share and names the commit when the base tree itself hasn't been measured;
+the Lines of code chart draws coverage as a dashed line through the commits whose tests ran.
 
 **Usage.** Each turn records its tokens and cost by model in private SQLite history. Dollars are kept
 in two separate columns, because they mean different things. **Billed** is what API logins actually
