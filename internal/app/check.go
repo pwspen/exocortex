@@ -242,6 +242,9 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 			}
 			add(CheckStep{Step: name, OK: len(problems) == 0, Output: output})
 		}
+		if policy.enabled(checkRecipes) {
+			add(recipesStep(dir, projectRoot(dir, p)))
+		}
 	}
 	for _, t := range catalog {
 		sources := byLang[t.ID]

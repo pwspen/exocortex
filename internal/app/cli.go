@@ -3,9 +3,11 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -113,6 +115,18 @@ func Main() {
 	if os.Args[1] == "preview" {
 		if err := previewCommand(os.Args[2:]); err != nil {
 			log.Fatal(err)
+		}
+		return
+	}
+	// Run by exo inside a chat's sandbox. See recipes.go.
+	if os.Args[1] == "recipe" {
+		err := recipeCommand(os.Args[2:])
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			os.Exit(exit.ExitCode())
+		}
+		if err != nil {
+			log.Fatal("exo: ", err)
 		}
 		return
 	}

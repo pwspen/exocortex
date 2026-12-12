@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"exocortex/internal/jsonfile"
@@ -151,14 +150,6 @@ func loadPreview(dir, repo string, contained bool) (previewSnapshot, error) {
 // No startup workers run; repository reads use an independent clone, and the
 // HTTP guard rejects mutations. Loaded display state stays in memory.
 func previewCommand(args []string) error {
-	if len(args) > 0 && args[0] == "run" {
-		err := previewRunCommand(args[1:])
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			os.Exit(exit.ExitCode())
-		}
-		return err
-	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return err

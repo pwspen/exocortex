@@ -16,6 +16,11 @@ const checkOptions = [
   ["language", "Files", "Require an enabled language or an exemption for changed text files."],
   ["readme", "READMEs", "Require a nonempty README.md in folders holding files."],
   ["readme_length", "README length", "Enforce the README line limit."],
+  [
+    "recipes",
+    "Commands",
+    "Report standard justfile recipes the project lacks, such as preview. Never blocks.",
+  ],
   ["dependencies", "Deps", "Require dependencies to be at least a week old."],
   ["commit_size", "Commit size", "Limit the lines one commit adds or deletes, set under Settings → Limits."],
   ["commit_message", "Messages", "Hold commit titles and descriptions to the rules under Commits."],

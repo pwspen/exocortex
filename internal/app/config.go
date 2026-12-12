@@ -234,8 +234,6 @@ type RepoConfig struct {
 	Exempt    []string        `json:"exempt"`
 	AllowDeps []deps.AllowDep `json:"allow_deps"`
 	Site      string          `json:"site"`
-	// Preview serves the worktree on $PORT for local browser testing.
-	Preview string `json:"preview"`
 	// ReadmeMaxLines overrides the limit for repos with a long public README.
 	ReadmeMaxLines int `json:"readme_max_lines"`
 	// Allow adds command prefixes agents run without asking, on top of exo's

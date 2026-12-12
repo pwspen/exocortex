@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "tests", "language", "readme", "readme_length", "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
+var checkNames = []string{"format", "lint", "types", "tests", "language", "readme", "readme_length", checkRecipes, "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -178,6 +178,9 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 	}
 	if limit := policy.readmeLimit(loadRepoConfig(dir)); limit > 0 {
 		text += fmt.Sprintf(" README.md files may have at most %d lines.", limit)
+	}
+	if policy.enabled(checkRecipes) {
+		text += " Project commands are recipes in the justfile in the project folder or the repo root, which exo, agents and the person run the same way; the standard recipes exo runs are: " + recipeContracts() + "."
 	}
 	if policy.enabled("dependencies") {
 		text += " Dependencies must be at least a week old unless explicitly excepted in exo.json."

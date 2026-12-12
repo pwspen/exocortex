@@ -1,9 +1,10 @@
 package app
 
-// A project's preview server is its web interface: the preview command in
-// exo.json, which exo runs in the chat's sandbox on the chat's own port and
-// publishes for the person on the tailnet. The agent's headless browser and
-// the person's devices see the same server. See docs/preview.md.
+// A project's preview server is its web interface: the preview recipe in its
+// justfile (see recipes.go), which exo runs in the chat's sandbox on the
+// chat's own port and publishes for the person on the tailnet. The agent's
+// headless browser and the person's devices see the same server. See
+// docs/preview.md.
 
 import (
 	"encoding/json"
@@ -20,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"exocortex/internal/jsonfile"
@@ -165,15 +165,18 @@ func clearPreviewServes() {
 	}
 }
 
-// previewCommandFor is the chat's preview command, from the exo.json in its
-// worktree, and the folder it runs in.
-func (a *App) previewCommandFor(c Chat, p Project) (dir, command string, err error) {
-	dir = filepath.Join(c.Worktree, p.Path)
-	command = strings.TrimSpace(loadRepoConfig(dir).Preview)
-	if command == "" {
-		return "", "", errors.New("exo.json has no preview command; add one that serves the project on $HOST:$PORT")
+// previewDir is the folder the chat's preview recipe runs in, once the
+// worktree's justfile defines one. See recipes.go.
+func (a *App) previewDir(c Chat, p Project) (string, error) {
+	dir := filepath.Join(c.Worktree, p.Path)
+	set := projectRecipes(dir, projectRoot(dir, p))
+	if set.File == "" {
+		return "", errors.New("the project has no justfile; add one with a preview recipe that serves on $HOST:$PORT (see docs/recipes.md)")
 	}
-	return dir, command, nil
+	if !set.has(recipePreview) {
+		return "", fmt.Errorf("%s has no preview recipe; add one that serves on $HOST:$PORT (see docs/recipes.md)", set.File)
+	}
+	return dir, nil
 }
 
 // chatPort is the chat's port, allocated on first use for a chat made before
@@ -236,7 +239,7 @@ func (a *App) StartPreview(id string) (Preview, error) {
 	if !ok {
 		return Preview{}, errors.New("no such project")
 	}
-	dir, command, err := a.previewCommandFor(c, p)
+	dir, err := a.previewDir(c, p)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -248,13 +251,13 @@ func (a *App) StartPreview(id string) (Preview, error) {
 	run := &previewRun{out: &limitedBuffer{}, port: port, done: make(chan struct{}), up: make(chan struct{})}
 	a.previews.Store(id, run)
 	a.setPreview(id, func(pv *Preview) { *pv = Preview{Running: true, Since: nowMs()} })
-	go a.runPreview(id, c, p, dir, command, run)
+	go a.runPreview(id, c, p, dir, run)
 	return a.previewOf(id), nil
 }
 
 // runPreview starts the command once the worktree is set up, waits for the
 // port to answer, exposes it, and records how the command ended.
-func (a *App) runPreview(id string, c Chat, p Project, dir, command string, run *previewRun) {
+func (a *App) runPreview(id string, c Chat, p Project, dir string, run *previewRun) {
 	defer close(run.done)
 	release := a.useSandbox(id)
 	fail := func(msg string) {
@@ -275,11 +278,6 @@ func (a *App) runPreview(id string, c Chat, p Project, dir, command string, run 
 		fail(err.Error())
 		return
 	}
-	exo, err := sb.Exo()
-	if err != nil {
-		fail(err.Error())
-		return
-	}
 	// A container's published port reaches its own address, not its
 	// loopback, so inside one the server must listen on every interface.
 	host := "127.0.0.1"
@@ -287,7 +285,7 @@ func (a *App) runPreview(id string, c Chat, p Project, dir, command string, run 
 		host = "0.0.0.0"
 	}
 	env := []string{fmt.Sprintf("PORT=%d", run.port), "HOST=" + host}
-	cmd, err := sb.Command(c, dir, env, exo, "preview", "run", "--", "sh", "-c", command)
+	cmd, err := a.recipeCmd(c, dir, env, recipePreview)
 	if err != nil {
 		fail(err.Error())
 		return
@@ -437,7 +435,7 @@ func (a *App) awaitPreview(id string) Preview {
 
 var previewTools = []gatewayTool{{
 	Name: toolPreview,
-	Description: "Start, restart, stop or report the project's preview server: the preview command in exo.json, which exo " +
+	Description: "Start, restart, stop or report the project's preview server: the preview recipe in its justfile, which exo " +
 		"runs in this chat's sandbox on the chat's own port and publishes for the person. It must listen on $HOST:$PORT. " +
 		"The result gives the URL for your Playwright browser and the URL the person opens on any of their devices. " +
 		"Restart it after a change the server can't reload itself, and tell the person when a page is worth their look.",
@@ -489,43 +487,4 @@ func previewReport(port int, pv Preview) string {
 		return "Not running. " + pv.Error
 	}
 	return "Not running."
-}
-
-// previewRunCommand is `exo preview run -- <command...>`, the supervisor exo
-// runs inside a chat's sandbox around the preview command. It runs the command
-// in its own process group and ends the group when its stdin closes, which is
-// how the exo outside stops it.
-func previewRunCommand(args []string) error {
-	if len(args) > 0 && args[0] == "--" {
-		args = args[1:]
-	}
-	if len(args) == 0 {
-		return errors.New("usage: exo preview run -- <command>")
-	}
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	gone := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(io.Discard, os.Stdin)
-		close(gone)
-	}()
-	select {
-	case err := <-exited:
-		return err
-	case <-gone:
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-	select {
-	case <-exited:
-	case <-time.After(5 * time.Second):
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		<-exited
-	}
-	return nil
 }

@@ -63,19 +63,38 @@ func TestRememberPreviewPort(t *testing.T) {
 	}
 }
 
+// fakeJust puts a stand-in just first on PATH: it runs the first body line of
+// the named recipe from ./justfile, which is all these tests' recipes have.
+func fakeJust(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nline=$(awk -v r=\"$1\" '$0 ~ \"^\"r\":\" {getline; sub(/^[ \\t]+/, \"\"); print; exit}' justfile)\n" +
+		"[ -n \"$line\" ] || { echo \"no recipe $1\" >&2; exit 2; }\nexec sh -c \"$line\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "just"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// writeJustfile gives the folder a justfile whose preview recipe is body.
+func writeJustfile(t *testing.T, dir, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "justfile"), []byte("preview:\n    "+body+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // previewApp is an App whose chat runs on this machine, with a worktree whose
-// exo.json preview command writes its pid and then sleeps, standing in for a
-// server that exo must stop.
+// preview recipe writes its pid and then sleeps, standing in for a server
+// that exo must stop.
 func previewApp(t *testing.T) (*App, string, string) {
 	t.Helper()
 	t.Setenv("EXO_TEST_CLI", "1")
 	t.Setenv("EXO_HOME", t.TempDir())
+	fakeJust(t)
 	wt := t.TempDir()
 	pidfile := filepath.Join(wt, "pid")
-	cfg := fmt.Sprintf(`{"preview": "echo $$ > %s; exec sleep 60"}`, pidfile)
-	if err := os.WriteFile(filepath.Join(wt, "exo.json"), []byte(cfg), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeJustfile(t, wt, "echo $$ > "+pidfile+"; exec sleep 60")
 	c := &Chat{ID: "c1", Project: "p", Worktree: wt, Status: StatusIdle}
 	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, projects: []Project{{Slug: "p", Repo: t.TempDir()}},
 		chats: map[string]*Chat{c.ID: c}, sandboxes: newSandboxes(), hub: &Hub{}}
@@ -193,9 +212,7 @@ func TestPreviewLifecycle(t *testing.T) {
 func TestPreviewReportsAFailedCommand(t *testing.T) {
 	a, id, _ := previewApp(t)
 	wt, _ := a.chat(id)
-	if err := os.WriteFile(filepath.Join(wt.Worktree, "exo.json"), []byte(`{"preview": "echo no such server >&2; exit 3"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeJustfile(t, wt.Worktree, "echo no such server >&2; exit 3")
 	if _, err := a.StartPreview(id); err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +225,20 @@ func TestPreviewReportsAFailedCommand(t *testing.T) {
 	}
 }
 
-func TestPreviewNeedsACommand(t *testing.T) {
+func TestPreviewNeedsARecipe(t *testing.T) {
 	a, id, _ := previewApp(t)
 	wt, _ := a.chat(id)
-	if err := os.WriteFile(filepath.Join(wt.Worktree, "exo.json"), []byte(`{}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(wt.Worktree, "justfile"), []byte("build:\n    make\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no preview command") {
-		t.Errorf("a repo without a preview command says so: %v", err)
+	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no preview recipe") {
+		t.Errorf("a justfile without a preview recipe says so: %v", err)
+	}
+	if err := os.Remove(filepath.Join(wt.Worktree, "justfile")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no justfile") {
+		t.Errorf("a repo without a justfile says so: %v", err)
 	}
 	a.chats[id].Sandbox, a.chats[id].Agent = SandboxPodman, "claude"
 	if _, err := a.chatPort(id); err == nil || !strings.Contains(err.Error(), "new chat") {
@@ -223,16 +246,20 @@ func TestPreviewNeedsACommand(t *testing.T) {
 	}
 }
 
-func TestPreviewRunEndsItsGroupWhenStdinCloses(t *testing.T) {
+func TestRecipeEndsItsGroupWhenStdinCloses(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pidfile := filepath.Join(t.TempDir(), "pid")
+	t.Setenv("EXO_HOME", t.TempDir())
+	fakeJust(t)
+	dir := t.TempDir()
+	pidfile := filepath.Join(dir, "pid")
+	writeJustfile(t, dir, "echo $$ > "+pidfile+"; exec sleep 60")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, self, "preview", "run", "--", "sh", "-c", "echo $$ > "+pidfile+"; exec sleep 60")
-	cmd.Env = append(os.Environ(), "EXO_TEST_CLI=1")
+	cmd := exec.CommandContext(ctx, self, "recipe", "preview")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "EXO_TEST_CLI=1")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -250,13 +277,17 @@ func TestPreviewRunEndsItsGroupWhenStdinCloses(t *testing.T) {
 	waitFor(t, "the sleep to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
 }
 
-func TestPreviewRunPassesTheExitStatus(t *testing.T) {
+func TestRecipePassesTheExitStatus(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(self, "preview", "run", "--", "sh", "-c", "exit 4")
-	cmd.Env = append(os.Environ(), "EXO_TEST_CLI=1")
+	t.Setenv("EXO_HOME", t.TempDir())
+	fakeJust(t)
+	dir := t.TempDir()
+	writeJustfile(t, dir, "exit 4")
+	cmd := exec.Command(self, "recipe", "preview")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "EXO_TEST_CLI=1")
 	// exo holds the supervisor's stdin open while the command may run.
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
