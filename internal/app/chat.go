@@ -952,6 +952,9 @@ func (a *App) afterTurn(id string) {
 		dir := filepath.Join(c.Worktree, p.Path)
 		setupErr := a.waitSetup(id)
 		result := a.chatChecks(c, p, dir, true)
+		if setupErr == "" {
+			a.markTree(&result, p, c.Worktree)
+		}
 		a.addCommitSize(&result, p, c.Worktree)
 		a.addCommitRules(&result, p, c.Worktree)
 		if setupErr != "" {
@@ -1342,8 +1345,12 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		return fail(errors.New(setupErr))
 	}
 	timing.phase("wait-setup")
-	formatted := a.chatCheckSteps(c, p, dir, true, true)
-	timing.phase("format")
+	// The turn's checks already formatted and passed this tree.
+	formatted := CheckResult{OK: true}
+	if _, reuse := a.reusedChecks(c.Checks, p, c.Worktree); !reuse {
+		formatted = a.chatCheckSteps(c, p, dir, true, true)
+		timing.phase("format")
+	}
 	if !formatted.OK {
 		a.mu.Lock()
 		a.chats[id].Checks = &formatted
@@ -1378,7 +1385,13 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		if err != nil {
 			return fail(err)
 		}
-		result := a.chatChecks(c, p, dir, false)
+		result, reused := a.reusedChecks(c.Checks, p, c.Worktree)
+		if reused {
+			timing.phase("reuse-checks")
+		} else {
+			result = a.chatChecks(c, p, dir, false)
+			a.markTree(&result, p, c.Worktree)
+		}
 		a.addCommitSize(&result, p, c.Worktree)
 		a.addCommitRules(&result, p, c.Worktree)
 		timing.phase("validate")

@@ -95,7 +95,9 @@ also log their duration. Timings contain identifiers and phase names, without me
 Each chat gets its own worktree on a branch `exo/chat/<id>`, so agents never collide.
 **Merge** formats, commits, rebases onto the base branch, runs the checks and fast-forwards, so the
 base's history stays a line. Before rebasing, only formatters run; the complete checks validate the
-rebased result once. Checks run outside the repository lock against a pinned base commit. If another
+rebased result once. When the result is the same committed tree, with the same check settings,
+that the last turn's checks passed on, exo reuses those and skips both; only the commit checks run
+again. Checks run outside the repository lock against a pinned base commit. If another
 merge advances the base meanwhile, exo rebases and checks again, up to three attempts before asking
 you to retry. A chat that already contains the base lands as it is. A rebase that
 conflicts goes back to the agent with the conflicting files, told to rebase and resolve each stop,

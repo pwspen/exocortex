@@ -36,6 +36,10 @@ type CheckResult struct {
 	// It travels out of a sandbox with the result and is kept by tree, not
 	// with the chat. See coverage.go.
 	Coverage map[string]FileCoverage `json:"coverage,omitempty"`
+	// Tree is the committed tree and check settings the first TreeSteps steps
+	// passed on, so a merge onto that same tree reuses them. See check_reuse.go.
+	Tree      string `json:"tree,omitempty"`
+	TreeSteps int    `json:"tree_steps,omitempty"`
 }
 
 type command struct {
