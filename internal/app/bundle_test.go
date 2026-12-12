@@ -22,6 +22,8 @@ func bundleFixture(t *testing.T) (*App, string) {
 	}
 	gitInit(t, repo)
 	write(t, repo, "f.txt", "one\n")
+	// A file named like the base branch, which git finds ambiguous.
+	write(t, repo, "main", "a file\n")
 	commitAll(t, repo, "one")
 	gitRun(t, repo, "checkout", "-qb", "exo/chat/c1")
 	write(t, repo, "g.txt", "chat\n")

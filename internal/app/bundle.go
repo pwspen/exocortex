@@ -87,7 +87,8 @@ func (a *App) backup(dir string) (string, error) {
 		}
 		r := bundleRepo{Path: p.Repo, Base: p.Base, Managed: p.Slug == chatsProject, File: fmt.Sprintf("%d-%s.bundle", len(m.Repos), filepath.Base(p.Repo))}
 		r.Origin, _ = gitLine(p.Repo, "remote", "get-url", "origin")
-		if _, err := git(p.Repo, "bundle", "create", "-q", filepath.Join(out, "repos", r.File), p.Base, "--branches=exo/chat/*"); err != nil {
+		// The full ref: a file named like the base branch would make it ambiguous.
+		if _, err := git(p.Repo, "bundle", "create", "-q", filepath.Join(out, "repos", r.File), "refs/heads/"+p.Base, "--branches=exo/chat/*"); err != nil {
 			return "", fmt.Errorf("%s: %w", p.Name, err)
 		}
 		m.Repos = append(m.Repos, r)
