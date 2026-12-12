@@ -59,7 +59,7 @@ ENV PATH=/usr/local/go/bin:/usr/local/cargo/bin:/root/go/bin:$PATH \
   CLAUDE_CONFIG_DIR=/exo-home/claude \
   CODEX_HOME=/exo-home/codex \
   PI_CODING_AGENT_DIR=/exo-home/pi \
-  GOMODCACHE=/cache/go/mod GOCACHE=/cache/go/build UV_CACHE_DIR=/cache/uv \
+  GOMODCACHE=/cache/go/mod GOCACHE=/cache/go/build UV_CACHE_DIR=/cache/uv MISE_DATA_DIR=/cache/mise \
   npm_config_cache=/cache/npm \
   GIT_CONFIG_COUNT=2 \
   GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/opt/exo/hooks \

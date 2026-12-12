@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"exocortex/agent"
 	"exocortex/internal/deps"
 )
 
@@ -127,8 +126,12 @@ func ensureTools(name string) error {
 	return nil
 }
 
-func toolEnv(root string, stepDir ...string) []string {
-	toolPaths := []string{filepath.Join(root, "node_modules", ".bin"), filepath.Join(toolsDir(), "node_modules", ".bin")}
+// toolEnv is the environment a step runs in: the repo's own Node binaries
+// first, then the project's mise tools (see project_tools.go), then the
+// shared JS tools, then PATH.
+func toolEnv(root string, projectTools []string, stepDir ...string) []string {
+	toolPaths := append([]string{filepath.Join(root, "node_modules", ".bin")}, projectTools...)
+	toolPaths = append(toolPaths, filepath.Join(toolsDir(), "node_modules", ".bin"))
 	if len(stepDir) > 0 && stepDir[0] != root {
 		toolPaths = append([]string{filepath.Join(stepDir[0], "node_modules", ".bin")}, toolPaths...)
 	}
@@ -159,10 +162,10 @@ func lookPath(name string, env []string) (string, bool) {
 	return "", false
 }
 
-func runStep(root string, c command, timeout time.Duration) (bool, string) {
+func runStep(root string, c command, timeout time.Duration, projectTools []string) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	env := toolEnv(root, c.dir)
+	env := toolEnv(root, projectTools, c.dir)
 	name := c.args[0]
 	path, ok := lookPath(name, env)
 	if !ok {
@@ -231,6 +234,10 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 		add(stagedSecrets(dir, *index, projectPrefix(p), rc.Exempt))
 	}
 	byLang := toolchainSources(catalog, files)
+	projectTools, warn := a.installProjectTools(dir, projectRoot(dir, p), catalog, timeout)
+	if warn != "" {
+		res.Warnings = append(res.Warnings, warn)
+	}
 	if !formatOnly {
 		for _, name := range []string{"readme", "readme_length"} {
 			if !policy.enabled(name) {
@@ -265,7 +272,7 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 				continue
 			}
 			if t.ID == "typescript" && (c.args[0] == "biome" || c.args[0] == "tsc") {
-				if _, ok := lookPath(c.args[0], toolEnv(dir, c.dir)); !ok {
+				if _, ok := lookPath(c.args[0], toolEnv(dir, projectTools, c.dir)); !ok {
 					if err := ensureTools(c.args[0]); err != nil {
 						add(CheckStep{Lang: t.Name, Step: c.step, Output: err.Error()})
 						continue
@@ -273,7 +280,7 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 				}
 			}
 			started := time.Now()
-			ok, out := runStep(dir, c, timeout)
+			ok, out := runStep(dir, c, timeout, projectTools)
 			if c.quiet {
 				log.Printf("timing operation=checks language=%s phase=%s-fix elapsed=%s", t.Name, c.step, time.Since(started).Round(time.Millisecond))
 				continue
@@ -309,17 +316,23 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 }
 
 // setupWorktree installs dependencies from lockfiles, which a new worktree
-// doesn't have. Install scripts stay off. It returns what went wrong, for the
-// checks to report, because a failed install looks like a broken type check.
-func setupWorktree(dir string) string {
+// doesn't have, with the project's own npm and uv when its tools table pins
+// them. Install scripts stay off. It returns what went wrong, for the checks
+// to report, because a failed install looks like a broken type check.
+func (a *App) setupWorktree(dir string) string {
 	files, err := listFiles(dir)
 	if err != nil {
 		return err.Error()
 	}
 	var failed []string
+	projectTools, warn := a.installProjectTools(dir, dir, builtinToolchains, 10*time.Minute)
+	if warn != "" {
+		failed = append(failed, warn)
+	}
+	env := toolEnv(dir, projectTools)
 	run := func(d string, args ...string) {
 		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir, cmd.Env = filepath.Join(dir, d), agent.Env()
+		cmd.Dir, cmd.Env = filepath.Join(dir, d), env
 		if out, err := cmd.CombinedOutput(); err != nil {
 			failed = append(failed, fmt.Sprintf("%s in %s: %v\n%s", strings.Join(args, " "), d, err, tail(string(out), 800)))
 		}

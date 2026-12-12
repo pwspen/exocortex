@@ -28,7 +28,8 @@ mise run build        # installs the pinned Go and Node, builds the UI and the G
 ./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
 ```
 The install command needs only git, curl and tar: it fetches [mise](https://mise.jdx.dev), which
-installs the Go and Node `mise.toml` pins. You need [Claude Code](https://code.claude.com) or
+installs the Go and Node `mise.toml` pins and, for each project, the toolchains its own tools table
+declares. You need [Claude Code](https://code.claude.com) or
 [pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents.
 exo is meant to run on a server box you reach from a laptop or phone over [Tailscale](https://tailscale.com);
 everything it shows you, chat pages and each project's preview server alike, has to work from there.

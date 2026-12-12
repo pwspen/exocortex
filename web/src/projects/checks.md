@@ -83,8 +83,9 @@ configurations and offers a fallback command for projects without tsconfig.json.
 languages run commands from the project root. An argument of `${files}` expands into matching paths
 relative to the command's working directory. The defaults also use `${null}` for the system's null
 device and `${cutoff}` for the dependency age cutoff. Exo resolves commands against module-local and
-project-local Node binaries, the shared tools and PATH, in that order. Custom executables must be
-installed in the environment running the check, including containers for contained chats.
+project-local Node binaries, the tools the project's `mise.toml` tools table pins, which exo
+installs first, the shared tools and PATH, in that order. Custom executables outside that table must
+be installed in the environment running the check, including containers for contained chats.
 
 New projects copy the saved global definitions on registration. Existing projects start with
 the built-in definitions. Saving the global catalog only changes the defaults. **Apply to all

@@ -41,8 +41,15 @@ dependencies check uses. A disabled language is not asked for.
 
 After a turn, when the project already has a mise config, exo writes the entries it can infer, at
 the versions installed where the check runs, the way autoformat writes files; the step says what it
-added. A project with no config gets the advice only. exo still installs and runs the toolchains
-itself; the table is the declaration it verifies, and the basis for per-project toolchains later.
+added. A project with no config gets the advice only.
+
+The table is also what provides the tools. Before the checks and when a worktree installs its
+dependencies, exo runs `mise install` for the exact, old enough entries the catalog knows and puts
+their bin folders on the steps' PATH, after the repo's own `node_modules/.bin` and before the shared
+JS tools. A pinned Go, Node, uv or Rust therefore appears on its own, on Home and in the sandbox,
+where installs persist in the shared cache volume; "X is not installed" is left for tools the table
+doesn't name, which the fix above adds. A version under a week old is not installed, as with any
+dependency, and the tools check says why. An install that fails is a warning on the check result.
 
 ## Checks and fixes
 

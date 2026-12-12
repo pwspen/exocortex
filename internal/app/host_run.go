@@ -136,7 +136,7 @@ func hostRun(dir, command string, limit time.Duration) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-lc", command)
 	out := &tailWriter{max: hostRunTail}
-	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = dir, out, out, toolEnv(dir)
+	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = dir, out, out, toolEnv(dir, nil)
 	// Its own process group, so a timeout also stops what the command started.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

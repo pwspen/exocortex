@@ -218,8 +218,8 @@ the agent sees only what tooling couldn't settle. exo picks them:
 | Rust | rustfmt | clippy | cargo check | cargo test | cargo fmt, clippy --fix |
 
 A project declares the languages it uses in the `[tools]` table of its `mise.toml`, pinned to exact
-versions; the `tools` check reports what is undeclared, unknown, loosely pinned or under a week old.
-See [project commands](commands.md).
+versions; exo installs them through mise before the checks run, and the `tools` check reports what
+is undeclared, unknown, loosely pinned or under a week old. See [project commands](commands.md).
 
 By default they run after every agent turn, in a pre-commit hook and before every merge.
 Tests run only in modules or packages that hold test files, under the same time limit as the other

@@ -138,7 +138,7 @@ func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
 
 	timing.phase("sandbox")
 	if !sb.Contained() {
-		setup.err = setupWorktree(dir)
+		setup.err = a.setupWorktree(dir)
 		return
 	}
 	cmd, err := a.exoInside(c, dir, "sandbox-setup", dir)

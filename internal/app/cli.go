@@ -232,7 +232,7 @@ func Main() {
 		err = a.sandboxCheckCommand(args)
 	case "sandbox-setup":
 		if len(args) == 1 {
-			fmt.Print(setupWorktree(args[0]))
+			fmt.Print(a.setupWorktree(args[0]))
 		}
 	case "check":
 		if i := slices.Index(args, "--message"); i >= 0 && i+1 < len(args) {

@@ -238,7 +238,7 @@ func (a *App) Inspect(source string) (*ImportReport, error) {
 			if !project.CheckPolicy.enabled(command.step) {
 				continue
 			}
-			if _, ok := lookPath(tool, toolEnv(abs, command.dir)); !ok && !slices.Contains(r.MissingTools, tool) {
+			if _, ok := lookPath(tool, toolEnv(abs, nil, command.dir)); !ok && !slices.Contains(r.MissingTools, tool) {
 				r.MissingTools = append(r.MissingTools, tool)
 			}
 		}
