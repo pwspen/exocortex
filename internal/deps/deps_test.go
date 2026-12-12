@@ -85,3 +85,22 @@ func TestCheckModule(t *testing.T) {
 		t.Fatalf("recent module allowed: %v", err)
 	}
 }
+
+// TestCheckTag reads a runtime release's age from the cache like a module's.
+func TestCheckTag(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "publication.json")
+	dates := map[string]int64{
+		"github:golang/go@go1.28.0": time.Now().Add(-time.Hour).UnixMilli(),
+		"github:golang/go@go1.27.3": time.Now().AddDate(0, 0, -MinAgeDays-1).UnixMilli(),
+	}
+	if err := jsonfile.Write(cache, dates); err != nil {
+		t.Fatal(err)
+	}
+	index := New(cache)
+	if err := index.CheckTag("golang", "go", "go1.27.3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := index.CheckTag("golang", "go", "go1.28.0"); err == nil || !strings.Contains(err.Error(), "golang/go go1.28.0 was published") {
+		t.Fatalf("a recent tag is refused by name: %v", err)
+	}
+}

@@ -31,8 +31,18 @@ export interface Toolchain {
   name: string;
   extensions: string[];
   commands: Partial<Record<ToolchainPhase, string[]>> | null;
+  // tools are the mise tool names that declare this language in a project's mise.toml.
+  tools?: string[];
 }
-export type ToolchainPhase = "format_check" | "format_write" | "lint" | "types" | "types_fallback" | "tests";
+// Checks are required of every language; fixes are optional and run before them after a turn.
+export type ToolchainPhase =
+  | "format_check"
+  | "format_write"
+  | "lint"
+  | "lint_fix"
+  | "types"
+  | "types_fallback"
+  | "tests";
 // MCPServer is a server exo gives chats besides its own. See internal/app/mcp_servers.md.
 export interface MCPServer {
   name: string;

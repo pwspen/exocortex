@@ -1,5 +1,10 @@
 # Project commands, tools and env that exo, agents and you share. See docs/commands.md.
 
+# The languages this repo uses, pinned to the releases the sandbox image holds.
+[tools]
+go = "1.27.3"
+node = "24.14.1"
+
 # exo sets PORT and HOST and runs this per chat; by hand: PORT=8000 HOST=127.0.0.1 mise run preview
 [tasks.preview]
 description = "Serve exo's read-only snapshot preview on $HOST:$PORT"

@@ -18,7 +18,7 @@ type CheckPolicy struct {
 	ReadmeMaxLines int      `json:"readme_max_lines,omitempty"`
 }
 
-var checkNames = []string{"format", "lint", "types", "tests", "language", "readme", "readme_length", checkCommands, "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
+var checkNames = []string{"format", "lint", "types", "tests", "language", "readme", "readme_length", checkCommands, checkTools, "dependencies", "commit_size", "commit_message", "commit_author", "secrets"}
 
 // Serialize container-home creation with policy updates in this server.
 var projectHomesMu sync.Mutex
@@ -181,6 +181,12 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 	}
 	if policy.enabled(checkCommands) {
 		text += " Project commands are tasks in the mise.toml of the project folder or the repo root, which exo, agents and the person run the same way with mise run; the standard tasks exo runs are: " + commandContracts() + ". Leave PORT and HOST out of the env table; exo sets them."
+	}
+	if policy.enabled(checkTools) {
+		text += " Declare the languages the project uses in the tools table of mise.toml, pinned to exact versions at least a week old: " + toolDeclarations(effectiveToolchains(p.Toolchains)) + "."
+	}
+	if fixes := fixSummary(effectiveToolchains(p.Toolchains), p); fixes != "" {
+		text += " After each turn exo first runs the fixes the languages have (" + fixes + "), then the checks, so what reaches you is what tooling couldn't settle."
 	}
 	if policy.enabled("dependencies") {
 		text += " Dependencies must be at least a week old unless explicitly excepted in exo.json."

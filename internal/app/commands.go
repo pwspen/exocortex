@@ -39,6 +39,7 @@ const (
 
 	commandPreview = "preview"
 	checkCommands  = "commands"
+	checkTools     = "tools"
 )
 
 // miseChecksums are the release tarballs by target, so Home gets the same
@@ -92,11 +93,18 @@ var (
 )
 
 // commandSet is what a project's mise configs define: the files, the task
-// names, and the exo variables its env tables would override.
+// names, the tools with their versions, and the exo variables its env tables
+// would override.
 type commandSet struct {
 	Files   []string
 	Names   []string
+	Tools   []toolDecl
 	EnvOver []string
+}
+
+// toolDecl is one entry of a tools table.
+type toolDecl struct {
+	Name, Version, File string
 }
 
 func (s commandSet) has(name string) bool { return slices.Contains(s.Names, name) }
@@ -116,26 +124,54 @@ func (s commandSet) missing() []standardCommand {
 type miseTOML struct {
 	Tasks map[string]any `toml:"tasks"`
 	Env   map[string]any `toml:"env"`
+	Tools map[string]any `toml:"tools"`
 }
 
-// readMise reads one config's task names and env keys. Running tasks is
-// mise's job; this is for knowing what is there without a process.
-func readMise(path string) (names, env []string, err error) {
+// miseConfig is what one config file says.
+type miseConfig struct {
+	Names, Env []string
+	Tools      []toolDecl
+}
+
+// readMise reads one config's task names, tools and env keys. Running tasks
+// is mise's job; this is for knowing what is there without a process.
+func readMise(path string) (miseConfig, error) {
 	var cfg miseTOML
+	var out miseConfig
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
-		return nil, nil, err
+		return out, err
 	}
 	for name := range cfg.Tasks {
-		names = append(names, name)
+		out.Names = append(out.Names, name)
 	}
 	for key := range cfg.Env {
 		if slices.Contains(exoEnv, key) {
-			env = append(env, key)
+			out.Env = append(out.Env, key)
 		}
 	}
-	slices.Sort(names)
-	slices.Sort(env)
-	return names, env, nil
+	for name, v := range cfg.Tools {
+		out.Tools = append(out.Tools, toolDecl{Name: name, Version: toolVersion(v), File: path})
+	}
+	slices.Sort(out.Names)
+	slices.Sort(out.Env)
+	slices.SortFunc(out.Tools, func(a, b toolDecl) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// toolVersion reads the version a tools entry asks for: a string, the first
+// of a list, or a table's version key.
+func toolVersion(v any) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case []any:
+		if len(v) > 0 {
+			return toolVersion(v[0])
+		}
+	case map[string]any:
+		return toolVersion(v["version"])
+	}
+	return ""
 }
 
 // projectCommands is what the project folder and the repo root define
@@ -160,14 +196,19 @@ func projectCommands(dir, root string) commandSet {
 				continue
 			}
 			set.Files = append(set.Files, path)
-			names, env, err := readMise(path)
+			cfg, err := readMise(path)
 			if err != nil {
 				continue
 			}
-			add(names...)
-			for _, k := range env {
+			add(cfg.Names...)
+			for _, k := range cfg.Env {
 				if !slices.Contains(set.EnvOver, k) {
 					set.EnvOver = append(set.EnvOver, k)
+				}
+			}
+			for _, t := range cfg.Tools {
+				if !slices.ContainsFunc(set.Tools, func(d toolDecl) bool { return d.Name == t.Name }) {
+					set.Tools = append(set.Tools, t)
 				}
 			}
 		}

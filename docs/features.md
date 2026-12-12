@@ -10,7 +10,7 @@
   Review stages, starting with a decision model, approve routine requests first, so only uncertain ones wait for you.
 - Approve concrete abstracts for immediate or future work. Agents capture deferred goals with queue; Each project’s Overview queues work beside its chats, requires human approval, supports manual or quota-paced starts, and ages out stale work.
 - Overview places running chats as rows and the selected conversation or task above the queue, with ended chats in a box above them bucketed by how they ended: merged, work left, no commits, guide or imported. One select and one box narrow the pane, Enter in the box searches all history, and a dot marks chats ended since the last review. Everything on the page is picked in place; the pane's Open link leads to the chat page.
-- Every language gets a formatter, linter, type checker and test runner, and locked dependencies must be a week old. Passing tests record coverage per file, shown on the History tab's code map and chart.
+- Every language gets a formatter, linter, type checker and test runner, with optional autoformat and lint fixes that run before the checks after each turn, and locked dependencies must be a week old. A project's mise.toml tools table declares its languages, and an advisory check types it against the catalog. Passing tests record coverage per file, shown on the History tab's code map and chart.
 - LOC is counted with scc, which exo installs itself, and its chart can stay current in your README.
 - Typing or dictating a codeword into a message box sends it.
 - A phone on your tailnet reaches exo over HTTPS through Tailscale Serve, signing in from a QR code.

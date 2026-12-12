@@ -25,6 +25,33 @@ interface is part of a project from its first commit. The stub exits with a mess
 line is replaced. Imported repos are not written to; the check below says what they lack, and an
 agent can add it in a chat.
 
+## The tools table
+
+The `[tools]` table of the same config declares which languages the project uses, by the mise tool
+that provides them: `go`, `node` or `bun`, `python` or `uv`, `rust`, as the catalog's **Tools**
+field says. The `tools` check types that table against the catalog the way the commands check
+types the tasks. It is advisory, always passing, and reports languages the tree uses that no tool
+declares, with the entry to add; tools no catalog language claims, which exo therefore never checks
+or installs; versions that aren't an exact release, since the age rule needs a date; and exact
+versions tagged under a week ago, read from the tool's GitHub tags through the same cache the
+dependencies check uses. A disabled language is not asked for.
+
+After a turn, when the project already has a mise config, exo writes the entries it can infer, at
+the versions installed where the check runs, the way autoformat writes files; the step says what it
+added. A project with no config gets the advice only. exo still installs and runs the toolchains
+itself; the table is the declaration it verifies, and the basis for per-project toolchains later.
+
+## Checks and fixes
+
+The catalog separates what a language must provide from what it may. Checks are required: format
+check, lint, types and tests, and a saved language missing one is refused. Fixes are optional:
+autoformat and lint fix. After a turn exo runs each language's fixes, then its checks, so the agent
+only sees what tooling couldn't settle. Autoformat replaces the format check, since a formatter
+that exits clean has formatted; a lint fix runs unrecorded before the lint check, because ruff and
+biome exit nonzero whenever anything remains, which says nothing about the fix itself. Go has no
+lint fix and is not penalised; the project page says so. The check policy agents receive names
+the fixes that run first.
+
 ## The commands check
 
 The `commands` check is advisory: it always passes, and its output names the standard tasks the

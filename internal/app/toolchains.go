@@ -14,17 +14,34 @@ import (
 	"exocortex/internal/deps"
 )
 
+// A Toolchain is a language exo can check: the type every language must
+// implement. Its checks are required, its fixes optional (see requiredPhases
+// and fixPhases), and Tools names what declares it in a project's mise.toml.
 type Toolchain struct {
 	ID         string              `json:"id"`
 	Name       string              `json:"name"`
 	Extensions []string            `json:"extensions"`
 	Commands   map[string][]string `json:"commands"`
+	// Tools are the mise tool names that provide this language, for the
+	// tools check; see commands.go.
+	Tools []string `json:"tools,omitempty"`
 }
 
 const (
 	formatCheck   = "format_check"
 	formatWrite   = "format_write"
+	lintFix       = "lint_fix"
 	typesFallback = "types_fallback"
+)
+
+// requiredPhases are the checks a toolchain must provide; fixPhases are what
+// exo runs before them after a turn, when the toolchain has them, so the
+// agent only sees what tooling couldn't settle. A fix's exit status says
+// nothing reliable (ruff and biome exit nonzero when anything remains), so
+// lint fixes run unrecorded and the check that follows reports.
+var (
+	requiredPhases = []string{formatCheck, "lint", "types", "tests"}
+	fixPhases      = []string{formatWrite, lintFix}
 )
 
 var builtinToolchains = []Toolchain{
@@ -32,28 +49,55 @@ var builtinToolchains = []Toolchain{
 		formatCheck: {"gofmt", "-l", "."}, formatWrite: {"gofmt", "-w", "."},
 		"lint": {"go", "vet", "./..."}, "types": {"go", "build", "-o", "${null}", "./..."},
 		"tests": {"go", "test", "-coverpkg=./...", "-coverprofile=${coverage}", "./..."},
-	}},
+	}, []string{"go"}},
 	{"python", "Python", []string{".py", ".pyi"}, map[string][]string{
 		formatCheck: {"uvx", "--exclude-newer", "${cutoff}", "ruff", "format", "--check", "."},
 		formatWrite: {"uvx", "--exclude-newer", "${cutoff}", "ruff", "format", "."},
 		"lint":      {"uvx", "--exclude-newer", "${cutoff}", "ruff", "check", "."},
+		lintFix:     {"uvx", "--exclude-newer", "${cutoff}", "ruff", "check", "--fix", "."},
 		"types":     {"uvx", "--exclude-newer", "${cutoff}", "pyright", "."},
 		"tests": {"uv", "run", "--exclude-newer", "${cutoff}", "--with", "pytest", "--with", "pytest-cov",
 			"pytest", "-q", "--cov=.", "--cov-report=lcov:${coverage}"},
-	}},
+	}, []string{"python", "uv"}},
 	{"typescript", "JavaScript / TypeScript", []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}, map[string][]string{
 		formatCheck: {"biome", "format", "${files}"}, formatWrite: {"biome", "format", "--write", "${files}"},
-		"lint": {"biome", "lint", "${files}"}, "types": {"tsc", "--noEmit", "-p", "."},
+		"lint": {"biome", "lint", "${files}"}, lintFix: {"biome", "lint", "--write", "${files}"},
+		"types": {"tsc", "--noEmit", "-p", "."},
 		typesFallback: {"tsc", "--noEmit", "--strict", "--allowJs", "--checkJs", "--skipLibCheck",
 			"--target", "esnext", "--module", "esnext", "--moduleResolution", "bundler", "${files}"},
 		"tests": {"node", "--test", "--experimental-test-coverage", "--test-reporter=spec", "--test-reporter-destination=stdout",
 			"--test-reporter=lcov", "--test-reporter-destination=${coverage}"},
-	}},
+	}, []string{"node", "bun"}},
 	{"rust", "Rust", []string{".rs"}, map[string][]string{
 		formatCheck: {"cargo", "fmt", "--check"}, formatWrite: {"cargo", "fmt"},
-		"lint": {"cargo", "clippy", "--", "-D", "warnings"}, "types": {"cargo", "check"},
+		"lint":  {"cargo", "clippy", "--", "-D", "warnings"},
+		lintFix: {"cargo", "clippy", "--fix", "--allow-dirty", "--allow-staged"},
+		"types": {"cargo", "check"},
 		"tests": {"cargo", "test", "-q"},
-	}},
+	}, []string{"rust"}},
+}
+
+// toolchainForTool is the language a mise tool name declares, if any.
+func toolchainForTool(catalog []Toolchain, tool string) *Toolchain {
+	for i := range catalog {
+		if slices.Contains(catalog[i].Tools, tool) {
+			return &catalog[i]
+		}
+	}
+	return nil
+}
+
+// requireChecks refuses a catalog whose language lacks a required check, so a
+// saved catalog always implements the whole type; fixes may be left out.
+func requireChecks(catalog []Toolchain) error {
+	for _, chain := range catalog {
+		for _, phase := range requiredPhases {
+			if len(chain.Commands[phase]) == 0 {
+				return fmt.Errorf("%s needs a %s command: every language must provide format check, lint, types and tests; fixes are optional", chain.Name, phase)
+			}
+		}
+	}
+	return nil
 }
 
 // coveragePath is where a tests step writes coverage, in place of ${coverage}.
@@ -88,9 +132,14 @@ func validateToolchains(catalog []Toolchain) error {
 			}
 			extensions[ext] = true
 		}
+		for _, tool := range chain.Tools {
+			if !toolExecutable.MatchString(tool) {
+				return fmt.Errorf("%s has an invalid tool name %q", chain.Name, tool)
+			}
+		}
 		for phase, args := range chain.Commands {
 			switch phase {
-			case formatCheck, formatWrite, "lint", "types", "tests":
+			case formatCheck, formatWrite, lintFix, "lint", "types", "tests":
 			case typesFallback:
 				if chain.ID == "typescript" {
 					break
@@ -130,7 +179,9 @@ func toolchainFor(catalog []Toolchain, file string) *Toolchain {
 	return nil
 }
 
-func (t Toolchain) plan(root string, files, sources []string, format bool) []command {
+// plan is the commands for t's sources. With fix on, formatting writes
+// instead of checking, and a lint fix runs unrecorded before the lint check.
+func (t Toolchain) plan(root string, files, sources []string, fix bool) []command {
 	var steps []command
 	add := func(step, phase, dir string, sources []string) {
 		template := t.Commands[phase]
@@ -142,7 +193,7 @@ func (t Toolchain) plan(root string, files, sources []string, format bool) []com
 		if step == "tests" && !slices.ContainsFunc(sources, isTest) {
 			return
 		}
-		c := command{step: step, dir: filepath.Join(root, dir)}
+		c := command{step: step, dir: filepath.Join(root, dir), quiet: phase == lintFix}
 		for _, arg := range template {
 			switch arg {
 			case "${files}":
@@ -169,11 +220,14 @@ func (t Toolchain) plan(root string, files, sources []string, format bool) []com
 		steps = append(steps, c)
 	}
 	formatPhase := formatCheck
-	if format && len(t.Commands[formatWrite]) > 0 {
+	if fix && len(t.Commands[formatWrite]) > 0 {
 		formatPhase = formatWrite
 	}
 	formatAndLint := func(dir string, sources []string) {
 		add("format", formatPhase, dir, sources)
+		if fix {
+			add("lint", lintFix, dir, sources)
+		}
 		add("lint", "lint", dir, sources)
 	}
 	switch t.ID {
@@ -293,6 +347,9 @@ func (a *App) saveToolchainDefaults(catalog []Toolchain) error {
 		return errors.New("send a list of toolchains")
 	}
 	if err := validateToolchains(catalog); err != nil {
+		return err
+	}
+	if err := requireChecks(catalog); err != nil {
 		return err
 	}
 	a.mu.Lock()

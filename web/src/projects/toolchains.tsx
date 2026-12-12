@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import type { Project } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, showToast } from "../shared/events";
-import { toolchainPhases } from "../shared/toolchains";
+import { toolchainGroups } from "../shared/toolchains";
 import "./toolchains.css";
 
 export function ProjectToolchains({ project }: { project: Project }) {
@@ -46,27 +46,32 @@ export function ProjectToolchains({ project }: { project: Project }) {
             </label>
             <details>
               <summary>{chain.extensions.join(" ")}</summary>
-              <dl>
-                {toolchainPhases(chain.id).map(([phase, label]) => {
-                  const args = chain.commands?.[phase];
-                  return (
-                    <div key={phase}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {args?.length ? (
-                          <code>
-                            {args
-                              .map((arg) => (!arg || /\s/.test(arg) ? JSON.stringify(arg) : arg))
-                              .join(" ")}
-                          </code>
-                        ) : (
-                          "Skipped"
-                        )}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
+              {toolchainGroups(chain.id).map((group) => (
+                <dl key={group.label} aria-label={`${chain.name} ${group.label.toLowerCase()}`}>
+                  <div class="toolchain-group-name">{group.label}</div>
+                  {group.phases.map(([phase, label]) => {
+                    const args = chain.commands?.[phase];
+                    return (
+                      <div key={phase}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {args?.length ? (
+                            <code>
+                              {args
+                                .map((arg) => (!arg || /\s/.test(arg) ? JSON.stringify(arg) : arg))
+                                .join(" ")}
+                            </code>
+                          ) : group.required ? (
+                            "Skipped"
+                          ) : (
+                            "None; failures go to the agent unfixed"
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              ))}
             </details>
           </div>
         ))}

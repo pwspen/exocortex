@@ -21,6 +21,11 @@ const checkOptions = [
     "Commands",
     "Report standard mise.toml tasks the project lacks, such as preview, and env keys exo sets. Never blocks.",
   ],
+  [
+    "tools",
+    "Tools",
+    "Report languages the mise.toml tools table doesn't declare, tools exo doesn't know and versions that aren't exact or are under a week old. Never blocks.",
+  ],
   ["dependencies", "Deps", "Require dependencies to be at least a week old."],
   ["commit_size", "Commit size", "Limit the lines one commit adds or deletes, set under Settings → Limits."],
   ["commit_message", "Messages", "Hold commit titles and descriptions to the rules under Commits."],

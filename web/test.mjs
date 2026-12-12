@@ -1304,7 +1304,7 @@ test("project checks default on, preserve independent choices and mark skipped r
   snapshot(projectChecksState());
   const view = ProjectChecks(props);
   const toggles = nodes(view, n => n.type === "input" && n.props.type === "checkbox");
-  assert.equal(toggles.length, 13);
+  assert.equal(toggles.length, 14);
   assert.ok(toggles.every(n => n.props.checked));
   assert.equal(nodes(view, n => n.type === "input" && n.props.type !== "checkbox").length, 0);
   assert.equal(nodes(view, n => n.type === "select").length, 0);

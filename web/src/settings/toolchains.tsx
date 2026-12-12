@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Toolchain, ToolchainPhase } from "../shared/api";
 import { api, post } from "../shared/api";
 import { fail, showToast } from "../shared/events";
-import { toolchainPhases } from "../shared/toolchains";
+import { toolchainGroups, toolchainPhases } from "../shared/toolchains";
 import "./toolchains.css";
 
 interface Catalog {
@@ -138,8 +138,9 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
       <h2>Languages &amp; Toolchains</h2>
       <p class="sub">New projects start with these defaults. Existing projects update when you apply them.</p>
       <p class="sub">
-        Enter commands as JSON arrays, for example <code>["eslint", "."]</code>. Leave a command blank to skip
-        it. Use <code>{"$" + "{files}"}</code> as an argument to pass matching files.
+        Enter commands as JSON arrays, for example <code>["eslint", "."]</code>. Every language needs its four
+        checks; fixes are optional and run before the checks after a turn. Use <code>{"$" + "{files}"}</code>{" "}
+        as an argument to pass matching files.
       </p>
       <fieldset disabled={busy}>
         <legend class="sr-only">Global toolchain definitions</legend>
@@ -177,24 +178,31 @@ export function ToolchainSettings({ onSaved }: { onSaved: () => void }) {
                   onChange={(e) => edit({ ...draft, extensions: e.currentTarget.value }, true)}
                 />
               </label>
-              {toolchainPhases(draft.id).map(([phase, label]) => (
-                <label key={phase}>
-                  {label}
-                  <input
-                    class="field toolchain-command"
-                    spellcheck={false}
-                    value={draft.commands[phase] ?? ""}
-                    onInput={(e) =>
-                      edit({ ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } })
-                    }
-                    onChange={(e) =>
-                      edit(
-                        { ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } },
-                        true,
-                      )
-                    }
-                  />
-                </label>
+              {toolchainGroups(draft.id).map((group) => (
+                <fieldset class="toolchain-group" key={group.label}>
+                  <legend>
+                    {group.label} <span class="sub">{group.required ? "required" : "optional"}</span>
+                  </legend>
+                  {group.phases.map(([phase, label]) => (
+                    <label key={phase}>
+                      {label}
+                      <input
+                        class="field toolchain-command"
+                        spellcheck={false}
+                        value={draft.commands[phase] ?? ""}
+                        onInput={(e) =>
+                          edit({ ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } })
+                        }
+                        onChange={(e) =>
+                          edit(
+                            { ...draft, commands: { ...draft.commands, [phase]: e.currentTarget.value } },
+                            true,
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
+                </fieldset>
               ))}
               <button
                 type="button"

@@ -170,14 +170,65 @@ func (d *Index) published(p dep) (time.Time, error) {
 // CheckModule returns an error unless a Go module version was published at
 // least MinAgeDays ago, for tools exo installs itself with go install.
 func (d *Index) CheckModule(module, version string) error {
-	p := dep{"go", module, version}
+	return d.checkAge(dep{"go", module, version}, module+" "+version)
+}
+
+// GitHubAPI is where tag dates come from; tests point it elsewhere.
+var GitHubAPI = "https://api.github.com"
+
+// CheckTag returns an error unless the tag of a GitHub repository, such as a
+// runtime's release, is at least MinAgeDays old. The tag's own date counts,
+// or its commit's for a lightweight tag.
+func (d *Index) CheckTag(owner, repo, tag string) error {
+	return d.checkAge(dep{"github", owner + "/" + repo, tag}, owner+"/"+repo+" "+tag)
+}
+
+// tagged asks GitHub when a tag was made.
+func (d *Index) tagged(repo, tag string) (time.Time, error) {
+	var ref struct {
+		Object struct{ SHA, Type string } `json:"object"`
+	}
+	if err := d.get(GitHubAPI+"/repos/"+repo+"/git/ref/tags/"+url.PathEscape(tag), &ref); err != nil {
+		return time.Time{}, err
+	}
+	stamp := ""
+	if ref.Object.Type == "tag" {
+		var t struct {
+			Tagger struct{ Date string } `json:"tagger"`
+		}
+		if err := d.get(GitHubAPI+"/repos/"+repo+"/git/tags/"+ref.Object.SHA, &t); err != nil {
+			return time.Time{}, err
+		}
+		stamp = t.Tagger.Date
+	} else {
+		var c struct {
+			Commit struct {
+				Committer struct{ Date string } `json:"committer"`
+			} `json:"commit"`
+		}
+		if err := d.get(GitHubAPI+"/repos/"+repo+"/commits/"+ref.Object.SHA, &c); err != nil {
+			return time.Time{}, err
+		}
+		stamp = c.Commit.Committer.Date
+	}
+	return time.Parse(time.RFC3339, stamp)
+}
+
+// checkAge is the week-old rule for one thing, through the cache.
+func (d *Index) checkAge(p dep, what string) error {
 	d.mu.Lock()
 	stamp, known := d.time[p.key()]
 	d.mu.Unlock()
 	if !known {
-		t, err := d.published(p)
+		var t time.Time
+		var err error
+		if p.eco == "github" {
+			t, err = d.tagged(p.name, p.version)
+		} else {
+			t, err = d.published(p)
+		}
 		if err != nil {
-			return fmt.Errorf("publish date of %s %s: %w", module, version, err)
+			return fmt.Errorf("publish date of %s: %w", what, err)
 		}
 		stamp = t.UnixMilli()
 		d.mu.Lock()
@@ -188,7 +239,7 @@ func (d *Index) CheckModule(module, version string) error {
 		d.mu.Unlock()
 	}
 	if stamp > time.Now().AddDate(0, 0, -MinAgeDays).UnixMilli() {
-		return fmt.Errorf("%s %s was published %s, less than %d days ago", module, version,
+		return fmt.Errorf("%s was published %s, less than %d days ago", what,
 			time.UnixMilli(stamp).Format("2006-01-02"), MinAgeDays)
 	}
 	return nil

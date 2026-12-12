@@ -68,10 +68,15 @@ remain applicable. Reading README context remains available even when README che
 ## Languages and toolchains
 
 Open **Settings → Languages & Toolchains** to edit the global catalog. It starts with Go,
-Python, JavaScript/TypeScript and Rust. Each definition covers file extensions and has separate
-commands for format-check, autoformat, lint and type-check. Commands are arrays containing an
-executable name and its arguments. Leave a command empty to skip it. With only a format-check
-command, exo checks formatting during the automatic check pass too.
+Python, JavaScript/TypeScript and Rust. Each definition covers file extensions, the mise tool names
+that declare the language in a project's `mise.toml`, and two groups of commands. Checks are
+required: format check, lint, types and tests, and a saved language missing one is refused with the
+reason. Fixes are optional: autoformat and lint fix. After a turn exo runs the fixes a language has,
+then its checks, so the agent only sees what tooling couldn't settle; a lint fix's exit status is
+ignored and the lint check that follows reports. Before a merge only autoformat runs. Commands are
+arrays containing an executable name and its arguments. A language without a fix shows that on the
+project page and is not penalised. See [project commands](../../../docs/commands.md) for the tools
+check that types the `[tools]` table against this catalog.
 
 Go and Rust keep using their module manifests. JavaScript/TypeScript finds Biome and TypeScript
 configurations and offers a fallback command for projects without tsconfig.json. Python and new

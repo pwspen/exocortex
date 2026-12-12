@@ -53,7 +53,9 @@ func TestToolchainDefaultsApplyExplicitly(t *testing.T) {
 	}
 	request("PUT", "/api/projects/one/toolchains/go", map[string]bool{"enabled": false})
 	goChain := builtinToolchains[0]
-	custom := Toolchain{ID: "zig", Name: "Zig", Extensions: []string{".zig"}}
+	// A saved language must implement every check; fixes may be left out.
+	custom := Toolchain{ID: "zig", Name: "Zig", Extensions: []string{".zig"}, Commands: map[string][]string{
+		formatCheck: {"zig", "fmt", "--check", "."}, "lint": {"zig", "build", "lint"}, "types": {"zig", "build"}, "tests": {"zig", "build", "test"}}}
 	catalog := []Toolchain{goChain, custom}
 	request("PUT", "/api/toolchains", catalog)
 	if a.projects[0].Toolchains != nil || a.projects[1].Toolchains != nil {
@@ -164,5 +166,67 @@ func TestCustomToolchainRunsOnlyWhenEnabled(t *testing.T) {
 	on := a.runChecks(p, root, false)
 	if !on.OK || !slices.ContainsFunc(on.Steps, func(step CheckStep) bool { return step.Lang == "Zig" && step.Step == "lint" }) {
 		t.Fatalf("enabled toolchain: %+v", on)
+	}
+}
+
+func TestFixesRunBeforeChecks(t *testing.T) {
+	tc := Toolchain{ID: "x", Name: "X", Extensions: []string{".x"}, Commands: map[string][]string{
+		formatCheck: {"fmt", "--check"}, formatWrite: {"fmt", "--write"},
+		"lint": {"lint"}, lintFix: {"lint", "--fix"}, "types": {"types"}, "tests": {"tests"},
+	}}
+	kinds := func(steps []command) string {
+		var out []string
+		for _, c := range steps {
+			s := c.step + ":" + strings.Join(c.args, " ")
+			if c.quiet {
+				s += " (quiet)"
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, ", ")
+	}
+	check := kinds(tc.plan("/r", []string{"a.x"}, []string{"a.x"}, false))
+	if check != "format:fmt --check, lint:lint, types:types" {
+		t.Errorf("checks only: %s", check)
+	}
+	fix := kinds(tc.plan("/r", []string{"a.x"}, []string{"a.x"}, true))
+	if fix != "format:fmt --write, lint:lint --fix (quiet), lint:lint, types:types" {
+		t.Errorf("fix mode writes, fixes lint quietly, then checks: %s", fix)
+	}
+	delete(tc.Commands, lintFix)
+	if got := kinds(tc.plan("/r", []string{"a.x"}, []string{"a.x"}, true)); got != "format:fmt --write, lint:lint, types:types" {
+		t.Errorf("a language without a lint fix just checks: %s", got)
+	}
+}
+
+func TestSavedToolchainsMustProvideEveryCheck(t *testing.T) {
+	chain := Toolchain{ID: "zig", Name: "Zig", Extensions: []string{".zig"}, Commands: map[string][]string{
+		formatCheck: {"zig", "fmt", "--check", "."}, "lint": {"zig", "build", "lint"}, "types": {"zig", "build"},
+	}}
+	if err := requireChecks([]Toolchain{chain}); err == nil || !strings.Contains(err.Error(), "needs a tests command") {
+		t.Errorf("a missing check is refused by name: %v", err)
+	}
+	chain.Commands["tests"] = []string{"zig", "build", "test"}
+	if err := requireChecks([]Toolchain{chain}); err != nil {
+		t.Errorf("checks without fixes are a complete language: %v", err)
+	}
+	if err := requireChecks(builtinToolchains); err != nil {
+		t.Errorf("the built-ins implement the type: %v", err)
+	}
+	chain.Tools = []string{"zig", "bad name"}
+	if err := validateToolchains([]Toolchain{chain}); err == nil || !strings.Contains(err.Error(), "tool name") {
+		t.Errorf("tool names are checked: %v", err)
+	}
+	if toolchainForTool(builtinToolchains, "uv").ID != "python" || toolchainForTool(builtinToolchains, "jq") != nil {
+		t.Error("tools map to the language they declare")
+	}
+}
+
+func TestPolicyGuideNamesToolsAndFixes(t *testing.T) {
+	text := checkPolicyGuide(Project{Slug: "p"}, t.TempDir(), 3)
+	for _, want := range []string{"tools table of mise.toml", "Go by go", "Python by python or uv", "Python: autoformat and lint fix", "Go: autoformat;"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("policy text lacks %q:\n%s", want, text)
+		}
 	}
 }

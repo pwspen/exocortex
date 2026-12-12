@@ -204,14 +204,20 @@ against the same descriptors, so the page and the server can't disagree. See `fi
 finished work you haven't seen. Press `1`–`9` to jump to a project page, `0` for the queue, `n` for the next chat that
 needs you, and `⌥1`–`⌥9` to start a chat in that project.
 
-**Languages.** Every language needs a formatter, a linter, a type checker and a test runner. exo picks them:
+**Languages.** Every language needs a formatter, a linter, a type checker and a test runner: the
+checks. Fixes, autoformat and lint fix, are optional and run before the checks after every turn, so
+the agent sees only what tooling couldn't settle. exo picks them:
 
-| language | format | lint | types | tests |
-|---|---|---|---|---|
-| Go | gofmt | go vet | go build | go test with a coverage profile |
-| Python | ruff | ruff | pyright | pytest with pytest-cov, under uv |
-| TypeScript, JavaScript | Biome | Biome | tsc | node --test with coverage |
-| Rust | rustfmt | clippy | cargo check | cargo test |
+| language | format | lint | types | tests | fixes |
+|---|---|---|---|---|---|
+| Go | gofmt | go vet | go build | go test with a coverage profile | gofmt -w |
+| Python | ruff | ruff | pyright | pytest with pytest-cov, under uv | ruff format, ruff check --fix |
+| TypeScript, JavaScript | Biome | Biome | tsc | node --test with coverage | biome format and lint --write |
+| Rust | rustfmt | clippy | cargo check | cargo test | cargo fmt, clippy --fix |
+
+A project declares the languages it uses in the `[tools]` table of its `mise.toml`, pinned to exact
+versions; the `tools` check reports what is undeclared, unknown, loosely pinned or under a week old.
+See [project commands](commands.md).
 
 By default they run after every agent turn, in a pre-commit hook and before every merge.
 Tests run only in modules or packages that hold test files, under the same time limit as the other

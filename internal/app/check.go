@@ -44,6 +44,8 @@ type command struct {
 	args []string
 	// coverage is the file a tests step writes its coverage to, if it does.
 	coverage string
+	// quiet runs the command for its effect, a fix, and records no step.
+	quiet bool
 }
 
 func markerDirs(files []string, name string) []string {
@@ -245,6 +247,9 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 		if policy.enabled(checkCommands) {
 			add(commandsStep(dir, projectRoot(dir, p)))
 		}
+		if policy.enabled(checkTools) {
+			add(a.toolsStep(p, dir, byLang, format))
+		}
 	}
 	for _, t := range catalog {
 		sources := byLang[t.ID]
@@ -265,6 +270,10 @@ func (a *App) runProjectChecks(p Project, dir string, format, formatOnly bool, i
 			}
 			started := time.Now()
 			ok, out := runStep(dir, c, timeout)
+			if c.quiet {
+				log.Printf("timing operation=checks language=%s phase=%s-fix elapsed=%s", t.Name, c.step, time.Since(started).Round(time.Millisecond))
+				continue
+			}
 			rel, err := filepath.Rel(dir, c.dir)
 			if err == nil && rel != "." {
 				out = strings.TrimSpace(rel + "\n" + out)

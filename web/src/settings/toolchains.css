@@ -40,6 +40,23 @@
     font-family: ui-monospace, monospace;
   }
 
+  /* Checks and fixes are two groups of a language's commands. */
+  & .toolchain-group {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  & .toolchain-group legend {
+    padding: 0;
+    margin-bottom: 2px;
+    font-weight: 600;
+  }
+
   & .toolchain-actions {
     flex-wrap: wrap;
     margin-top: 10px;
