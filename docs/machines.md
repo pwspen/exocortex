@@ -35,7 +35,8 @@ exo uses Tailscale Serve for HTTPS, and defaults `public_host` to the local tail
 The Machines page shows setup errors, and the installer prints them after starting exo; on Linux it
 grants this user Tailscale's operator permission, which Serve needs. A fresh install that has never found Home can start a new
 Home if all peers are unreachable. Discovery alone cannot tell an offline Home from a new tailnet,
-so install additional devices while Home is reachable.
+so install additional devices while Home is reachable. When such an install later finds Home and
+nobody used it, no project, chat or secret, it drops that first run's state so it can receive a move.
 
 ## Moving Home
 

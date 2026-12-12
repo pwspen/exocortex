@@ -374,6 +374,35 @@ func hasState() bool {
 	return false
 }
 
+// clearFirstRun removes what a Home that nobody used leaves behind. A fresh
+// install that starts before it can see Home begins as a Home of its own and
+// writes a history database; found by the real Home later, that leftover
+// state would block a move onto it. Anything a person made, a project, a
+// chat or a secret, keeps the state. It returns whether it cleared anything.
+func clearFirstRun() (bool, error) {
+	if !hasState() {
+		return false, nil
+	}
+	home := exoHome()
+	for _, name := range []string{"secrets.json", "voice.json", "runpod.json"} {
+		if _, err := os.Stat(filepath.Join(home, name)); !errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+	}
+	if ps, err := loadProjects(); err != nil || len(ps) > 0 {
+		return false, nil
+	}
+	if entries, err := os.ReadDir(filepath.Join(home, "chats")); err == nil && len(entries) > 0 {
+		return false, nil
+	}
+	for _, name := range []string{"projects.json", "history", "chats", "quota.json"} {
+		if err := os.RemoveAll(filepath.Join(home, name)); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // restartSelf replaces this process with a fresh `exo serve`, which decides
 // its role again. The service, if any, sees nothing.
 func restartSelf() {
@@ -425,6 +454,11 @@ func (a *App) joinTailnet() {
 	if a.role == roleIdle && a.homeAt != "" {
 		if err := rememberHome(a.homeAt); err != nil {
 			log.Fatalf("exo: remembering Home: %v", err)
+		}
+		if cleared, err := clearFirstRun(); err != nil {
+			log.Printf("exo: clearing first-run state: %v", err)
+		} else if cleared {
+			log.Print("exo: cleared the state of an unused first run, so this device can receive Home")
 		}
 	}
 	self, _, err := tailnet()

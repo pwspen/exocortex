@@ -187,3 +187,45 @@ func TestIdleAnswerSaysWhatBlocksAMove(t *testing.T) {
 		t.Fatal("a pending move blocks first, got", ans)
 	}
 }
+
+func TestClearFirstRunKeepsAnythingAPersonMade(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	home := exoHome()
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if cleared, err := clearFirstRun(); err != nil || cleared {
+		t.Fatal("an empty home has nothing to clear", cleared, err)
+	}
+	write("projects.json", "[]")
+	write("history/history.sqlite", "")
+	write("quota.json", "{}")
+	write("token", "t")
+	if cleared, err := clearFirstRun(); err != nil || !cleared || hasState() {
+		t.Fatalf("an unused first run is cleared: %v %v state=%v", cleared, err, hasState())
+	}
+	if _, err := os.Stat(filepath.Join(home, "token")); err != nil {
+		t.Fatal("the token stays")
+	}
+	for _, keep := range []string{"secrets.json", "chats/c1/chat.json"} {
+		write("history/history.sqlite", "")
+		write(keep, "{}")
+		if cleared, _ := clearFirstRun(); cleared || !hasState() {
+			t.Fatalf("%s keeps the state", keep)
+		}
+		if err := os.RemoveAll(filepath.Join(home, strings.SplitN(keep, "/", 2)[0])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("history/history.sqlite", "")
+	write("projects.json", `[{"name":"x","repo":"/r"}]`)
+	if cleared, _ := clearFirstRun(); cleared || !hasState() {
+		t.Fatal("a project keeps the state")
+	}
+}
