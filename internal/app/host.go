@@ -99,8 +99,8 @@ func (h host) Prompt(chat agent.Chat, session string, resume bool) (string, erro
 
 func (h host) Allowed(id string) ([]string, map[string]bool) {
 	allow := defaultAllowlist
-	if _, p, err := h.chat(id); err == nil {
-		allow = projectAllowlist(p)
+	if c, p, err := h.chat(id); err == nil {
+		allow = projectAllowlist(p, h.a.sandbox(c).Contained())
 	}
 	return allow, h.a.harnessAllowed()
 }

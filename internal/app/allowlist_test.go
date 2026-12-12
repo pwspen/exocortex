@@ -30,4 +30,25 @@ func TestProjectAllowlistComesFromTheMainCheckout(t *testing.T) {
 	if other, _ := (host{a}).Allowed("none"); !slices.Equal(other, defaultAllowlist) {
 		t.Fatalf("an unknown chat should get the defaults, got %q", other)
 	}
+	if slices.Contains(allow, "uv add") || slices.Contains(allow, "mkdir") {
+		t.Fatalf("a host chat should not get the container prefixes: %q", allow)
+	}
+}
+
+// A contained chat's scratch files and installs can't touch this machine, so
+// it also gets the container prefixes.
+func TestContainedChatsGetTheContainerPrefixes(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	p := Project{Slug: "p", Repo: t.TempDir(), Path: "."}
+	c := &Chat{ID: "c", Project: "p", Agent: "claude", Sandbox: "box", Worktree: t.TempDir()}
+	a := &App{projects: []Project{p}, chats: map[string]*Chat{"c": c}, sandboxes: map[string]Sandbox{"box": &setupTestSandbox{}}}
+	allow, _ := host{a}.Allowed("c")
+	for _, want := range []string{"git status", "cd", "mkdir", "python", "uv add", "uv init", "pip install"} {
+		if !slices.Contains(allow, want) {
+			t.Fatalf("missing %q in %q", want, allow)
+		}
+	}
+	if slices.Contains(allow, "rm") || slices.Contains(allow, "git push") {
+		t.Fatalf("destructive or publishing commands still need review: %q", allow)
+	}
 }

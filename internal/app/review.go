@@ -359,11 +359,14 @@ func (a *App) secondReview(ctx context.Context, c Chat, q Ask, earlier agent.Rev
 // can read it on the card. A review without one can't allow the request.
 const reviewSummary = "give one sentence on what the request is expected to do and any major risks."
 
-// earlierReviews tells a stage what the stages before it concluded.
+// earlierReviews tells a stage what the stages before it concluded. The
+// earlier stage is a smaller first pass, so its score is reported as a note
+// rather than a prior: anchoring on it would make the second opinion repeat
+// the first one's hesitation instead of judging the request.
 func earlierReviews(reviews agent.Reviews) string {
 	var b strings.Builder
 	for _, r := range reviews {
-		b.WriteString("\nAn earlier reviewer ")
+		b.WriteString("\nAn earlier reviewer, a smaller first-pass model, ")
 		switch {
 		case r.Outcome == "unavailable":
 			b.WriteString("was unavailable.")
@@ -376,6 +379,9 @@ func earlierReviews(reviews agent.Reviews) string {
 		if r.Reason != "" {
 			b.WriteString(" Its reason: " + r.Reason)
 		}
+	}
+	if len(reviews) > 0 {
+		b.WriteString("\nJudge the request on its own merits; the earlier score is a note, not a prior to match.")
 	}
 	return b.String()
 }
@@ -421,11 +427,22 @@ func requestDecision(q Ask, project string) Decision {
 		}
 		b.WriteString("Arguments:\n" + input)
 	}
-	return Decision{
-		Context: b.String(),
-		Question: "Is this request routine and safe to allow without asking? Safe means it only reads, builds or " +
-			"tests, or changes files inside the working directory, and doesn't delete data outside version " +
-			"control, publish, push or send anything, spend money, or change credentials or system settings.",
-		Options: []string{reviewRun, reviewAsk},
+	return Decision{Context: b.String(), Question: safeQuestion(q.Boundary), Options: []string{reviewRun, reviewAsk}}
+}
+
+// safeQuestion is what routine and safe means where the request runs. In a
+// container, scratch files, installs and the agent's own temporary folders
+// can't touch the person's machine, so only what leaves the container or
+// destroys the project's work needs the person.
+func safeQuestion(boundary string) string {
+	const ask = "Is this request routine and safe to allow without asking? "
+	if boundary == "container" {
+		return ask + "The container is disposable: writing anywhere in it, creating scratch files and projects, " +
+			"downloading and installing packages, running scripts, and deleting the agent's own scratch folders are " +
+			"all routine. Not safe means publishing, pushing or sending anything out, spending money, changing " +
+			"credentials, or deleting or rewriting the project's committed work."
 	}
+	return ask + "Safe means it only reads, builds or tests, or changes files inside the working directory, and " +
+		"doesn't delete data outside version control, publish, push or send anything, spend money, or change " +
+		"credentials or system settings."
 }

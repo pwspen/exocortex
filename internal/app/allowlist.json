@@ -23,5 +23,18 @@
     "tail",
     "uv run",
     "wc"
+  ],
+  "container": [
+    "cd",
+    "mkdir",
+    "pip install",
+    "python",
+    "python3",
+    "touch",
+    "uv add",
+    "uv init",
+    "uv pip",
+    "uv sync",
+    "uvx"
   ]
 }

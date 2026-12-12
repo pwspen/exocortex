@@ -13,14 +13,18 @@ var allowlistJSON []byte
 
 // defaultAllowlist holds command prefixes. Spell out subcommands where the bare
 // command can do something unsafe: "git" would also allow `git push`.
-var defaultAllowlist = func() []string {
+// containerAllowlist adds what is routine only where the agent's scratch
+// files and installs can't touch this machine: moving around, making
+// folders and installing or running Python.
+var defaultAllowlist, containerAllowlist = func() ([]string, []string) {
 	var l struct {
-		Bash []string `json:"bash"`
+		Bash      []string `json:"bash"`
+		Container []string `json:"container"`
 	}
 	if err := json.Unmarshal(allowlistJSON, &l); err != nil {
 		panic("allowlist.json: " + err.Error())
 	}
-	return l.Bash
+	return l.Bash, l.Container
 }()
 
 // subcommandTools are the programs whose first argument says what they do, so a
@@ -116,8 +120,12 @@ func (a *App) AllowForChat(id, call string) error {
 // "allow" in the exo.json of its main checkout. Reading it there, not in the
 // chat's worktree, means a prefix takes effect once the change lands, where
 // the person sees it, and not when an agent edits the file.
-func projectAllowlist(p Project) []string {
+// A contained chat also gets the container prefixes.
+func projectAllowlist(p Project, contained bool) []string {
 	out := slices.Clone(defaultAllowlist)
+	if contained {
+		out = append(out, containerAllowlist...)
+	}
 	for _, prefix := range loadRepoConfig(p.Dir()).Allow {
 		if t := strings.TrimSpace(prefix); t != "" && !slices.Contains(out, t) {
 			out = append(out, t)

@@ -386,14 +386,20 @@ also **Allow `<prefix>` for this chat**: the command's program, with its subcomm
 commands or uses substitution has no prefix to allow.
 Native permission grants show their duration. exo keeps a redacted log of observed calls and decisions in SQLite.
 Claude Code and pi use exo's built-in shell prefixes plus the project's own from `allow` in
-`exo.json`. Codex uses its native sandbox, which can run commands without sending a request to exo. On a managed MCP server, the tools you listed as
+`exo.json`. A container chat also gets prefixes that are only routine where scratch files and
+installs can't touch your machine: `cd`, `mkdir`, `touch`, `python`, `uv init`, `uv add`,
+`uv sync`, `uv pip`, `uvx` and `pip install`. Codex uses its native sandbox, which can run commands without sending a request to exo. On a managed MCP server, the tools you listed as
 running without review are called freely; its other tools, browser code execution among them, and
 unrecognized MCP tools follow their approval path.
 
 **Request review.** Every request that would reach you goes through exo's review stages first:
 shell commands, file edits, web and MCP tools, permission grants, and gateway calls such as
 `host_run`. The decision model sees the request, the agent's reason, the folder and whether it
-runs here or in a container. When its probability that the request is routine and safe reaches
+runs here or in a container. The rubric follows that boundary: in a container, writing anywhere,
+scratch projects, package installs and deleting the agent's own scratch folders are routine, and
+only publishing, pushing, sending, spending, credential changes or destroying committed work are
+not; on your machine, safe means reading, building, testing or changing files in the working
+directory. When its probability that the request is routine and safe reaches
 the threshold under **Settings → Decisions** (0.95 by default), exo approves it and logs the model
 as the decider. Otherwise, or if the model call fails, the card appears with each stage's
 assessment. Stages never deny, and a threshold of 0 turns the stage off. Requests a harness allows

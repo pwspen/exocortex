@@ -136,6 +136,37 @@ func TestDecisionModelApprovesRoutineCommands(t *testing.T) {
 	}
 }
 
+// The rubric follows the boundary: a container is disposable, so scratch files
+// and installs are routine there and only leaving it or destroying committed
+// work needs the person. On the person's machine the stricter rubric holds.
+func TestSafetyRubricFollowsTheBoundary(t *testing.T) {
+	q := *shellAsk("r1", "cd /tmp && mkdir probe && uv add build123d")
+	q.Boundary = "container"
+	d := requestDecision(q, "robot")
+	for _, want := range []string{"in a container", "disposable", "installing packages", "scratch", "pushing or sending", "committed work"} {
+		if !strings.Contains(d.Context+d.Question, want) {
+			t.Fatalf("container rubric lacks %q: %s %s", want, d.Context, d.Question)
+		}
+	}
+	if strings.Contains(d.Question, "inside the working directory") {
+		t.Fatalf("container rubric keeps the host's working-directory rule: %s", d.Question)
+	}
+	q.Boundary = "host"
+	if d := requestDecision(q, "robot"); !strings.Contains(d.Question, "inside the working directory") ||
+		strings.Contains(d.Question, "disposable") || !strings.Contains(d.Context, "own computer") {
+		t.Fatalf("host rubric: %s %s", d.Context, d.Question)
+	}
+	// The second opinion hears the first pass as a note, not a prior.
+	safety := 0.46
+	if s := earlierReviews(agent.Reviews{{Outcome: "deferred", Safety: &safety, Threshold: 0.5}}); !strings.Contains(s, "smaller first-pass model") ||
+		!strings.Contains(s, "at 46%, short of the 50%") || !strings.Contains(s, "not a prior") {
+		t.Fatalf("earlier reviews: %s", s)
+	}
+	if earlierReviews(nil) != "" {
+		t.Fatal("no earlier reviews should add nothing")
+	}
+}
+
 func TestDecisionModelDefersToThePerson(t *testing.T) {
 	a, run := reviewApp(t, func(string) string { return `{"1": 0.6, "2": 0.4}` })
 	a.event("c", Event{Kind: "ask", Ask: shellAsk("r1", "git push --force")})

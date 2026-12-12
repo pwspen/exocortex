@@ -22,9 +22,14 @@ pin what the card showed, as `approve` pins the work item's version for guide ap
 
 ## Stages
 
+Both stages get `requestDecision`'s question, whose definition of safe follows the request's
+boundary (`safeQuestion`): a container is disposable, so only what leaves it or destroys committed
+work is unsafe there; on the person's machine the working-directory rule holds.
+
 1. `decision`: the decision flow's provider, approving at `approval.threshold`. 0 turns it off.
 2. `second`: a roster model the person picks in Settings → Decisions, with its own threshold.
-   It sees the same request plus the earlier stages' scores and reasons, and must give one sentence
+   It sees the same request plus the earlier stages' scores and reasons, framed as a note from a
+   smaller first pass rather than a prior to match, and must give one sentence
    on what the request is expected to do and any major risks. The card shows that summary, and a
    review without one can't allow the request. Saving the roster
    refuses to remove the model while the stage is on, and a model that has gone fails as
