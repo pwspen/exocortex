@@ -16,12 +16,16 @@ it starts and keeps it for life. The pick comes, in order, from the new-chat com
 model, and the Machines page counts the open chats on each runner. Planned runners, a pod on RunPod,
 a sandbox service or another machine of yours running `exo runner`, slot into the same list.
 
-**Devices** are where you are: a browser, a phone with Siri, a machine with tools a container lacks.
+**Devices** are where you are: a laptop's browser, a phone with Siri, a machine with tools a
+container lacks. The standard setup is Home on a server box and you on a laptop or phone, so
+everything you must see or click has to reach you over the tailnet: a page, a link, a preview
+server. Nothing may assume you sit at Home's machine, open a browser there or follow a loopback URL.
 A device can hold a browser sign-in cookie, a voice token or the address of Home. Your tailnet is your set of devices:
 exo keeps no registry of them, since [Tailscale](https://tailscale.com) already names each machine,
 gives it a certificate and says whether it's online. The Machines page lists the peers and whether
 exo is on them. Home's own machine runs approved `host_run` scripts; the card names it. A helper on
-another device, so a Linux Home can ask a Mac to build, is planned.
+another device, so a Linux Home can ask a Mac to build, is planned. Each chat's
+[preview server](preview.md) is published to your devices through Tailscale Serve on the chat's port.
 
 ## One Home
 

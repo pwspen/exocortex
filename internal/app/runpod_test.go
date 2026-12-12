@@ -150,7 +150,8 @@ func TestToolPolicies(t *testing.T) {
 	if err := a.SetToolPolicy("sky_down", PolicyAllow); err != nil || a.cfg.ToolPolicies["sky_down"] != "" {
 		t.Fatal("setting the default clears the override")
 	}
-	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList("c")) != 1 || a.runpodMeter() != nil {
+	// The public catalog and the preview server stay; the paid tools go.
+	if err := saveSecret(runpodSecret, ""); err != nil || len(a.gatewayList("c")) != 2 || a.runpodMeter() != nil {
 		t.Fatal("removing the key turns paid tools off and keeps the public catalog")
 	}
 }

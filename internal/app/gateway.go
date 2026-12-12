@@ -67,7 +67,8 @@ type integration struct {
 var integrations = []integration{
 	{Name: "runpod", Title: "SkyPilot", Tools: []gatewayTool{skyGPUsTool}},
 	{Name: "runpod", Title: "SkyPilot", Secret: runpodSecret, Tools: skyTools},
-	{Name: "host", Title: "This machine", Chats: (*App).contained, Tools: hostTools},
+	{Name: "host", Title: "Home's machine", Chats: (*App).contained, Tools: hostTools},
+	{Name: "preview", Title: "Preview server", Tools: previewTools},
 	{Name: "guide", Title: "Project guide", Chats: (*App).isGuide, Tools: guideTools},
 }
 

@@ -156,6 +156,8 @@ func (a *App) loadHistory(missingOnly, repair bool) error {
 			return err
 		}
 		c := saved.Chat
+		// No preview server outlives the exo that ran it.
+		c.Preview = nil
 		a.mu.RLock()
 		_, loaded := a.chats[c.ID]
 		a.mu.RUnlock()

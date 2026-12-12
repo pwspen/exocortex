@@ -29,6 +29,8 @@ make                  # builds the UI and the Go binary
 ```
 You need Go and Node to build, and [Claude Code](https://code.claude.com) or
 [pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
+exo is meant to run on a server box you reach from a laptop or phone over [Tailscale](https://tailscale.com);
+everything it shows you, chat pages and each project's preview server alike, has to work from there.
 To run it at login and restart it after a crash, through launchd on macOS or a systemd user unit on Linux:
 ```bash
 ./setup-service.sh              # also updates it after a rebuild
@@ -49,7 +51,7 @@ Use the generated file map to locate code instead of maintaining file inventorie
 - [Features](docs/features.md): product overview.
 - [What runs where](docs/machines.md): Home, runners, devices and rentals.
 - [Deferred work](docs/notes.md): future work.
-- [Preview and image handling](docs/preview.md): headless checks and chat images.
+- [Preview servers and chat images](docs/preview.md): each project's web interface, ports, tailnet publishing and chat images.
 
 The root command calls orchestration in internal/app; adapters in `agent/` reach it only through `Host`.
 Standalone backend mechanisms live in sibling internal packages. Shared settings descriptors live in `fields/`; the Preact UI lives in `web/src/`.

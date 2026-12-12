@@ -482,11 +482,12 @@ Programs and agents on the same machine are on loopback too, so this, not the ad
 them from approving their own calls. No other page may frame the app (`frame-ancestors 'none'`), and
 `~/.exo` is readable only by your account.
 
-**From your phone.** exo keeps listening on loopback. To reach it from a phone, a proxy on this machine
+**From your devices.** Home is meant to run on a server box while you work from a laptop or phone.
+exo keeps listening on loopback; to reach it from your devices, a proxy on Home's machine
 serves it over HTTPS on your private network, and exo accepts that one extra hostname. With
-[Tailscale](https://tailscale.com) on both machine and phone, exo does this itself at start: it takes
+[Tailscale](https://tailscale.com) on Home and your devices, exo does this itself at start: it takes
 the machine's tailnet name as `public_host` when none is set and runs `tailscale serve --bg 7777` when
-nothing is served yet. If that fails, Machines says why, and so does `setup-service.sh` after it starts
+nothing is served yet. Each chat's [preview server](preview.md) is published the same way on its own port. If that fails, Machines says why, and so does `setup-service.sh` after it starts
 exo. On Linux, tailscaled only lets root or its operator change Serve, so the script runs
 `sudo tailscale set --operator=$USER` once and restarts exo. By hand it is:
 
@@ -580,8 +581,12 @@ ideating or not, runs with the container as its only boundary: commands reach th
 the repo's shared git objects and refs, and run without a card unless Codex asks to go further.
 `/tmp` is private to each container.
 
-**Looking at pages.** Agents start the repo’s preview command and inspect it with Playwright MCP.
-See [preview and image handling](preview.md) for setup, screenshots and related commands.
+**Looking at pages.** A project's web interface is its preview server, the `preview` command in
+`exo.json` serving on `$HOST:$PORT`. exo runs it per chat, on the chat's port, from **Start preview**
+in the chat header or the agent's `preview` tool, and publishes it on your tailnet so the link in the
+header opens from any device; a browser setting under **Settings → Rules → Chats** opens a tab when
+one comes up. The agent inspects the same server with Playwright MCP. See
+[preview servers and chat images](preview.md) for ports, lifecycle, screenshots and related commands.
 
 Chat naming uses the roster entry selected under **Settings → Models → Small tasks**, regardless
 of which agent runs the chat. Select your Luna roster entry there to name chats through Codex.

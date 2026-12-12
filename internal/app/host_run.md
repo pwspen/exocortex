@@ -1,12 +1,13 @@
-# Commands on this machine
+# Commands on Home's machine
 
-`host_run` lets an agent whose chat runs in a container ask to run a shell script on the person's
-own machine, for what the container can't do: macOS-only toolchains such as `swiftc` or
-`xcodebuild`, hardware like the microphone, the keychain, launchd or system permission prompts, and
-looking at what the container can't see, like the project's main checkout. The description says so
-and discourages builds and tests, which the container does itself; it doesn't forbid git, since a
-read-only look at the host's checkout is routine and the review stages approve it like any other
-read. Chats that already run on this machine aren't offered it.
+`host_run` lets an agent whose chat runs in a container ask to run a shell script on Home, the
+machine exo runs on, for what the container can't do: that machine's own toolchains such as `swiftc`
+or `xcodebuild` on a Mac, its hardware, keychain, launchd or system permission prompts, and
+looking at what the container can't see, like the project's main checkout. Home is normally a
+server box apart from the person's laptop, so the tool is about Home's machine, not theirs. The
+description says so and discourages builds and tests, which the container does itself; it doesn't
+forbid git, since a read-only look at Home's checkout is routine and the review stages approve it
+like any other read. Chats that already run on Home's machine aren't offered it.
 
 ## Every call is reviewed
 

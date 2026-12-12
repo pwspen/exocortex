@@ -25,6 +25,7 @@ import { FieldsSection } from "./fields";
 import { DecideTry, FlowPage, TextTry, VoiceTry } from "./flows";
 import { MachinesSettings } from "./machines";
 import { MCPServerSettings } from "./mcp-servers";
+import { PreviewSettings } from "./preview";
 import { RemoteSettings } from "./remote";
 import { ToolchainSettings } from "./toolchains";
 import { ToolPolicies } from "./tools";
@@ -499,6 +500,7 @@ const settingsSections = [
       <>
         <FieldsSection id="chats" />
         <CodewordSettings />
+        <PreviewSettings />
       </>
     ),
   },

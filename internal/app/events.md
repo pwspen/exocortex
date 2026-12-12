@@ -46,6 +46,12 @@ messages for that response without caching them; reopening restores the live cac
 deciding a request sends this event immediately; turn completion and close/merge send it so
 derived lanes move. It never invalidates unrelated project data. Reconnect refetches work.
 
+## Previews
+
+`{"preview":{"chat":…,"project":…,"url":…}}` is sent once each time a chat's preview server comes up,
+beside the chat event that carries its new state. A device whose browser setting wants tabs opens one
+for the URL; the others ignore it. See [preview servers](../../docs/preview.md).
+
 ## GPU rentals
 
 `{"runpod":true}` refreshes application state when a rental changes or exo refreshes spending.

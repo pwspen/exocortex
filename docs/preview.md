@@ -1,30 +1,75 @@
-# Preview and chat images
+# Preview servers and chat images
 
-Run `exo preview snapshot` in the host checkout to refresh the private export at
-`.exo/preview/snapshot.json`. Keep the export out of Git. It excludes credentials, settings,
-sessions and attachments. Container chats can read the repository's export directory through
-a read-only mount. Restart the preview after a refresh to load the new snapshot. Containers
-created before this mount was introduced need to be recreated once. Run the refresh command
-again to make older `.exo/preview.json` exports available to containers.
+A project's web interface is its preview server: the `preview` command in `exo.json`, which must
+serve the project on `$HOST:$PORT`. This is the one visualization channel exo supports, the way
+languages are limited to supported toolchains, so exo can run, probe, publish and link every
+project's UI the same way. Home is a server box and the person works from a laptop or phone, so a
+preview is only useful once it is reachable over the tailnet; see [what runs where](machines.md).
 
-`exo preview serve` serves read-only display data over an independent clone, with no background
-workers. On the host it can load the older export or seed a snapshot on first use. In containers
-with no export it prints the host refresh command and starts with project metadata and empty history.
+## Ports
 
-To inspect a page, start the repo’s `exo.json` preview command in the worktree with `PORT` set to a
-free loopback port. Open that URL in Playwright MCP. Stop the preview process when done. For exo
-itself the preview command builds and runs `exo preview serve`.
+Every chat gets a loopback port on Home when it starts, `port` on the chat. A container chat's
+container is created with that port published to Home's loopback, so the port can't be added to a
+container made before chats had ports; such a chat says so and a new chat is the way to a preview.
+A chat on Home's machine gets its port on first use. Inside a container the published port reaches
+the container's own address, so exo sets `HOST=0.0.0.0` there and `HOST=127.0.0.1` on Home; a
+preview command that listens on `$HOST:$PORT` works in both.
 
-Claude Code, Codex and pi run Playwright as a local MCP server in the chat’s environment: it is the
+## Running it
+
+exo runs the preview command, not the agent. **Start preview** in the chat header, or the agent's
+`preview` tool with `start` or `restart`, runs it in the chat's sandbox after the worktree's
+dependency setup, through `exo preview run`, a supervisor inside the sandbox that puts the command
+in its own process group and ends the group when its stdin closes. That is how exo stops it: killing
+a `podman exec` client would leave the server running inside. The header shows **Preview
+starting…** until the port answers an HTTP request, then **Preview up** with an **Open preview**
+link, and **Restart preview** and **Stop preview** while it runs. A command that exits reports its
+status and the end of its output in the header's tooltip and to the agent.
+
+A preview is started on demand, never for every chat, and dies with the idle sandbox or when the
+chat closes; the header then says so and Start runs it again. A restart of exo forgets every
+preview. Servers that reload themselves need only Start; one that must be rebuilt, like exo's own,
+is restarted by the agent after its change, which the system prompt tells it to do. The agent reaches
+the server at `http://127.0.0.1:$PORT/` inside its sandbox with the Playwright MCP browser; its
+tool result also carries the URL the person opens, so it can point them to a page worth a look.
+
+## Reaching it from your devices
+
+When exo has a public host, each live preview is mapped on the tailnet through Tailscale Serve as
+its own HTTPS port, `https://<home>.<tailnet>.ts.net:<port>/`, and withdrawn when the preview stops.
+Each preview is a separate origin from exo and from the other previews, so a page an agent wrote can
+never use exo's cookie; Tailscale, not exo, gates who reaches it, which is everyone on your tailnet.
+exo remembers the ports it mapped in `preview-ports.json` under its home and withdraws stale ones at
+start. Without a public host, or when Serve refuses, the link is Home's loopback and the header says
+it reaches only Home's machine. Turn on **Open a tab when a chat's preview comes up** under
+**Settings → Rules → Chats** on a device that wants tabs: it is saved in that browser, and the event
+that announces a preview opens one, with a toast when the browser blocks it. See
+[live events](../internal/app/events.md).
+
+## exo's own preview
+
+exo's preview command builds and runs `exo preview serve`, a read-only exo over an independent clone
+with no background workers, listening on `$HOST:$PORT` and answering to any hostname. Run `exo
+preview snapshot` in the host checkout to refresh the private export at
+`.exo/preview/snapshot.json`; keep it out of Git. It excludes credentials, settings, sessions and
+attachments. Containers read the export directory through a read-only mount, so restart the
+preview after a refresh. Containers created before this mount was introduced need to be recreated
+once; run the refresh again to make older `.exo/preview.json` exports available. On Home a first
+serve seeds a snapshot; in a container with no export it prints the host refresh command and
+starts with project metadata and empty history.
+
+## The agent's browser
+
+Claude Code, Codex and pi run Playwright as a local MCP server in the chat's environment: it is the
 built-in entry of the managed [MCP servers](../internal/app/mcp_servers.md). Routine calls such as
-navigating, inspecting the page, clicking and reading console output are its tools that run without
-review. Calls that evaluate or run arbitrary code require review. The server uses a
-headless Chromium with an isolated profile and blocks direct navigation to the exo service port.
-The first host launch installs the pinned MCP package and its browser under `~/.exo/tools/playwright`
-using the dependency age policy. The container image includes the same version and its system
-libraries. Existing containers keep their image and may need to be recreated if they lack those
-libraries. Screenshots go to the agent and, by default, to the chat’s directory under
-`$EXO_HOME/playwright`. Agents can attach a worktree screenshot in Markdown to show it in chat.
+navigating, inspecting the page, clicking and reading console output run without review. Calls that
+evaluate or run arbitrary code require review. The server uses a headless Chromium with an isolated
+profile and blocks direct navigation to the exo service port. The first host launch installs the
+pinned MCP package and its browser under `~/.exo/tools/playwright` using the dependency age policy.
+The container image includes the same version and its system libraries; existing containers may
+need to be recreated if they lack them. Screenshots go to the agent and, by default, to the chat's
+directory under `$EXO_HOME/playwright`. Agents can attach a worktree screenshot in Markdown to show
+it in chat.
 
 Agent Markdown images inside a chat worktree are captured into its saved image store; reads reject
 paths and symlinks outside that worktree. Supported raster images are limited to 20 MiB each.

@@ -471,6 +471,7 @@ func (a *App) joinTailnet() {
 		}
 	}
 	_, port, _ := net.SplitHostPort(a.cfg.Listen)
+	clearPreviewServes()
 	if err := ensureServe(port); err != nil {
 		a.serveWarn = err.Error()
 		log.Printf("exo: not reachable on the tailnet: %v", err)

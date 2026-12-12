@@ -11,6 +11,7 @@ import { rosterSlots, SlotIcon, SlotMark } from "../shared/slots";
 import { WorkReminders } from "../tasks/tasks";
 import { Composer, cacheExpired } from "./composer";
 import { Markdown } from "./markdown";
+import { PreviewControls, previewStatus } from "./preview";
 import { ProjectHandoff } from "./standalone";
 import { newChatSource, type PendingChat } from "./start";
 import { useChatSync } from "./sync";
@@ -860,6 +861,9 @@ export function ChatView({
               {runnerLabel(chat.sandbox)}
             </span>
             <span>{statusText(chat)}</span>
+            {previewStatus(chat.preview).text && (
+              <span title={previewStatus(chat.preview).title}>{previewStatus(chat.preview).text}</span>
+            )}
             {chat.approval && (
               <span title={chat.approval.scope}>
                 {chat.approval.revoked
@@ -878,6 +882,7 @@ export function ChatView({
             )}
           </div>
           <div class="chat-actions" role="toolbar" aria-label="Chat actions">
+            <PreviewControls chat={chat} open={open} />
             <a
               class="btn"
               href={`/api/chats/${id}/export?format=markdown`}

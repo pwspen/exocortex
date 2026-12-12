@@ -95,8 +95,12 @@ type Chat struct {
 	PolicyFingerprint string `json:"policy_fingerprint,omitempty"`
 	// Sandbox is where the chat runs, fixed when it starts. See sandbox.go.
 	Sandbox string `json:"sandbox,omitempty"`
-	Status  string `json:"status"`
-	Unseen  bool   `json:"unseen"`
+	// Port is the loopback port on Home the chat's preview server is published
+	// on, and Preview its state while this exo runs. See preview_server.go.
+	Port    int      `json:"port,omitempty"`
+	Preview *Preview `json:"preview,omitempty"`
+	Status  string   `json:"status"`
+	Unseen  bool     `json:"unseen"`
 	// SeenAt is when the person read the agent's latest reply, and 0 until then.
 	// The chat closes a lifetime after it if no one answers. See expireChats.
 	SeenAt int64        `json:"seen_at,omitempty"`
@@ -236,6 +240,7 @@ type App struct {
 	// sandboxes are where chats run, by catalog id. See sandbox.go.
 	sandboxes   map[string]Sandbox
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
+	previews    sync.Map // chat id -> *previewRun; see preview_server.go
 	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
 	sent sentChats
@@ -407,6 +412,10 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 		Created: now, Updated: now, Since: now}
 	if role == roleGuide {
 		c.Title = "Project guide"
+	}
+	// A container publishes the port when it is created, so pick it first.
+	if port, err := freePort(); err == nil {
+		c.Port = port
 	}
 	if taskID != "" {
 		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true
@@ -1612,6 +1621,7 @@ func (a *App) finish(id, status, commit string) {
 		defer timing.done()
 		// Dependency setup can still be using the workspace when a chat closes.
 		a.waitSetup(id)
+		a.stopPreview(id)
 		run.Forget(id)
 		sb.Remove(id)
 		timing.phase("agent-sandbox")

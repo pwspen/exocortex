@@ -200,8 +200,11 @@ export interface Chat {
   slot: string;
   agent: string;
   model: string;
-  // sandbox is the runner the chat runs on; unset means this machine.
+  // sandbox is the runner the chat runs on; unset means Home's machine.
   sandbox?: string;
+  // port is where Home publishes the chat's preview server; preview its state.
+  port?: number;
+  preview?: Preview;
   status: string;
   // Empty/unset keeps the agent's defaults; otherwise a supported effort level.
   effort?: string;
@@ -681,6 +684,20 @@ export interface ChatEvent {
   // A phase with no kind means the chat has none now.
   phase?: Phase | { kind: "" };
   msgs?: MsgChange[];
+}
+// The chat's preview server; see docs/preview.md. url is what this device
+// opens. warn says why it reaches only Home's machine.
+export interface Preview {
+  url?: string;
+  running: boolean;
+  up: boolean;
+  error?: string;
+  warn?: string;
+  since?: number;
+}
+// A preview came up; sent once per start so a device can open a tab.
+export interface PreviewEvent {
+  preview: { chat: string; project: string; url: string };
 }
 // MsgChange is a whole message, or text and tools a message gained.
 export interface MsgChange {

@@ -93,3 +93,8 @@ Previously imported chats remain read-only. Pick them from the project’s Ended
 
 Export Markdown and Export JSONL download saved conversation text without tools, attachments, context
 or raw sessions. Review the export before sharing.
+
+The actions start with the chat's preview server: Start preview runs the repo's exo.json preview
+command in the chat's sandbox, Restart and Stop appear while it runs, and Open preview links to it in
+a new tab once it answers. The facts line says Preview starting, up or stopped, with the failure or
+the reason it reaches only Home in the tooltip. See [preview servers](../../../docs/preview.md).

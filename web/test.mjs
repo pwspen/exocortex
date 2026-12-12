@@ -45,6 +45,8 @@ const { outputFiles } = await build({
       export { presetName, hex, builtinPresets } from "./src/app/theme";
       export { taskOnlyEvent } from "./src/shared/events";
       export { codeword, setCodeword, withoutCodeword } from "./src/shared/codeword";
+      export { previewAutoOpen, setPreviewAutoOpen, previewEvent, previewCameUp } from "./src/shared/preview";
+      export { previewStatus, PreviewControls } from "./src/chat/preview";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
       export { EditBars, editFills, Checks, CommitLine } from "./src/shared/components";
       export { mergeState } from "./src/shared/chat";
@@ -75,7 +77,8 @@ const { outputFiles } = await build({
 });
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, autoLabel, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, foldCoverage, coverageColor, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
-  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens } = await import(
+  stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens,
+  previewAutoOpen, setPreviewAutoOpen, previewEvent, previewCameUp, previewStatus, PreviewControls } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -895,6 +898,52 @@ test("the codeword is a browser preference with defaults", () => {
   assert.equal(codeword().prefix, "computer");
   setCodeword(null);
   assert.equal(codeword().on, true);
+});
+
+test("a preview's header line follows its state", () => {
+  assert.equal(previewStatus(undefined).text, "");
+  assert.equal(previewStatus({ running: true, up: false }).text, "Preview starting…");
+  const up = previewStatus({ running: true, up: true, url: "https://home:4000/", warn: "Reachable only on Home's machine: no public host" });
+  assert.equal(up.text, "Preview up");
+  assert.match(up.title, /only on Home/);
+  assert.equal(previewStatus({ running: false, up: false, error: "Stopped." }).text, "Preview stopped");
+  const failed = previewStatus({ running: false, up: false, error: "The preview command exited: exit status 2\nmake: *** error" });
+  assert.equal(failed.text, "Preview: The preview command exited: exit status 2");
+  assert.match(failed.title, /make/);
+});
+
+test("preview controls link to a live server and offer start, restart and stop", () => {
+  const labels = (chat, open = true) =>
+    nodes(PreviewControls({ chat, open }), n => n.type === "a" || n.type === "button").map(n => n.props.children);
+  assert.deepEqual(labels({ id: "c1" }), ["Start preview"]);
+  assert.deepEqual(labels({ id: "c1" }, false), []);
+  assert.deepEqual(labels({ id: "c1", preview: { running: true, up: false } }), ["Restart preview", "Stop preview"]);
+  const live = { id: "c1", preview: { running: true, up: true, url: "https://home:4000/" } };
+  assert.deepEqual(labels(live), ["Open preview", "Restart preview", "Stop preview"]);
+  const link = nodes(PreviewControls({ chat: live, open: true }), n => n.type === "a")[0];
+  assert.equal(link.props.href, "https://home:4000/");
+  assert.equal(link.props.target, "_blank");
+  assert.deepEqual(labels({ id: "c1", preview: { running: true, up: true, url: "https://home:4000/" } }, false), ["Open preview"]);
+});
+
+test("opening preview tabs is a device preference that falls back to a toast", () => {
+  const ev = { preview: { chat: "c1", project: "p", url: "https://home:4000/" } };
+  assert.equal(previewEvent(ev), true);
+  assert.equal(previewEvent({ tasks: true }), false);
+  assert.equal(previewEvent({ preview: {}, seq: 1 }), false);
+  const opened = [];
+  const opener = (url, name) => { opened.push([url, name]); return {}; };
+  assert.equal(previewAutoOpen(), false);
+  previewCameUp(ev, opener);
+  assert.deepEqual(opened, []);
+  setPreviewAutoOpen(true);
+  assert.equal(previewAutoOpen(), true);
+  previewCameUp(ev, opener);
+  assert.deepEqual(opened, [["https://home:4000/", "exo-preview-c1"]]);
+  previewCameUp(ev, () => null);
+  assert.deepEqual(opened.length, 1);
+  setPreviewAutoOpen(false);
+  assert.equal(previewAutoOpen(), false);
 });
 
 // typeInto types into a composer's box and reports what it sent.

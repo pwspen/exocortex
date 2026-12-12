@@ -26,14 +26,14 @@ const (
 
 var hostTools = []gatewayTool{{
 	Name: toolHostRun,
-	Description: "Run a shell script on the person's own machine, outside your container, once they approve it in exo. " +
-		"Use it only for what your container can't do: the host's own tools and SDKs (such as swiftc, xcodebuild or " +
-		"codesign on macOS), hardware like the microphone or camera, the keychain, launchd, system permission prompts, " +
+	Description: "Run a shell script on Home, the machine exo runs on, outside your container, once the person approves it in exo. " +
+		"Use it only for what your container can't do: that machine's own tools and SDKs (such as swiftc, xcodebuild or " +
+		"codesign on a Mac), its hardware, keychain, launchd or system permission prompts, " +
 		"checking how something behaves on the real machine, or looking at what your container can't see, such as the " +
 		"project's main checkout or other folders there (git status, git diff, ls, cat). Don't use it for builds, tests " +
 		"or anything else that works in your container. Each call stops your turn until the person decides, so put all the work in one " +
 		"script and write it out in full instead of running a script or Makefile from the worktree, so they can see " +
-		"everything they approve. It runs with their login shell in this chat's project folder, at the same path as in " +
+		"everything they approve. It runs with the person's login shell in this chat's project folder, at the same path as in " +
 		"your container, and the result is the exit code and the last 20 KB of output.",
 	Schema: object([]string{"command", "why"}, map[string]any{
 		"command": map[string]any{"type": "string", "description": "The shell script, written out in full."},
@@ -105,7 +105,7 @@ func holdHostRun(a *App, chat string, args json.RawMessage) (Call, error) {
 		fmt.Fprintf(&b, "\n\n**Runs code from the worktree, which the agent can edit:** `%s`. You're approving whatever that holds when it runs.",
 			strings.Join(used, "`, `"))
 	}
-	return Call{Title: "running a command on " + hostName() + ", your machine", Ask: Ask{Detail: b.String(), Cwd: dir, Boundary: "host"}}, nil
+	return Call{Title: "running a command on " + hostName() + ", Home's machine", Ask: Ask{Detail: b.String(), Cwd: dir, Boundary: "host"}}, nil
 }
 
 func runHostRun(a *App, chat string, args json.RawMessage) (string, error) {

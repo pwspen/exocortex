@@ -884,6 +884,19 @@ func (a *App) routes() http.Handler {
 		}
 		return a.Send(id, b)
 	})
+	act("preview", func(id string, r *http.Request) (any, error) {
+		var b struct {
+			Action string `json:"action"`
+		}
+		if err := readBody(r, &b); err != nil {
+			return nil, err
+		}
+		if b.Action == "stop" {
+			a.stopPreview(id)
+			return a.previewOf(id), nil
+		}
+		return a.StartPreview(id)
+	})
 	act("answer", func(id string, r *http.Request) (any, error) {
 		var b struct {
 			Call string `json:"call"`
@@ -957,7 +970,9 @@ func (a *App) guard(app http.Handler) http.Handler {
 		}
 		// Refusing other hostnames stops DNS rebinding from reaching the API.
 		// The one other name allowed is the public host a proxy forwards from.
-		if host != "127.0.0.1" && host != "localhost" && host != "::1" && !containerHosts[host] && !a.remoteHost(r.Host) {
+		// A snapshot preview of exo is read-only display data that exo serves
+		// on the tailnet under a chat's port, so it answers to any name.
+		if !a.previewMode && host != "127.0.0.1" && host != "localhost" && host != "::1" && !containerHosts[host] && !a.remoteHost(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
@@ -1317,7 +1332,9 @@ func (a *App) listen() (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	// A snapshot preview in a container listens on every interface, since its
+	// published port reaches the container's address, not its loopback.
+	if ip := net.ParseIP(host); !a.previewMode && host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return nil, fmt.Errorf("listen must be a loopback address until multi-machine support exists, got %s", a.cfg.Listen)
 	}
 	l, err := net.Listen("tcp", a.cfg.Listen)

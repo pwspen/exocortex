@@ -134,8 +134,9 @@ for small lookups.
 
 Restarting is a person's button, or a merge. Agents shouldn't run `setup-service.sh`: it would stop
 the chat doing it. Rollback covers a build that won't start, not one that starts and misbehaves. For
-that, fall back to Claude Code in a terminal. The UI has no per-chat preview, so frontend changes only
-show after a merge and restart. It would need a second exo running from the worktree.
+that, fall back to Claude Code in a terminal. A chat's preview server runs exo's snapshot preview from
+the worktree, so frontend changes show there before a merge; the live app itself changes only after a
+merge and restart.
 
 The frontend is rebuilt and swapped in, not hot-reloaded. The esbuild build takes well under a second,
 so a dev server with HMR wouldn't be noticeably faster and would be one more process to run. A swapped
@@ -195,8 +196,6 @@ codeword works on whatever lands in the draft, so exo carries no speech runtime.
 - Highlight-to-fork and forking chats (`--fork-session` works; there is no UI).
 - Question and task classification.
 - Attaching non-image files.
-- Running a repo's dev server. Hosted sites are static for now.
-- Per-chat previews of hosted sites.
 - Browser notifications for the attention queue.
 - Retention and cleanup for branches of closed chats.
 

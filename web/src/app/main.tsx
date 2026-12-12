@@ -9,7 +9,7 @@ import { ProjectView } from "../projects/project";
 import { ProjectsPage } from "../projects/projects";
 import { SearchPage } from "../search/search";
 import { SettingsPage } from "../settings/settings";
-import type { AgentInfo, AppState, ChatEvent, Meter, RunPodMeter, Slot } from "../shared/api";
+import type { AgentInfo, AppState, ChatEvent, Meter, PreviewEvent, RunPodMeter, Slot } from "../shared/api";
 import { api, closeChat, post, signedOutEvent } from "../shared/api";
 import { chatDot, chatName, projectDot } from "../shared/chat";
 import { Gauge, setCommitBlocks } from "../shared/components";
@@ -33,6 +33,7 @@ import {
   splitClick,
   waiting,
 } from "../shared/navigation";
+import { previewCameUp, previewEvent } from "../shared/preview";
 import { setRunners } from "../shared/runners";
 import { RunningSlots, SlotIcon, setRosterIcons } from "../shared/slots";
 import { UsagePage } from "../usage/usage";
@@ -290,9 +291,13 @@ function App() {
     addEventListener("hashchange", onHash);
     const es = new EventSource("/api/events");
     es.onmessage = (e) => {
-      const ev = JSON.parse(e.data) as ChatEvent | { restart: true } | { tasks: true };
+      const ev = JSON.parse(e.data) as ChatEvent | PreviewEvent | { restart: true } | { tasks: true };
       if (taskOnlyEvent(ev)) {
         for (const listen of workListeners) listen();
+        return;
+      }
+      if (previewEvent(ev)) {
+        previewCameUp(ev);
         return;
       }
       if ("seq" in ev) {

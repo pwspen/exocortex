@@ -113,7 +113,7 @@ const commitDescriptionGuidance = "Scale commit description detail roughly with 
 
 const folderGuidance = "When working in a folder, consult the applicable README and AGENTS.md guidance from the repository root down to that folder."
 
-const browserGuide = "To check a page, start the repo's preview command from exo.json yourself with PORT set to a free loopback port. Use the Playwright MCP browser in this chat to inspect the page, its console and network, or take screenshots. Stop the preview when done. Never open or ask for the person's browser."
+const browserGuide = "The project's web interface is its preview server: the preview command in exo.json, which must serve on $HOST:$PORT. exo runs it for this chat on the chat's own port and publishes it on the person's tailnet, so they see the same server from any of their devices. Use the exo preview tool to start, restart or stop it and to get its URLs; don't start the command yourself or pick ports. Inspect it with the Playwright MCP browser in this chat: the page, its console and network, or screenshots. When a page is worth the person's look, say so and give the URL the tool returned for them; it isn't on their machine, so never offer to open their browser."
 
 const plotGuide = `To show the person a plot, write a JSON spec to a file ending in .plot.json in the worktree and embed it like an image, ![caption](path/name.plot.json); exo saves a copy in the chat and draws it with zoom, log/linear toggles and series you can hide. Spec: {"title":"…","kind":"line|points|bars","x":{"label":"…","log":false,"time":false,"values":[…]},"y":{"label":"…","log":false},"series":[{"name":"…","y":[…],"x":[…],"kind":"…"}]}. Series use their own x, else x.values, else indices; null y leaves a gap; time x is Unix seconds. Write it from any language; don't install a plotting library for this.`
 
@@ -161,8 +161,8 @@ var segments = []segment{
 			"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have."},
 	{Key: promptBrowser, Label: "Preview and browser", Where: placeSystem, Text: browserGuide},
 	{Key: promptPlots, Label: "Plots", Where: placeSystem, Text: plotGuide},
-	{Key: promptHostRun, Label: "Commands on this machine", Where: placeSystem,
-		Text: "In a container, exo's host_run tool asks the person to run a script on their own machine, for what only it can do, such as macOS-only tools or the microphone. Each call waits for their approval, so use it rarely and put everything in one script."},
+	{Key: promptHostRun, Label: "Commands on Home's machine", Where: placeSystem,
+		Text: "In a container, exo's host_run tool asks the person to run a script on Home, the machine exo runs on, for what only it can do, such as its own tools and SDKs. Each call waits for their approval, so use it rarely and put everything in one script."},
 	{Key: promptChoices, Label: "Offering choices", Where: placeSystem,
 		Text: "To offer the person a choice, use exo's tools: propose for plans to implement, where picking one switches the chat to implementing it, and ask for clarifying questions. " +
 			"Don't use your harness's own question or plan-approval tools. Give 1-3 plans or 1-5 clarification options, only as many as are really distinct. Order multiple plans along the short-term fix to long-term structural improvement spectrum, with broader options building on earlier ones; explain edit cost and mark the recommendation. " +
