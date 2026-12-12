@@ -1,15 +1,10 @@
 package app
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,9 +12,7 @@ import (
 )
 
 const (
-	decisionUVVersion = "0.11.4"
-	decisionUVSHA256  = "9b9cb6c6f58c3246dbf3351ed4e97c500bc3266f5f237d2fd620b66e1c31dc56"
-	decisionPython    = "3.13.12"
+	decisionPython = "3.13.12"
 
 	flashRepository = "perplexity-ai/pplx-decider-flash-v1.2"
 	flashRevision   = "9ff7cf9838e59df461c276b7699d56b244d2af58"
@@ -56,7 +49,7 @@ func provisionDecision(ctx context.Context, preset decisionPreset, progress func
 		return err
 	}
 	progress("Preparing the pinned Python installer")
-	uv, err := installDecisionUV(ctx, filepath.Dir(root))
+	uv, err := miseTool(ctx, "uv", uvVersion)
 	if err != nil {
 		return fmt.Errorf("install uv: %w", err)
 	}
@@ -156,66 +149,6 @@ func provisionKev(root, uv string, progress func(string), run decisionInstallCom
 		return err
 	}
 	return run(source, hf, "download", kevBase, "--revision", kevBaseRevision, "--include", "*.json", "--include", "*.safetensors", "--include", "*.txt", "--include", "*.jinja")
-}
-
-func installDecisionUV(ctx context.Context, root string) (string, error) {
-	dir := filepath.Join(root, "uv-"+decisionUVVersion)
-	path := filepath.Join(dir, "uv")
-	if _, err := os.Stat(path); err == nil {
-		return path, nil
-	}
-	const archive = "uv-aarch64-apple-darwin.tar.gz"
-	u := "https://github.com/astral-sh/uv/releases/download/" + decisionUVVersion + "/" + archive
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download failed with %s", res.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-	if err != nil {
-		return "", err
-	}
-	if fmt.Sprintf("%x", sha256.Sum256(data)) != decisionUVSHA256 {
-		return "", errors.New("download checksum did not match")
-	}
-	compressed, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return "", err
-	}
-	defer compressed.Close()
-	reader := tar.NewReader(compressed)
-	for {
-		header, err := reader.Next()
-		if errors.Is(err, io.EOF) {
-			return "", errors.New("archive did not contain uv")
-		}
-		if err != nil {
-			return "", err
-		}
-		if header.Typeflag == tar.TypeReg && header.Name == "uv-aarch64-apple-darwin/uv" {
-			break
-		}
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	file, err := os.CreateTemp(dir, "uv-")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(file.Name())
-	_, copyErr := io.Copy(file, reader)
-	if err := errors.Join(copyErr, file.Chmod(0o700), file.Close()); err != nil {
-		return "", err
-	}
-	return path, os.Rename(file.Name(), path)
 }
 
 // Resolved for arm64 macOS 14+ and Python 3.13 with a 2026-11-15 release cutoff.

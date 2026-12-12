@@ -463,7 +463,7 @@ RunPod API key under **Settings → SkyPilot** to enable `sky_launch`, `sky_stat
 Running rentals are listed under **Settings → Machines**.
 Each launch requires approval in exo. The card shows the GPU, hourly estimate, rental deadline,
 and estimated total. SkyPilot installs on first use under `~/.exo/tools/skypilot` with a pinned
-version and a fixed dependency publication cutoff. exo installs a verified copy of uv if needed.
+version and a fixed dependency publication cutoff. exo installs its pinned uv through mise if needed.
 The host needs OpenSSH and rsync.
 
 The RunPod key and SkyPilot state live on this machine under exo's private home. exo gives

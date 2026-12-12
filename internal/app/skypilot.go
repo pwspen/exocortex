@@ -1,12 +1,9 @@
 package app
 
 import (
-	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,12 +160,9 @@ func skyInstall(bin string) error {
 	if _, err := os.Stat(bin); err == nil {
 		return nil
 	}
-	uv, err := exec.LookPath("uv")
+	uv, err := miseTool(context.Background(), "uv", uvVersion)
 	if err != nil {
-		uv, err = installSkyUV()
-		if err != nil {
-			return err
-		}
+		return err
 	}
 	dir := filepath.Dir(filepath.Dir(bin))
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
@@ -182,58 +175,6 @@ func skyInstall(bin string) error {
 	_, err = skyExec(5*time.Minute, env, uv, "pip", "install", "--python", filepath.Join(dir, "bin", "python"),
 		"--exclude-newer", skyCutoff, "skypilot[runpod]=="+skyVersion)
 	return err
-}
-
-func installSkyUV() (string, error) {
-	const version = "0.11.4"
-	type asset struct{ target, sha string }
-	assets := map[string]asset{
-		"darwin/arm64": {"aarch64-apple-darwin", "9b9cb6c6f58c3246dbf3351ed4e97c500bc3266f5f237d2fd620b66e1c31dc56"},
-		"darwin/amd64": {"x86_64-apple-darwin", "c326edaf3fd492f53d1c58777f3459c0d87bf9dae8d89e80aec4b0da6622dcf3"},
-		"linux/arm64":  {"aarch64-unknown-linux-gnu", "f5aa91bba0b98d85a4e5262e2847f9ab2273c754f6374dff62b37ef18c65a2e7"},
-		"linux/amd64":  {"x86_64-unknown-linux-gnu", "12f9a192bb32d70470aa22cbd2a193d1323a3f58f6ac5f9e3866aaca760c98c6"},
-	}
-	a, ok := assets[runtime.GOOS+"/"+runtime.GOARCH]
-	if !ok {
-		return "", errors.New("install uv to use SkyPilot on this platform")
-	}
-	path := filepath.Join(toolsDir(), "uv", version, "uv")
-	if _, err := os.Stat(path); err == nil {
-		return path, nil
-	}
-	client := http.Client{Timeout: 2 * time.Minute}
-	prefix := "uv-" + a.target
-	resp, err := client.Get("https://github.com/astral-sh/uv/releases/download/" + version + "/" + prefix + ".tar.gz")
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download uv: %s", resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	if err != nil || fmt.Sprintf("%x", sha256.Sum256(b)) != a.sha {
-		return "", errors.New("downloaded uv did not match its pinned checksum")
-	}
-	gz, err := gzip.NewReader(bytes.NewReader(b))
-	if err != nil {
-		return "", err
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
-	for {
-		h, err := tr.Next()
-		if err != nil {
-			return "", fmt.Errorf("find uv in its archive: %w", err)
-		}
-		if h.Name == prefix+"/uv" {
-			data, err := io.ReadAll(tr)
-			if err != nil {
-				return "", err
-			}
-			return path, skyFile(path, data, 0o700)
-		}
-	}
 }
 
 func prepareSky(key, bin string, shutdown bool) (skyEndpoint, error) {

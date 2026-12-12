@@ -318,5 +318,8 @@ func TestMisePinsAgree(t *testing.T) {
 				}
 			}
 		}
+		if strings.HasSuffix(file, "Containerfile") && !strings.Contains(text, "uv:"+uvVersion+"@") {
+			t.Errorf("%s doesn't copy uv %s", file, uvVersion)
+		}
 	}
 }

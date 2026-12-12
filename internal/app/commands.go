@@ -11,6 +11,7 @@ package app
 // image. See docs/commands.md.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -331,6 +332,35 @@ func miseBinary(goos, goarch string) (string, error) {
 		return "", fmt.Errorf("install mise %s: %w", miseVersion, err)
 	}
 	return bin, nil
+}
+
+// uvVersion is the uv exo's own Python tooling runs under: SkyPilot and the
+// local decision models. The sandbox image copies the same release.
+const uvVersion = "0.11.4"
+
+// miseTool installs tool@version through exo's mise when it isn't yet, and
+// returns the path of its executable. Tools exo needs itself come from here,
+// so one pinned mise verifies every download instead of a fetcher per tool.
+func miseTool(ctx context.Context, tool, version string) (string, error) {
+	mise, err := miseBinary(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return "", err
+	}
+	spec := tool + "@" + version
+	run := func(args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, mise, args...)
+		cmd.Env = append(os.Environ(), "MISE_YES=1")
+		out, err := cmd.Output()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return "", fmt.Errorf("mise %s: %w: %s", strings.Join(args, " "), err, tail(string(exit.Stderr), installTail))
+		}
+		return strings.TrimSpace(string(out)), err
+	}
+	if _, err := run("install", spec); err != nil {
+		return "", err
+	}
+	return run("which", tool, "--tool", spec)
 }
 
 // installMise fetches a release tarball to disk, checks it, and keeps its
