@@ -5,21 +5,40 @@
 #
 # Clones into $EXO_DIR (default ~/projects/exocortex), or updates an existing
 # clone, builds the UI and binary, and runs setup-service.sh so exo starts at
-# login and comes back after a crash. Needs git, Go and Node on PATH; agents
-# (Claude Code, pi or Codex) are installed separately.
+# login and comes back after a crash. Needs git, Go, Node (with npm) and make
+# on PATH; agents (Claude Code, pi or Codex) are installed separately.
 set -euo pipefail
 
 repo="https://github.com/pwspen/exocortex.git"
 dir="${EXO_DIR:-$HOME/projects/exocortex}"
 
+# Official install page for each required tool. npm ships with Node.js.
+install_link() {
+  case $1 in
+    git) echo "https://git-scm.com/downloads" ;;
+    go) echo "https://go.dev/dl/" ;;
+    node | npm) echo "https://nodejs.org/en/download" ;;
+    make) echo "https://www.gnu.org/software/make/" ;;
+  esac
+}
+
+echo "Checking dependencies"
 missing=()
-for tool in git go node npm; do
-  command -v "$tool" >/dev/null || missing+=("$tool")
+for tool in git go node npm make; do
+  if path=$(command -v "$tool" 2>/dev/null); then
+    echo "  ok       $tool ($path)"
+  else
+    echo "  missing  $tool -> install from $(install_link "$tool")"
+    missing+=("$tool")
+  fi
 done
 if ((${#missing[@]})); then
-  echo "Install these first and rerun: ${missing[*]}" >&2
+  echo >&2
+  echo "Missing: ${missing[*]}" >&2
+  echo "Install them (links above), then rerun the same install command." >&2
   exit 1
 fi
+echo
 
 if [[ -d $dir/.git ]]; then
   echo "Updating $dir"
