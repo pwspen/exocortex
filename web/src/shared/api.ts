@@ -425,6 +425,8 @@ export interface PeerView {
   online: boolean;
   role?: string;
   can_move?: boolean;
+  // Why an idle peer can't become Home, when it can't.
+  note?: string;
 }
 export interface RunnerView {
   id: string;

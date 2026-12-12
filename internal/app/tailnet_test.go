@@ -140,3 +140,50 @@ func TestServeWarningStaysOnThisMachine(t *testing.T) {
 		t.Fatal("peers through Serve don't, got", ans)
 	}
 }
+
+func TestMoveNoteSaysWhyAPeerCantBecomeHome(t *testing.T) {
+	self := tailPeer{Host: "mac.ts.net", User: 7}
+	idle := func(ans homeAnswer, user uint64) PeerView {
+		return PeerView{tailPeer: tailPeer{Host: "box.ts.net", User: user}, Role: roleIdle, answer: ans}
+	}
+	ready := homeAnswer{Role: roleIdle, Home: "mac.ts.net", Receives: true}
+	cases := []struct {
+		name, want string
+		host       string
+		p          PeerView
+	}{
+		{"ready", "", "mac.ts.net", idle(ready, 7)},
+		{"home peer", "", "mac.ts.net", PeerView{Role: roleHome}},
+		{"other account", "a shared or tagged device can't receive a move", "mac.ts.net", idle(ready, 8)},
+		{"public host", "Home's public host must be its tailnet name to move", "other.example", idle(ready, 7)},
+		{"unlinked", "hasn't found a Home yet", "mac.ts.net", idle(homeAnswer{Role: roleIdle}, 7)},
+		{"other home", "linked to desk.ts.net, not this Home", "mac.ts.net", idle(homeAnswer{Role: roleIdle, Home: "desk.ts.net"}, 7)},
+		{"blocked", "holds state", "mac.ts.net", idle(homeAnswer{Role: roleIdle, Home: "mac.ts.net", Blocked: "holds state"}, 7)},
+	}
+	for _, c := range cases {
+		if got := moveNote(self, c.host, c.p); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIdleAnswerSaysWhatBlocksAMove(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, role: roleIdle, homeAt: "desk.ts.net"}
+	r := httptest.NewRequest("GET", "https://box.ts.net/api/home", nil)
+	if ans := a.homeAnswerFor(r); !ans.Receives || ans.Blocked != "" {
+		t.Fatal("an empty linked idle exo receives, got", ans)
+	}
+	if err := os.WriteFile(filepath.Join(exoHome(), "projects.json"), []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ans := a.homeAnswerFor(r); ans.Receives || !strings.Contains(ans.Blocked, "earlier run") {
+		t.Fatal("leftover state blocks and says so, got", ans)
+	}
+	if err := os.WriteFile(pendingHomePath(), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ans := a.homeAnswerFor(r); ans.Receives || !strings.Contains(ans.Blocked, "under way") {
+		t.Fatal("a pending move blocks first, got", ans)
+	}
+}

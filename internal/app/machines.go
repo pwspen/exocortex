@@ -118,8 +118,8 @@ func (a *App) MachinesView() MachinesView {
 		v.Peers = probePeers(peers)
 		for i := range v.Peers {
 			p := &v.Peers[i]
-			p.CanMove = self.User != 0 && p.User == self.User && self.Host == home.PublicHost &&
-				p.Role == roleIdle && p.answer.Receives && p.answer.Home == self.Host
+			p.Note = moveNote(self, home.PublicHost, *p)
+			p.CanMove = p.Role == roleIdle && p.Note == ""
 		}
 		sort.Slice(v.Peers, func(i, j int) bool { return v.Peers[i].Name < v.Peers[j].Name })
 	}

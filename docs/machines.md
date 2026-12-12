@@ -41,7 +41,8 @@ so install additional devices while Home is reachable.
 
 In **Settings → Rules → Machines**, choose **Make <device> Home** for an empty, idle installation
 linked to this Home. Both installations need to be online, reachable through Tailscale Serve and
-owned by the same Tailscale account. Shared and tagged devices cannot receive a move.
+owned by the same Tailscale account. Shared and tagged devices cannot receive a move. When an idle
+device shows no button, its line says which of these it fails.
 
 Wait for active turns, tool calls and checks to finish. exo pauses new work, shelves open chats
 and writes a local backup under `~/.exo/backups/`. It streams that bundle to the selected device.

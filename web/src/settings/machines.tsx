@@ -157,7 +157,7 @@ export function MachinesSettings() {
             {p.os} ·{" "}
             {p.online
               ? p.role
-                ? `exo installed, ${p.role === "home" ? "Home" : "idle"}`
+                ? `exo installed, ${p.role === "home" ? "Home" : "idle"}${p.note ? ` · ${p.note}` : ""}`
                 : "no exo"
               : "offline"}
           </span>

@@ -93,6 +93,8 @@ type homeAnswer struct {
 	// Home is where this exo sends its browser when idle.
 	Home     string `json:"home,omitempty"`
 	Receives bool   `json:"receives,omitempty"`
+	// Blocked is why an idle exo can't receive a move, for Home's Machines page.
+	Blocked string `json:"blocked,omitempty"`
 	// ServeWarn is why Tailscale Serve isn't set up, told only to callers on
 	// this machine: the installer prints it. See setup-service.sh.
 	ServeWarn string `json:"serve_warn,omitempty"`
@@ -127,7 +129,31 @@ type PeerView struct {
 	// Role is home or idle when exo answered, else empty.
 	Role    string `json:"role,omitempty"`
 	CanMove bool   `json:"can_move,omitempty"`
-	answer  homeAnswer
+	// Note says why an idle peer can't become Home, when it can't.
+	Note   string `json:"note,omitempty"`
+	answer homeAnswer
+}
+
+// moveNote is why an idle peer gets no Make Home button: the first failing
+// condition of the move rule, in the order a person can act on it.
+func moveNote(self tailPeer, publicHost string, p PeerView) string {
+	switch {
+	case p.Role != roleIdle:
+		return ""
+	case self.User == 0 || p.User != self.User:
+		return "a shared or tagged device can't receive a move"
+	case self.Host != publicHost:
+		return "Home's public host must be its tailnet name to move"
+	case p.answer.Home == "":
+		return "hasn't found a Home yet"
+	case p.answer.Home != self.Host:
+		return "linked to " + p.answer.Home + ", not this Home"
+	case p.answer.Blocked != "":
+		return p.answer.Blocked
+	case !p.answer.Receives:
+		return "can't receive a move"
+	}
+	return ""
 }
 
 // probePeers asks every online peer at once.
@@ -244,7 +270,14 @@ func (a *App) homeAnswerFor(r *http.Request) homeAnswer {
 		ans.ID = homeID()
 	} else {
 		_, pending := os.Stat(pendingHomePath())
-		ans.Receives = a.homeAt != "" && !hasState() && errors.Is(pending, os.ErrNotExist)
+		switch {
+		case !errors.Is(pending, os.ErrNotExist):
+			ans.Blocked = "a move to it is already under way"
+		case hasState():
+			ans.Blocked = "holds exo state from an earlier run; empty its ~/.exo to receive a move"
+		case a.homeAt != "":
+			ans.Receives = true
+		}
 	}
 	return ans
 }
