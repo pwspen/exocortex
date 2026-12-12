@@ -190,8 +190,42 @@ is_up() {
   return 1
 }
 
+
+# Tailscale Serve gives exo its HTTPS address on the tailnet; exo sets it up at
+# start and tells loopback callers why when it couldn't (see ensureServe in
+# internal/app/tailnet.go). On Linux the service can't change Serve until this
+# user is tailscaled's operator, a one-time grant only sudo can make, so it
+# happens here, where sudo can prompt.
+tailscale_bin="$(command -v tailscale || true)"
+if [[ -z $tailscale_bin && -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]]; then
+  tailscale_bin=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+fi
+serve_warn() {
+  curl -fs "http://$listen/api/home" | sed -n 's/.*"serve_warn"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+}
+report_tailnet() {
+  [[ -n $tailscale_bin ]] || return 0
+  local warn https
+  warn="$(serve_warn)"
+  if [[ $init == systemd && $warn == *--operator=* ]] && command -v sudo >/dev/null; then
+    echo "Tailscale Serve needs $USER to be tailscaled's operator, once. Asking sudo for that."
+    if sudo "$tailscale_bin" set --operator="$USER"; then
+      systemctl --user restart "$label.service"
+      is_up && warn="$(serve_warn)"
+    fi
+  fi
+  if [[ -n $warn ]]; then
+    echo "Not reachable on your tailnet yet: $warn" >&2
+    return 0
+  fi
+  https="$("$tailscale_bin" serve status 2>/dev/null | grep -o 'https://[^ ]*' | head -n 1)"
+  [[ -n $https ]] && echo "On your tailnet: $https"
+  return 0
+}
+
 if is_up; then
   echo "exo is running at http://$listen"
+  report_tailnet
   echo "Run $bin_dir/exo open to sign your browser in, once per browser."
   echo "Logs are in $exo_home/exo.log. Run this script again after rebuilding or changing Node versions."
   exit 0

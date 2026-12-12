@@ -32,7 +32,8 @@ browser needs one. An idle device stays idle when Home is offline and checks for
 when Home moves. Its normal operation leaves the history database unopened.
 
 exo uses Tailscale Serve for HTTPS, and defaults `public_host` to the local tailnet name.
-The Machines page shows setup errors. A fresh install that has never found Home can start a new
+The Machines page shows setup errors, and the installer prints them after starting exo; on Linux it
+grants this user Tailscale's operator permission, which Serve needs. A fresh install that has never found Home can start a new
 Home if all peers are unreachable. Discovery alone cannot tell an offline Home from a new tailnet,
 so install additional devices while Home is reachable.
 

@@ -373,7 +373,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/home/move", a.moveHomeRoute)
 	mux.HandleFunc("GET /api/home/confirm/{nonce}", a.confirmMove)
 	mux.HandleFunc("GET /api/home/outcome/{nonce}", a.moveOutcome)
-	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, a.homeAnswerFor(r), nil) })
 	mux.HandleFunc("PUT /api/sandbox", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Use string `json:"use"`

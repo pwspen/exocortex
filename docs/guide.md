@@ -486,7 +486,9 @@ them from approving their own calls. No other page may frame the app (`frame-anc
 serves it over HTTPS on your private network, and exo accepts that one extra hostname. With
 [Tailscale](https://tailscale.com) on both machine and phone, exo does this itself at start: it takes
 the machine's tailnet name as `public_host` when none is set and runs `tailscale serve --bg 7777` when
-nothing is served yet. If that fails, Machines says why; by hand it is:
+nothing is served yet. If that fails, Machines says why, and so does `setup-service.sh` after it starts
+exo. On Linux, tailscaled only lets root or its operator change Serve, so the script runs
+`sudo tailscale set --operator=$USER` once and restarts exo. By hand it is:
 
 ```bash
 tailscale serve --bg 7777        # prints https://<machine>.<tailnet>.ts.net

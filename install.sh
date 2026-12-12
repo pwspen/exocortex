@@ -4,8 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/pwspen/exocortex/main/install.sh | bash
 #
 # Clones into $EXO_DIR (default ~/projects/exocortex), or updates an existing
-# clone, builds the UI and binary, and runs setup-service.sh so exo starts at
-# login and comes back after a crash. Needs git, Go, Node (with npm) and make
+# clone, then runs setup-service.sh, which builds the UI and binary and makes
+# exo start at login, come back after a crash and reach the tailnet. Rerun it
+# any time to update and reconfigure. Needs git, Go, Node (with npm) and make
 # on PATH; agents (Claude Code, pi or Codex) are installed separately.
 set -euo pipefail
 
@@ -18,7 +19,7 @@ install_link() {
     git) echo "https://git-scm.com/downloads" ;;
     go) echo "https://go.dev/dl/" ;;
     node | npm) echo "https://nodejs.org/en/download" ;;
-    make) echo "https://www.gnu.org/software/make/" ;;
+    make) echo "https://www.gnu.org/software/make/ (xcode-select --install on macOS, apt install build-essential on Debian/Ubuntu)" ;;
   esac
 }
 
@@ -50,7 +51,6 @@ else
 fi
 
 cd "$dir"
-make
 ./setup-service.sh
 
 echo

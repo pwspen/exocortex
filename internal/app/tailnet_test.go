@@ -71,7 +71,7 @@ func TestIdleServerSendsBrowsersHome(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a := &App{cfg: Config{Listen: "127.0.0.1:7777", PublicHost: "mac.ts.net"}, role: roleIdle, homeAt: "desk.ts.net"}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, a.homeAnswerFor(r), nil) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://"+a.homeAt+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 	})
@@ -97,7 +97,7 @@ func TestIdleServerSendsBrowsersHome(t *testing.T) {
 func TestHomeAnswersPeersWithoutSignIn(t *testing.T) {
 	t.Setenv("EXO_HOME", t.TempDir())
 	a := &App{cfg: Config{Listen: "127.0.0.1:7777", PublicHost: "mac.ts.net"}, role: roleHome, hub: &Hub{}}
-	h := a.guard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) }))
+	h := a.guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reply(w, a.homeAnswerFor(r), nil) }))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "https://mac.ts.net/api/home", nil))
 	var ans homeAnswer
@@ -111,5 +111,32 @@ func TestHomeAnswersPeersWithoutSignIn(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "https://mac.ts.net/api/state", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatal("the rest still needs a sign-in, got", w.Code)
+	}
+}
+
+func TestServeFailureNamesTheOperatorFix(t *testing.T) {
+	err := serveFailure("7777", []byte("Access denied: serve config denied\n"), "synapso")
+	if !strings.Contains(err.Error(), "sudo tailscale set --operator=synapso") {
+		t.Fatal("a denied Serve change names the operator command, got", err)
+	}
+	err = serveFailure("7777", []byte("HTTPS is not enabled: https://login.tailscale.com/f/https"), "synapso")
+	if strings.Contains(err.Error(), "--operator") || !strings.Contains(err.Error(), "HTTPS is not enabled") {
+		t.Fatal("other failures pass tailscale's message through, got", err)
+	}
+}
+
+func TestServeWarningStaysOnThisMachine(t *testing.T) {
+	t.Setenv("EXO_HOME", t.TempDir())
+	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, role: roleIdle, homeAt: "desk.ts.net", serveWarn: "denied"}
+	local := httptest.NewRequest("GET", "http://127.0.0.1:7777/api/home", nil)
+	local.RemoteAddr = "127.0.0.1:5000"
+	if ans := a.homeAnswerFor(local); ans.ServeWarn != "denied" {
+		t.Fatal("a loopback caller such as the installer learns the warning, got", ans)
+	}
+	viaServe := httptest.NewRequest("GET", "https://mac.ts.net/api/home", nil)
+	viaServe.RemoteAddr = "127.0.0.1:5001"
+	viaServe.Header.Set("X-Forwarded-Proto", "https")
+	if ans := a.homeAnswerFor(viaServe); ans.ServeWarn != "" {
+		t.Fatal("peers through Serve don't, got", ans)
 	}
 }

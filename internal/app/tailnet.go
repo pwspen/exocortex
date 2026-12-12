@@ -93,6 +93,9 @@ type homeAnswer struct {
 	// Home is where this exo sends its browser when idle.
 	Home     string `json:"home,omitempty"`
 	Receives bool   `json:"receives,omitempty"`
+	// ServeWarn is why Tailscale Serve isn't set up, told only to callers on
+	// this machine: the installer prints it. See setup-service.sh.
+	ServeWarn string `json:"serve_warn,omitempty"`
 }
 
 // probeHome asks the exo behind a tailnet name what it is.
@@ -228,11 +231,15 @@ func decideRole() (string, string) {
 	return roleHome, ""
 }
 
-// homeAnswerFor is this exo's /api/home.
-func (a *App) homeAnswerFor() homeAnswer {
+// homeAnswerFor is this exo's /api/home. A request straight from loopback,
+// not forwarded by Serve, also learns why Serve isn't set up.
+func (a *App) homeAnswerFor(r *http.Request) homeAnswer {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	ans := homeAnswer{Role: a.role, Name: hostName(), Home: a.homeAt}
+	if remote, _, _ := net.SplitHostPort(r.RemoteAddr); net.ParseIP(remote).IsLoopback() && !forwardedHTTPS(r) {
+		ans.ServeWarn = a.serveWarn
+	}
 	if a.role == roleHome {
 		ans.ID = homeID()
 	} else {
@@ -245,7 +252,7 @@ func (a *App) homeAnswerFor() homeAnswer {
 // serveIdle exposes discovery and the handoff protocol, and sends browsers to Home.
 func (a *App) serveIdle(l net.Listener) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, _ *http.Request) { reply(w, a.homeAnswerFor(), nil) })
+	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, a.homeAnswerFor(r), nil) })
 	mux.HandleFunc("POST /api/home/receive", a.receiveHome)
 	mux.HandleFunc("GET /api/home/outcome/{nonce}", a.moveOutcome)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -359,9 +366,22 @@ func ensureServe(port string) error {
 		return errors.New("tailscale serve already serves something else; run tailscale serve --bg " + port + " to add exo")
 	}
 	if out, err := tailscaleCmd("serve", "--bg", port).CombinedOutput(); err != nil {
-		return fmt.Errorf("tailscale serve --bg %s: %s", port, strings.TrimSpace(string(out)))
+		return serveFailure(port, out, os.Getenv("USER"))
 	}
 	return nil
+}
+
+// serveFailure says why tailscale serve --bg failed. On Linux, tailscaled
+// only lets root or its operator change Serve, and the service runs as
+// neither, so the error names the one-time command that fixes it; the
+// installer runs it where sudo can prompt.
+func serveFailure(port string, out []byte, user string) error {
+	msg := strings.TrimSpace(string(out))
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "access denied") || strings.Contains(lower, "permission denied") || strings.Contains(lower, "--operator") {
+		return fmt.Errorf("tailscale serve needs permission for %s: run sudo tailscale set --operator=%s, then restart exo (%s)", user, user, msg)
+	}
+	return fmt.Errorf("tailscale serve --bg %s: %s", port, msg)
 }
 
 // joinTailnet decides this exo's role and, with Tailscale here, takes its
