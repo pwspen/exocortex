@@ -74,6 +74,23 @@ elif [[ $# -gt 0 ]]; then
   exit 2
 fi
 
+# mise installs the Go and Node mise.toml pins and runs the build task. exo
+# uses the copy install.sh fetched under its tools folder, else one on PATH.
+mise="${EXO_MISE:-}"
+if [[ -z $mise ]]; then
+  for candidate in "$exo_home"/tools/mise/*/mise; do
+    [[ -x $candidate ]] && mise="$candidate"
+  done
+fi
+if [[ -z $mise ]] && ! mise="$(command -v mise)"; then
+  echo "mise isn't installed. Run install.sh, which fetches exo's pinned release:" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/pwspen/exocortex/main/install.sh | bash" >&2
+  exit 1
+fi
+export MISE_YES=1
+"$mise" trust --quiet
+"$mise" install
+
 path=""
 add_path() {
   case ":$path:" in
@@ -82,7 +99,12 @@ add_path() {
   esac
 }
 add_path "$bin_dir"
-for tool in claude codex pi uv node go; do
+# The pinned toolchains come first, so exo's own go and npm calls use them.
+while IFS= read -r tooldir; do
+  [[ -n $tooldir ]] && add_path "$tooldir"
+done < <("$mise" bin-paths)
+add_path "$(dirname "$mise")"
+for tool in claude codex pi; do
   if found="$(command -v "$tool")"; then
     add_path "$(dirname "$found")"
   else
@@ -93,7 +115,7 @@ for dir in /opt/homebrew/bin /usr/local/bin /usr/bin /bin /usr/sbin /sbin; do
   add_path "$dir"
 done
 
-make
+"$mise" run build
 
 xml() {
   sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"

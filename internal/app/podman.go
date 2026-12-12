@@ -169,8 +169,8 @@ func (o *ociSandbox) status() (bool, string) {
 	return true, "Ready."
 }
 
-// linuxExo is the Linux build of exo for the VM's architecture, which make
-// puts beside exo itself.
+// linuxExo is the Linux build of exo for the VM's architecture, which the
+// build task puts beside exo itself.
 func (o *ociSandbox) linuxExo() (string, error) {
 	arch, err := o.run("info", "--format", "{{.Host.Arch}}")
 	if err != nil {
@@ -185,13 +185,13 @@ func (o *ociSandbox) linuxExo() (string, error) {
 	}
 	p := self + "-linux-" + arch
 	if _, err := os.Stat(p); err != nil {
-		return "", fmt.Errorf("%s is missing. Run make, which builds it, and if exo runs as a service, ./setup-service.sh", p)
+		return "", fmt.Errorf("%s is missing. Run mise run build, which builds it, and if exo runs as a service, ./setup-service.sh", p)
 	}
 	return p, nil
 }
 
 // exoDir is the folder containers mount at /opt/exo/bin, where the image links
-// /opt/exo/exo. make replaces the build beside exo, and a container that
+// /opt/exo/exo. A build replaces the file beside exo, and a container that
 // mounted that one file would be left with a deleted file; a file renamed into
 // a mounted folder shows through. Copying once per run keeps the containers'
 // exo the same version as the service.

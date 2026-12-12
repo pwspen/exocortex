@@ -298,3 +298,25 @@ func TestVersionIn(t *testing.T) {
 		}
 	}
 }
+
+// install.sh runs before the clone exists and the sandbox image is built from
+// its own file, so each carries the mise release by hand; they must agree.
+func TestMisePinsAgree(t *testing.T) {
+	for _, file := range []string{"../../install.sh", "../../sandbox/Containerfile"} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		if !strings.Contains(text, `"`+miseVersion+`"`) && !strings.Contains(text, "="+miseVersion) {
+			t.Errorf("%s doesn't pin mise %s", file, miseVersion)
+		}
+		for target, sum := range miseChecksums {
+			if strings.HasPrefix(target, "linux") || file == "../../install.sh" {
+				if !strings.Contains(text, sum) {
+					t.Errorf("%s lacks the %s checksum", file, target)
+				}
+			}
+		}
+	}
+}

@@ -137,7 +137,17 @@ func (a *App) RestartFrontend(slug string) error {
 func (a *App) restartFrontend(p Project) error {
 	a.restart.build.Lock()
 	defer a.restart.build.Unlock()
-	out, err := exec.Command("make", "-C", p.Repo, "web/dist/app.js").CombinedOutput()
+	// The repo's ui task, run with the mise exo itself uses (see commands.go).
+	mise, err := miseBinary(runtime.GOOS, runtime.GOARCH)
+	var out []byte
+	if err == nil {
+		cmd := exec.Command(mise, "run", "ui")
+		cmd.Dir = p.Repo
+		cmd.Env = append(os.Environ(), "MISE_YES=1", "MISE_TRUSTED_CONFIG_PATHS="+p.Repo)
+		out, err = cmd.CombinedOutput()
+	} else {
+		out = []byte(err.Error())
+	}
 	if err == nil {
 		version := nowMs()
 		dir := filepath.Join(uiRoot(), strconv.FormatInt(version, 10))

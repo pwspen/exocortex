@@ -1,11 +1,40 @@
 # Project commands, tools and env that exo, agents and you share. See docs/commands.md.
 
 # The languages this repo uses, pinned to the releases the sandbox image holds.
+# install.sh and setup-service.sh install them through mise, so building exo
+# needs nothing else on the machine.
 [tools]
 go = "1.27.3"
 node = "24.14.1"
 
+# A task runs again only when a source is newer than its outputs.
+[tasks.ui]
+description = "Build the web UI into web/dist"
+sources = ["web/src/**/*", "web/build.mjs", "web/package.json", "web/package-lock.json"]
+outputs = ["web/dist/app.js"]
+run = '''
+[ web/node_modules -nt web/package-lock.json ] || { npm --prefix web ci && touch web/node_modules; }
+npm --prefix web run build
+'''
+
+# exo-linux-<arch> runs inside chats' containers, for hooks and checks. See internal/app/sandbox.go.
+[tasks.build]
+description = "Build exo and its Linux build for the sandbox"
+depends = ["ui"]
+sources = ["main.go", "go.mod", "go.sum", "internal/**/*", "agent/**/*", "fields/**/*", "sandbox/**/*", "web/*.go", "web/dist/app.js"]
+outputs = ["exo"]
+run = '''
+go build -o exo .
+CGO_ENABLED=0 GOOS=linux GOARCH=$(go env GOARCH) go build -o "exo-linux-$(go env GOARCH)" .
+'''
+
+[tasks.check]
+description = "Run exo's checks on this repo"
+depends = ["build"]
+run = "./exo check"
+
 # exo sets PORT and HOST and runs this per chat; by hand: PORT=8000 HOST=127.0.0.1 mise run preview
 [tasks.preview]
 description = "Serve exo's read-only snapshot preview on $HOST:$PORT"
-run = 'make && EXO_LISTEN=${HOST:-127.0.0.1}:$PORT exec ./exo preview serve'
+depends = ["build"]
+run = 'EXO_LISTEN=${HOST:-127.0.0.1}:$PORT exec ./exo preview serve'

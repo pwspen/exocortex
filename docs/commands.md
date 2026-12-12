@@ -8,9 +8,12 @@ for commands today is the one that can describe a per-project toolchain later.
 
 A task is plain shell. Nobody who clones the repo needs mise to use it: `mise tasks` lists the
 verbs, and a task's `run` line can be copied into a terminal. mise itself is a dependency of exo's
-machines only. On Home, exo uses its pinned release under its tools folder, or a `mise` already on
-PATH, or downloads the pinned release and checks its checksum on first use. The sandbox image
-installs the same release. Repos carry only the text file.
+machines only. On Home, exo uses its pinned release under its tools folder, which `install.sh`
+fetches and checks against its checksum, or a `mise` already on PATH, or downloads the release
+itself on first use. The sandbox image installs the same release, and a test keeps the three pins
+the same. Repos carry only the text file. exo's own repo is a project like any other: `mise run
+build` installs the Go and Node its tools table pins and builds the UI and binaries, so
+`install.sh` needs only git, curl and tar on the machine.
 
 ## Standard commands
 

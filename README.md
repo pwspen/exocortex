@@ -23,12 +23,13 @@ Some languages have better toolchains than others, and we should prefer the ones
 The install command clones to `~/projects/exocortex` (set `EXO_DIR` to change that), builds, and
 installs exo as a login service. By hand:
 ```bash
-make                  # builds the UI and the Go binary
+mise run build        # installs the pinned Go and Node, builds the UI and the Go binary
 ./exo add ~/projects/my-repo
 ./exo serve           # http://127.0.0.1:7777; ./exo open signs a browser in
 ```
-You need Go and Node to build, and [Claude Code](https://code.claude.com) or
-[pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents. Checks use `uv` for Python and `rustup` for Rust.
+The install command needs only git, curl and tar: it fetches [mise](https://mise.jdx.dev), which
+installs the Go and Node `mise.toml` pins. You need [Claude Code](https://code.claude.com) or
+[pi](https://pi.dev) 1.4+, or [Codex](https://developers.openai.com/codex/app-server) CLI 0.167+ to run agents.
 exo is meant to run on a server box you reach from a laptop or phone over [Tailscale](https://tailscale.com);
 everything it shows you, chat pages and each project's preview server alike, has to work from there.
 To run it at login and restart it after a crash, through launchd on macOS or a systemd user unit on Linux:
