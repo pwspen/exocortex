@@ -9,6 +9,7 @@ The core reaches adapters through Runner and Kind; adapters reach it through Hos
 Tests isolate EXO_HOME and Git configuration and use fake services; never invoke a real agent.
 Only explicit EXO_TEST_CLI subprocesses may dispatch CLI commands from the test executable.
 The embedded allowlist lives beside its consumer here.
+Read [project commands](../../docs/commands.md) before changing how exo runs a repo's tasks or adds a standard one.
 Read [preview guidance](../../docs/preview.md) for preview and image changes.
 Read [chat plots](plots.md) before changing the plot spec, its capture or how it is drawn.
 Read [live events](events.md) before changing what pages are sent or how they stay in sync.

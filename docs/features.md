@@ -28,7 +28,8 @@
 - Agents rent RunPod GPUs through SkyPilot after you approve, and connect over SSH.
 - Agents in a container can ask to run one script on your own machine, such as a macOS-only build; each runs only after you approve it, and every request is logged.
 - Repos can host their own pages, on a separate origin from the app, and agents see frontends headless.
-- Every project's web interface is its exo.json preview command. exo runs it per chat on the chat's own port, publishes it on your tailnet as its own HTTPS origin, links it from the chat header and can open a tab on the devices you choose; the agent restarts it through a tool and sees the same server.
+- Project commands are tasks in each repo's mise.toml, which you, agents and exo run the same way; new projects start with the standard ones and an advisory check names what a project lacks.
+- Every project's web interface is its preview task. exo runs it per chat on the chat's own port, publishes it on your tailnet as its own HTTPS origin, links it from the chat header and can open a tab on the devices you choose; the agent restarts it through a tool and sees the same server.
 - Decisions and small tasks each pick a provider on the machine or in the cloud. All harnesses name chats through Small tasks.
 
 

@@ -122,12 +122,12 @@ func (a *App) CreateProject(name string, github bool) (Project, error) {
 	readme := fmt.Sprintf("# %s\n\nA new project. Say here what it is and the rules that apply.\n", name)
 	err = os.WriteFile(filepath.Join(dest, "README.md"), []byte(readme), 0o644)
 	if err == nil {
-		// The standard recipes start as stubs, so the web interface is part of
-		// the project from its first commit. See recipes.go.
-		_, err = scaffoldRecipes(dest, dest)
+		// The standard commands start as stubs, so the web interface is part
+		// of the project from its first commit. See commands.go.
+		_, err = scaffoldCommands(dest, dest)
 	}
 	if err == nil {
-		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "README.md", justfileNames[0]}, {"commit", "-qm", "Start " + name}} {
+		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "README.md", miseConfigs[0]}, {"commit", "-qm", "Start " + name}} {
 			if _, err = git(dest, args...); err != nil {
 				break
 			}

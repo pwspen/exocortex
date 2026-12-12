@@ -1,7 +1,7 @@
 package app
 
-// A project's preview server is its web interface: the preview recipe in its
-// justfile (see recipes.go), which exo runs in the chat's sandbox on the
+// A project's preview server is its web interface: the preview task in its
+// mise.toml (see commands.go), which exo runs in the chat's sandbox on the
 // chat's own port and publishes for the person on the tailnet. The agent's
 // headless browser and the person's devices see the same server. See
 // docs/preview.md.
@@ -165,16 +165,16 @@ func clearPreviewServes() {
 	}
 }
 
-// previewDir is the folder the chat's preview recipe runs in, once the
-// worktree's justfile defines one. See recipes.go.
+// previewDir is the folder the chat's preview task runs in, once the
+// worktree's mise config defines one. See commands.go.
 func (a *App) previewDir(c Chat, p Project) (string, error) {
 	dir := filepath.Join(c.Worktree, p.Path)
-	set := projectRecipes(dir, projectRoot(dir, p))
-	if set.File == "" {
-		return "", errors.New("the project has no justfile; add one with a preview recipe that serves on $HOST:$PORT (see docs/recipes.md)")
+	set := projectCommands(dir, projectRoot(dir, p))
+	if len(set.Files) == 0 {
+		return "", errors.New("the project has no mise.toml; add one with a preview task that serves on $HOST:$PORT (see docs/commands.md)")
 	}
-	if !set.has(recipePreview) {
-		return "", fmt.Errorf("%s has no preview recipe; add one that serves on $HOST:$PORT (see docs/recipes.md)", set.File)
+	if !set.has(commandPreview) {
+		return "", fmt.Errorf("%s has no preview task; add one that serves on $HOST:$PORT (see docs/commands.md)", set.Files[0])
 	}
 	return dir, nil
 }
@@ -285,7 +285,7 @@ func (a *App) runPreview(id string, c Chat, p Project, dir string, run *previewR
 		host = "0.0.0.0"
 	}
 	env := []string{fmt.Sprintf("PORT=%d", run.port), "HOST=" + host}
-	cmd, err := a.recipeCmd(c, dir, env, recipePreview)
+	cmd, err := a.startCommand(c, dir, env, commandPreview)
 	if err != nil {
 		fail(err.Error())
 		return
@@ -435,7 +435,7 @@ func (a *App) awaitPreview(id string) Preview {
 
 var previewTools = []gatewayTool{{
 	Name: toolPreview,
-	Description: "Start, restart, stop or report the project's preview server: the preview recipe in its justfile, which exo " +
+	Description: "Start, restart, stop or report the project's preview server: the preview task in its mise.toml, which exo " +
 		"runs in this chat's sandbox on the chat's own port and publishes for the person. It must listen on $HOST:$PORT. " +
 		"The result gives the URL for your Playwright browser and the URL the person opens on any of their devices. " +
 		"Restart it after a change the server can't reload itself, and tell the person when a page is worth their look.",

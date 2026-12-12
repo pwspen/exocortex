@@ -1,9 +1,9 @@
 # Preview servers and chat images
 
-A project's web interface is its preview server: the `preview` command in `exo.json`, which must
-serve the project on `$HOST:$PORT`. This is the one visualization channel exo supports, the way
-languages are limited to supported toolchains, so exo can run, probe, publish and link every
-project's UI the same way. Home is a server box and the person works from a laptop or phone, so a
+A project's web interface is its preview server: the `preview` task in its `mise.toml`, the first of
+the standard [project commands](commands.md), which must serve the project on `$HOST:$PORT`. This is
+the one visualization channel exo supports, the way languages are limited to supported toolchains,
+so exo can run, probe, publish and link every project's UI the same way. Home is a server box and the person works from a laptop or phone, so a
 preview is only useful once it is reachable over the tailnet; see [what runs where](machines.md).
 
 ## Ports
@@ -13,15 +13,16 @@ container is created with that port published to Home's loopback, so the port ca
 container made before chats had ports; such a chat says so and a new chat is the way to a preview.
 A chat on Home's machine gets its port on first use. Inside a container the published port reaches
 the container's own address, so exo sets `HOST=0.0.0.0` there and `HOST=127.0.0.1` on Home; a
-preview command that listens on `$HOST:$PORT` works in both.
+preview task that listens on `$HOST:$PORT` works in both.
 
 ## Running it
 
-exo runs the preview command, not the agent. **Start preview** in the chat header, or the agent's
+exo runs the preview task, not the agent. **Start preview** in the chat header, or the agent's
 `preview` tool with `start` or `restart`, runs it in the chat's sandbox after the worktree's
-dependency setup, through `exo preview run`, a supervisor inside the sandbox that puts the command
-in its own process group and ends the group when its stdin closes. That is how exo stops it: killing
-a `podman exec` client would leave the server running inside. The header shows **Preview
+dependency setup, through `exo command preview`, the supervisor described in
+[project commands](commands.md), which ends the task's process group when exo closes its stdin. A
+project with no `mise.toml`, or none defining `preview`, is told so in the header and in the tool's
+result, with the file to add. The header shows **Preview
 starting…** until the port answers an HTTP request, then **Preview up** with an **Open preview**
 link, and **Restart preview** and **Stop preview** while it runs. A command that exits reports its
 status and the end of its output in the header's tooltip and to the agent.
@@ -48,7 +49,7 @@ that announces a preview opens one, with a toast when the browser blocks it. See
 
 ## exo's own preview
 
-exo's preview command builds and runs `exo preview serve`, a read-only exo over an independent clone
+exo's own `preview` task builds and runs `exo preview serve`, a read-only exo over an independent clone
 with no background workers, listening on `$HOST:$PORT` and answering to any hostname. Run `exo
 preview snapshot` in the host checkout to refresh the private export at
 `.exo/preview/snapshot.json`; keep it out of Git. It excludes credentials, settings, sessions and

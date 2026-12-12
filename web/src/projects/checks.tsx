@@ -17,9 +17,9 @@ const checkOptions = [
   ["readme", "READMEs", "Require a nonempty README.md in folders holding files."],
   ["readme_length", "README length", "Enforce the README line limit."],
   [
-    "recipes",
+    "commands",
     "Commands",
-    "Report standard justfile recipes the project lacks, such as preview. Never blocks.",
+    "Report standard mise.toml tasks the project lacks, such as preview, and env keys exo sets. Never blocks.",
   ],
   ["dependencies", "Deps", "Require dependencies to be at least a week old."],
   ["commit_size", "Commit size", "Limit the lines one commit adds or deletes, set under Settings → Limits."],

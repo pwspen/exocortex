@@ -63,38 +63,39 @@ func TestRememberPreviewPort(t *testing.T) {
 	}
 }
 
-// fakeJust puts a stand-in just first on PATH: it runs the first body line of
-// the named recipe from ./justfile, which is all these tests' recipes have.
-func fakeJust(t *testing.T) {
+// fakeMise puts a stand-in mise first on PATH: `mise run <name>` runs the
+// shorthand task line from ./mise.toml, which is all these tests' tasks are.
+func fakeMise(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	script := "#!/bin/sh\nline=$(awk -v r=\"$1\" '$0 ~ \"^\"r\":\" {getline; sub(/^[ \\t]+/, \"\"); print; exit}' justfile)\n" +
-		"[ -n \"$line\" ] || { echo \"no recipe $1\" >&2; exit 2; }\nexec sh -c \"$line\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "just"), []byte(script), 0o755); err != nil {
+	script := "#!/bin/sh\n[ \"$1\" = run ] || { echo \"fake mise: $*\" >&2; exit 2; }\n" +
+		"line=$(sed -n \"s/^$2 = '\\(.*\\)'$/\\1/p\" mise.toml)\n" +
+		"[ -n \"$line\" ] || { echo \"no task $2\" >&2; exit 2; }\nexec sh -c \"$line\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "mise"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// writeJustfile gives the folder a justfile whose preview recipe is body.
-func writeJustfile(t *testing.T, dir, body string) {
+// writeMise gives the folder a mise.toml whose preview task is body.
+func writeMise(t *testing.T, dir, body string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "justfile"), []byte("preview:\n    "+body+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "mise.toml"), []byte("[tasks]\npreview = '"+body+"'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // previewApp is an App whose chat runs on this machine, with a worktree whose
-// preview recipe writes its pid and then sleeps, standing in for a server
+// preview task writes its pid and then sleeps, standing in for a server
 // that exo must stop.
 func previewApp(t *testing.T) (*App, string, string) {
 	t.Helper()
 	t.Setenv("EXO_TEST_CLI", "1")
 	t.Setenv("EXO_HOME", t.TempDir())
-	fakeJust(t)
+	fakeMise(t)
 	wt := t.TempDir()
 	pidfile := filepath.Join(wt, "pid")
-	writeJustfile(t, wt, "echo $$ > "+pidfile+"; exec sleep 60")
+	writeMise(t, wt, "echo $$ > "+pidfile+"; exec sleep 60")
 	c := &Chat{ID: "c1", Project: "p", Worktree: wt, Status: StatusIdle}
 	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, projects: []Project{{Slug: "p", Repo: t.TempDir()}},
 		chats: map[string]*Chat{c.ID: c}, sandboxes: newSandboxes(), hub: &Hub{}}
@@ -212,7 +213,7 @@ func TestPreviewLifecycle(t *testing.T) {
 func TestPreviewReportsAFailedCommand(t *testing.T) {
 	a, id, _ := previewApp(t)
 	wt, _ := a.chat(id)
-	writeJustfile(t, wt.Worktree, "echo no such server >&2; exit 3")
+	writeMise(t, wt.Worktree, "echo no such server >&2; exit 3")
 	if _, err := a.StartPreview(id); err != nil {
 		t.Fatal(err)
 	}
@@ -225,20 +226,20 @@ func TestPreviewReportsAFailedCommand(t *testing.T) {
 	}
 }
 
-func TestPreviewNeedsARecipe(t *testing.T) {
+func TestPreviewNeedsATask(t *testing.T) {
 	a, id, _ := previewApp(t)
 	wt, _ := a.chat(id)
-	if err := os.WriteFile(filepath.Join(wt.Worktree, "justfile"), []byte("build:\n    make\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(wt.Worktree, "mise.toml"), []byte("[tasks]\nbuild = 'make'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no preview recipe") {
-		t.Errorf("a justfile without a preview recipe says so: %v", err)
+	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no preview task") {
+		t.Errorf("a mise.toml without a preview task says so: %v", err)
 	}
-	if err := os.Remove(filepath.Join(wt.Worktree, "justfile")); err != nil {
+	if err := os.Remove(filepath.Join(wt.Worktree, "mise.toml")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no justfile") {
-		t.Errorf("a repo without a justfile says so: %v", err)
+	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no mise.toml") {
+		t.Errorf("a repo without a mise.toml says so: %v", err)
 	}
 	a.chats[id].Sandbox, a.chats[id].Agent = SandboxPodman, "claude"
 	if _, err := a.chatPort(id); err == nil || !strings.Contains(err.Error(), "new chat") {
@@ -246,19 +247,19 @@ func TestPreviewNeedsARecipe(t *testing.T) {
 	}
 }
 
-func TestRecipeEndsItsGroupWhenStdinCloses(t *testing.T) {
+func TestCommandEndsItsGroupWhenStdinCloses(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("EXO_HOME", t.TempDir())
-	fakeJust(t)
+	fakeMise(t)
 	dir := t.TempDir()
 	pidfile := filepath.Join(dir, "pid")
-	writeJustfile(t, dir, "echo $$ > "+pidfile+"; exec sleep 60")
+	writeMise(t, dir, "echo $$ > "+pidfile+"; exec sleep 60")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, self, "recipe", "preview")
+	cmd := exec.CommandContext(ctx, self, "command", "preview")
 	cmd.Dir, cmd.Env = dir, append(os.Environ(), "EXO_TEST_CLI=1")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -277,16 +278,16 @@ func TestRecipeEndsItsGroupWhenStdinCloses(t *testing.T) {
 	waitFor(t, "the sleep to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
 }
 
-func TestRecipePassesTheExitStatus(t *testing.T) {
+func TestCommandPassesTheExitStatus(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("EXO_HOME", t.TempDir())
-	fakeJust(t)
+	fakeMise(t)
 	dir := t.TempDir()
-	writeJustfile(t, dir, "exit 4")
-	cmd := exec.Command(self, "recipe", "preview")
+	writeMise(t, dir, "exit 4")
+	cmd := exec.Command(self, "command", "preview")
 	cmd.Dir, cmd.Env = dir, append(os.Environ(), "EXO_TEST_CLI=1")
 	// exo holds the supervisor's stdin open while the command may run.
 	stdin, err := cmd.StdinPipe()

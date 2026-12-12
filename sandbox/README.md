@@ -5,7 +5,7 @@ embedded in the binary and tagged by its content hash, so editing it makes new c
 
 Pin every base image by digest and every tool by version, none newer than a week when picked, and
 keep checksums for downloads. It holds the toolchains exo's checks know (Go, Python through uv,
-TypeScript, Rust), just for project recipes, Claude Code, Codex and pi (1.4.0, published 2026-10-21).
+TypeScript, Rust), mise for project commands, Claude Code, Codex and pi (1.4.0, published 2026-10-21).
 Per-repo toolchain images come later.
 Toolchains must stay on PATH in login shells too, since agents such as Codex run commands with `bash -lc`.
 

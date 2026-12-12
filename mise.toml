@@ -1,0 +1,6 @@
+# Project commands, tools and env that exo, agents and you share. See docs/commands.md.
+
+# exo sets PORT and HOST and runs this per chat; by hand: PORT=8000 HOST=127.0.0.1 mise run preview
+[tasks.preview]
+description = "Serve exo's read-only snapshot preview on $HOST:$PORT"
+run = 'make && EXO_LISTEN=${HOST:-127.0.0.1}:$PORT exec ./exo preview serve'

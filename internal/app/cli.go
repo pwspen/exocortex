@@ -118,9 +118,9 @@ func Main() {
 		}
 		return
 	}
-	// Run by exo inside a chat's sandbox. See recipes.go.
-	if os.Args[1] == "recipe" {
-		err := recipeCommand(os.Args[2:])
+	// Run by exo inside a chat's sandbox. See commands.go.
+	if os.Args[1] == "command" {
+		err := commandCLI(os.Args[2:])
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			os.Exit(exit.ExitCode())

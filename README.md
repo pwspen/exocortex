@@ -51,6 +51,7 @@ Use the generated file map to locate code instead of maintaining file inventorie
 - [Features](docs/features.md): product overview.
 - [What runs where](docs/machines.md): Home, runners, devices and rentals.
 - [Deferred work](docs/notes.md): future work.
+- [Project commands](docs/commands.md): the mise.toml tasks you, agents and exo run the same way.
 - [Preview servers and chat images](docs/preview.md): each project's web interface, ports, tailnet publishing and chat images.
 
 The root command calls orchestration in internal/app; adapters in `agent/` reach it only through `Host`.
