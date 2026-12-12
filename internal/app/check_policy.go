@@ -167,10 +167,11 @@ func checkPolicyGuide(p Project, dir string, commitMagnitude int) string {
 			}
 		}
 		if len(allowed) == 0 {
-			text += " This project allows no source languages."
+			text += " No source languages are enabled for the language check."
 		} else {
-			text += " Only add or edit source in these languages: " + strings.Join(allowed, "; ") + "."
+			text += " Enabled source languages: " + strings.Join(allowed, "; ") + "."
 		}
+		text += " The language check also permits exempt files, including shell scripts, when no configured toolchain claims them. A disabled toolchain still blocks files it claims."
 	}
 	if policy.enabled("readme") {
 		text += " Every folder with files needs a short README.md saying what it is and the rules that apply there."
