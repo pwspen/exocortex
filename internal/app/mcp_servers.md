@@ -28,6 +28,18 @@ waiting on it and starts again on the next call. A chat may only reach servers i
 Chat tokens are stripped from the process environment, and the process gets EOF on stdin when exo
 stops, which MCP servers take as their cue to exit.
 
+## Servers on a device
+
+A server with `device` set runs on another of the person's machines, an idle exo following this
+Home, such as a Mac with a desktop CAD app while Home is a Linux box (`mcp_device.go`). The entry
+has no command: the device runs the command server its own Claude Code, Claude Desktop, Cursor or
+Codex has set up under the same name, so Home picks one but never sends a command. The device's
+`POST /api/device/mcp/<name>` answers only over Tailscale Serve from the Home it follows, checked
+with `tailscale whois` as a move is, and fronts the command through the same relay code. Home's
+`/mcp/servers/<name>` forwards each chat's message there unchanged, so chats see no difference. The
+device's MCP clients are the allowlist: a server that is gone from them gets 404. The settings page's
+Runs picker lists the linked devices that are online; a device that is offline fails the call.
+
 The core hands the resolved list to adapters as `agent.Chat.Servers`, and each adapter declares the
 servers the way its harness takes them: Claude Code through `--mcp-config`, Codex through
 `mcp_servers.<name>` settings, pi through `registerMcpServer` in the embedded extension. A repo's
@@ -53,6 +65,8 @@ Import (`mcp_import.go`) reads the servers Claude Code (`~/.claude.json`, user a
 Claude Desktop, Cursor (`~/.cursor/mcp.json`) and Codex (`~/.codex/config.toml`) have set up on Home,
 leaving out names, commands and URLs exo already has. Names are made valid for exo. A command comes in
 with Run on Home on, since that client ran it here. `env` and headers aren't copied, so no secrets reach
-exo's config, and the page says what was left out. Adding one runs the same check.
+exo's config, and the page says what was left out. Each linked device is asked for its own
+command servers too, which come in to run there. Adding one runs the same check, through the device
+for a device's server.
 
 Hiding tools from agents is left for later; see [deferred work](../../docs/notes.md).

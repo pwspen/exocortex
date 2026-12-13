@@ -286,7 +286,9 @@ func (a *App) routes() http.Handler {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, importableServers(home, a.serverList()), nil)
+		have := a.serverList()
+		found := importableServers(home, have)
+		reply(w, append(found, deviceImports(r.Context(), linkedDevices(), append(have, importedConfigs(found)...))...), nil)
 	})
 	mux.HandleFunc("GET /api/settings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		view, err := a.Settings(r.PathValue("id"))

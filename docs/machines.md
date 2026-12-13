@@ -23,8 +23,10 @@ server. Nothing may assume you sit at Home's machine, open a browser there or fo
 A device can hold a browser sign-in cookie, a voice token or the address of Home. Your tailnet is your set of devices:
 exo keeps no registry of them, since [Tailscale](https://tailscale.com) already names each machine,
 gives it a certificate and says whether it's online. The Machines page lists the peers and whether
-exo is on them. Home's own machine runs approved `host_run` scripts; the card names it. A helper on
-another device, so a Linux Home can ask a Mac to build, is planned. Each chat's
+exo is on them. Home's own machine runs approved `host_run` scripts; the card names it. An idle device
+runs the MCP servers its own clients set up, such as a desktop app's, when a chat on Home asks (see
+[MCP servers](../internal/app/mcp_servers.md)). A `host_run` helper on another device, so a Linux Home
+can ask a Mac to build, is planned. Each chat's
 [preview server](preview.md) is published to your devices through Tailscale Serve on the chat's port.
 
 ## One Home

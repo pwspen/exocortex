@@ -263,14 +263,14 @@ func (a *App) stopRelays() {
 	})
 }
 
-// hostServer is the server on Home a chat may reach by that name.
+// hostServer is the server on Home or a device a chat may reach by that name.
 func (a *App) hostServer(name, chat string) (MCPServer, bool) {
 	c, ok := a.chat(chat)
 	if !ok {
 		return MCPServer{}, false
 	}
 	for _, s := range a.serverList() {
-		if s.Name == name && s.Host && (len(s.Projects) == 0 || slices.Contains(s.Projects, c.Project)) {
+		if s.Name == name && s.relayed() && (len(s.Projects) == 0 || slices.Contains(s.Projects, c.Project)) {
 			return s, true
 		}
 	}
@@ -289,12 +289,17 @@ func (a *App) serveRelay(w http.ResponseWriter, r *http.Request) {
 	}
 	s, ok := a.hostServer(r.PathValue("name"), chat)
 	if !ok {
-		http.Error(w, "no MCP server by that name runs on Home for this chat", http.StatusNotFound)
+		http.Error(w, "no MCP server by that name is relayed for this chat", http.StatusNotFound)
 		return
 	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMCPBody))
 	var req rpcMessage
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMCPBody)).Decode(&req); err != nil {
+	if err != nil || json.Unmarshal(body, &req) != nil {
 		http.Error(w, "bad JSON-RPC request", http.StatusBadRequest)
+		return
+	}
+	if s.Device != "" {
+		forwardDevice(w, r, s, body)
 		return
 	}
 	rl, err := a.relayFor(s)
@@ -302,6 +307,11 @@ func (a *App) serveRelay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	answerRelay(w, r, req, rl)
+}
+
+// answerRelay answers one client message from the relay's process.
+func answerRelay(w http.ResponseWriter, r *http.Request, req rpcMessage, rl *relay) {
 	if !req.isRequest() {
 		if req.Method != "notifications/initialized" {
 			rl.notify(req.Method, req.Params)

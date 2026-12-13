@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ImportedServer, MCPServer, ServerProbe } from "../shared/api";
 import { api } from "../shared/api";
-import { Switch } from "../shared/controls";
 import { fail, showToast } from "../shared/events";
 import "./mcp-servers.css";
 
@@ -9,6 +8,7 @@ interface View {
   servers: MCPServer[];
   builtins: MCPServer[];
   projects: { slug: string; name: string; contained?: boolean }[];
+  devices: { host: string; name: string }[];
 }
 
 // loopback is a URL on this machine's own loopback, which a container can't reach.
@@ -19,7 +19,8 @@ export interface ServerDraft {
   name: string;
   command: string;
   url: string;
-  host: boolean;
+  // runs is where the server starts: "" where the chat runs, "home", or a device's tailnet name.
+  runs: string;
   projects: string[];
   allowed: string;
 }
@@ -29,7 +30,7 @@ export function toServerDraft(server: MCPServer): ServerDraft {
     name: server.name,
     command: server.command?.length ? JSON.stringify(server.command) : "",
     url: server.url ?? "",
-    host: server.host ?? false,
+    runs: server.device ?? (server.host ? "home" : ""),
     projects: server.projects ?? [],
     allowed: (server.allowed ?? []).join(" "),
   };
@@ -51,7 +52,8 @@ export function toServer(draft: ServerDraft): MCPServer {
     server.command = args;
   }
   if (draft.url.trim()) server.url = draft.url.trim();
-  if (draft.host) server.host = true;
+  if (draft.runs === "home") server.host = true;
+  else if (draft.runs) server.device = draft.runs;
   if (draft.projects.length) server.projects = draft.projects;
   const allowed = draft.allowed
     .trim()
@@ -65,7 +67,7 @@ export function toServer(draft: ServerDraft): MCPServer {
 // to and the tools that run without review. The list saves as a whole.
 export function MCPServerSettings() {
   const [drafts, setDrafts] = useState<ServerDraft[] | null>(null);
-  const [view, setView] = useState<View>({ servers: [], builtins: [], projects: [] });
+  const [view, setView] = useState<View>({ servers: [], builtins: [], projects: [], devices: [] });
   const [saved, setSaved] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -114,7 +116,7 @@ export function MCPServerSettings() {
       setError(e instanceof Error ? e.message : String(e));
       return;
     }
-    if (!server.command && !server.url) return;
+    if (!server.command && !server.url && !server.device) return;
     setChecking(draft.name);
     try {
       const probe = await api<ServerProbe>("/api/mcp-servers/probe", "POST", server);
@@ -155,7 +157,7 @@ export function MCPServerSettings() {
       return;
     }
     openOnMount.current = id;
-    setDrafts([...drafts, { name: id, command: "", url: "", host: false, projects: [], allowed: "" }]);
+    setDrafts([...drafts, { name: id, command: "", url: "", runs: "", projects: [], allowed: "" }]);
     setName("");
   };
 
@@ -173,8 +175,10 @@ export function MCPServerSettings() {
         folder, <code>{"$" + "{chat}"}</code> for the chat ID, and <code>{"$" + "{exo}"}</code>,{" "}
         <code>{"$" + "{home}"}</code> and <code>{"$" + "{mcp}"}</code> for exo's binary, folder and MCP URL. A
         command normally starts where the chat runs, so a container chat can only run what its image holds.
-        Turn on <em>Run on Home</em> for a program on this machine, such as a desktop app: exo starts one
-        instance here and relays it to every chat, wherever the chat runs.
+        Choose <em>Runs on Home</em> for a program on Home's machine, such as a desktop app: exo starts one
+        instance there and relays it to every chat, wherever the chat runs. A server on another of your
+        machines with exo installed runs there instead, as that machine's own MCP clients set it up under the
+        same name; Import lists them.
       </p>
       {drafts.map((draft) => (
         <details
@@ -190,41 +194,70 @@ export function MCPServerSettings() {
           <summary>
             <code>{draft.name}</code>{" "}
             <span class="sub">
-              {draft.command || draft.url || "not set up yet"}
-              {draft.host && " · on Home"}
+              {draft.command || draft.url || (draft.runs && draft.runs !== "home" ? "" : "not set up yet")}
+              {draft.runs === "home" && " · on Home"}
+              {draft.runs && draft.runs !== "home" && `on ${deviceName(view.devices, draft.runs)}`}
               {draft.projects.length > 0 && ` · ${draft.projects.join(", ")}`}
             </span>
           </summary>
           <div class="mcp-fields">
             <label>
-              Command
-              <input
-                class="field mcp-command"
-                spellcheck={false}
-                placeholder='["command", "arg"]'
-                value={draft.command}
-                onInput={(e) => edit({ ...draft, command: e.currentTarget.value })}
-                onChange={(e) => editAndCheck({ ...draft, command: e.currentTarget.value })}
-              />
+              Runs
+              <select
+                class="field"
+                value={draft.runs}
+                onChange={(e) => {
+                  const runs = e.currentTarget.value;
+                  const onDevice = runs !== "" && runs !== "home";
+                  editAndCheck({ ...draft, runs, ...(onDevice ? { command: "", url: "" } : {}) });
+                }}
+              >
+                <option value="">Where the chat runs</option>
+                <option value="home">On Home, relayed to chats</option>
+                {[
+                  ...view.devices,
+                  ...(draft.runs && draft.runs !== "home" && !view.devices.some((d) => d.host === draft.runs)
+                    ? [{ host: draft.runs, name: draft.runs }]
+                    : []),
+                ].map((d) => (
+                  <option key={d.host} value={d.host}>
+                    On {d.name}, relayed to chats
+                  </option>
+                ))}
+              </select>
             </label>
-            <label>
-              URL
-              <input
-                class="field mcp-command"
-                spellcheck={false}
-                placeholder="http://127.0.0.1:8000/mcp"
-                value={draft.url}
-                onInput={(e) => edit({ ...draft, url: e.currentTarget.value })}
-                onChange={(e) => editAndCheck({ ...draft, url: e.currentTarget.value })}
-              />
-            </label>
-            <Switch
-              on={draft.host}
-              label="Run on Home and relay it to chats"
-              title="exo starts one instance on this machine and fronts it over its own HTTP"
-              toggle={(on) => editAndCheck({ ...draft, host: on })}
-            />
-            {loopback.test(draft.url.trim()) && !draft.host && (
+            {draft.runs && draft.runs !== "home" ? (
+              <p class="sub">
+                {deviceName(view.devices, draft.runs)} runs the <code>{draft.name}</code> server its own
+                Claude Code, Claude Desktop, Cursor or Codex has set up.
+              </p>
+            ) : (
+              <>
+                <label>
+                  Command
+                  <input
+                    class="field mcp-command"
+                    spellcheck={false}
+                    placeholder='["command", "arg"]'
+                    value={draft.command}
+                    onInput={(e) => edit({ ...draft, command: e.currentTarget.value })}
+                    onChange={(e) => editAndCheck({ ...draft, command: e.currentTarget.value })}
+                  />
+                </label>
+                <label>
+                  URL
+                  <input
+                    class="field mcp-command"
+                    spellcheck={false}
+                    placeholder="http://127.0.0.1:8000/mcp"
+                    value={draft.url}
+                    onInput={(e) => edit({ ...draft, url: e.currentTarget.value })}
+                    onChange={(e) => editAndCheck({ ...draft, url: e.currentTarget.value })}
+                  />
+                </label>
+              </>
+            )}
+            {loopback.test(draft.url.trim()) && !draft.runs && (
               <LoopbackWarning
                 projects={view.projects.filter(
                   (p) => p.contained && (!draft.projects.length || draft.projects.includes(p.slug)),
@@ -332,7 +365,8 @@ export function MCPServerSettings() {
               </button>
               <code>{server.name}</code>
               <span class="sub">
-                {server.source} · {server.command?.join(" ") ?? server.url}
+                {server.source}
+                {server.device ? "" : ` · ${server.command?.join(" ") ?? server.url}`}
                 {server.dropped?.length ? ` · its ${server.dropped.join(" and ")} aren't copied` : ""}
               </span>
             </div>
@@ -395,7 +429,12 @@ function LoopbackWarning({ projects }: { projects: { name: string }[] }) {
   return (
     <p class="notice">
       Chats in {projects.map((p) => p.name).join(", ")} run in a container, which can't reach this machine's
-      loopback. If the app has an MCP command, use that with Run on Home instead.
+      loopback. If the app has an MCP command, run that on Home instead.
     </p>
   );
+}
+
+// deviceName is a device's short name, or its tailnet name when it isn't online.
+function deviceName(devices: { host: string; name: string }[], host: string) {
+  return devices.find((d) => d.host === host)?.name ?? host;
 }

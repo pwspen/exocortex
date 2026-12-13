@@ -29,6 +29,10 @@ type MCPServer struct {
 	// chat through exo's HTTP, so a program on this desktop is reachable from
 	// any runner. One process is shared by every chat. See mcp_relay.go.
 	Host bool `json:"host,omitempty"`
+	// Device is the tailnet name of an idle exo that runs the server instead,
+	// the one its own MCP clients set up under Name; Home relays it to chats.
+	// It has no command here. See mcp_device.go.
+	Device string `json:"device,omitempty"`
 	// Projects are the slugs whose chats get it. None means every project.
 	Projects []string `json:"projects,omitempty"`
 	// Allowed are the tools that run without review. The rest follow the
@@ -53,6 +57,9 @@ var builtinServers = []MCPServer{{
 	Allowed: browserTools,
 }}
 
+// relayed says chats reach it through exo's relay rather than starting it.
+func (s MCPServer) relayed() bool { return s.Host || s.Device != "" }
+
 // A nil list is the built-ins. An empty list is an explicit choice of none.
 func effectiveServers(list []MCPServer) []MCPServer {
 	if list == nil {
@@ -76,7 +83,14 @@ func validateServers(list []MCPServer) error {
 			return fmt.Errorf("two MCP servers are named %q", s.Name)
 		}
 		seen[s.Name] = true
-		if (len(s.Command) == 0) == (s.URL == "") {
+		if s.Device != "" {
+			if s.Host || len(s.Command) > 0 || s.URL != "" {
+				return fmt.Errorf("MCP server %q runs on %s, which keeps its own command, so it takes no command, URL or Home", s.Name, s.Device)
+			}
+			if err := checkPublicHost(s.Device); err != nil {
+				return fmt.Errorf("MCP server %q needs a device's tailnet name: %s %v", s.Name, s.Device, err)
+			}
+		} else if (len(s.Command) == 0) == (s.URL == "") {
 			return fmt.Errorf("MCP server %q needs a command or a URL, not both", s.Name)
 		}
 		if s.URL != "" {
@@ -123,7 +137,7 @@ func (a *App) chatServers(c Chat, dir string, sb Sandbox) []agent.ManagedServer 
 		if len(s.Projects) > 0 && !slices.Contains(s.Projects, c.Project) {
 			continue
 		}
-		if s.Host {
+		if s.relayed() {
 			out = append(out, agent.ManagedServer{Name: s.Name, URL: mcp + "/servers/" + s.Name, Token: true, Allowed: slices.Clone(s.Allowed)})
 			continue
 		}
@@ -166,6 +180,8 @@ type ServersView struct {
 	Servers  []MCPServer     `json:"servers"`
 	Builtins []MCPServer     `json:"builtins"`
 	Projects []ServerProject `json:"projects"`
+	// Devices are the idle exos a server can run on instead of Home.
+	Devices []ServerDevice `json:"devices"`
 }
 
 // ServerProject is a project as the page offers it. Contained says its new
@@ -177,7 +193,7 @@ type ServerProject struct {
 }
 
 func (a *App) serversView() ServersView {
-	view := ServersView{Servers: a.serverList(), Builtins: builtinServers}
+	view := ServersView{Servers: a.serverList(), Builtins: builtinServers, Devices: linkedDevices()}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	for _, p := range a.projects {

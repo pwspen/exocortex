@@ -47,12 +47,16 @@ type ProbedTool struct {
 var chatPlaceholder = regexp.MustCompile(`\$\{(chat|dir|mcp)\}`)
 
 // probeServer asks the server for its tools. A command runs on Home with
-// ${exo} and ${home} filled in, as a relay would run it.
+// ${exo} and ${home} filled in, as a relay would run it; a device's server is
+// asked through the device, as Home's relay would.
 func probeServer(ctx context.Context, s MCPServer) (ServerProbe, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	if s.URL != "" {
 		return probeSession(ctx, &httpSession{url: s.URL})
+	}
+	if s.Device != "" {
+		return probeSession(ctx, &httpSession{url: deviceMCPURL(s.Device, s.Name)})
 	}
 	for _, arg := range s.Command {
 		if chatPlaceholder.MatchString(arg) {

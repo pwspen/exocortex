@@ -447,8 +447,11 @@ server before saving it, lists its tools and ticks the ones it marks read-only. 
 apps** offers servers Claude Code, Claude Desktop, Cursor or Codex already have, without their env. A command may use
 `${dir}` for the project folder and `${chat}` for the chat ID. A command starts where the chat runs,
 so a container chat only runs what its image holds; for a program on this machine, such as a desktop
-app you want to watch the agent drive, turn on **Run on Home**: exo starts one instance here and
-relays it to every chat through its own `/mcp`, so container chats reach it too. Details in
+app you want to watch the agent drive, set **Runs** to Home: exo starts one instance here and
+relays it to every chat through its own `/mcp`, so container chats reach it too. For an app on another
+of your machines with exo installed, such as a Mac while Home is a Linux box, set up the server in that
+machine's Claude Code, Claude Desktop, Cursor or Codex, then import it here or pick the machine under
+**Runs**: it runs there and is relayed the same way. Details in
 [MCP servers](../internal/app/mcp_servers.md).
 
 **Gateway.** exo's `/mcp` server also fronts outside services. exo keeps their keys in

@@ -49,6 +49,8 @@ export interface MCPServer {
   command?: string[];
   url?: string;
   host?: boolean;
+  // device is the tailnet name of an idle exo that runs it, from its own MCP clients.
+  device?: string;
   projects?: string[];
   allowed?: string[];
 }

@@ -282,12 +282,15 @@ func (a *App) homeAnswerFor(r *http.Request) homeAnswer {
 	return ans
 }
 
-// serveIdle exposes discovery and the handoff protocol, and sends browsers to Home.
+// serveIdle exposes discovery, the handoff protocol and the MCP servers this
+// device runs for Home (mcp_device.go), and sends browsers to Home.
 func (a *App) serveIdle(l net.Listener) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/home", func(w http.ResponseWriter, r *http.Request) { reply(w, a.homeAnswerFor(r), nil) })
 	mux.HandleFunc("POST /api/home/receive", a.receiveHome)
 	mux.HandleFunc("GET /api/home/outcome/{nonce}", a.moveOutcome)
+	mux.HandleFunc("GET /api/device/mcp", a.serveDeviceOffers)
+	mux.HandleFunc("POST /api/device/mcp/{name}", a.serveDeviceMCP)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
