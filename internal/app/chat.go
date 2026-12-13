@@ -1642,6 +1642,7 @@ func (a *App) finish(id, status, commit string) {
 		if p, ok := a.project(snap.Project); ok && snap.Worktree != "" {
 			if status == StatusMerged {
 				removeWorktree(p.Repo, snap.Worktree, snap.Branch)
+				a.prebuildImage(p)
 			} else if _, err := git(p.Repo, "worktree", "remove", "--force", snap.Worktree); err != nil {
 				log.Printf("cleanup chat=%s: %v", id, err)
 			}

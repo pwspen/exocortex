@@ -208,8 +208,8 @@ codeword works on whatever lands in the draft, so exo carries no speech runtime.
 - Codex in a container runs without its own sandbox, since bubblewrap can't mount in Podman's
   containers; `use_legacy_landlock` and loosening the container were left untested. Its sign-in uses
   an app-server login type marked internal-only; if it goes, an API key secret is the fallback.
-- One image holds every toolchain exo checks. Per-repo images, from the languages a repo uses, come
-  next; the Containerfile is where that grows.
+- The base image holds every toolchain exo checks; a project adds its own through `container` in
+  `exo.json`. A project page showing its image's build log and a rebuild button is left for later.
 - Inside, the agent can still move any branch, since `refs/` is writable for its commits. Merges
   land through exo, so a moved base would show up there.
 - On macOS, Podman's VM forwards `host.containers.internal` to every port on your loopback, so other

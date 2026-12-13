@@ -21,8 +21,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -36,7 +34,6 @@ import (
 	"time"
 
 	"exocortex/internal/jsonfile"
-	"exocortex/sandbox"
 )
 
 const cacheVolume = "exo-cache"
@@ -93,55 +90,6 @@ func (o *ociSandbox) run(args ...string) (string, error) {
 }
 
 func containerName(id string) string { return "exo-" + id }
-
-// image is named by the Containerfile's content, so a new exo with a changed
-// file builds a new image and running chats keep theirs.
-func image() string {
-	sum := sha256.Sum256(sandbox.Containerfile)
-	return "localhost/exo-sandbox:" + hex.EncodeToString(sum[:6])
-}
-
-// ensureImage builds the image unless it exists. Concurrent callers wait.
-func (o *ociSandbox) ensureImage() error {
-	o.imageMu.Lock()
-	defer o.imageMu.Unlock()
-	if _, err := o.run("image", "exists", image()); err == nil {
-		o.buildErr = ""
-		return nil
-	}
-	dir, err := os.MkdirTemp("", "exo-image-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	if err := os.WriteFile(filepath.Join(dir, "Containerfile"), sandbox.Containerfile, 0o644); err != nil {
-		return err
-	}
-	o.building = true
-	defer func() { o.building = false }()
-	logPath := filepath.Join(sandboxDir(), "build.log")
-	if err := os.MkdirAll(sandboxDir(), 0o700); err != nil {
-		return err
-	}
-	logf, err := os.Create(logPath)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
-	bin, err := o.bin()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(bin, "build", "-t", image(), dir)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	if err := cmd.Run(); err != nil {
-		b, _ := os.ReadFile(logPath)
-		o.buildErr = fmt.Sprintf("building the sandbox image failed: %v\n%s", err, tail(string(b), 1500))
-		return errors.New(o.buildErr)
-	}
-	o.buildErr = ""
-	return nil
-}
 
 // status is for settings: whether a chat could start in a container now.
 func (o *ociSandbox) status() (bool, string) {
@@ -280,7 +228,7 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 		}
 		return o.refreshCommitHook(name)
 	}
-	if err := o.ensureImage(); err != nil {
+	if err := o.ensureImage(p); err != nil {
 		return err
 	}
 	args, err := o.createArgs(c, p)
@@ -375,7 +323,11 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	}
 	args = append(args, o.networkArgs(runtime.GOOS)...)
 	args = append(args, o.gpuArgs()...)
-	return append(args, image()), nil
+	spec, err := projectImage(p)
+	if err != nil {
+		return nil, err
+	}
+	return append(args, spec.tag), nil
 }
 
 // gitMounts mounts the repo's common git folder writable, since deleting any

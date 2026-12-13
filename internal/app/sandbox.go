@@ -378,12 +378,8 @@ func (a *App) SetSandbox(id string) error {
 	a.mu.Lock()
 	a.cfg.Sandbox = saved
 	a.mu.Unlock()
-	if o, ok := a.sandboxes[id].(*ociSandbox); ok {
-		go func() {
-			if err := o.ensureImage(); err != nil {
-				fmt.Fprintln(os.Stderr, "exo: sandbox image:", err)
-			}
-		}()
+	if id == SandboxPodman {
+		go a.prebuildImages()
 	}
 	return nil
 }

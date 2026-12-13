@@ -245,13 +245,15 @@ HTML and CSS by default. Repos extend it in `exo.json`:
   "exempt": ["*.zig", "experiments/"],
   "allow_deps": [{ "name": "left-pad", "version": "9.9.9", "reason": "CVE fix, can't wait" }],
   "allow": ["solidcraft-cli", "pnpm test"],
+  "container": "sandbox/Containerfile",
   "site": "site"
 }
 ```
 
 `allow` adds shell command prefixes agents run without asking, on top of exo's own. exo reads it from
 the project's main checkout, so a prefix takes effect once the change lands, not when an agent edits
-the file in its worktree.
+the file in its worktree. `container` names the project's own image recipe for container chats; see
+the Sandboxes section.
 
 Check commands do not create the managed Chats workspace or install Git hooks. The workspace is
 provisioned when the server starts; its initial commit skips hooks. Pre-commit checks use the caller's
@@ -562,8 +564,15 @@ own git names each chat's git folder outright. A container keeps the git config 
 one created before this layout keeps the old read-only folder until its chat closes. Commits made inside are by the repo's `user.name` and `user.email` on this
 machine, or `exo <exo@localhost>` without them. Claude Code, the pre-commit hook, exo's checks, and worktree setup
 all run inside, through a Linux build of exo that `make` puts beside `exo`. From inside, exo is only
-reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`,
-is built the first time it's needed, and is renamed when the file changes. Containers can't use your
+reachable at `host.containers.internal`, for `/mcp`. The image comes from `sandbox/Containerfile`
+and is renamed when the file changes. A project with heavier needs, like CUDA or a simulator, names
+its own Containerfile under `container` in `exo.json`; it starts with `ARG EXO_BASE` and
+`FROM ${EXO_BASE}`, which exo fills with its image, and `COPY` paths are relative to the file's
+folder. exo reads it from the main checkout, so a change applies to new chats once it lands, and
+tags the image by both files' content. Images build in the background when exo starts, a merge
+lands or the container runner is chosen, so a chat waits only for a build still under way; the log
+is `build.log` or `build-<project>.log` under `~/.exo/sandbox`. A finished build removes the images
+it replaces, except those a running chat still uses. Containers can't use your
 Claude sign-in, so save a token from `claude setup-token` on that page. A chat keeps its sandbox, and
 its container goes when the chat merges or closes. `idle_minutes` (15 by default) also stops idle
 containers, using the same timeout as agent processes. Setup, checks and live agent

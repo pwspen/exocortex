@@ -182,6 +182,7 @@ func Main() {
 			log.Fatal(err)
 		}
 		go a.sweepSandboxes()
+		go a.prebuildImages()
 		a.startRestarts()
 		a.startExpiry()
 		go a.dispatchLoop()

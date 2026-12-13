@@ -239,6 +239,9 @@ type RepoConfig struct {
 	// Allow adds command prefixes agents run without asking, on top of exo's
 	// own. Read from the main checkout; see allowlist.go.
 	Allow []string `json:"allow"`
+	// Container is a Containerfile, relative to the project root, that layers
+	// the project's own tools on exo's image. See podman_image.go.
+	Container string `json:"container"`
 }
 
 func exoHome() string {
