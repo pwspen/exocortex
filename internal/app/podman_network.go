@@ -21,6 +21,13 @@ func hostLoopbackArgs(goos, networkCmd, version string) ([]string, error) {
 	if goos != "linux" {
 		return nil, nil
 	}
+	// Podman 4 doesn't report its rootless network command (the info field came
+	// with 5.0, as did pasta as the default), so a 4.x that can't say is using
+	// slirp4netns unless containers.conf chose otherwise, and naming it in
+	// --network works either way.
+	if networkCmd == "" && version != "" && !versionAtLeast(version, 5, 0) {
+		networkCmd = "slirp4netns"
+	}
 	switch networkCmd {
 	case "slirp4netns":
 		// 10.0.2.2 is slirp4netns's gateway, which allow_host_loopback maps to

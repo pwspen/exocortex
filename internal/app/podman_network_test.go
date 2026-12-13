@@ -17,6 +17,8 @@ func TestHostLoopbackArgs(t *testing.T) {
 		{"linux", "pasta", "5.6.0-dev", "", false},
 		{"linux", "pasta", "5.2.5", "", true},
 		{"linux", "", "", "", false},
+		{"linux", "", "4.9.3", "--network slirp4netns:allow_host_loopback=true --add-host host.containers.internal:10.0.2.2", false},
+		{"linux", "", "5.4.0", "", false},
 		{"linux", "netavark", "5.0.0", "", false},
 	}
 	for _, c := range cases {
