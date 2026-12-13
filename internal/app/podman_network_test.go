@@ -6,32 +6,26 @@ import (
 )
 
 func TestHostLoopbackArgs(t *testing.T) {
+	slirp := "--network slirp4netns:allow_host_loopback=true --add-host host.containers.internal:10.0.2.2"
+	pasta := "--network pasta:--map-host-loopback=169.254.1.3 --add-host host.containers.internal:169.254.1.3"
 	cases := []struct {
 		goos, cmd, version string
 		want               string
-		err                bool
 	}{
-		{"darwin", "", "5.0.0", "", false},
-		{"linux", "slirp4netns", "4.9.4", "--network slirp4netns:allow_host_loopback=true --add-host host.containers.internal:10.0.2.2", false},
-		{"linux", "pasta", "5.3.1", "", false},
-		{"linux", "pasta", "5.6.0-dev", "", false},
-		{"linux", "pasta", "5.2.5", "", true},
-		{"linux", "", "", "", false},
-		{"linux", "", "4.9.3", "--network slirp4netns:allow_host_loopback=true --add-host host.containers.internal:10.0.2.2", false},
-		{"linux", "", "5.4.0", "", false},
-		{"linux", "netavark", "5.0.0", "", false},
+		{"darwin", "", "5.0.0", ""},
+		{"linux", "slirp4netns", "4.9.4", slirp},
+		{"linux", "pasta", "5.3.1", pasta},
+		{"linux", "pasta", "5.6.0-dev", pasta},
+		{"linux", "pasta", "5.2.5", pasta},
+		{"linux", "", "", ""},
+		{"linux", "", "4.9.3", slirp},
+		{"linux", "", "5.4.0", ""},
+		{"linux", "netavark", "5.0.0", ""},
 	}
 	for _, c := range cases {
-		got, err := hostLoopbackArgs(c.goos, c.cmd, c.version)
-		if (err != nil) != c.err {
-			t.Errorf("%s %s %s: err %v", c.goos, c.cmd, c.version, err)
-		}
-		if strings.Join(got, " ") != c.want {
+		if got := strings.Join(hostLoopbackArgs(c.goos, c.cmd, c.version), " "); got != c.want {
 			t.Errorf("%s %s %s: got %q, want %q", c.goos, c.cmd, c.version, got, c.want)
 		}
-	}
-	if _, err := hostLoopbackArgs("linux", "pasta", "5.2.5"); err == nil || !strings.Contains(err.Error(), "5.3") {
-		t.Errorf("the error should say what to upgrade to: %v", err)
 	}
 }
 

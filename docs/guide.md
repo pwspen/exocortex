@@ -573,10 +573,11 @@ and resumes saved agent sessions when needed, without rebuilding the image or re
 Worktree files, the container's writable layer and saved sessions stay; background servers,
 in-memory state and `/tmp` do not. On macOS, the shared Podman VM stays running.
 
-On Linux, exo runs containers with rootless Podman and asks it how they get their network: with
-pasta, Podman 5.3 or newer is required, since it maps `host.containers.internal` to the host's
-loopback; with slirp4netns exo enables the host loopback itself, and a Podman 4 that can't say
-which it uses is taken to be slirp4netns. No `podman machine` is needed on Linux; the Machines
+On Linux, exo runs containers with rootless Podman and asks it how they get their network. Both
+backends give `host.containers.internal` an address that reaches this machine's LAN address, which
+exo's loopback listener doesn't answer on, so exo maps the name to the loopback itself: through
+pasta's `--map-host-loopback` at 169.254.1.3, or slirp4netns's `allow_host_loopback` at its
+gateway. A Podman 4 that can't say which it uses is taken to be slirp4netns. No `podman machine` is needed on Linux; the Machines
 page says so when Podman is missing or not answering, with the rootless prerequisites. Chat setup
 probes exo's MCP URL from inside the new container and fails with that URL when it can't be reached.
 This is separate from `chat_lifetime_minutes`, which closes read, unanswered chats.

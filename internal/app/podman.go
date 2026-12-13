@@ -373,11 +373,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 	if runtime.GOOS == "linux" {
 		args = append(args, "--userns=keep-id")
 	}
-	net, err := o.networkArgs(runtime.GOOS)
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, net...)
+	args = append(args, o.networkArgs(runtime.GOOS)...)
 	return append(args, image()), nil
 }
 
@@ -443,7 +439,10 @@ const containerHome = "/exo-home"
 func (o *ociSandbox) prepareHome(home string, p Project) error {
 	projectHomesMu.Lock()
 	defer projectHomesMu.Unlock()
-	for _, d := range []string{"claude", "codex", "pi"} {
+	// cache exists before Podman mounts readmes under it: a mount point Podman
+	// creates inside a bind mount belongs to root inside the container, which
+	// under --userns=keep-id the agent isn't, and exo's deps cache goes there.
+	for _, d := range []string{"claude", "codex", "pi", "cache"} {
 		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
 			return err
 		}
@@ -528,7 +527,7 @@ func (o *ociSandbox) Reach(c Chat, dir, url string) error {
 		return err
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("the container can't reach exo at %s: %s; on Linux this needs Podman 5.3 or newer with pasta, or slirp4netns (see the guide's Sandboxes section)",
+		return fmt.Errorf("the container can't reach exo at %s: %s; on Linux exo maps that name to this machine's loopback through pasta or slirp4netns (see the guide's Sandboxes section)",
 			url, strings.TrimSpace(tail(string(out), 300)))
 	}
 	return nil

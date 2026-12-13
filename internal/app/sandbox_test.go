@@ -323,7 +323,7 @@ func TestPrepareHomeHasAgentFolders(t *testing.T) {
 	if err := newOCI("podman").prepareHome(home, Project{Repo: "/r"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"claude", "codex"} {
+	for _, d := range []string{"claude", "codex", "pi", "cache"} {
 		if st, err := os.Stat(filepath.Join(home, d)); err != nil || !st.IsDir() {
 			t.Fatal("missing", d)
 		}
