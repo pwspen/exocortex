@@ -145,11 +145,20 @@ func (o *ociSandbox) ensureImage() error {
 
 // status is for settings: whether a chat could start in a container now.
 func (o *ociSandbox) status() (bool, string) {
+	// Linux runs containers directly; only macOS and Windows need Podman's VM,
+	// and `podman machine` on Linux builds a nested VM exo would never use.
+	linux := runtime.GOOS == "linux"
 	if _, err := o.bin(); err != nil {
+		if linux {
+			return false, fmt.Sprintf("%s isn't installed. Install it with your package manager (apt install podman, dnf install podman). It needs no podman machine on Linux.", o.tool)
+		}
 		return false, fmt.Sprintf("%s isn't installed. Install it from podman.io, then run podman machine init and podman machine start.", o.tool)
 	}
 	if _, err := o.run("info", "--format", "{{.Host.Arch}}"); err != nil {
-		return false, fmt.Sprintf("%s isn't answering. On macOS or Windows, start its VM with podman machine start.\n%v", o.tool, err)
+		if linux {
+			return false, fmt.Sprintf("%s isn't answering. Check podman info in a terminal; rootless Podman needs uidmap and an entry for you in /etc/subuid and /etc/subgid. It needs no podman machine on Linux.\n%v", o.tool, err)
+		}
+		return false, fmt.Sprintf("%s isn't answering. Start its VM with podman machine start.\n%v", o.tool, err)
 	}
 	if _, err := o.linuxExo(); err != nil {
 		return false, err.Error()
