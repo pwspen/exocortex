@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -109,6 +110,12 @@ func (a *App) runSetup(id string, p Project, dir string, setup *worktreeSetup) {
 	defer a.useSandbox(id)()
 	timing := timeLifecycle(id, "setup")
 	defer timing.done()
+	// The chat shows this too, but only the log is there to read afterwards.
+	defer func() {
+		if setup.err != "" {
+			log.Printf("setup chat=%s failed: %s", id, setup.err)
+		}
+	}()
 	c, _ := a.chat(id)
 	if c.Ref == "" {
 		a.mu.Lock()

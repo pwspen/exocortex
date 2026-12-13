@@ -721,6 +721,7 @@ func (a *App) send(id string, r Reply, why string) (Chat, error) {
 
 	timing.phase("agent-start")
 	if err != nil {
+		log.Printf("agent start chat=%s agent=%s failed: %v", id, c.Agent, err)
 		if errors.Is(err, agent.ErrSubscriptionRequired) && snap.Scheduled {
 			a.setQuota(id, Quota{Status: "subscription_required"})
 		}
