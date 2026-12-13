@@ -25,6 +25,9 @@ tooltip and the agent's tool result list the extra URLs by name. A name added af
 made can't be reserved for that chat; the start says so, and a new chat has it. On Home's machine
 the port is reserved on first use. A bad name is refused when a preview starts, with the reason.
 
+Chat ports are ephemeral by design. A process that must keep a port, run from the merged checkout
+and outlive chats is a [project service](services.md), declared beside `ports` in `exo.json`.
+
 ## Running it
 
 exo runs the preview task, not the agent. **Start preview** in the chat header, or the agent's

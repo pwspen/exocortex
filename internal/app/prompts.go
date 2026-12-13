@@ -80,6 +80,7 @@ const (
 	// Locked segments, built in code.
 	partCheckPolicy      = "check_policy"
 	partPrivateGoal      = "private_goal"
+	partServices         = "services"
 	partReadmeStack      = "readme_stack"
 	partApprovedAbstract = "approved_abstract"
 	partGuideContext     = "guide_context"
@@ -160,6 +161,8 @@ var segments = []segment{
 		Text: "Everything you read stays in context and is paid for again on every later step, so grep first and read large files in sections. " +
 			"Don't start a subagent for a lookup a few searches can answer, since it starts with no context and re-reads what you already have."},
 	{Key: promptBrowser, Label: "Preview and browser", Where: placeSystem, Text: browserGuide},
+	{Key: partServices, Label: "Project services", Where: placeSystem,
+		Lock: "Names the long-lived services the project's exo.json declares and the service tool that runs them; left out when it declares none."},
 	{Key: promptPlots, Label: "Plots", Where: placeSystem, Text: plotGuide},
 	{Key: promptHostRun, Label: "Commands on Home's machine", Where: placeSystem,
 		Text: "In a container, exo's host_run tool asks the person to run a script on Home, the machine exo runs on, for what only it can do, such as its own tools and SDKs. Each call waits for their approval, so use it rarely and put everything in one script."},
@@ -301,7 +304,7 @@ func (a *App) assemble(p Project, keys []string, built map[string]string) string
 
 // workerSystemKeys is the worker system prompt in order; the README stack follows.
 var workerSystemKeys = []string{promptHistory, partCheckPolicy, partPrivateGoal, promptModes, promptCommitStyle, promptDocs, promptFolders,
-	promptCost, promptBrowser, promptPlots, promptHostRun, promptChoices}
+	promptCost, promptBrowser, partServices, promptPlots, promptHostRun, promptChoices}
 
 // guideSystemKeys is the guide system prompt in order; the README stack follows.
 var guideSystemKeys = []string{promptGuideSystem, promptFolders, partCheckPolicy, partPrivateGoal}
@@ -320,7 +323,23 @@ func (a *App) systemPrompt(c Chat, p Project, checkPolicy, stack string) string 
 		keys = guideSystemKeys
 	}
 	return a.assemble(p, append(slices.Clone(keys), partReadmeStack),
-		map[string]string{partCheckPolicy: checkPolicy, partPrivateGoal: privateGoalText(p), partReadmeStack: stack})
+		map[string]string{partCheckPolicy: checkPolicy, partPrivateGoal: privateGoalText(p), partReadmeStack: stack,
+			partServices: servicesText(p)})
+}
+
+// servicesText tells a worker which services the project declares, when any.
+func servicesText(p Project) string {
+	specs, err := projectServiceSpecs(p)
+	if err != nil || len(specs) == 0 {
+		return ""
+	}
+	names := make([]string, len(specs))
+	for i, s := range specs {
+		names[i] = s.Name + " (task " + s.task() + ")"
+	}
+	return "The project's exo.json declares long-lived services: " + strings.Join(names, ", ") +
+		". exo runs them on Home from the merged " + p.Base + " as systemd user units on fixed ports and restarts them after a merge; " +
+		"they are what the person uses, apart from this chat's preview. The exo service tool starts, stops, restarts, reports or reads the logs of one."
 }
 
 // commitNudge is the stop-hook message with the commit description guidance.

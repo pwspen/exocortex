@@ -537,6 +537,26 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/projects/{slug}/restart/backend", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, a.RestartBackend(r.PathValue("slug")))
 	})
+	mux.HandleFunc("GET /api/projects/{slug}/services", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := a.project(r.PathValue("slug"))
+		if !ok {
+			reply(w, nil, errors.New("no such project"))
+			return
+		}
+		services, err := a.ProjectServices(p, true)
+		reply(w, services, err)
+	})
+	mux.HandleFunc("POST /api/projects/{slug}/services/{name}/{action}", func(w http.ResponseWriter, r *http.Request) {
+		slug, name := r.PathValue("slug"), r.PathValue("name")
+		switch r.PathValue("action") {
+		case "start", "restart":
+			reply(w, nil, a.StartService(slug, name))
+		case "stop":
+			reply(w, nil, a.StopService(slug, name))
+		default:
+			reply(w, nil, errors.New("unknown action"))
+		}
+	})
 	mux.HandleFunc("POST /api/import/inspect", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Source string `json:"source"`
@@ -656,6 +676,13 @@ func (a *App) routes() http.Handler {
 		a.mu.RUnlock()
 		if info := restartInfo(p); info != nil {
 			out["restart"] = info
+		}
+		if len(loadRepoConfig(p.Dir()).Services) > 0 {
+			services, err := a.ProjectServices(p, true)
+			out["services"] = services
+			if err != nil {
+				out["services_error"] = err.Error()
+			}
 		}
 		if st := a.syncState(p); st != nil {
 			out["sync"] = st

@@ -1,0 +1,58 @@
+@layer components {
+  .services .service-row {
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+  }
+  .services .service-row:first-of-type {
+    border-top: 0;
+  }
+  .services .service-row > .row {
+    gap: 8px;
+    align-items: center;
+  }
+  .services .name {
+    font-weight: 600;
+  }
+  .services .grow {
+    flex: 1;
+  }
+  .services .chip {
+    font-size: 12px;
+    padding: 1px 7px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    cursor: help;
+  }
+  .services .up .chip {
+    border-color: var(--good);
+  }
+  .services .failed .chip,
+  .services .unavailable .chip {
+    border-color: var(--bad);
+  }
+  .services .stale .chip,
+  .services .starting .chip {
+    border-color: var(--accent);
+  }
+  .services .meta {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .services .note {
+    margin: 2px 0 4px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: pre-wrap;
+  }
+  .services .log summary {
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .services .log pre {
+    max-height: 200px;
+    overflow: auto;
+    font-size: 12px;
+    margin: 4px 0 0;
+  }
+}

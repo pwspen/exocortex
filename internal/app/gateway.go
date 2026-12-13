@@ -69,6 +69,7 @@ var integrations = []integration{
 	{Name: "runpod", Title: "SkyPilot", Secret: runpodSecret, Tools: skyTools},
 	{Name: "host", Title: "Home's machine", Chats: (*App).contained, Tools: hostTools},
 	{Name: "preview", Title: "Preview server", Tools: previewTools},
+	{Name: "services", Title: "Project services", Tools: serviceTools},
 	{Name: "guide", Title: "Project guide", Chats: (*App).isGuide, Tools: guideTools},
 }
 

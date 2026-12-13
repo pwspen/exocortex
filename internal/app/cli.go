@@ -28,7 +28,7 @@ func newApp() (*App, error) {
 		return nil, err
 	}
 	a := &App{cfg: cfg, projects: ps, chats: map[string]*Chat{}, msgs: map[string][]Msg{}, checks: map[string]*CheckResult{}, reports: map[string]*CheckResult{}, boot: nowMs(),
-		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json"))}
+		hub: &Hub{}, deps: deps.New(filepath.Join(exoHome(), "cache", "deps.json")), serviceManager: systemdManager{}}
 	state := loadQuota()
 	a.quota, a.pacing = state.Quota, state.Pacing
 	a.loc = newLOCIndex(filepath.Join(exoHome(), "cache", "loc.json"), a.ensureSCC)

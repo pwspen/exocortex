@@ -48,6 +48,7 @@ const { outputFiles } = await build({
       export { previewAutoOpen, setPreviewAutoOpen, previewEvent, previewCameUp } from "./src/shared/preview";
       export { previewStatus, PreviewControls } from "./src/chat/preview";
       export { ProjectChecks, toggleCheck } from "./src/projects/checks";
+      export { ServicesBox, serviceState } from "./src/projects/services";
       export { EditBars, editFills, Checks, CommitLine } from "./src/shared/components";
       export { mergeState } from "./src/shared/chat";
       export { runpodBar, untilShort, quotaName, agentTokens } from "./src/shared/format";
@@ -78,7 +79,7 @@ const { outputFiles } = await build({
 const { activityBuckets, frictionReviewPrompt, presetRange, ProjectChecks, toggleCheck, Checks, CommitLine, mergeState, mergeLabel, applyChatEvent, activeProjects, archivedProjects, historyRows, taskOnlyEvent, EditBars, editFills, CommitRow, Composer, canSend, ChatView, Message, ChatPane, toolSummary, autoLabel, StageReview, ProposalCard, workflowActions, canMerge, closeLabel, chatReplyable, chatShortcut, quoteText, runState, atBottom, heldOnUpdate, sentAt, userWho, EffortSlider, preferredEffort, effortPosition, historyPositions, historyNearest, langLines, langCount, syncLabel, canPush, runpodBar, untilShort, quotaName, parseRoute, homePath, agentTokens, sectionValues, snapshot, captureEffects, mountEffects, codeword, setCodeword, withoutCodeword,
   taskActions, workStatus, approvedBy, WorkRow, nextPin, pinnable, taskNotePlaceholder, CommandBar, replyPlaceholder, ProjectOverview, projectSeats, stepSeat, queuedWork, ChatRow, bucketOf, bucketCounts, endedRows, rowCells, reviewedSince, closable, mergeable, rowNote, blockGroups, lineGroups, activeMs, commitLines, markdownHTML, imageSource, plotData, packCode, foldCoverage, coverageColor, expandFrames, layoutFrames, tweenLayout, frameAt, restoreDraft, presetName, hex, builtinPresets,
   stepSlot, SlotMark, RunningSlots, setRosterIcons, SlotPicker, IconChoice, wear, unused, toServer, toServerDraft, briefingURL, promptsURL, caseTokens,
-  previewAutoOpen, setPreviewAutoOpen, previewEvent, previewCameUp, previewStatus, PreviewControls } = await import(
+  previewAutoOpen, setPreviewAutoOpen, previewEvent, previewCameUp, previewStatus, PreviewControls, ServicesBox, serviceState } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 test("theme names the matching preset and converts computed colors", () => {
@@ -475,6 +476,44 @@ test("project Overview lists ended, queued and running in one column, running la
   const order = nodes(tree, (n) => n.props && ("toggle" in n.props || n.props["aria-labelledby"]));
   assert.deepEqual(order.map((n) => n.props["aria-labelledby"] ?? n.props.id ?? "ended"), ["ended", "overview-queued", "overview-running"]);
   assert.deepEqual(order.slice(0, 2).map((n) => n.props.open), [false, false]);
+});
+
+test("project Overview lists declared services first, with buttons by state", () => {
+  snapshot([]);
+  const services = [
+    { name: "dashboard", task: "serve", state: "up", url: "https://home.ts.net:7802/", since: 1, stale: true },
+    { name: "bridge", task: "bridge", state: "stopped", error: "the main checkout is on \"other\", not main" },
+    { name: "arm", task: "arm", state: "starting", waiting: true },
+  ];
+  const tree = ProjectOverview({
+    state: { chats: [], roster: [] },
+    project: { slug: "a", name: "A" },
+    chats: [],
+    launches: { list: [], start: async () => undefined, dismiss: () => {}, restore: () => false },
+    services,
+  });
+  const order = nodes(tree, (n) => n.props && ("toggle" in n.props || n.props["aria-labelledby"] || n.type === ServicesBox));
+  assert.equal(order[0].type, ServicesBox);
+  const box = ServicesBox({ slug: "a", services });
+  // Rows are components in the box's tree; render each to read its markup.
+  const rows = nodes(box, (n) => typeof n.type === "function" && n.props?.s).map((n) => n.type(n.props));
+  assert.deepEqual(rows.map((r) => r.props.class), ["service-row up stale", "service-row stopped", "service-row starting"]);
+  const labels = (row) => nodes(row, (n) => n.type === "button" || n.type === "a").map((n) => n.props.children);
+  assert.deepEqual(labels(rows[0]), ["Open", "Restart", "Stop"]);
+  assert.deepEqual(labels(rows[1]), ["Start"]);
+  assert.deepEqual(labels(rows[2]), ["Restart", "Stop"]);
+  assert.equal(nodes(rows[1], (n) => n.props?.class === "note")[0].props.children, services[1].error);
+  assert.equal(serviceState(services[0]).text, "Up, stale");
+  assert.match(serviceState(services[2]).title, /idle URL/);
+  assert.deepEqual(serviceState({ name: "x", task: "x", state: "unavailable", error: "no systemd" }), { text: "Unavailable", title: "no systemd" });
+  // Without a declaration the Overview has no Services box.
+  const plain = ProjectOverview({
+    state: { chats: [], roster: [] },
+    project: { slug: "a", name: "A" },
+    chats: [],
+    launches: { list: [], start: async () => undefined, dismiss: () => {}, restore: () => false },
+  });
+  assert.equal(nodes(plain, (n) => n.type === ServicesBox).length, 0);
 });
 
 test("project tabs, fresh composers, and default workspace have distinct routes", () => {

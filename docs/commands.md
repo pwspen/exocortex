@@ -80,6 +80,10 @@ since the chat already runs that code, and answers mise's prompts with yes. Vari
 such as `PORT` and `HOST`, arrive in the process environment; a project's `[env]` table would win
 over them, which is what the check warns about.
 
+A [project service](services.md) runs a task differently: on Home under systemd, from the merged
+checkout, with the same `MISE_YES` and trusted paths but no supervisor, since systemd ends the
+unit's control group itself.
+
 exo reads a project's tasks without a process: the `[tasks]` table of each mise config in the
 project folder and the repo root, and executables in `mise-tasks`, `.mise-tasks`, `.mise/tasks`
 and `.config/mise/tasks`. mise merges the root's config under the folder's at run time the same way,

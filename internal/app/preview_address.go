@@ -34,7 +34,23 @@ func (a *App) projectPreviewPort(slug string) (int, error) {
 	used := map[int]bool{}
 	for _, p := range a.projects {
 		used[p.PreviewPort] = true
+		for _, ports := range p.ServicePorts {
+			for _, port := range ports {
+				used[port] = true
+			}
+		}
 	}
+	port, err := pickProjectPort(used)
+	if err != nil {
+		return 0, err
+	}
+	a.projects[i].PreviewPort = port
+	return port, saveProjects(a.projects)
+}
+
+// pickProjectPort is the lowest port from projectPortFirst that no project
+// holds and nothing here listens on. Services share the range; see services.go.
+func pickProjectPort(used map[int]bool) (int, error) {
 	for port := projectPortFirst; port < 65536; port++ {
 		if used[port] {
 			continue
@@ -44,10 +60,9 @@ func (a *App) projectPreviewPort(slug string) (int, error) {
 			continue
 		}
 		_ = l.Close()
-		a.projects[i].PreviewPort = port
-		return port, saveProjects(a.projects)
+		return port, nil
 	}
-	return 0, errors.New("no port left for the project's address")
+	return 0, errors.New("no port left in the project range")
 }
 
 // showPreview points the project's address at the chat's preview and tells

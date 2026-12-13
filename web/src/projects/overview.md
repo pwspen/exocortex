@@ -10,6 +10,16 @@ one thing to them: it closes both. The pane is then the last thing above the com
 the height; Running keeps its rows up to about eight before it scrolls, and an opened box keeps
 room for its rows. Nothing picked, the column scrolls as one.
 
+## Services
+
+When the project's `exo.json` declares [services](../../../docs/services.md), a Services box opens
+the column, above Ended. It is always open and lists each service as a `ServiceRow` from
+`services.tsx`: name, a state chip whose tooltip carries the detail, when it started, then Open in a
+new tab while it is up, Start or Restart, and Stop while the unit runs. A refusal or failure shows
+under the row, and the journal tail folds under it. Buttons post to the project's services routes;
+the box re-renders from the `projects` event like the rest of the page. A project without a
+declaration has no box.
+
 ## Running
 
 Each chat is a `ChatRow` from `chat-rows.tsx`: seat, name, state chips, the needs-you note under

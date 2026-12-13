@@ -244,7 +244,11 @@ type App struct {
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
 	previews    sync.Map // chat id -> *previewRun; see preview_server.go
 	shown       sync.Map // project slug -> chat id its address shows; see preview_address.go
-	hub         *Hub
+	// services is exo's side of each project service, by slug/name, and
+	// serviceManager runs their units. See services.go.
+	services       sync.Map
+	serviceManager serviceManager
+	hub            *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
 	sent sentChats
 	loc  *LOCIndex
@@ -1436,6 +1440,7 @@ func (a *App) merge(id string, auto bool) (Chat, error) {
 		a.landed(id, sha)
 		timing.phase("publish-and-persist")
 		a.restartOnMerge(p, from, sha)
+		a.servicesOnMerge(p, from, sha)
 		if p.Sync {
 			go a.syncProject(p, syncTimeout, false)
 		}

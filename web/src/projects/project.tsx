@@ -107,6 +107,8 @@ export function ProjectView({
                 chats={d.chats}
                 fresh={focus}
                 launches={launches}
+                services={d.services}
+                servicesError={d.services_error}
               />
             ))}
           {tab === "history" && d.loc && (

@@ -52,6 +52,12 @@ derived lanes move. It never invalidates unrelated project data. Reconnect refet
 beside the chat event that carries its new state. A device whose browser setting wants tabs opens one
 for the URL; the others ignore it. See [preview servers](../../docs/preview.md).
 
+## Services
+
+A project service that changes state, by a button, the agent's tool, a merge or its port starting or
+stopping to answer, sends `{"projects":true}`, so the project page reads its services again with the
+rest of its detail. See [project services](../../docs/services.md).
+
 ## GPU rentals
 
 `{"runpod":true}` refreshes application state when a rental changes or exo refreshes spending.

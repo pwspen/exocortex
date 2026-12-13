@@ -5,7 +5,7 @@ import { canMerge, chatShortcut, closeLabel } from "../chat/chat";
 import { ChatPane } from "../chat/pane";
 import type { Launch, Launches } from "../chat/start";
 import { primeSearch } from "../search/search";
-import type { AppState, Chat, Commit, Goal, OpenChat, Project, WorkItem } from "../shared/api";
+import type { AppState, Chat, Commit, Goal, OpenChat, Project, Service, WorkItem } from "../shared/api";
 import { closeChat, post } from "../shared/api";
 import { chatChip, mergeState } from "../shared/chat";
 import { editFills } from "../shared/components";
@@ -26,6 +26,7 @@ import {
   reviewedSince,
 } from "./chat-rows";
 import { CommandBar, type TaskTarget } from "./command";
+import { ServicesBox } from "./services";
 
 type Box = "ended" | "queued";
 
@@ -423,6 +424,8 @@ export function ProjectOverview({
   chats,
   fresh,
   launches,
+  services,
+  servicesError,
 }: {
   state: AppState;
   project: Project;
@@ -430,6 +433,9 @@ export function ProjectOverview({
   chats: Chat[];
   fresh?: unknown;
   launches: Launches;
+  // services is present when the project's exo.json declares any.
+  services?: Service[];
+  servicesError?: string;
 }) {
   const slug = project.slug;
   const [permission, setPermission] = useState(notifyPermission);
@@ -635,6 +641,7 @@ export function ProjectOverview({
         <div class="station-main" ref={body}>
           {error && <p role="alert">{error}</p>}
           <div class={`focus${live || task ? " on" : ""}`}>
+            {services && <ServicesBox slug={slug} services={services} error={servicesError} />}
             <EndedPane
               chats={chats}
               slug={slug}

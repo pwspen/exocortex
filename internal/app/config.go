@@ -221,6 +221,9 @@ type Project struct {
 	// PreviewPort is the project's fixed tailnet port, picked on first use,
 	// which shows one chat's preview at a time. See preview_address.go.
 	PreviewPort int `json:"preview_port,omitempty"`
+	// ServicePorts are each service's fixed ports by variable, picked from the
+	// same range on first start. See services.go.
+	ServicePorts map[string]map[string]int `json:"service_ports,omitempty"`
 }
 
 func (p Project) queueTarget() int {
@@ -248,6 +251,9 @@ type RepoConfig struct {
 	// Ports names the extra port variables the preview task reads beside
 	// PORT, reserved per chat and published with it. See preview_ports.go.
 	Ports []string `json:"ports"`
+	// Services are the project's long-lived tasks, run on Home from the
+	// merged checkout on fixed ports. See services.go.
+	Services []ServiceSpec `json:"services"`
 }
 
 func exoHome() string {

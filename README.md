@@ -42,8 +42,7 @@ Run that from a normal terminal: it records your PATH. Keys exported only in you
 
 ## Working here
 
-Do related commits in a series in one chat; start a new chat for unrelated work.
-Checks run after turns; dependencies must be a week old.
+Do related commits in a series in one chat; start a new chat for unrelated work. Checks run after turns; dependencies must be a week old.
 Keep folder READMEs to durable purpose, boundaries and rules. Update them when those change.
 Feature behavior belongs in the relevant topic document; read only topics needed for the task.
 Use the generated file map to locate code instead of maintaining file inventories here.
@@ -55,6 +54,7 @@ Use the generated file map to locate code instead of maintaining file inventorie
 - [Deferred work](docs/notes.md): future work.
 - [Project commands](docs/commands.md): the mise.toml tasks you, agents and exo run the same way.
 - [Preview servers and chat images](docs/preview.md): each project's web interface, ports, tailnet publishing and chat images.
+- [Project services](docs/services.md): long-lived processes run from the merged checkout on Home, restarted after merges.
 
 The root command calls orchestration in internal/app; adapters in `agent/` reach it only through `Host`.
 Standalone backend mechanisms live in sibling internal packages. Shared settings descriptors live in `fields/`; the Preact UI lives in `web/src/`.

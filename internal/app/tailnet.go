@@ -476,4 +476,6 @@ func (a *App) joinTailnet() {
 		a.serveWarn = err.Error()
 		log.Printf("exo: not reachable on the tailnet: %v", err)
 	}
+	// Services outlived the last exo; map their ports again.
+	a.adoptServices()
 }

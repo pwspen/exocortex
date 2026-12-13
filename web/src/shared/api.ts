@@ -537,6 +537,24 @@ export interface AppState {
 export interface RestartInfo {
   backend: boolean;
 }
+// Service is one of a project's long-lived tasks, run on Home from the merged
+// checkout as a systemd user unit. See docs/services.md.
+export interface Service {
+  name: string;
+  task: string;
+  state: "unavailable" | "stopped" | "starting" | "up" | "failed";
+  // stale means a merge changed the project since it started; waiting that
+  // exo polls its idle URL before restarting it.
+  stale?: boolean;
+  waiting?: boolean;
+  url?: string;
+  ports?: Record<string, string>;
+  warn?: string;
+  since?: number;
+  restarts?: number;
+  error?: string;
+  log?: string;
+}
 export interface RestartStatus {
   running: boolean;
   pending: boolean;
@@ -652,6 +670,10 @@ export interface ProjectDetail {
   site?: string;
   loc_error?: string;
   restart?: RestartInfo;
+  // services is present when the project's exo.json declares any;
+  // services_error says why the declaration was refused.
+  services?: Service[];
+  services_error?: string;
   sync?: SyncState;
 }
 export interface GithubRepo {

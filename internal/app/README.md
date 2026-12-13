@@ -11,6 +11,7 @@ Only explicit EXO_TEST_CLI subprocesses may dispatch CLI commands from the test 
 The embedded allowlist lives beside its consumer here.
 Read [project commands](../../docs/commands.md) before changing how exo runs a repo's tasks or adds a standard one.
 Read [preview guidance](../../docs/preview.md) for preview and image changes.
+Read [project services](../../docs/services.md) before changing how services are declared, run under systemd or restarted after merges.
 Read [chat plots](plots.md) before changing the plot spec, its capture or how it is drawn.
 Read [live events](events.md) before changing what pages are sent or how they stay in sync.
 
