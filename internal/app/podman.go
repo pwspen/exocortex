@@ -296,10 +296,10 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		return nil, err
 	}
 	args := []string{"run", "-d", "--name", containerName(c.ID), "--label", "exo.chat=" + c.ID, "--hostname", "exo-sandbox"}
-	// The chat's preview port, published on Home's loopback only; exo maps it
-	// on the tailnet itself when a preview comes up. See preview_server.go.
-	if c.Port > 0 {
-		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", c.Port, c.Port))
+	// The chat's preview ports, published on Home's loopback only; exo maps
+	// them on the tailnet itself when a preview comes up. See preview_server.go.
+	for _, port := range c.ports() {
+		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port))
 	}
 	// What the chat may look at but not change comes first: Podman applies the
 	// worktree and git mounts under the main checkout after it, so they stay writable.

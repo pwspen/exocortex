@@ -6,7 +6,13 @@ import { fail } from "../shared/events";
 // header facts, and the detail its tooltip carries.
 export function previewStatus(pv: Preview | undefined): { text: string; title: string } {
   if (!pv) return { text: "", title: "" };
-  if (pv.up) return { text: "Preview up", title: pv.warn ?? "Reachable from every device on your tailnet" };
+  if (pv.up) {
+    const extra = Object.entries(pv.ports ?? {}).map(([name, url]) => `\n${name}: ${url}`);
+    return {
+      text: "Preview up",
+      title: (pv.warn ?? "Reachable from every device on your tailnet") + extra.join(""),
+    };
+  }
   if (pv.running)
     return { text: "Preview starting…", title: "Waiting for the preview command to answer on its port" };
   if (pv.error) {

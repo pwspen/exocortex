@@ -20,8 +20,9 @@ build` installs the Go and Node its tools table pins and builds the UI and binar
 Standard commands are the ones exo runs itself. Each has a contract the task must meet and a stub
 that new projects start with. There is one so far:
 
-- `preview` serves the project's web interface on `$HOST:$PORT`, which exo sets. See
-  [preview servers](preview.md) for how exo runs, publishes and links it.
+- `preview` serves the project's web interface on `$HOST:$PORT`, which exo sets, plus any extra
+  port variables the project's `exo.json` names under `ports`. See [preview servers](preview.md)
+  for how exo runs, publishes and links it.
 
 `exo new` writes a `mise.toml` with the standard stubs and commits it with the README, so the web
 interface is part of a project from its first commit. The stub exits with a message until the

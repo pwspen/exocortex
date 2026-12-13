@@ -95,7 +95,7 @@ func previewApp(t *testing.T) (*App, string, string) {
 	fakeMise(t)
 	wt := t.TempDir()
 	pidfile := filepath.Join(wt, "pid")
-	writeMise(t, wt, "echo $$ > "+pidfile+"; exec sleep 60")
+	writeMise(t, wt, "echo $$ > "+pidfile+"; echo $DATA_PORT > "+pidfile+".data; exec sleep 60")
 	c := &Chat{ID: "c1", Project: "p", Worktree: wt, Status: StatusIdle}
 	a := &App{cfg: Config{Listen: "127.0.0.1:7777"}, projects: []Project{{Slug: "p", Repo: t.TempDir()}},
 		chats: map[string]*Chat{c.ID: c}, sandboxes: newSandboxes(), hub: &Hub{}}
@@ -116,6 +116,15 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 func TestPreviewLifecycle(t *testing.T) {
 	a, id, pidfile := previewApp(t)
 	a.cfg.PublicHost = "home.tail.ts.net"
+	// The project names an extra port, which the chat has reserved.
+	if err := os.WriteFile(filepath.Join(a.projects[0].Repo, "exo.json"), []byte(`{"ports": ["DATA_PORT"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := freePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.chats[id].Ports = map[string]int{"DATA_PORT": data}
 	var mu sync.Mutex
 	var served, unserved []int
 	previewServe = func(port int) error {
@@ -143,7 +152,10 @@ func TestPreviewLifecycle(t *testing.T) {
 	if c.Port == 0 {
 		t.Fatal("a chat made before ports gets one on first use")
 	}
-	waitFor(t, "the command to start", func() bool { _, err := os.Stat(pidfile); return err == nil })
+	waitFor(t, "the command to start", func() bool { _, err := os.Stat(pidfile + ".data"); return err == nil })
+	if raw, _ := os.ReadFile(pidfile + ".data"); strings.TrimSpace(string(raw)) != strconv.Itoa(data) {
+		t.Errorf("the task gets the extra port by name: %q", raw)
+	}
 	if a.previewOf(id).Up {
 		t.Fatal("nothing listens yet, so the preview isn't up")
 	}
@@ -167,16 +179,18 @@ func TestPreviewLifecycle(t *testing.T) {
 	waitFor(t, "the preview to come up", func() bool { return a.previewOf(id).Up })
 	pv = a.previewOf(id)
 	want := fmt.Sprintf("https://home.tail.ts.net:%d/", c.Port)
-	if pv.URL != want || pv.Warn != "" {
-		t.Errorf("the person gets the tailnet URL: %+v", pv)
+	wantData := fmt.Sprintf("https://home.tail.ts.net:%d/", data)
+	if pv.URL != want || pv.Warn != "" || pv.Ports["DATA_PORT"] != wantData {
+		t.Errorf("the person gets the tailnet URLs: %+v", pv)
 	}
 	mu.Lock()
-	if fmt.Sprint(served) != fmt.Sprint([]int{c.Port}) {
-		t.Errorf("the port is mapped once: %v", served)
+	if fmt.Sprint(served) != fmt.Sprint([]int{c.Port, data}) {
+		t.Errorf("each port is mapped once: %v", served)
 	}
 	mu.Unlock()
-	if got := previewReport(c.Port, pv); !strings.Contains(got, "127.0.0.1:"+strconv.Itoa(c.Port)) || !strings.Contains(got, want) {
-		t.Errorf("the agent hears both URLs: %q", got)
+	if got := previewReport(c, pv); !strings.Contains(got, "127.0.0.1:"+strconv.Itoa(c.Port)) || !strings.Contains(got, want) ||
+		!strings.Contains(got, fmt.Sprintf("DATA_PORT is %d here and %s", data, wantData)) {
+		t.Errorf("the agent hears every URL: %q", got)
 	}
 	waitFor(t, "the preview event", func() bool {
 		for {
@@ -201,8 +215,8 @@ func TestPreviewLifecycle(t *testing.T) {
 	}
 	waitFor(t, "the server to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
 	mu.Lock()
-	if fmt.Sprint(unserved) != fmt.Sprint([]int{c.Port}) {
-		t.Errorf("the mapping is withdrawn: %v", unserved)
+	if fmt.Sprint(unserved) != fmt.Sprint([]int{c.Port, data}) {
+		t.Errorf("the mappings are withdrawn: %v", unserved)
 	}
 	mu.Unlock()
 	if _, ok := a.previews.Load(id); ok {
@@ -221,7 +235,7 @@ func TestPreviewReportsAFailedCommand(t *testing.T) {
 	if pv.Running || !strings.Contains(pv.Error, "exit status 3") || !strings.Contains(pv.Error, "no such server") {
 		t.Errorf("the exit and its output are reported: %+v", pv)
 	}
-	if got := previewReport(wt.Port, pv); !strings.HasPrefix(got, "Not running. The preview command exited") {
+	if got := previewReport(wt, pv); !strings.HasPrefix(got, "Not running. The preview command exited") {
 		t.Errorf("report: %q", got)
 	}
 }
@@ -241,9 +255,30 @@ func TestPreviewNeedsATask(t *testing.T) {
 	if _, err := a.StartPreview(id); err == nil || !strings.Contains(err.Error(), "no mise.toml") {
 		t.Errorf("a repo without a mise.toml says so: %v", err)
 	}
+	p := a.projects[0]
 	a.chats[id].Sandbox, a.chats[id].Agent = SandboxPodman, "claude"
-	if _, err := a.chatPort(id); err == nil || !strings.Contains(err.Error(), "new chat") {
+	if _, err := a.chatPorts(id, p); err == nil || !strings.Contains(err.Error(), "new chat") {
 		t.Errorf("an old container can't gain a port: %v", err)
+	}
+	// A name added to exo.json after the container was made can't be reserved
+	// either; on Home's machine it is, on first use.
+	if err := os.WriteFile(filepath.Join(p.Repo, "exo.json"), []byte(`{"ports": ["DATA_PORT"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.chats[id].Port = 4000
+	if _, err := a.chatPorts(id, p); err == nil || !strings.Contains(err.Error(), "DATA_PORT") {
+		t.Errorf("an old container can't gain a named port: %v", err)
+	}
+	a.chats[id].Sandbox = ""
+	c, err := a.chatPorts(id, p)
+	if err != nil || c.Ports["DATA_PORT"] == 0 || c.Port != 4000 {
+		t.Errorf("on Home the name is reserved on first use: %+v %v", c, err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Repo, "exo.json"), []byte(`{"ports": ["port"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.chatPorts(id, p); err == nil || !strings.Contains(err.Error(), `"port"`) {
+		t.Errorf("a bad name is refused when the preview starts: %v", err)
 	}
 }
 

@@ -97,10 +97,12 @@ type Chat struct {
 	Sandbox string `json:"sandbox,omitempty"`
 	// Port is the loopback port on Home the chat's preview server is published
 	// on, and Preview its state while this exo runs. See preview_server.go.
-	Port    int      `json:"port,omitempty"`
-	Preview *Preview `json:"preview,omitempty"`
-	Status  string   `json:"status"`
-	Unseen  bool     `json:"unseen"`
+	// Ports are the extra ports the project's exo.json names, by variable.
+	Port    int            `json:"port,omitempty"`
+	Ports   map[string]int `json:"ports,omitempty"`
+	Preview *Preview       `json:"preview,omitempty"`
+	Status  string         `json:"status"`
+	Unseen  bool           `json:"unseen"`
 	// SeenAt is when the person read the agent's latest reply, and 0 until then.
 	// The chat closes a lifetime after it if no one answers. See expireChats.
 	SeenAt int64        `json:"seen_at,omitempty"`
@@ -413,9 +415,16 @@ func (a *App) newChat(project string, s Slot, effort string, r Reply, start chat
 	if role == roleGuide {
 		c.Title = "Project guide"
 	}
-	// A container publishes the port when it is created, so pick it first.
-	if port, err := freePort(); err == nil {
-		c.Port = port
+	// A container publishes its ports when it is created, so pick them first:
+	// PORT and whatever else the project's exo.json names. A bad name there
+	// is reported when a preview starts, not here.
+	names, _ := previewPortNames(loadRepoConfig(p.Dir()).Ports)
+	if ports, err := allocatePorts(append([]string{"PORT"}, names...)); err == nil {
+		c.Port = ports["PORT"]
+		delete(ports, "PORT")
+		if len(ports) > 0 {
+			c.Ports = ports
+		}
 	}
 	if taskID != "" {
 		c.QueueTask, c.Mode, c.Task = taskID, ModeImplement, true

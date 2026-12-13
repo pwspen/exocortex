@@ -242,6 +242,9 @@ type RepoConfig struct {
 	// Container is a Containerfile, relative to the project root, that layers
 	// the project's own tools on exo's image. See podman_image.go.
 	Container string `json:"container"`
+	// Ports names the extra port variables the preview task reads beside
+	// PORT, reserved per chat and published with it. See preview_ports.go.
+	Ports []string `json:"ports"`
 }
 
 func exoHome() string {

@@ -15,6 +15,16 @@ A chat on Home's machine gets its port on first use. Inside a container the publ
 the container's own address, so exo sets `HOST=0.0.0.0` there and `HOST=127.0.0.1` on Home; a
 preview task that listens on `$HOST:$PORT` works in both.
 
+A web interface that needs more than one port, a data stream beside its page or a viewer beside a
+dashboard, names the extras in the `exo.json` of the main checkout: `"ports": ["GRPC_PORT"]`, each
+an uppercase variable other than `PORT` and `HOST`, at most four. Every new chat reserves a loopback
+port per name beside `PORT`, published into its container the same way, and the preview task gets
+each as that variable. When the preview comes up, every port is mapped on the tailnet, so a page can
+reach its stream at the same host on the port the server tells it. The header's **Preview up**
+tooltip and the agent's tool result list the extra URLs by name. A name added after a container was
+made can't be reserved for that chat; the start says so, and a new chat has it. On Home's machine
+the port is reserved on first use. A bad name is refused when a preview starts, with the reason.
+
 ## Running it
 
 exo runs the preview task, not the agent. **Start preview** in the chat header, or the agent's

@@ -54,6 +54,8 @@ type Preview struct {
 	Error string `json:"error,omitempty"`
 	Warn  string `json:"warn,omitempty"`
 	Since int64  `json:"since,omitempty"`
+	// Ports are the URLs of the extra ports the project names, by variable.
+	Ports map[string]string `json:"ports,omitempty"`
 }
 
 // previewRun is one running preview command.
@@ -62,13 +64,14 @@ type previewRun struct {
 	cmd   *exec.Cmd
 	stdin io.Closer
 	out   *limitedBuffer
-	port  int
+	// chat holds the ports: PORT, which is probed, and the named extras.
+	chat Chat
 	// done closes when the command has ended; up when the port first answers.
 	done, up chan struct{}
 	// stopped is set by the stop that ended it, so the exit isn't an error.
 	stopped atomic.Bool
-	// served is whether the port is mapped on the tailnet.
-	served bool
+	// served are the ports mapped on the tailnet.
+	served []int
 }
 
 // previewEvent tells open pages a preview came up, so a device that wants
@@ -84,12 +87,11 @@ var previewServe, previewUnserve = servePreview, unservePreview
 
 // freePort asks the kernel for an unused loopback port.
 func freePort() (int, error) {
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	ports, err := freePorts(1)
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	return ports[0], nil
 }
 
 // previewServeArgs is the tailscale command that exposes, or withdraws, a
@@ -179,29 +181,6 @@ func (a *App) previewDir(c Chat, p Project) (string, error) {
 	return dir, nil
 }
 
-// chatPort is the chat's port, allocated on first use for a chat made before
-// chats had ports. A container is created with its port published, so a
-// contained chat without one can't get one later.
-func (a *App) chatPort(id string) (int, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c, ok := a.chats[id]
-	if !ok {
-		return 0, errors.New("no such chat")
-	}
-	if c.Port == 0 {
-		if a.sandbox(*c).Contained() {
-			return 0, errors.New("this chat's container was made before chats had preview ports; start a new chat for a preview")
-		}
-		port, err := freePort()
-		if err != nil {
-			return 0, err
-		}
-		c.Port = port
-	}
-	return c.Port, nil
-}
-
 // setPreview changes the chat's preview state and tells open pages.
 func (a *App) setPreview(id string, f func(*Preview)) {
 	a.mu.Lock()
@@ -243,12 +222,12 @@ func (a *App) StartPreview(id string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
-	port, err := a.chatPort(id)
+	c, err = a.chatPorts(id, p)
 	if err != nil {
 		return Preview{}, err
 	}
 	a.stopPreview(id)
-	run := &previewRun{out: &limitedBuffer{}, port: port, done: make(chan struct{}), up: make(chan struct{})}
+	run := &previewRun{out: &limitedBuffer{}, chat: c, done: make(chan struct{}), up: make(chan struct{})}
 	a.previews.Store(id, run)
 	a.setPreview(id, func(pv *Preview) { *pv = Preview{Running: true, Since: nowMs()} })
 	go a.runPreview(id, c, p, dir, run)
@@ -284,7 +263,7 @@ func (a *App) runPreview(id string, c Chat, p Project, dir string, run *previewR
 	if sb.Contained() {
 		host = "0.0.0.0"
 	}
-	env := []string{fmt.Sprintf("PORT=%d", run.port), "HOST=" + host}
+	env := append([]string{fmt.Sprintf("PORT=%d", c.Port), "HOST=" + host}, c.portEnv()...)
 	cmd, err := a.startCommand(c, dir, env, commandPreview)
 	if err != nil {
 		fail(err.Error())
@@ -319,11 +298,11 @@ func (a *App) runPreview(id string, c Chat, p Project, dir string, run *previewR
 			a.previewExited(id, run, err)
 			return
 		case <-tick.C:
-			up = probePreview(run.port)
+			up = probePreview(c.Port)
 		}
 	}
-	url, warn := a.exposePreview(run)
-	a.setPreview(id, func(pv *Preview) { pv.Up, pv.URL, pv.Warn = true, url, warn })
+	url, warn, extra := a.exposePreview(run)
+	a.setPreview(id, func(pv *Preview) { pv.Up, pv.URL, pv.Warn, pv.Ports = true, url, warn, extra })
 	close(run.up)
 	if b, err := json.Marshal(map[string]any{"preview": previewEvent{Chat: id, Project: c.Project, URL: url}}); err == nil {
 		a.hub.send(b)
@@ -348,22 +327,33 @@ func probePreview(port int) bool {
 	return n > 0
 }
 
-// exposePreview maps the port on the tailnet when exo has a public host.
-func (a *App) exposePreview(run *previewRun) (url, warn string) {
+// exposePreview maps the chat's ports on the tailnet when exo has a public
+// host: the page's URL, why it may reach only Home, and the extras by name.
+func (a *App) exposePreview(run *previewRun) (url, warn string, extra map[string]string) {
 	host := a.publicHost()
 	var err error
 	if host != "" {
-		if err = previewServe(run.port); err == nil {
-			run.served = true
+		for _, port := range run.chat.ports() {
+			if err = previewServe(port); err != nil {
+				break
+			}
+			run.served = append(run.served, port)
 		}
 	}
-	return previewURL(host, run.port, err)
+	url, warn = previewURL(host, run.chat.Port, err)
+	for _, name := range run.chat.portNames() {
+		if extra == nil {
+			extra = map[string]string{}
+		}
+		extra[name], _ = previewURL(host, run.chat.Ports[name], err)
+	}
+	return url, warn, extra
 }
 
-// previewExited records how the command ended and withdraws its mapping.
+// previewExited records how the command ended and withdraws its mappings.
 func (a *App) previewExited(id string, run *previewRun, err error) {
-	if run.served {
-		previewUnserve(run.port)
+	for _, port := range run.served {
+		previewUnserve(port)
 	}
 	u := a.sandboxUse(id)
 	u.mu.Lock()
@@ -384,7 +374,7 @@ func (a *App) previewExited(id string, run *previewRun, err error) {
 		}
 	}
 	a.previews.CompareAndDelete(id, run)
-	a.setPreview(id, func(pv *Preview) { pv.Running, pv.Up, pv.URL, pv.Warn, pv.Error = false, false, "", "", msg })
+	a.setPreview(id, func(pv *Preview) { *pv = Preview{Error: msg, Since: pv.Since} })
 }
 
 // stopPreview ends the chat's preview command, if any, and waits for it.
@@ -436,7 +426,8 @@ func (a *App) awaitPreview(id string) Preview {
 var previewTools = []gatewayTool{{
 	Name: toolPreview,
 	Description: "Start, restart, stop or report the project's preview server: the preview task in its mise.toml, which exo " +
-		"runs in this chat's sandbox on the chat's own port and publishes for the person. It must listen on $HOST:$PORT. " +
+		"runs in this chat's sandbox on the chat's own port and publishes for the person. It must listen on $HOST:$PORT; " +
+		"extra ports the project names in exo.json under \"ports\" are set by those variables and published the same way. " +
 		"The result gives the URL for your Playwright browser and the URL the person opens on any of their devices. " +
 		"Restart it after a change the server can't reload itself, and tell the person when a page is worth their look.",
 	Schema: object([]string{"action"}, map[string]any{
@@ -462,27 +453,32 @@ func runPreviewTool(a *App, chat string, args json.RawMessage) (string, error) {
 		a.stopPreview(chat)
 		return "Stopped.", nil
 	case "status":
-		return previewReport(c.Port, a.previewOf(chat)), nil
+		return previewReport(c, a.previewOf(chat)), nil
 	case "start", "restart":
 		if _, err := a.StartPreview(chat); err != nil {
 			return "", err
 		}
-		return previewReport(c.Port, a.awaitPreview(chat)), nil
+		c, _ = a.chat(chat)
+		return previewReport(c, a.awaitPreview(chat)), nil
 	}
 	return "", fmt.Errorf("unknown action %q", in.Action)
 }
 
 // previewReport is what the agent hears about the preview.
-func previewReport(port int, pv Preview) string {
+func previewReport(c Chat, pv Preview) string {
 	switch {
 	case pv.Up:
-		s := fmt.Sprintf("Up. Your browser reaches it at http://127.0.0.1:%d/. The person opens %s", port, pv.URL)
+		s := fmt.Sprintf("Up. Your browser reaches it at http://127.0.0.1:%d/. The person opens %s", c.Port, pv.URL)
 		if pv.Warn != "" {
 			s += " (" + strings.TrimSuffix(pv.Warn, ".") + ")"
 		}
-		return s + "."
+		s += "."
+		for _, name := range c.portNames() {
+			s += fmt.Sprintf(" %s is %d here and %s for the person.", name, c.Ports[name], pv.Ports[name])
+		}
+		return s
 	case pv.Running:
-		return fmt.Sprintf("Starting: nothing answers on port %d yet. Check that the command listens on $HOST:$PORT.", port)
+		return fmt.Sprintf("Starting: nothing answers on port %d yet. Check that the command listens on $HOST:$PORT.", c.Port)
 	case pv.Error != "":
 		return "Not running. " + pv.Error
 	}

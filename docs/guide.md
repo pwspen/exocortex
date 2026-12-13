@@ -246,6 +246,7 @@ HTML and CSS by default. Repos extend it in `exo.json`:
   "allow_deps": [{ "name": "left-pad", "version": "9.9.9", "reason": "CVE fix, can't wait" }],
   "allow": ["solidcraft-cli", "pnpm test"],
   "container": "sandbox/Containerfile",
+  "ports": ["GRPC_PORT"],
   "site": "site"
 }
 ```
@@ -253,7 +254,8 @@ HTML and CSS by default. Repos extend it in `exo.json`:
 `allow` adds shell command prefixes agents run without asking, on top of exo's own. exo reads it from
 the project's main checkout, so a prefix takes effect once the change lands, not when an agent edits
 the file in its worktree. `container` names the project's own image recipe for container chats; see
-the Sandboxes section.
+the Sandboxes section. `ports` names extra port variables the preview task needs beside `PORT`; see
+[preview servers](preview.md).
 
 Check commands do not create the managed Chats workspace or install Git hooks. The workspace is
 provisioned when the server starts; its initial commit skips hooks. Pre-commit checks use the caller's

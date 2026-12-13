@@ -906,6 +906,8 @@ test("a preview's header line follows its state", () => {
   const up = previewStatus({ running: true, up: true, url: "https://home:4000/", warn: "Reachable only on Home's machine: no public host" });
   assert.equal(up.text, "Preview up");
   assert.match(up.title, /only on Home/);
+  const ports = previewStatus({ running: true, up: true, url: "https://home:4000/", ports: { GRPC_PORT: "https://home:4001/" } });
+  assert.match(ports.title, /tailnet\nGRPC_PORT: https:\/\/home:4001\//);
   assert.equal(previewStatus({ running: false, up: false, error: "Stopped." }).text, "Preview stopped");
   const failed = previewStatus({ running: false, up: false, error: "The preview command exited: exit status 2\nmake: *** error" });
   assert.equal(failed.text, "Preview: The preview command exited: exit status 2");
