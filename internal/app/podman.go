@@ -175,7 +175,7 @@ func (o *ociSandbox) status() (bool, string) {
 	if _, err := o.run("image", "exists", image()); err != nil {
 		return false, "The sandbox image isn't built yet. It builds when the first chat starts, or when you choose this again."
 	}
-	return true, "Ready."
+	return true, "Ready." + gpuNote(runtime.GOOS, cdiSpecDirs, nvidiaDriverAt)
 }
 
 // linuxExo is the Linux build of exo for the VM's architecture, which the
@@ -374,6 +374,7 @@ func (o *ociSandbox) createArgs(c Chat, p Project) ([]string, error) {
 		args = append(args, "--userns=keep-id")
 	}
 	args = append(args, o.networkArgs(runtime.GOOS)...)
+	args = append(args, o.gpuArgs()...)
 	return append(args, image()), nil
 }
 

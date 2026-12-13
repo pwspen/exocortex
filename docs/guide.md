@@ -577,7 +577,12 @@ On Linux, exo runs containers with rootless Podman and asks it how they get thei
 backends give `host.containers.internal` an address that reaches this machine's LAN address, which
 exo's loopback listener doesn't answer on, so exo maps the name to the loopback itself: through
 pasta's `--map-host-loopback` at 169.254.1.3, or slirp4netns's `allow_host_loopback` at its
-gateway. A Podman 4 that can't say which it uses is taken to be slirp4netns. No `podman machine` is needed on Linux; the Machines
+gateway. A Podman 4 that can't say which it uses is taken to be slirp4netns. An NVIDIA GPU reaches
+every container once a Container Device Interface spec for it exists: install the NVIDIA Container
+Toolkit and run `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` once, which the Machines
+page asks for while a driver is loaded without a spec. The toolkit's service regenerates the spec
+when the driver changes; the image has the GL and EGL loaders, so headless rendering with
+`MUJOCO_GL=egl` and the like works. No `podman machine` is needed on Linux; the Machines
 page says so when Podman is missing or not answering, with the rootless prerequisites. Chat setup
 probes exo's MCP URL from inside the new container and fails with that URL when it can't be reached.
 This is separate from `chat_lifetime_minutes`, which closes read, unanswered chats.

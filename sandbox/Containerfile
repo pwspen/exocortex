@@ -4,6 +4,7 @@ FROM docker.io/library/node:24.14.1-bookworm-slim@sha256:b506e7321f176aae77317f9
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates curl build-essential procps python3 \
+    libegl1 libgl1 libgles2 \
   && rm -rf /var/lib/apt/lists/*
 
 ARG GO_VERSION=1.27.3
