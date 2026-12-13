@@ -102,6 +102,27 @@ func voiceApp(t *testing.T) *App {
 	a.msgs["done"] = []Msg{{Role: "user", Text: "fix the sidebar icons"}, {Role: "assistant", Text: "## Done\n\nThe icons now **line up**. See `sidebar.tsx`.\n\n```ts\nconst x = 1;\n```"}}
 	a.chats["busy"] = &Chat{ID: "busy", Project: "exocortex", Short: "Quota pacing", Title: "pace quota", Seat: 2, Agent: "claude",
 		Status: StatusWorking, Since: 20, Created: 2, Updated: 20}
+	// Hearing a reply marks it seen, which saves the chat in a goroutine that
+	// would reopen the history after the fixture closed it, under the temp
+	// dir's removal. A save sets the chat's Ref first and holds its history
+	// lock until it is done, so wait for every seen chat's save to finish.
+	t.Cleanup(func() {
+		waitFor(t, "seen chats to be saved", func() bool {
+			a.mu.RLock()
+			defer a.mu.RUnlock()
+			for id, c := range a.chats {
+				if c.SeenAt == 0 {
+					continue
+				}
+				l := repoLock("history:" + id)
+				if c.Ref == "" || !l.TryLock() {
+					return false
+				}
+				l.Unlock()
+			}
+			return true
+		})
+	})
 	return a
 }
 
@@ -125,8 +146,12 @@ func TestVoiceNextReadsThenGoesQuiet(t *testing.T) {
 	if got.Kind != voiceQuiet || !strings.Contains(got.Text, "One chat is working") || time.Since(start) < 50*time.Millisecond {
 		t.Fatalf("nothing more to hear waits, then says so: %+v", got)
 	}
-	// A change wakes the wait.
+	// A change wakes the wait. The wait returns as soon as the event is sent,
+	// so the test waits for the publish itself before cleanup can close the
+	// history it may still touch.
+	published := make(chan struct{})
 	go func() {
+		defer close(published)
 		time.Sleep(20 * time.Millisecond)
 		a.mu.Lock()
 		a.chats["busy"].set(StatusIdle)
@@ -136,6 +161,7 @@ func TestVoiceNextReadsThenGoesQuiet(t *testing.T) {
 		a.publish("busy")
 	}()
 	got = a.voiceNext(nil, "phone", 5*time.Second)
+	<-published
 	if got.Kind != voiceReplyK || got.Chat != "busy" || got.Text != "Quota pacing: Paced." {
 		t.Fatalf("a finishing chat is heard as soon as it ends: %+v", got)
 	}
