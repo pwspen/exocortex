@@ -75,13 +75,20 @@ func (o *ociSandbox) bin() (string, error) {
 }
 
 // run runs the tool and returns its trimmed output.
-func (o *ociSandbox) run(args ...string) (string, error) {
+func (o *ociSandbox) run(args ...string) (string, error) { return o.runWith(exec.Command, args...) }
+
+// launch runs a command that leaves a container running. Rootless Podman keeps
+// the container's conmon and its network, pasta, in the caller's cgroup, so
+// under systemd they move to a scope of their own and outlive exo's restarts.
+func (o *ociSandbox) launch(args ...string) (string, error) { return o.runWith(ownScope, args...) }
+
+func (o *ociSandbox) runWith(command func(string, ...string) *exec.Cmd, args ...string) (string, error) {
 	bin, err := o.bin()
 	if err != nil {
 		return "", err
 	}
 	var out, errb bytes.Buffer
-	cmd := exec.Command(bin, args...)
+	cmd := command(bin, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s %s: %w: %s", o.tool, args[0], err, tail(errb.String(), 600))
@@ -219,11 +226,19 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 		return err
 	}
 	name := containerName(c.ID)
-	switch running, err := o.run("container", "inspect", "--format", "{{.State.Running}}", name); {
-	case err == nil && running == "true":
-		return o.refreshCommitHook(name)
-	case err == nil:
-		if _, err = o.run("start", name); err != nil {
+	if state, err := o.run("container", "inspect", "--format", "{{.State.Running}} {{.State.ConmonPid}}", name); err == nil {
+		running, conmon, _ := strings.Cut(state, " ")
+		if running == "true" && !orphaned(runtime.GOOS, conmon, readComm) {
+			return o.refreshCommitHook(name)
+		}
+		if running == "true" {
+			// A container started before launch used a scope lost its conmon and
+			// network when exo restarted, though Podman still lists it as up.
+			if _, err := o.run("stop", "--ignore", "-t", "2", name); err != nil {
+				return err
+			}
+		}
+		if _, err := o.launch("start", name); err != nil {
 			return err
 		}
 		return o.refreshCommitHook(name)
@@ -239,13 +254,24 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 	// a rule change rewrites config.worktree) can be missing in Podman's VM for
 	// several seconds, so wait for the VM's share to catch up.
 	for try := 0; ; try++ {
-		_, err = o.run(args...)
+		_, err = o.launch(args...)
 		if err == nil || try == 6 || !strings.Contains(err.Error(), "statfs") || !strings.Contains(err.Error(), "no such file") {
 			return err
 		}
 		_, _ = o.run("rm", "-f", name)
 		time.Sleep(3 * time.Second)
 	}
+}
+
+// orphaned says whether a running container's conmon, at pid, is gone. Only
+// Linux runs it as a process exo can see; elsewhere it lives in Podman's VM.
+func orphaned(goos, pid string, comm func(pid string) string) bool {
+	return goos == "linux" && pid != "" && pid != "0" && comm(pid) != "conmon"
+}
+
+func readComm(pid string) string {
+	b, _ := os.ReadFile(filepath.Join("/proc", pid, "comm"))
+	return strings.TrimSpace(string(b))
 }
 
 // Reused containers predate image updates. Refresh these exo-owned hooks along

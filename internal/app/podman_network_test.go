@@ -36,3 +36,23 @@ func TestVersionAtLeast(t *testing.T) {
 		}
 	}
 }
+
+func TestOrphanedNeedsALiveConmon(t *testing.T) {
+	comms := map[string]string{"10": "conmon", "11": "bash"}
+	comm := func(pid string) string { return comms[pid] }
+	for _, c := range []struct {
+		goos, pid string
+		want      bool
+	}{
+		{"linux", "10", false},
+		{"linux", "11", true}, // the pid went to another process
+		{"linux", "12", true},
+		{"linux", "0", false},
+		{"linux", "", false},
+		{"darwin", "12", false},
+	} {
+		if got := orphaned(c.goos, c.pid, comm); got != c.want {
+			t.Errorf("%s pid %q: %v, want %v", c.goos, c.pid, got, c.want)
+		}
+	}
+}

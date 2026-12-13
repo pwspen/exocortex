@@ -70,16 +70,22 @@ func serviceLabel() string {
 	return ""
 }
 
-// restartCommand runs the script so that stopping exo doesn't stop it. Its
-// own session is enough for launchd; systemd kills the unit's whole cgroup,
-// so there the script moves into a transient scope of its own.
-func restartCommand(script string) *exec.Cmd {
-	if os.Getenv("INVOCATION_ID") != "" && runtime.GOOS == "linux" {
-		if run, err := exec.LookPath("systemd-run"); err == nil {
-			return exec.Command(run, "--user", "--scope", "--quiet", "--collect", script)
-		}
+// ownScope runs a command so that stopping exo doesn't stop it or what it
+// leaves running. Its own session is enough for launchd; systemd kills the
+// unit's whole cgroup, so there the command moves into a transient scope.
+func ownScope(name string, args ...string) *exec.Cmd {
+	run, _ := exec.LookPath("systemd-run")
+	argv := scopeArgv(runtime.GOOS, os.Getenv("INVOCATION_ID"), run, append([]string{name}, args...))
+	return exec.Command(argv[0], argv[1:]...)
+}
+
+// scopeArgv is ownScope's command line: argv itself unless systemd started exo
+// on Linux and systemd-run is at run.
+func scopeArgv(goos, invocation, run string, argv []string) []string {
+	if goos != "linux" || invocation == "" || run == "" {
+		return argv
 	}
-	return exec.Command(script)
+	return append([]string{run, "--user", "--scope", "--quiet", "--collect"}, argv...)
 }
 
 func isExoRepo(p Project) bool {
@@ -195,7 +201,7 @@ func (a *App) restartBackend(p Project) error {
 	if err != nil {
 		return err
 	}
-	cmd := restartCommand(filepath.Join(p.Repo, restartScript))
+	cmd := ownScope(filepath.Join(p.Repo, restartScript))
 	cmd.Dir, cmd.Stdout, cmd.Stderr = p.Repo, out, out
 	cmd.Env = append(os.Environ(), "EXO_SERVICE_LABEL="+label, "EXO_HOME="+exoHome())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

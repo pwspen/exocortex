@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -232,6 +233,7 @@ func TestContainerStopRestartsExistingContainer(t *testing.T) {
 	state, calls := filepath.Join(dir, "state"), filepath.Join(dir, "calls")
 	t.Setenv("EXO_IDLE_TEST_STATE", state)
 	t.Setenv("EXO_IDLE_TEST_CALLS", calls)
+	t.Setenv("INVOCATION_ID", "") // start the fixture directly, not through systemd-run
 	if err := os.WriteFile(state, []byte("true"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -261,12 +263,30 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "stop --ignore -t 2 exo-c\ncontainer inspect --format {{.State.Running}} exo-c\nstart exo-c\n"
+	inspect := "container inspect --format {{.State.Running}} {{.State.ConmonPid}} exo-c\n"
+	want := "stop --ignore -t 2 exo-c\n" + inspect + "start exo-c\n"
 	if !strings.HasPrefix(string(data), want+"exec --user 0 exo-c sh -c ") || !strings.Contains(string(data), "commit-message \"$1\"") {
 		t.Fatalf("rebuilt, replaced, or failed to refresh the idle container: %s", data)
 	}
 	data, _ = os.ReadFile(state)
 	if strings.TrimSpace(string(data)) != "true" {
 		t.Fatal("existing container did not restart")
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	// Up, but its conmon died with an exo restart: stop and start it afresh.
+	if err := os.WriteFile(state, []byte("true 2147483646"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(calls, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Start(Chat{ID: "c"}, Project{}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(calls)
+	if !strings.HasPrefix(string(data), inspect+"stop --ignore -t 2 exo-c\nstart exo-c\n") {
+		t.Fatalf("orphaned container was not replaced: %s", data)
 	}
 }

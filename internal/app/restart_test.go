@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,22 @@ func TestServiceLabelKnowsLaunchdAndSystemd(t *testing.T) {
 	t.Setenv("XPC_SERVICE_NAME", "dev.exo.mac")
 	if got := serviceLabel(); got != "dev.exo.mac" {
 		t.Fatalf("launchd start: %q", got)
+	}
+}
+
+func TestScopeArgvOnlyUnderSystemd(t *testing.T) {
+	argv := []string{"podman", "start", "exo-x"}
+	scoped := "/usr/bin/systemd-run --user --scope --quiet --collect podman start exo-x"
+	for _, c := range []struct {
+		goos, invocation, run, want string
+	}{
+		{"linux", "abc", "/usr/bin/systemd-run", scoped},
+		{"linux", "", "/usr/bin/systemd-run", "podman start exo-x"},
+		{"linux", "abc", "", "podman start exo-x"},
+		{"darwin", "abc", "/usr/bin/systemd-run", "podman start exo-x"},
+	} {
+		if got := strings.Join(scopeArgv(c.goos, c.invocation, c.run, argv), " "); got != c.want {
+			t.Errorf("%s invocation=%q run=%q: %q, want %q", c.goos, c.invocation, c.run, got, c.want)
+		}
 	}
 }
