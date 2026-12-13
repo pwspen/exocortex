@@ -891,9 +891,12 @@ func (a *App) routes() http.Handler {
 		if err := readBody(r, &b); err != nil {
 			return nil, err
 		}
-		if b.Action == "stop" {
+		switch b.Action {
+		case "stop":
 			a.stopPreview(id)
 			return a.previewOf(id), nil
+		case "show":
+			return a.ShowPreview(id)
 		}
 		return a.StartPreview(id)
 	})

@@ -51,7 +51,16 @@ its own HTTPS port, `https://<home>.<tailnet>.ts.net:<port>/`, and withdrawn whe
 Each preview is a separate origin from exo and from the other previews, so a page an agent wrote can
 never use exo's cookie; Tailscale, not exo, gates who reaches it, which is everyone on your tailnet.
 exo remembers the ports it mapped in `preview-ports.json` under its home and withdraws stale ones at
-start. Without a public host, or when Serve refuses, the link is Home's loopback and the header says
+start.
+
+A chat's URL changes with every chat, so each project also has one fixed tailnet port, its
+**address**, picked from 7801 up on first use and saved with the project. It shows the preview that
+last came up, by pointing its Serve mapping at that chat's `PORT`, so a bookmark always shows the
+current work. The header of a chat it shows links **Project address**; another live preview of the
+same project offers **Show at project address**, and the agent's `preview` tool has a `show` action.
+Every live preview's tooltip says which chat the address shows. When the shown preview stops, the
+address moves to another live preview of the project, else it is withdrawn until the next one comes
+up. Extra ports keep their chat URLs under the address too: a page tells its own streams' ports. Without a public host, or when Serve refuses, the link is Home's loopback and the header says
 it reaches only Home's machine. Turn on **Open a tab when a chat's preview comes up** under
 **Settings → Rules → Chats** on a device that wants tabs: it is saved in that browser, and the event
 that announces a preview opens one, with a toast when the browser blocks it. See

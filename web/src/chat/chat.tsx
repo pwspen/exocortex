@@ -861,8 +861,10 @@ export function ChatView({
               {runnerLabel(chat.sandbox)}
             </span>
             <span>{statusText(chat)}</span>
-            {previewStatus(chat.preview).text && (
-              <span title={previewStatus(chat.preview).title}>{previewStatus(chat.preview).text}</span>
+            {previewStatus(chat.preview, id).text && (
+              <span title={previewStatus(chat.preview, id).title}>
+                {previewStatus(chat.preview, id).text}
+              </span>
             )}
             {chat.approval && (
               <span title={chat.approval.scope}>

@@ -908,6 +908,9 @@ test("a preview's header line follows its state", () => {
   assert.match(up.title, /only on Home/);
   const ports = previewStatus({ running: true, up: true, url: "https://home:4000/", ports: { GRPC_PORT: "https://home:4001/" } });
   assert.match(ports.title, /tailnet\nGRPC_PORT: https:\/\/home:4001\//);
+  const shown = { running: true, up: true, url: "https://home:4000/", address: "https://home:7801/", shows: "2612-c1" };
+  assert.match(previewStatus(shown, "2612-c1").title, /address https:\/\/home:7801\/ shows this chat$/);
+  assert.match(previewStatus(shown, "2612-c2").title, /shows chat #c1$/);
   assert.equal(previewStatus({ running: false, up: false, error: "Stopped." }).text, "Preview stopped");
   const failed = previewStatus({ running: false, up: false, error: "The preview command exited: exit status 2\nmake: *** error" });
   assert.equal(failed.text, "Preview: The preview command exited: exit status 2");
@@ -926,6 +929,12 @@ test("preview controls link to a live server and offer start, restart and stop",
   assert.equal(link.props.href, "https://home:4000/");
   assert.equal(link.props.target, "_blank");
   assert.deepEqual(labels({ id: "c1", preview: { running: true, up: true, url: "https://home:4000/" } }, false), ["Open preview"]);
+  // The project's address links while it shows this chat, else offers to.
+  const addressed = (shows) => ({ id: "c1", preview: { running: true, up: true, url: "https://home:4000/", address: "https://home:7801/", shows } });
+  assert.deepEqual(labels(addressed("c1"), false), ["Open preview", "Project address"]);
+  assert.equal(nodes(PreviewControls({ chat: addressed("c1"), open: false }), n => n.type === "a")[1].props.href, "https://home:7801/");
+  assert.deepEqual(labels(addressed("x-c2"), false), ["Open preview", "Show at project address"]);
+  assert.match(nodes(PreviewControls({ chat: addressed("x-c2"), open: false }), n => n.type === "button")[0].props.title, /shows chat #c2 now/);
 });
 
 test("opening preview tabs is a device preference that falls back to a toast", () => {

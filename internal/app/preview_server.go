@@ -56,6 +56,10 @@ type Preview struct {
 	Since int64  `json:"since,omitempty"`
 	// Ports are the URLs of the extra ports the project names, by variable.
 	Ports map[string]string `json:"ports,omitempty"`
+	// Address is the project's fixed tailnet URL and Shows the chat whose
+	// preview it shows now. See preview_address.go.
+	Address string `json:"address,omitempty"`
+	Shows   string `json:"shows,omitempty"`
 }
 
 // previewRun is one running preview command.
@@ -94,16 +98,17 @@ func freePort() (int, error) {
 	return ports[0], nil
 }
 
-// previewServeArgs is the tailscale command that exposes, or withdraws, a
-// preview port on the tailnet as its own HTTPS port. Each preview is a
+// previewServeArgs is the tailscale command that exposes a loopback port on
+// the tailnet as HTTPS port port, or withdraws that port. Each preview is a
 // separate origin from exo and from the others, so a page served by an agent
-// never shares exo's cookie.
-func previewServeArgs(port int, on bool) []string {
+// never shares exo's cookie. A chat's port maps to itself; a project's address
+// maps to the shown chat's port.
+func previewServeArgs(port, target int, on bool) []string {
 	https := fmt.Sprintf("--https=%d", port)
 	if !on {
 		return []string{"serve", https, "off"}
 	}
-	return []string{"serve", "--bg", https, fmt.Sprintf("http://127.0.0.1:%d", port)}
+	return []string{"serve", "--bg", https, fmt.Sprintf("http://127.0.0.1:%d", target)}
 }
 
 // previewURL is what the person opens. With a public host and Serve it is the
@@ -140,8 +145,8 @@ func rememberPreviewPort(port int, on bool) error {
 	return jsonfile.Write(previewPortsPath(), ports)
 }
 
-func servePreview(port int) error {
-	out, err := tailscaleCmd(previewServeArgs(port, true)...).CombinedOutput()
+func servePreview(port, target int) error {
+	out, err := tailscaleCmd(previewServeArgs(port, target, true)...).CombinedOutput()
 	if err != nil {
 		return serveFailure(strconv.Itoa(port), out, os.Getenv("USER"))
 	}
@@ -149,7 +154,7 @@ func servePreview(port int) error {
 }
 
 func unservePreview(port int) {
-	if out, err := tailscaleCmd(previewServeArgs(port, false)...).CombinedOutput(); err != nil {
+	if out, err := tailscaleCmd(previewServeArgs(port, 0, false)...).CombinedOutput(); err != nil {
 		log.Printf("tailscale serve --https=%d off: %s", port, strings.TrimSpace(string(out)))
 	}
 	_ = rememberPreviewPort(port, false)
@@ -302,7 +307,19 @@ func (a *App) runPreview(id string, c Chat, p Project, dir string, run *previewR
 		}
 	}
 	url, warn, extra := a.exposePreview(run)
-	a.setPreview(id, func(pv *Preview) { pv.Up, pv.URL, pv.Warn, pv.Ports = true, url, warn, extra })
+	// A preview that reached the tailnet takes the project's address.
+	var address, shows string
+	if len(run.served) > 0 {
+		var err error
+		if address, err = a.showPreview(id, c); err != nil {
+			log.Printf("preview %s: %v", id, err)
+		} else {
+			shows = id
+		}
+	}
+	a.setPreview(id, func(pv *Preview) {
+		pv.Up, pv.URL, pv.Warn, pv.Ports, pv.Address, pv.Shows = true, url, warn, extra, address, shows
+	})
 	close(run.up)
 	if b, err := json.Marshal(map[string]any{"preview": previewEvent{Chat: id, Project: c.Project, URL: url}}); err == nil {
 		a.hub.send(b)
@@ -334,7 +351,7 @@ func (a *App) exposePreview(run *previewRun) (url, warn string, extra map[string
 	var err error
 	if host != "" {
 		for _, port := range run.chat.ports() {
-			if err = previewServe(port); err != nil {
+			if err = previewServe(port, port); err != nil {
 				break
 			}
 			run.served = append(run.served, port)
@@ -355,6 +372,7 @@ func (a *App) previewExited(id string, run *previewRun, err error) {
 	for _, port := range run.served {
 		previewUnserve(port)
 	}
+	a.unshowPreview(id, run.chat)
 	u := a.sandboxUse(id)
 	u.mu.Lock()
 	idled := u.stopped
@@ -428,10 +446,11 @@ var previewTools = []gatewayTool{{
 	Description: "Start, restart, stop or report the project's preview server: the preview task in its mise.toml, which exo " +
 		"runs in this chat's sandbox on the chat's own port and publishes for the person. It must listen on $HOST:$PORT; " +
 		"extra ports the project names in exo.json under \"ports\" are set by those variables and published the same way. " +
-		"The result gives the URL for your Playwright browser and the URL the person opens on any of their devices. " +
+		"The result gives the URL for your Playwright browser and the URL the person opens on any of their devices, " +
+		"and the project's fixed address, which shows the preview that last came up; \"show\" points it at this chat's. " +
 		"Restart it after a change the server can't reload itself, and tell the person when a page is worth their look.",
 	Schema: object([]string{"action"}, map[string]any{
-		"action": map[string]any{"type": "string", "enum": []string{"start", "restart", "stop", "status"}},
+		"action": map[string]any{"type": "string", "enum": []string{"start", "restart", "stop", "status", "show"}},
 	}),
 	Policy: PolicyAllow, Policies: []string{PolicyAllow, PolicyHidden},
 	Run: runPreviewTool,
@@ -454,6 +473,12 @@ func runPreviewTool(a *App, chat string, args json.RawMessage) (string, error) {
 		return "Stopped.", nil
 	case "status":
 		return previewReport(c, a.previewOf(chat)), nil
+	case "show":
+		pv, err := a.ShowPreview(chat)
+		if err != nil {
+			return "", err
+		}
+		return previewReport(c, pv), nil
 	case "start", "restart":
 		if _, err := a.StartPreview(chat); err != nil {
 			return "", err
@@ -475,6 +500,13 @@ func previewReport(c Chat, pv Preview) string {
 		s += "."
 		for _, name := range c.portNames() {
 			s += fmt.Sprintf(" %s is %d here and %s for the person.", name, c.Ports[name], pv.Ports[name])
+		}
+		switch {
+		case pv.Address == "":
+		case pv.Shows == c.ID:
+			s += fmt.Sprintf(" The project's address %s shows this chat.", pv.Address)
+		default:
+			s += fmt.Sprintf(" The project's address %s shows chat %s; the show action points it here.", pv.Address, pv.Shows)
 		}
 		return s
 	case pv.Running:

@@ -706,6 +706,9 @@ export interface Preview {
   since?: number;
   // ports are the URLs of the extra ports the project's exo.json names.
   ports?: Record<string, string>;
+  // address is the project's fixed tailnet URL; shows is the chat it shows now.
+  address?: string;
+  shows?: string;
 }
 // A preview came up; sent once per start so a device can open a tab.
 export interface PreviewEvent {

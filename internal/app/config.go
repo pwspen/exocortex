@@ -218,6 +218,9 @@ type Project struct {
 	Prompts map[string]string `json:"prompts,omitempty"`
 	// Goal is a private goal for a repo whose README can't carry one. See goal.go.
 	Goal string `json:"goal,omitempty"`
+	// PreviewPort is the project's fixed tailnet port, picked on first use,
+	// which shows one chat's preview at a time. See preview_address.go.
+	PreviewPort int `json:"preview_port,omitempty"`
 }
 
 func (p Project) queueTarget() int {

@@ -8,19 +8,25 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"exocortex/internal/jsonfile"
 )
 
 func TestPreviewServeArgs(t *testing.T) {
-	if got := strings.Join(previewServeArgs(8443, true), " "); got != "serve --bg --https=8443 http://127.0.0.1:8443" {
+	if got := strings.Join(previewServeArgs(8443, 8443, true), " "); got != "serve --bg --https=8443 http://127.0.0.1:8443" {
 		t.Errorf("on: %q", got)
 	}
-	if got := strings.Join(previewServeArgs(8443, false), " "); got != "serve --https=8443 off" {
+	if got := strings.Join(previewServeArgs(7801, 8443, true), " "); got != "serve --bg --https=7801 http://127.0.0.1:8443" {
+		t.Errorf("a project's address maps to the shown chat's port: %q", got)
+	}
+	if got := strings.Join(previewServeArgs(8443, 0, false), " "); got != "serve --https=8443 off" {
 		t.Errorf("off: %q", got)
 	}
 }
@@ -126,11 +132,12 @@ func TestPreviewLifecycle(t *testing.T) {
 	}
 	a.chats[id].Ports = map[string]int{"DATA_PORT": data}
 	var mu sync.Mutex
-	var served, unserved []int
-	previewServe = func(port int) error {
+	var served []string
+	var unserved []int
+	previewServe = func(port, target int) error {
 		mu.Lock()
 		defer mu.Unlock()
-		served = append(served, port)
+		served = append(served, fmt.Sprintf("%d>%d", port, target))
 		return nil
 	}
 	previewUnserve = func(port int) {
@@ -183,15 +190,77 @@ func TestPreviewLifecycle(t *testing.T) {
 	if pv.URL != want || pv.Warn != "" || pv.Ports["DATA_PORT"] != wantData {
 		t.Errorf("the person gets the tailnet URLs: %+v", pv)
 	}
+	// The project's address, picked and saved on first use, shows this chat.
+	stable := a.projects[0].PreviewPort
+	if stable < projectPortFirst {
+		t.Fatalf("the project gets an address port: %d", stable)
+	}
+	var saved []Project
+	if err := jsonfile.Read(filepath.Join(exoHome(), "projects.json"), &saved); err != nil || len(saved) != 1 || saved[0].PreviewPort != stable {
+		t.Errorf("the address port is saved with the project: %v %v", saved, err)
+	}
+	wantAddress := fmt.Sprintf("https://home.tail.ts.net:%d/", stable)
+	if pv.Address != wantAddress || pv.Shows != id {
+		t.Errorf("the chat knows the address shows it: %+v", pv)
+	}
 	mu.Lock()
-	if fmt.Sprint(served) != fmt.Sprint([]int{c.Port, data}) {
-		t.Errorf("each port is mapped once: %v", served)
+	if fmt.Sprint(served) != fmt.Sprintf("[%d>%d %d>%d %d>%d]", c.Port, c.Port, data, data, stable, c.Port) {
+		t.Errorf("each port is mapped once and the address points at PORT: %v", served)
 	}
 	mu.Unlock()
 	if got := previewReport(c, pv); !strings.Contains(got, "127.0.0.1:"+strconv.Itoa(c.Port)) || !strings.Contains(got, want) ||
-		!strings.Contains(got, fmt.Sprintf("DATA_PORT is %d here and %s", data, wantData)) {
+		!strings.Contains(got, fmt.Sprintf("DATA_PORT is %d here and %s", data, wantData)) ||
+		!strings.HasSuffix(got, "address "+wantAddress+" shows this chat.") {
 		t.Errorf("the agent hears every URL: %q", got)
 	}
+
+	// A second chat's preview takes the address; when it stops, the address
+	// comes back to the first.
+	wt2 := t.TempDir()
+	writeMise(t, wt2, "exec sleep 60")
+	a.chats["c2"] = &Chat{ID: "c2", Project: "p", Worktree: wt2, Status: StatusIdle}
+	t.Cleanup(func() { a.stopPreview("c2") })
+	if _, err := a.StartPreview("c2"); err != nil {
+		t.Fatal(err)
+	}
+	c2, _ := a.chat("c2")
+	l2, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(c2.Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l2.Close()
+	go func() {
+		for {
+			conn, err := l2.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = conn.Write([]byte("HTTP/1.0 200 OK\r\n\r\nhi"))
+			conn.Close()
+		}
+	}()
+	waitFor(t, "the address to move", func() bool { return a.previewOf("c2").Shows == "c2" && a.previewOf(id).Shows == "c2" })
+	if pv := a.previewOf(id); pv.Address != wantAddress || pv.Shows != "c2" {
+		t.Errorf("the first chat hears which chat the address shows: %+v", pv)
+	}
+	if got := previewReport(c, a.previewOf(id)); !strings.Contains(got, "shows chat c2; the show action points it here") {
+		t.Errorf("so does its agent: %q", got)
+	}
+	if _, err := a.ShowPreview(id); err != nil || a.previewOf("c2").Shows != id {
+		t.Errorf("show points the address back: %v %+v", err, a.previewOf("c2"))
+	}
+	if _, err := a.ShowPreview("c2"); err != nil {
+		t.Fatal(err)
+	}
+	a.stopPreview("c2")
+	if pv := a.previewOf(id); pv.Shows != id {
+		t.Errorf("the address falls back to the remaining live preview: %+v", pv)
+	}
+	mu.Lock()
+	if slices.Contains(unserved, stable) {
+		t.Errorf("the address stays mapped while a preview of the project is up: %v", unserved)
+	}
+	mu.Unlock()
 	waitFor(t, "the preview event", func() bool {
 		for {
 			select {
@@ -215,10 +284,13 @@ func TestPreviewLifecycle(t *testing.T) {
 	}
 	waitFor(t, "the server to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
 	mu.Lock()
-	if fmt.Sprint(unserved) != fmt.Sprint([]int{c.Port, data}) {
-		t.Errorf("the mappings are withdrawn: %v", unserved)
+	if got := unserved[len(unserved)-3:]; fmt.Sprint(got) != fmt.Sprint([]int{c.Port, data, stable}) {
+		t.Errorf("the mappings and the address are withdrawn with the last preview: %v", unserved)
 	}
 	mu.Unlock()
+	if _, ok := a.shown.Load("p"); ok {
+		t.Error("the project shows nothing")
+	}
 	if _, ok := a.previews.Load(id); ok {
 		t.Error("a stopped preview is forgotten")
 	}

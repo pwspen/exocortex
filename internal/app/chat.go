@@ -243,6 +243,7 @@ type App struct {
 	sandboxes   map[string]Sandbox
 	sandboxUses sync.Map // chat id -> *sandboxUse; see sandbox_idle.go
 	previews    sync.Map // chat id -> *previewRun; see preview_server.go
+	shown       sync.Map // project slug -> chat id its address shows; see preview_address.go
 	hub         *Hub
 	// sent is what open pages were last sent of each chat. See events.go.
 	sent sentChats

@@ -610,7 +610,8 @@ the repo's shared git objects and refs, and run without a card unless Codex asks
 
 **Looking at pages.** A project's web interface is its preview server, the `preview` task in its
 `mise.toml` (see [project commands](commands.md)) serving on `$HOST:$PORT`. exo runs it per chat, on the chat's port, from **Start preview**
-in the chat header or the agent's `preview` tool, and publishes it on your tailnet so the link in the
+in the chat header or the agent's `preview` tool, and publishes it on your tailnet, with a fixed
+per-project address that follows the preview you last opened, so the link in the
 header opens from any device; a browser setting under **Settings → Rules → Chats** opens a tab when
 one comes up. The agent inspects the same server with Playwright MCP. See
 [preview servers and chat images](preview.md) for ports, lifecycle, screenshots and related commands.
