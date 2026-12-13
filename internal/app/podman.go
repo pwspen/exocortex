@@ -306,7 +306,9 @@ func (o *ociSandbox) Start(c Chat, p Project) error {
 func (o *ociSandbox) refreshCommitHook(name string) error {
 	const script = "cat > /opt/exo/hooks/prepare-commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo.\nexec /opt/exo/exo commit-message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/prepare-commit-msg\n" +
 		"cat > /opt/exo/hooks/commit-msg <<'EXO_HOOK'\n#!/bin/sh\n# Added by exo. Skip once with: git commit --no-verify\nexec /opt/exo/exo check --message \"$1\"\nEXO_HOOK\nchmod 755 /opt/exo/hooks/commit-msg"
-	_, err := o.run("exec", name, "sh", "-c", script)
+	// Root owns the hooks in the image, and --userns=keep-id on Linux makes the
+	// container's default user you rather than root, so ask for root by name.
+	_, err := o.run("exec", "--user", "0", name, "sh", "-c", script)
 	return err
 }
 

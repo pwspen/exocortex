@@ -242,7 +242,7 @@ case "$1" in
   stop) printf false > "$EXO_IDLE_TEST_STATE" ;;
   container) cat "$EXO_IDLE_TEST_STATE" ;;
   start) printf true > "$EXO_IDLE_TEST_STATE" ;;
-  exec) test "$3" = sh && test "$4" = -c ;;
+  exec) test "$2 $3" = "--user 0" && test "$5" = sh && test "$6" = -c ;;
   *) exit 42 ;;
 esac
 `
@@ -262,7 +262,7 @@ esac
 		t.Fatal(err)
 	}
 	want := "stop --ignore -t 2 exo-c\ncontainer inspect --format {{.State.Running}} exo-c\nstart exo-c\n"
-	if !strings.HasPrefix(string(data), want+"exec exo-c sh -c ") || !strings.Contains(string(data), "commit-message \"$1\"") {
+	if !strings.HasPrefix(string(data), want+"exec --user 0 exo-c sh -c ") || !strings.Contains(string(data), "commit-message \"$1\"") {
 		t.Fatalf("rebuilt, replaced, or failed to refresh the idle container: %s", data)
 	}
 	data, _ = os.ReadFile(state)
